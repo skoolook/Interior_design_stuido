@@ -1,0 +1,55 @@
+# Fitwise
+
+The AI back office for interior design and fit-out studios in the UAE: from first lead to a client-approved quotation, and later procurement and delivery.
+
+Product plan: [Phase 1A build plan](https://claude.ai/artifact/CT2ndcABkz7ERgSWUHoxv3).
+
+## Status
+
+**Week 1 (done):** sign-up for studios and freelance project managers, sign-in, studios with branding and commercial defaults, team invitations with eight roles, studio switching for people in several studios, and a platform admin page.
+
+## Stack
+
+Next.js (App Router, server actions), TypeScript, Tailwind CSS, PostgreSQL with Drizzle ORM, encrypted cookie sessions (iron-session). Hosted on Railway.
+
+## Running locally
+
+1. Start a Postgres database and create a `fitwise` database.
+2. Copy `.env.example` to `.env.local` and fill in the values.
+3. Install and migrate:
+
+```bash
+npm install
+```
+
+```bash
+npm run db:migrate
+```
+
+4. Start the app at http://localhost:3000:
+
+```bash
+npm run dev
+```
+
+## Database changes
+
+Edit `src/db/schema.ts`, then generate a migration and apply it:
+
+```bash
+npm run db:generate
+```
+
+```bash
+npm run db:migrate
+```
+
+On Railway, migrations run automatically before each deploy.
+
+## Environment variables
+
+| Name | Purpose |
+| --- | --- |
+| `DATABASE_URL` | Postgres connection string |
+| `SESSION_PASSWORD` | 32+ random characters used to encrypt the session cookie |
+| `PLATFORM_ADMIN_EMAILS` | Comma-separated emails that get the platform admin page |

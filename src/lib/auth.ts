@@ -1,0 +1,92 @@
+import "server-only";
+import { cache } from "react";
+import { redirect } from "next/navigation";
+import { and, asc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { memberships, studios, users, type Role } from "@/db/schema";
+import { can, type Permission } from "./roles";
+import { getSession, setSession } from "./session";
+
+export function isPlatformAdminEmail(email: string) {
+  return (process.env.PLATFORM_ADMIN_EMAILS ?? "")
+    .split(",")
+    .map((e) => e.trim().toLowerCase())
+    .filter(Boolean)
+    .includes(email.toLowerCase());
+}
+
+/** The signed-in user, or null. Never returns the password hash. */
+export const getCurrentUser = cache(async () => {
+  const { userId } = await getSession();
+  if (!userId) return null;
+  const [user] = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      isPlatformAdmin: users.isPlatformAdmin,
+    })
+    .from(users)
+    .where(eq(users.id, userId));
+  return user ?? null;
+});
+
+export async function requireUser() {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  return user;
+}
+
+export const getUserStudios = cache(async (userId: string) => {
+  return db
+    .select({
+      studioId: studios.id,
+      name: studios.name,
+      kind: studios.kind,
+      brandColor: studios.brandColor,
+      role: memberships.role,
+    })
+    .from(memberships)
+    .innerJoin(studios, eq(studios.id, memberships.studioId))
+    .where(eq(memberships.userId, userId))
+    .orderBy(asc(studios.name));
+});
+
+export type StudioContext = {
+  user: NonNullable<Awaited<ReturnType<typeof getCurrentUser>>>;
+  studio: typeof studios.$inferSelect;
+  role: Role;
+  studios: Awaited<ReturnType<typeof getUserStudios>>;
+};
+
+/**
+ * The signed-in user plus the studio they are working in and their role there.
+ * Every studio-scoped page and action goes through this, so a user can never
+ * reach a studio they are not a member of.
+ */
+export const requireStudio = cache(async (): Promise<StudioContext> => {
+  const user = await requireUser();
+  const all = await getUserStudios(user.id);
+  if (all.length === 0) redirect("/no-studio");
+
+  const { studioId } = await getSession();
+  const current = all.find((s) => s.studioId === studioId) ?? all[0];
+  const [studio] = await db.select().from(studios).where(eq(studios.id, current.studioId));
+  return { user, studio, role: current.role, studios: all };
+});
+
+export async function requirePermission(permission: Permission) {
+  const ctx = await requireStudio();
+  if (!can(ctx.role, permission)) redirect("/dashboard?denied=1");
+  return ctx;
+}
+
+export async function switchStudio(userId: string, studioId: string) {
+  const [m] = await db
+    .select()
+    .from(memberships)
+    .where(and(eq(memberships.userId, userId), eq(memberships.studioId, studioId)));
+  if (!m) return false;
+  await setSession({ userId, studioId });
+  return true;
+}

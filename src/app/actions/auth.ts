@@ -1,0 +1,161 @@
+"use server";
+
+import bcrypt from "bcryptjs";
+import { redirect } from "next/navigation";
+import { and, eq, gt, isNull } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/db";
+import { invitations, memberships, studios, users } from "@/db/schema";
+import { getCurrentUser, isPlatformAdminEmail, switchStudio } from "@/lib/auth";
+import { clearSession, setSession } from "@/lib/session";
+
+export type FormState = { error?: string; ok?: string } | undefined;
+
+const email = z.string().trim().toLowerCase().email("Enter a valid email address");
+const password = z.string().min(8, "Password must be at least 8 characters");
+
+const signupSchema = z.object({
+  name: z.string().trim().min(2, "Enter your name"),
+  email,
+  password,
+  accountType: z.enum(["studio", "freelance"]),
+  studioName: z.string().trim().optional(),
+});
+
+export async function signup(_: FormState, formData: FormData): Promise<FormState> {
+  const parsed = signupSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+  const { name, accountType } = parsed.data;
+  const studioName =
+    accountType === "freelance"
+      ? parsed.data.studioName || `${name} (Freelance)`
+      : parsed.data.studioName;
+  if (!studioName || studioName.length < 2) return { error: "Enter your studio's name" };
+
+  const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, parsed.data.email));
+  if (existing) return { error: "An account with this email already exists. Sign in instead." };
+
+  const passwordHash = await bcrypt.hash(parsed.data.password, 12);
+  const { userId, studioId } = await db.transaction(async (tx) => {
+    const [user] = await tx
+      .insert(users)
+      .values({
+        name,
+        email: parsed.data.email,
+        passwordHash,
+        isPlatformAdmin: isPlatformAdminEmail(parsed.data.email),
+      })
+      .returning({ id: users.id });
+    const [studio] = await tx
+      .insert(studios)
+      .values({ name: studioName, kind: accountType })
+      .returning({ id: studios.id });
+    await tx.insert(memberships).values({ userId: user.id, studioId: studio.id, role: "owner" });
+    return { userId: user.id, studioId: studio.id };
+  });
+
+  await setSession({ userId, studioId });
+  redirect("/dashboard");
+}
+
+const loginSchema = z.object({ email, password: z.string().min(1, "Enter your password") });
+
+export async function login(_: FormState, formData: FormData): Promise<FormState> {
+  const parsed = loginSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
+
+  const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email));
+  const valid = user && (await bcrypt.compare(parsed.data.password, user.passwordHash));
+  if (!user || !valid) return { error: "Email or password is incorrect" };
+
+  if (!user.isPlatformAdmin && isPlatformAdminEmail(user.email)) {
+    await db.update(users).set({ isPlatformAdmin: true }).where(eq(users.id, user.id));
+  }
+
+  await setSession({ userId: user.id });
+  const next = formData.get("next");
+  redirect(typeof next === "string" && next.startsWith("/") && !next.startsWith("//") ? next : "/dashboard");
+}
+
+export async function logout() {
+  await clearSession();
+  redirect("/login");
+}
+
+export async function selectStudio(formData: FormData) {
+  const user = await getCurrentUser();
+  if (!user) redirect("/login");
+  await switchStudio(user.id, String(formData.get("studioId")));
+  redirect("/dashboard");
+}
+
+async function findOpenInvite(token: string) {
+  const [invite] = await db
+    .select()
+    .from(invitations)
+    .where(
+      and(
+        eq(invitations.token, token),
+        isNull(invitations.acceptedAt),
+        gt(invitations.expiresAt, new Date()),
+      ),
+    );
+  return invite ?? null;
+}
+
+const acceptSchema = z.object({
+  token: z.string().min(10),
+  name: z.string().trim().optional(),
+  password: z.string().optional(),
+});
+
+/**
+ * Accepts an invitation. A new person sets their name and password here.
+ * A person who already has an account must be signed in as the invited email.
+ */
+export async function acceptInvite(_: FormState, formData: FormData): Promise<FormState> {
+  const parsed = acceptSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "This invitation link is not valid" };
+  const invite = await findOpenInvite(parsed.data.token);
+  if (!invite) return { error: "This invitation has expired or was already used" };
+
+  const current = await getCurrentUser();
+  const [existing] = await db.select().from(users).where(eq(users.email, invite.email));
+
+  let userId: string;
+  if (existing) {
+    if (!current || current.id !== existing.id) {
+      return { error: `Sign in as ${invite.email} first, then open this link again.` };
+    }
+    userId = existing.id;
+  } else {
+    const name = parsed.data.name ?? "";
+    if (name.length < 2) return { error: "Enter your name" };
+    const pw = password.safeParse(parsed.data.password ?? "");
+    if (!pw.success) return { error: pw.error.issues[0].message };
+    const [user] = await db
+      .insert(users)
+      .values({
+        name,
+        email: invite.email,
+        passwordHash: await bcrypt.hash(pw.data, 12),
+        isPlatformAdmin: isPlatformAdminEmail(invite.email),
+      })
+      .returning({ id: users.id });
+    userId = user.id;
+  }
+
+  await db.transaction(async (tx) => {
+    await tx
+      .insert(memberships)
+      .values({ userId, studioId: invite.studioId, role: invite.role })
+      .onConflictDoUpdate({
+        target: [memberships.userId, memberships.studioId],
+        set: { role: invite.role },
+      });
+    await tx.update(invitations).set({ acceptedAt: new Date() }).where(eq(invitations.id, invite.id));
+  });
+
+  await setSession({ userId, studioId: invite.studioId });
+  redirect("/dashboard");
+}

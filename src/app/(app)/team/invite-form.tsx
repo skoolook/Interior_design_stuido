@@ -1,0 +1,55 @@
+"use client";
+
+import { useActionState, useState } from "react";
+import { inviteMember } from "@/app/actions/team";
+import type { Role } from "@/db/schema";
+import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles";
+import { Alert, Button, Field, Input, Select } from "@/components/ui";
+
+export function InviteForm({ roles }: { roles: Role[] }) {
+  const [state, action, pending] = useActionState(inviteMember, undefined);
+  const [role, setRole] = useState<Role>("salesperson");
+  const [copied, setCopied] = useState(false);
+  const link = state?.link ? `${typeof window === "undefined" ? "" : window.location.origin}${state.link}` : null;
+
+  return (
+    <form action={action} className="space-y-4">
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Email">
+          <Input name="email" type="email" placeholder="name@studio.ae" required />
+        </Field>
+        <Field label="Role" hint={ROLE_DESCRIPTIONS[role]}>
+          <Select name="role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
+            {roles.map((r) => (
+              <option key={r} value={r}>
+                {ROLE_LABELS[r]}
+              </option>
+            ))}
+          </Select>
+        </Field>
+      </div>
+      {state?.error && <Alert kind="error">{state.error}</Alert>}
+      {state?.ok && link && (
+        <div className="space-y-2">
+          <Alert kind="ok">{state.ok}</Alert>
+          <div className="flex gap-2">
+            <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => {
+                navigator.clipboard.writeText(link);
+                setCopied(true);
+              }}
+            >
+              {copied ? "Copied" : "Copy"}
+            </Button>
+          </div>
+        </div>
+      )}
+      <Button type="submit" disabled={pending}>
+        {pending ? "Creating…" : "Create invitation"}
+      </Button>
+    </form>
+  );
+}

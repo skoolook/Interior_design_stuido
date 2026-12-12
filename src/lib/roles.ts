@@ -1,0 +1,53 @@
+import type { Role } from "@/db/schema";
+
+export const ROLE_LABELS: Record<Role, string> = {
+  owner: "Studio owner",
+  sales_manager: "Sales manager",
+  salesperson: "Salesperson",
+  surveyor: "Surveyor / site staff",
+  designer: "Designer",
+  estimator: "Estimator",
+  project_manager: "Project manager",
+  partner: "Partner (lead referrer)",
+};
+
+export const ROLE_DESCRIPTIONS: Record<Role, string> = {
+  owner: "Everything in the studio: team, branding, margins and discount approvals.",
+  sales_manager: "All leads and pipeline, assigns leads, approves quotations.",
+  salesperson: "Own leads, qualification calls, site surveys, proposals and negotiation.",
+  surveyor: "Site surveys and re-measures on assigned jobs only.",
+  designer: "Reviews and edits design options, layouts and materials.",
+  estimator: "Reviews bills of quantities, rates and quotations.",
+  project_manager: "Runs assigned jobs end to end; for freelance project managers working with the studio.",
+  partner: "Submits leads and sees only their own leads and commission.",
+};
+
+export const ASSIGNABLE_ROLES: Role[] = [
+  "owner",
+  "sales_manager",
+  "salesperson",
+  "surveyor",
+  "designer",
+  "estimator",
+  "project_manager",
+  "partner",
+];
+
+export type Permission = "manage_team" | "manage_settings" | "view_all_leads";
+
+const PERMISSIONS: Record<Permission, Role[]> = {
+  manage_team: ["owner", "sales_manager"],
+  manage_settings: ["owner"],
+  view_all_leads: ["owner", "sales_manager"],
+};
+
+export function can(role: Role, permission: Permission) {
+  return PERMISSIONS[permission].includes(role);
+}
+
+/** A sales manager can invite anyone except owners. */
+export function canAssignRole(actor: Role, target: Role) {
+  if (actor === "owner") return true;
+  if (actor === "sales_manager") return target !== "owner";
+  return false;
+}
