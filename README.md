@@ -44,7 +44,7 @@ npm run db:generate
 npm run db:migrate
 ```
 
-On Railway, migrations run automatically before each deploy.
+On Railway, the `web` service runs `npm run db:migrate` as its pre-deploy command, so migrations apply before each deploy. Build, start, pre-deploy and healthcheck settings live on the service in Railway, not in a file in this repo.
 
 ## Environment variables
 
