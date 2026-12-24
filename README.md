@@ -41,6 +41,12 @@ Eleven roles, from the owner to a referral partner (`src/lib/roles.ts`). Each op
 
 `/experience/plan` asks what kind of place it is, which rooms and partitions it needs, its size and its shape, and draws furnished 3D layouts from that (`src/lib/planner.ts`). It is a first layout, not a check of building or fire rules.
 
+## Ready sets
+
+**Experience centre, Ready sets** is the library in small pieces that every kind of space shares: 35 sets such as a manager's cabin, a meeting room, workstations, a reception, a TV wall, a room partition, booths and a kitchen. Each has its own types and numbers (people, desks, visitors, metres), three price levels and eight looks, and shows itself in 3D and on a plan with the floor it needs and a counted, priced list. It can open as a new room, join a room that exists where there is free floor, or go straight into a client's quotation, several times over. Inside a product category, the kinds at the top (corner desk, sit-stand desk) narrow the list.
+
+The sets are in `src/lib/sets.ts`. They are made of library products by code (`SET_CODES`), so a set shows only pieces the studio sells. The server builds the set again from the choices before it saves or prices anything.
+
 ## Marketplace
 
 `/market` is a public shop front for sellers' products, with a basket, orders and a desk for the operator. Rules are in `src/lib/marketplace.ts`, writes in `src/lib/marketplace-service.ts`. Buyers pay shops directly, and commission is recorded by hand. Sample shops show until the first real shop is approved.

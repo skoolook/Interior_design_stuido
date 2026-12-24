@@ -139,16 +139,16 @@ async function openQuote(tx: Tx, lead: typeof leads.$inferSelect, userId: string
  * Puts a room's lines into the lead's quotation: a new one, or the open one
  * while it is still being priced. The lead must already be locked.
  */
-export async function quoteFromRoom(tx: Tx, lead: typeof leads.$inferSelect, userId: string | null, roomName: string, lines: QuoteLineInput[]) {
+export async function quoteFromRoom(tx: Tx, lead: typeof leads.$inferSelect, userId: string | null, roomName: string, lines: QuoteLineInput[], source = "3D room") {
   const live = await liveQuote(tx, lead.id);
-  if (!live) return { id: await openQuote(tx, lead, userId, { brief: `From the 3D room "${roomName}"`, neededOn: null, lines }), added: true };
+  if (!live) return { id: await openQuote(tx, lead, userId, { brief: `From the ${source} "${roomName}"`, neededOn: null, lines }), added: true };
   if (!EDITABLE.includes(live.status)) return { id: live.id, added: false };
   // Lines typed in by the estimator stay; only this room's lines are replaced.
   await tx.delete(quotationLines).where(and(eq(quotationLines.quotationId, live.id), eq(quotationLines.room, roomName)));
   const [{ last }] = await tx.select({ last: sql<string | null>`max(${quotationLines.position})` }).from(quotationLines).where(eq(quotationLines.quotationId, live.id));
   if (lines.length) await tx.insert(quotationLines).values(lines.map((l, n) => ({ ...l, position: Number(last ?? -1) + 1 + n, quotationId: live.id })));
   await touch(tx, live.id, {});
-  await notify(tx, lead.studioId, [live.estimatorId], userId, { title: `${live.number} has new items`, detail: `From the 3D room "${roomName}"`, href: `/quotes/${live.id}` });
+  await notify(tx, lead.studioId, [live.estimatorId], userId, { title: `${live.number} has new items`, detail: `From the ${source} "${roomName}"`, href: `/quotes/${live.id}` });
   return { id: live.id, added: true };
 }
 

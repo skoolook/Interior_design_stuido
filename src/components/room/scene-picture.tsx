@@ -1,6 +1,54 @@
 import { footprint, outline, type RoomData } from "@/lib/cabinet";
 import type { Mat } from "@/lib/materials";
-import { SHAPES } from "@/lib/shapes";
+import { FIXED, farFirst } from "@/lib/drawing";
+import { SHAPES, type Prim } from "@/lib/shapes";
+
+/** Mixes a colour towards the shadow. */
+const shade = (hex: string, pct: number) => {
+  const v = hex.length === 4 ? hex.replace(/[0-9a-f]/gi, "$&$&") : hex;
+  return `#${[23, 19, 15].map((dark, i) => Math.round(parseInt(v.slice(1 + i * 2, 3 + i * 2), 16) * (1 - pct / 100) + (dark * pct) / 100).toString(16).padStart(2, "0")).join("")}`;
+};
+const turnedPrim = (p: Prim, w: number, d: number, turn: number): Prim => {
+  const [x, y, z] = p.at;
+  const [a, h, b] = p.size;
+  const quarter = ((Math.round(turn / 90) % 4) + 4) % 4;
+  return quarter === 0 ? p : quarter === 1 ? { ...p, at: [d - z - b, y, x], size: [b, h, a] } : quarter === 2 ? { ...p, at: [w - x - a, y, d - z - b] } : { ...p, at: [z, y, w - x - a], size: [b, h, a] };
+};
+
+/** The furniture of a small room as it really looks, drawn from the same shapes as the 3D view. In centimetres, to stay light. */
+export function SetPicture({ data, mats, className }: { data: RoomData; mats: Mat[]; className?: string }) {
+  const { w, d } = data.room;
+  const hex = (id: string | null | undefined, other: string) => { const c = mats.find((m) => m.id === id)?.colour; return c && /^#[0-9a-f]{6}$/i.test(c) ? c : other; };
+  const at = (x: number, y: number, z: number) => [Math.round((x - z) * 0.0866), Math.round((x + z) * 0.05 - y * 0.1)];
+  const face = (...c: [number, number, number][]) => `M${c.map((q) => at(...q).join(" ")).join("L")}z`;
+  const H = 2_600;
+  const wall = hex(data.walls, "#f2efe9");
+  const flat = (shape: string) => shape === "rug";
+  const items = [...data.items].sort((a, b) => Number(flat(b.shape)) - Number(flat(a.shape)) || a.x + a.z + a.y * 0.6 - (b.x + b.z + b.y * 0.6));
+  const drawn = items.map((i) => {
+    const shape = SHAPES[i.shape] ?? SHAPES.block;
+    const main = hex(i.finish, shape.colour);
+    const side = Math.abs(i.turn % 180) > 45 && Math.abs(i.turn % 180) < 135;
+    const [x0, z0] = [i.x - (side ? i.d : i.w) / 2, i.z - (side ? i.w : i.d) / 2];
+    return farFirst(shape.build(i.w, i.h, i.d).map((p) => turnedPrim(p, i.w, i.d, i.turn))).map((p) => {
+      const c = p.slot === "main" ? main : p.slot === "cushion" ? hex(i.extras?.cushion, shade(main, 6)) : p.slot === "second" ? hex(i.extras?.second, shade(main, 25)) : p.slot === "dark" || p.slot === "metal" ? hex(i.extras?.legs, FIXED[p.slot]) : FIXED[p.slot];
+      const [x, y, z] = [x0 + p.at[0], i.y + p.at[1], z0 + p.at[2]];
+      const [X, Y, Z] = [x + p.size[0], y + p.size[1], z + p.size[2]];
+      const o = p.slot === "glass" ? ' opacity=".35"' : "";
+      if (p.t !== "box") {
+        const [cx, top] = at((x + X) / 2, Y, (z + Z) / 2);
+        const [rx, h] = [Math.round((p.size[0] + p.size[2]) * 0.0306), Math.round(p.size[1] / 10)];
+        if (p.t === "ball") return `<ellipse cx="${cx}" cy="${top + h / 2}" rx="${rx * 0.82}" ry="${Math.max(h / 2, rx * 0.5)}" fill="${shade(c, 8)}"${o}/>`;
+        const ry = Math.round(rx * 0.577);
+        return `<path d="M${cx - rx} ${top}v${h}a${rx} ${ry} 0 0 0 ${rx * 2} 0v${-h}z" fill="${shade(c, 16)}"${o}/><ellipse cx="${cx}" cy="${top}" rx="${rx}" ry="${ry}" fill="${c}"${o}/>`;
+      }
+      return `<path d="${face([x, Y, z], [X, Y, z], [X, Y, Z], [x, Y, Z])}" fill="${c}"${o}/><path d="${face([x, y, Z], [X, y, Z], [X, Y, Z], [x, Y, Z])}" fill="${shade(c, 11)}"${o}/><path d="${face([X, y, z], [X, y, Z], [X, Y, Z], [X, Y, z])}" fill="${shade(c, 25)}"${o}/>`;
+    }).join("");
+  });
+  const back = `<path d="${face([0, 0, 0], [w, 0, 0], [w, H, 0], [0, H, 0])}" fill="${wall}"/><path d="${face([0, 0, 0], [0, 0, d], [0, H, d], [0, H, 0])}" fill="${shade(wall, 9)}"/><path d="${face([0, 0, 0], [w, 0, 0], [w, 0, d], [0, 0, d])}" fill="${hex(data.floor, "#d8d2c8")}"/>`;
+  // Every number and colour in it is worked out above, and only plain colour codes are let through.
+  return <svg aria-hidden viewBox={`${Math.round(-d * 0.0866) - 15} ${-H / 10 - 15} ${Math.round((w + d) * 0.0866) + 30} ${Math.round((w + d) * 0.05) + H / 10 + 30}`} className={`block w-full ${className ?? ""}`} strokeLinejoin="round" dangerouslySetInnerHTML={{ __html: back + drawn.join("") }} />;
+}
 
 /** A room at a glance: simple blocks from above and to the side. */
 export function ScenePicture({ data, mats, className }: { data: RoomData; mats: Mat[]; className?: string }) {

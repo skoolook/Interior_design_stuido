@@ -31,7 +31,7 @@ export default async function RoomPage({ params }: PageProps<"/experience/rooms/
   const quotes = SALES_DESK.includes(ctx.role) || can(ctx.role, "price_quotes");
   return (
     <>
-      <Link href="/experience" className="text-sm text-neutral-600 hover:text-neutral-900">← Experience centre</Link>
+      <div className="flex flex-wrap items-center justify-between gap-3"><Link href="/experience" className="text-sm text-neutral-600 hover:text-neutral-900">← Experience centre</Link>{!room.chosenAt && <Link href={`/experience/sets?room=${room.id}`} className="press rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-100">Add a ready set</Link>}</div>
       <div className="mt-3">
         {room.chosenAt && <div className="mb-4"><Alert kind="ok">{room.chosenBy} chose this room {timeAgo(room.chosenAt)}. It is kept as they saw it.</Alert></div>}
         <RoomStudio key={room.chosenAt ? "chosen" : "open"} view={view} data={room.data} name={room.name} categories={cats} alts={alts}

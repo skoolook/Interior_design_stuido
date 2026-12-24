@@ -73,6 +73,8 @@ export const SHAPES: Record<string, Shape> = {
   bench: s("Bench", "soft", "#a89f90", (w, h, d) => [...legs(w, d, h - 100, 40, "dark", 40), box(0, h - 100, 0, w, 100, d, "main", 35)]),
   banquette: s("Banquette", "soft", "#5f7a6d", (w, h, d) => {
     const n = Math.max(2, Math.round(w / 180));
+    // A deep one is two benches back to back.
+    if (d > 1_000) return [box(0, 0, 40, w, 100, d - 80, "dark"), box(0, 100, 0, w, 240, d, "main"), ...each(2, (k) => box(0, 340, k * (d / 2 + 90), w, 120, d / 2 - 90, "main", 40)), ...each(n, (i) => box((w / n) * i + 2, 340, d / 2 - 90, w / n - 4, h - 340, 180, "main", 30))];
     return [box(0, 0, 0, w, 100, d - 40, "dark"), box(0, 100, 0, w, 240, d, "main"), box(0, 340, d * 0.25, w, 120, d * 0.75, "main", 40), ...each(n, (i) => box((w / n) * i + 2, 340, 0, w / n - 4, h - 340, d * 0.25, "main", 30))];
   }),
   chair: s("Chair", "soft", "#b0a290", (w, h, d) => chair(w, h, d)),

@@ -16,6 +16,7 @@ import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { briefSchema, ratesSchema, roomSchema } from "@/lib/room-schema";
 import { spaceInfo, type Brief } from "@/lib/planner";
 import * as svc from "@/lib/room-service";
+import { choice, isSet, setInfo } from "@/lib/sets";
 import { PART_KINDS, type Part } from "@/lib/parts";
 import { can } from "@/lib/roles";
 import { askSuppliers } from "@/lib/supplier-link";
@@ -67,6 +68,28 @@ export async function createRoom(_: FormState, fd: FormData): Promise<FormState>
   });
   if ("error" in r) return r;
   redirect(`/experience/rooms/${r.value}`);
+}
+
+const chosenSet = z.object({ key: z.string().refine(isSet, "Choose a set again"), type: z.string().max(20), level: z.enum(LEVELS), look: z.enum(LOOK_KEYS), n: z.record(z.string().max(20), z.number().finite()) });
+/** A ready set: into a new room, into one that exists, or into the client's quotation. */
+export async function placeSet(_: FormState, fd: FormData): Promise<FormState> {
+  const intent = String(fd.get("intent"));
+  const r = await run(async (actor) => {
+    let raw: unknown = null;
+    try { raw = JSON.parse(String(fd.get("set")).slice(0, 2_000)); } catch { throw new ProcurementError("Choose the set again"); }
+    const v = chosenSet.parse(raw);
+    const set = { ...choice(v.key, v), look: v.look };
+    const name = text("a name", 120).parse(String(fd.get("name") ?? "").trim() || setInfo(v.key).label);
+    if (intent === "quote") return `/quotes/${await svc.quoteSet(actor, z.string().uuid("Choose the client first").parse(fd.get("leadId")), set, name, formInt("How many", 1, 200).parse(fd.get("copies")) ?? 1)}`;
+    if (intent === "add") {
+      const roomId = z.string().uuid("Choose the room first").parse(fd.get("roomId"));
+      await svc.addSet(actor, roomId, set);
+      return `/experience/rooms/${roomId}`;
+    }
+    return `/experience/rooms/${await svc.createRoom(actor, { name, leadId: maybeId.parse(fd.get("leadId")), scene: "empty", set })}`;
+  });
+  if ("error" in r) return r;
+  redirect(r.value);
 }
 
 /** Saved while people work, so it doesn't refresh the page. */

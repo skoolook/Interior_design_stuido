@@ -14,6 +14,7 @@ import { can } from "./roles";
 import { LEVELS, LOOKS, applyLook, finisher, type Alts, type Level, type LookKey } from "./levels";
 import { segmentInfo, type Segment } from "./segments";
 import { PART_FROM, partLook, type Part, type PartKind, type Parts } from "./parts";
+import { SET_CODES, SET_KEYS, addToRoom, choice, setInfo, setRoom, type Choice } from "./sets";
 import { NOT_PLACED, SHAPES } from "./shapes";
 import { goesWith } from "./suggest";
 import { leadFor, log, notify, onHand, ownLead, quoteFromRoom, type QuoteLineInput } from "./studio-service";
@@ -159,15 +160,22 @@ export async function photo(id: string) {
 
 export type Showcase = { id: string; name: string; category: string | null; description: string | null; image: string | null; shape: string; w: number; d: number; h: number; priceFils: number; unit: string; inStock: boolean; spec: string | null; brand: string | null };
 export const SHOW_PAGE = 24;
-export type Browse = { q?: string; category?: string; page?: number; id?: string; minFils?: number; maxFils?: number; stocked?: boolean; byPrice?: boolean; /** Leaves out what is sold by the metre, sheet or box. */ placeable?: boolean };
+export type Browse = { q?: string; category?: string; /** The first words of a name, such as "Corner desk". */ kind?: string; page?: number; id?: string; minFils?: number; maxFils?: number; stocked?: boolean; byPrice?: boolean; /** Leaves out what is sold by the metre, sheet or box. */ placeable?: boolean };
 const canPlace = sql`coalesce(${products.shape}, 'block') not in (${sql.join([...NOT_PLACED].map((s) => sql`${s}`), sql`, `)})`;
 const inStock = sql`(${products.reorderAt} is not null and (select coalesce(sum(m.quantity), 0) from stock_moves m where m.product_id = products.id) > 0)`;
+const kindOf = sql<string>`split_part(${products.name}, ',', 1)`;
+/** The different things in a category, such as corner desks and sit-stand desks, the most common first. */
+export async function kindsIn(studioId: string, category: string) {
+  const rows = await db.select({ name: kindOf, many: count(), fromFils: sql<string>`min(${products.priceFils})` }).from(products).where(and(eq(products.studioId, studioId), products.active, products.showcase, eq(products.category, category))).groupBy(kindOf).orderBy(desc(count()), kindOf).limit(41);
+  // A category where every product has a name of its own has no kinds.
+  return rows.length > 1 && rows.length <= 40 && rows.some((r) => r.many > 1) ? rows.map((r) => ({ ...r, fromFils: Number(r.fromFils) })) : [];
+}
 /** Only what a customer may see: no codes, costs or suppliers. */
 export async function browseProducts(studioId: string, f: Browse): Promise<{ rows: Showcase[]; more: boolean }> {
   const page = Math.max(1, Math.min(200, f.page ?? 1));
   const words = (f.q ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 6);
   const where = and(
-    eq(products.studioId, studioId), products.active, products.showcase, f.id ? eq(products.id, f.id) : undefined, f.category ? eq(products.category, f.category) : undefined,
+    eq(products.studioId, studioId), products.active, products.showcase, f.id ? eq(products.id, f.id) : undefined, f.category ? eq(products.category, f.category) : undefined, f.category && f.kind ? sql`${kindOf} = ${f.kind}` : undefined,
     f.minFils ? gte(products.priceFils, f.minFils) : undefined, f.maxFils ? lte(products.priceFils, f.maxFils) : undefined, f.stocked ? inStock : undefined,
     f.placeable ? canPlace : undefined,
     ...words.map((w) => sql`${products.search} like ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`),
@@ -333,13 +341,31 @@ export async function suggest(studioId: string, bought: { room: string; productI
 }
 
 /** The furniture the space planner works with, as this studio sells it. */
-export const plannerPieces = async (studioId: string) =>
-  (await db.select({ id: products.id, code: products.code, name: products.name, shape: products.shape, w: products.widthMm, d: products.depthMm, h: products.heightMm, priceFils: products.priceFils }).from(products).where(and(eq(products.studioId, studioId), products.active, inArray(products.code, PLANNER_CODES))))
+export const plannerPieces = (studioId: string) => piecesOf(studioId, PLANNER_CODES);
+const piecesOf = async (studioId: string, codes: string[]) =>
+  (await db.select({ id: products.id, code: products.code, name: products.name, shape: products.shape, w: products.widthMm, d: products.depthMm, h: products.heightMm, priceFils: products.priceFils }).from(products).where(and(eq(products.studioId, studioId), products.active, inArray(products.code, codes))))
     .map((p) => ({ ...p, code: p.code!, shape: p.shape ?? "block", w: p.w ?? 600, d: p.d ?? 600, h: p.h ?? 600 }));
 const latestRates = async (studioId: string) => (await db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, studioId)).orderBy(desc(rooms.createdAt)).limit(1))[0]?.rates ?? DEFAULT_RATES;
 /** Everything the planner needs to plan, draw and price in the browser. Selling prices only. */
-export async function plannerKit(studioId: string) {
-  const [mats, pieces, rates] = await Promise.all([listMaterials(studioId), plannerPieces(studioId), latestRates(studioId)]);
+export const plannerKit = (studioId: string) => kitOf(studioId, PLANNER_CODES);
+export type Kit = Awaited<ReturnType<typeof kitOf>>;
+/** The same for the ready sets. */
+export const setKit = (studioId: string) => kitOf(studioId, SET_CODES);
+/** Every ready set as people usually buy it, with its price. A studio that sells none of the pieces doesn't see it. */
+export function usualSets(kit: Kit) {
+  const byId: Mats = Object.fromEntries(kit.mats.map((m) => [m.id, m]));
+  const find = finisher(kit.mats);
+  return SET_KEYS.flatMap((key) => {
+    const plain = setRoom(choice(key), kit.pieces);
+    if (!plain.data.items.length) return [];
+    // A pale floor, so wooden furniture stands out in the small picture.
+    const data = { ...applyLook(plain.data, LOOKS.oak, "mid", find), floor: null };
+    const cheap = Object.keys(setInfo(key).types).map((type) => setRoom(choice(key, { type, level: "budget", n: Object.fromEntries(Object.entries(setInfo(key).asks).map(([k, a]) => [k, a.min])) }), kit.pieces).data).filter((d) => d.items.length).map((d) => priceRoom(d, byId, kit.rates, kit.prices).priceFils);
+    return [{ key, data, fromFils: Math.min(...cheap) }];
+  });
+}
+async function kitOf(studioId: string, codes: string[]) {
+  const [mats, pieces, rates] = await Promise.all([listMaterials(studioId), piecesOf(studioId, codes), latestRates(studioId)]);
   return { ...sellingRates(mats, rates), pieces: pieces.map(({ priceFils: _, ...p }) => (void _, p)), prices: Object.fromEntries(pieces.map((p) => [p.id, { costFils: 0, priceFils: p.priceFils }])) };
 }
 /** Furnished layouts for a kind of customer, at the size of their space, from the studio's own products and prices. */
@@ -389,7 +415,7 @@ function afterLast(d: RoomData, u: RoomData["units"][number]) {
   return row.length ? Math.max(...row.map((o) => o.x + o.w)) : freeX(d, u);
 }
 
-export async function createRoom(actor: Actor, input: { name: string; leadId: string | null; scene: SceneKey; brief?: Brief | null; productId?: string | null; finish?: string | null; extras?: RoomData["items"][number]["extras"]; look?: LookKey | null; level?: Level | null }) {
+export async function createRoom(actor: Actor, input: { name: string; leadId: string | null; scene: SceneKey; brief?: Brief | null; set?: Chosen | null; productId?: string | null; finish?: string | null; extras?: RoomData["items"][number]["extras"]; look?: LookKey | null; level?: Level | null }) {
   if (!canDesign(actor)) fail("Your role can't do that");
   const codes = [...new Set(SCENE_DATA[input.scene].items.map(([c]) => c))];
   const [mats, items, [last]] = await Promise.all([
@@ -397,8 +423,8 @@ export async function createRoom(actor: Actor, input: { name: string; leadId: st
     codes.length ? db.select().from(products).where(and(eq(products.studioId, actor.studioId), inArray(products.code, codes))) : [],
     db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, actor.studioId)).orderBy(desc(rooms.createdAt)).limit(1),
   ]);
-  const plain = input.brief ? planSpace(input.brief, await plannerPieces(actor.studioId)).data : buildScene(input.scene, mats, items);
-  const data = input.look ? applyLook(plain, LOOKS[input.look], input.level ?? "mid", finisher(mats)) : plain;
+  const plain = input.set ? await dressed(actor.studioId, input.set, mats) : input.brief ? planSpace(input.brief, await plannerPieces(actor.studioId)).data : buildScene(input.scene, mats, items);
+  const data = input.look && !input.set ? applyLook(plain, LOOKS[input.look], input.level ?? "mid", finisher(mats)) : plain;
   if (input.productId) {
     const { rows: [p] } = await browseProducts(actor.studioId, { id: input.productId });
     const own = (id: string | null | undefined) => (id && mats.some((m) => m.id === id) ? id : null);
@@ -414,6 +440,41 @@ export async function createRoom(actor: Actor, input: { name: string; leadId: st
     return row.id;
   });
 }
+
+/** A ready set with its colours. */
+export type Chosen = Choice & { look: LookKey };
+async function dressed(studioId: string, c: Chosen, mats: Mat[]): Promise<RoomData> {
+  const { data } = setRoom(c, await piecesOf(studioId, SET_CODES));
+  if (!data.items.length) fail("Your catalogue doesn't have the pieces of this set");
+  return mats.length ? applyLook(data, LOOKS[c.look], c.level, finisher(mats)) : data;
+}
+export async function addSet(actor: Actor, roomId: string, c: Chosen) {
+  if (!canDesign(actor)) fail("Your role can't do that");
+  const set = await dressed(actor.studioId, c, await listMaterials(actor.studioId));
+  await db.transaction(async (tx) => {
+    const { room } = await lockRoom(tx, actor, roomId);
+    if (room.chosenAt) fail("The client has chosen this room. Make a copy to change it.");
+    const { data, fits } = addToRoom(room.data, set);
+    if (!fits) fail("There isn't enough free floor in that room. Choose a smaller set, or make the room bigger first.");
+    if (data.items.length > 450) fail("That room is full");
+    await tx.update(rooms).set({ data, updatedAt: new Date(Math.max(Date.now(), room.updatedAt.getTime() + 1)) }).where(eq(rooms.id, roomId));
+  });
+}
+/** Puts a set straight into the client's quotation, as many times as they need it. */
+export async function quoteSet(actor: Actor, leadId: string, c: Chosen, name: string, copies: number) {
+  if (!SALES_DESK.includes(actor.role) && !can(actor.role, "price_quotes")) fail("Your role can't do that");
+  const data = await dressed(actor.studioId, c, await listMaterials(actor.studioId));
+  const rates = await latestRates(actor.studioId);
+  return db.transaction(async (tx) => {
+    const lead = await mine(tx, actor, leadId);
+    if (lead.stage === "lost") fail("This lead is marked as lost. Reopen it first.");
+    const lines = (await roomLines(tx, { studioId: actor.studioId, data, rates, name })).map((l) => ({ ...l, quantity: l.quantity * copies }));
+    const q = await quoteFromRoom(tx, lead, actor.userId, name, lines, "ready set");
+    if (!q.added) fail("This lead's quotation is already finished. Start a new version of it first.");
+    return q.id;
+  });
+}
+
 async function mine(tx: Tx, actor: Actor, leadId: string) {
   const lead = await leadFor(tx, actor, leadId);
   if (!can(actor.role, "view_all_quotes") && !ownLead(actor, lead)) fail("Lead not found");
@@ -538,7 +599,7 @@ export async function shareRoom(actor: Actor, id: string, on: boolean) {
 }
 
 /** Priced lines for the quotation, always from the studio's own rates. */
-async function roomLines(tx: Tx, room: typeof rooms.$inferSelect): Promise<QuoteLineInput[]> {
+async function roomLines(tx: Tx, room: { studioId: string; data: RoomData; rates: MakingRates; name: string }): Promise<QuoteLineInput[]> {
   const mats: Mats = Object.fromEntries((await listMaterials(room.studioId, [...usedMaterials(room.data)])).map((m) => [m.id, m]));
   const { lines } = priceRoom(room.data, mats, room.rates, await productPrices(tx, room.studioId, room.data));
   const trades = new Map((await tx.select({ id: products.id, trade: products.trade }).from(products).where(inArray(products.id, lines.map((l) => l.productId).filter((x): x is string => !!x).concat("00000000-0000-0000-0000-000000000000")))).map((p) => [p.id, p.trade]));

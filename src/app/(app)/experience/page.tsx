@@ -8,10 +8,11 @@ import { SCENES, type SceneKey } from "@/lib/library";
 import { moneyShort } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { byDepartment } from "@/lib/departments";
+import { SPACE_OF } from "@/lib/planner";
 import { can } from "@/lib/roles";
 import { SEGMENTS, SEGMENT_KEYS, segmentInfo } from "@/lib/segments";
 import { StandardPicks } from "@/components/standard-picks";
-import { browseProducts, buildScene, categories, listMaterials, listRooms, materialUse, standards, suggestRooms } from "@/lib/room-service";
+import { browseProducts, buildScene, categories, kindsIn, listMaterials, listRooms, materialUse, standards, suggestRooms } from "@/lib/room-service";
 import { designLeads, sceneProducts } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
 import { KIND_LABEL, availabilityText } from "@/lib/materials";
@@ -30,6 +31,7 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
   const sp = await searchParams;
   const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
   const [q, category, leadId] = [one("q"), one("category"), one("lead")];
+  const kind = category ? one("kind") : "";
   const page = Math.max(1, Number(one("page")) || 1);
   const min = Math.max(0, Number(one("min")) || 0);
   const max = Math.max(0, Number(one("max")) || 0);
@@ -37,11 +39,11 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
   const byPrice = one("sort") === "price";
   const looking = !!(q || category || min || max || stocked);
   const who = SEGMENT_KEYS.find((k) => k === one("for"));
-  const [cats, rooms, leads, found, mats, items, picks, layouts, popular] = await Promise.all([
-    categories(ctx.studio.id), looking ? [] : listRooms(actorOf(ctx)), looking ? [] : designLeads(ctx), looking ? browseProducts(ctx.studio.id, { q, category, page, minFils: min * 100, maxFils: max * 100, stocked, byPrice }) : { rows: [], more: false },
+  const [cats, rooms, leads, found, mats, items, picks, layouts, popular, kinds] = await Promise.all([
+    categories(ctx.studio.id), looking ? [] : listRooms(actorOf(ctx)), looking ? [] : designLeads(ctx), looking ? browseProducts(ctx.studio.id, { q, category, kind, page, minFils: min * 100, maxFils: max * 100, stocked, byPrice }) : { rows: [], more: false },
     looking ? [] : listMaterials(ctx.studio.id), looking ? [] : sceneProducts(ctx.studio.id),
-    looking ? (page === 1 && category && !q ? standards(ctx.studio.id, [category]) : []) : who ? standards(ctx.studio.id, segmentInfo(who).categories) : [],
-    looking || !who ? [] : suggestRooms(ctx.studio.id, who, segmentInfo(who).level), looking || !who ? null : materialUse(ctx.studio.id),
+    looking ? (page === 1 && category && !q && !kind ? standards(ctx.studio.id, [category]) : []) : who ? standards(ctx.studio.id, segmentInfo(who).categories) : [],
+    looking || !who ? [] : suggestRooms(ctx.studio.id, who, segmentInfo(who).level), looking || !who ? null : materialUse(ctx.studio.id), category ? kindsIn(ctx.studio.id, category) : [],
   ]);
   // Only what suits the chosen customer. A restaurant owner has no use for an office.
   const scenes: SceneKey[] = who ? [...segmentInfo(who).rooms, "empty"] : (Object.keys(SCENES) as SceneKey[]);
@@ -49,7 +51,7 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
   const suited = [...new Map(layouts.flatMap((l) => l.mats).map((m) => [m.id, m])).values()].filter((m) => m.status !== "unavailable").sort((a, b) => (popular?.get(b.id) ?? 0) - (popular?.get(a.id) ?? 0) || (b.left ?? 0) - (a.left ?? 0)).slice(0, 18);
   const departments = byDepartment(cats);
   const total = cats.reduce((s, c) => s + c.count, 0);
-  const link = (n: number) => `/experience?${new URLSearchParams({ ...(q && { q }), ...(category && { category }), ...(min && { min: String(min) }), ...(max && { max: String(max) }), ...(stocked && { stock: "1" }), ...(byPrice && { sort: "price" }), page: String(n) })}`;
+  const link = (n: number) => `/experience?${new URLSearchParams({ ...(q && { q }), ...(category && { category }), ...(kind && { kind }), ...(min && { min: String(min) }), ...(max && { max: String(max) }), ...(stocked && { stock: "1" }), ...(byPrice && { sort: "price" }), page: String(n) })}`;
 
   return (
     <>
@@ -75,6 +77,11 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
       {looking ? (
         <section aria-label="Products">
           <div className="mb-5 flex items-baseline justify-between gap-4"><h2 className="text-2xl font-semibold tracking-tight">{category || (q ? `Results for "${q}"` : "Matching products")}</h2><Link href="/experience" className={linkClass}>All categories</Link></div>
+          {kinds.length > 0 && (
+            <nav aria-label="Kinds" className="mb-6 flex flex-wrap gap-2">
+              {[{ name: "", many: 0 }, ...kinds].map((k) => <Link key={k.name} scroll={false} aria-current={k.name === kind || undefined} href={`/experience?${new URLSearchParams({ category, ...(k.name && { kind: k.name }) })}`} className={cx("press rounded-full border px-3.5 py-1.5 text-sm font-medium", k.name === kind ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white hover:bg-neutral-100")}>{k.name || "All"}{k.many > 1 && <span className={k.name === kind ? "text-neutral-300" : "text-neutral-600"}> {k.many}</span>}</Link>)}
+            </nav>
+          )}
           {picks.length > 0 && <div className="mb-10"><p className="mb-4 text-neutral-600">Start here: one standard choice at each price level.</p><StandardPicks rows={picks} bare /></div>}
           {found.rows.length === 0 ? <p className="text-neutral-600">Nothing matches. Try fewer words.</p> : (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 xl:grid-cols-4">
@@ -126,6 +133,11 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
               <span className="rounded-full bg-white px-5 py-2.5 text-sm font-medium text-neutral-900">Start planning</span>
             </Link>
           </section>
+
+          <Link href={`/experience/sets${who || leadId ? `?${new URLSearchParams({ ...(who && { for: SPACE_OF[who] }), ...(leadId && { lead: leadId }) })}` : ""}`} className="lift mb-12 flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-black/5 bg-white p-6 shadow-card sm:p-8">
+            <span><span className="block text-2xl font-semibold tracking-tight">Ready sets</span><span className="mt-1 block max-w-xl text-neutral-600">One part of a space at a time: a manager&apos;s cabin, a meeting room for ten, a reception, a TV wall, a partition, booths. Choose the type and the numbers.</span></span>
+            <span className="rounded-full bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white">See the sets</span>
+          </Link>
 
           <section aria-labelledby="start" className="mb-12">
             <h2 id="start" className="mb-1 text-2xl font-semibold tracking-tight">Start with one room</h2>

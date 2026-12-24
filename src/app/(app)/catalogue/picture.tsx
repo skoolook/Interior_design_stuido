@@ -1,5 +1,6 @@
 import type { Trade } from "@/db/schema";
-import { SHAPES, type Prim, type Slot } from "@/lib/shapes";
+import { FIXED, farFirst } from "@/lib/drawing";
+import { SHAPES, type Prim } from "@/lib/shapes";
 import { finishOf } from "@/lib/finish";
 import { cx } from "@/components/ui";
 import { swatch } from "@/components/room/swatch";
@@ -7,7 +8,6 @@ import { swatch } from "@/components/room/swatch";
 type P = { name: string; imageUrl: string | null; shape: string | null; trade?: Trade; widthMm: number | null; depthMm: number | null; heightMm: number | null };
 
 const SURFACE: Partial<Record<Trade, string>> = { stone_tile: "mat-marble", flooring: "mat-oak", partitions: "mat-fluted", soft_furnishings: "mat-linen", ceilings: "mat-terrazzo", painting: "mat-sage", lighting: "mat-brass", glass_metal: "mat-brass", sanitary: "mat-marble", demolition: "mat-clay" };
-const FIXED: Record<Exclude<Slot, "main" | "cushion" | "second">, string> = { dark: "#3a3a3c", metal: "#b3935a", white: "#f1efeb", glass: "#cfdde2", green: "#5f7a52", light: "#ffe6b8", screen: "#1b1c1f", wood: "#a67c52" };
 
 const at = (x: number, y: number, z: number) => [(x - z) * 0.866, (x + z) * 0.5 - y];
 const pts = (...c: [number, number, number][]) => c.map((q) => at(...q).map((n) => n.toFixed(0)).join(",")).join(" ");
@@ -35,31 +35,6 @@ function Solid({ p, colour }: { p: Prim; colour: string }) {
       <ellipse cx={cx0} cy={top} rx={rx} ry={ry} style={{ fill: colour }} />
     </g>
   );
-}
-
-/**
- * The order to paint in, far to near. One piece is behind another when it ends
- * before the other starts in any direction. Pieces that cut into each other have
- * no true order, so their middles decide.
- */
-function farFirst(prims: Prim[]) {
-  const key = (p: Prim) => p.at[0] + p.size[0] / 2 + p.at[1] + p.size[1] / 2 + p.at[2] + p.size[2] / 2;
-  const behind = (a: Prim, b: Prim) => {
-    let [yes, no] = [0, 0];
-    for (const i of [0, 1, 2]) {
-      const slack = Math.min(a.size[i], b.size[i]) * 0.35;
-      if (a.at[i] + a.size[i] <= b.at[i] + slack) yes++;
-      if (b.at[i] + b.size[i] <= a.at[i] + slack) no++;
-    }
-    return yes && !no;
-  };
-  const left = [...prims].sort((a, b) => key(a) - key(b));
-  const out: Prim[] = [];
-  while (left.length) {
-    const n = left.findIndex((p) => !left.some((o) => o !== p && behind(o, p)));
-    out.push(...left.splice(Math.max(0, n), 1));
-  }
-  return out;
 }
 
 /** The product's photo, a drawing to scale from its size, or the material itself. */

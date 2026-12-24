@@ -204,9 +204,9 @@ function divide(b: Brief): Split {
 // Furnishing ------------------------------------------------------------------------
 
 type Turn = number;
-type Bit = [codes: string | string[], u: number, v: number, turn?: Turn, y?: number];
+export type Bit = [codes: string | string[], u: number, v: number, turn?: Turn, y?: number];
 /** A group that belongs together, measured from its back left corner. */
-type Group = { w: number; d: number; bits: Bit[] };
+export type Group = { w: number; d: number; bits: Bit[] };
 type Face = { x: number; z: number; len: number; turn: 0 | 90 | -90 | 180 };
 type Out = { p: Piece; x: number; z: number; turn: number; y?: number };
 /** Turned like the furniture: 0 looks to the front, 90 to the right. */
@@ -300,8 +300,10 @@ class Floor {
   }
 }
 
+/** Finds the first of these codes that the studio sells. */
+export type Shelf = { piece: (...codes: string[]) => Piece | undefined };
 /** A table with chairs around it. */
-function dining(f: Floor, table: string[], chair: string[], perSide: number, ends = false): Group {
+export function dining(f: Shelf, table: string[], chair: string[], perSide: number, ends = false): Group {
   const [t, c] = [f.piece(...table), f.piece(...chair)];
   if (!t) return { w: 1, d: 1, bits: [] };
   const [cw, cd] = [c?.w ?? 500, c?.d ?? 550];
@@ -316,7 +318,7 @@ function dining(f: Floor, table: string[], chair: string[], perSide: number, end
   ] };
 }
 /** A round table with chairs in a ring. */
-function round(f: Floor, table: string[], chair: string[], seats: number): Group {
+export function round(f: Shelf, table: string[], chair: string[], seats: number): Group {
   const [t, c] = [f.piece(...table), f.piece(...chair)];
   if (!t) return { w: 1, d: 1, bits: [] };
   const r = t.w / 2 + (c?.d ?? 550) / 2 - 130;
@@ -726,8 +728,8 @@ export function planSpace(b: Brief, pieces: Piece[]): Plan {
 // What the plan gives ------------------------------------------------------------------
 
 /** People who can sit, by kind of piece. */
-export const seatsOf = (i: Pick<Item, "shape" | "w">) =>
-  ["chair", "tub_chair", "office_chair", "stool", "armchair", "salon_chair", "recliner"].includes(i.shape) ? 1 : ["banquette", "majlis", "bench"].includes(i.shape) ? Math.max(1, Math.floor(i.w / 600)) : i.shape === "sofa" ? Math.max(1, Math.round((i.w - 300) / 700)) : 0;
+export const seatsOf = (i: Pick<Item, "shape" | "w" | "d">) =>
+  ["chair", "tub_chair", "office_chair", "stool", "armchair", "salon_chair", "recliner"].includes(i.shape) ? 1 : ["banquette", "majlis", "bench"].includes(i.shape) ? Math.max(1, Math.floor(i.w / 600)) * (i.shape === "banquette" && i.d > 1_000 ? 2 : 1) : i.shape === "sofa" ? Math.max(1, Math.round((i.w - 300) / 700)) : 0;
 export type Facts = { sqm: number; mainSqm: number; seats: number; perSeat: number | null; zones: { name: string; sqm: number; seats: number }[]; free: number };
 export function planFacts(d: RoomData): Facts {
   const sqm = roomArea(d.room);
