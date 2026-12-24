@@ -6,7 +6,11 @@ import { clients, leads, purchaseOrders, suppliers } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { visibleLeads } from "@/lib/lead-data";
 import { STAGE_LABEL } from "@/lib/leads";
-import { PO_STATUS_LABEL } from "@/lib/procurement";
+import { PO_STATUS_LABEL, moneyShort } from "@/lib/procurement";
+import { QUOTE_STATUS_LABEL } from "@/lib/quotes";
+import { findProducts, listQuotes } from "@/lib/studio-data";
+import { actorOf } from "@/lib/procurement-data";
+import { listRooms } from "@/lib/room-service";
 import { can } from "@/lib/roles";
 
 export type SearchHit = { kind: string; title: string; detail: string; href: string };
@@ -18,7 +22,7 @@ export async function search(query: string): Promise<SearchHit[]> {
   if (text.length < 2 || ctx.role === "partner") return [];
   const like = `%${text.replace(/[\\%_]/g, "\\$&")}%`;
   const studioId = ctx.studio.id;
-  const [leadRows, orderRows, supplierRows] = await Promise.all([
+  const [leadRows, orderRows, supplierRows, quoteRows, productRows, roomRows] = await Promise.all([
     db
       .select({ id: leads.id, title: leads.title, client: clients.name, stage: leads.stage })
       .from(leads)
@@ -42,10 +46,22 @@ export async function search(query: string): Promise<SearchHit[]> {
           .where(and(eq(suppliers.studioId, studioId), ilike(suppliers.name, like)))
           .limit(4)
       : [],
+    listQuotes(ctx),
+    can(ctx.role, "view_catalogue") ? findProducts(studioId, { q: text, limit: 5 }) : { rows: [] },
+    can(ctx.role, "view_catalogue") ? listRooms(actorOf(ctx)) : [],
   ]);
   return [
     ...leadRows.map((l) => ({ kind: "Lead", title: l.title, detail: STAGE_LABEL[l.stage], href: `/leads/${l.id}` })),
     ...orderRows.map((o) => ({ kind: "Order", title: `${o.number}, ${o.supplier}`, detail: PO_STATUS_LABEL[o.status], href: `/procurement/orders/${o.id}` })),
+    ...quoteRows
+      .filter((q) => `${q.number} ${q.client} ${q.title}`.toLowerCase().includes(text.toLowerCase()))
+      .slice(0, 5)
+      .map((q) => ({ kind: "Quote", title: `${q.number}, ${q.client}`, detail: QUOTE_STATUS_LABEL[q.status], href: `/quotes/${q.id}` })),
+    ...roomRows
+      .filter((r) => `${r.name} ${r.lead ?? ""}`.toLowerCase().includes(text.toLowerCase()))
+      .slice(0, 4)
+      .map((r) => ({ kind: "3D room", title: r.name, detail: r.lead ?? "No client yet", href: `/experience/rooms/${r.id}` })),
+    ...productRows.rows.map((p) => ({ kind: "Product", title: p.name, detail: moneyShort(p.priceFils), href: `/catalogue/${p.id}` })),
     ...supplierRows.map((s) => ({ kind: "Supplier", title: s.name, detail: s.contact ?? "", href: `/procurement/suppliers/${s.id}` })),
   ];
 }

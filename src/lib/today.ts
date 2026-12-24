@@ -1,12 +1,12 @@
 /** What one person should do next, most pressing first. No database, so it can be unit-tested. */
 import { aed, isOverdue, SELLING_ROLES, timeAgo } from "./leads";
-import type { LeadStage, PoStatus, Role } from "@/db/schema";
+import type { LeadStage, PoStatus, QuotationStatus, Role } from "@/db/schema";
 import { can } from "./roles";
 import { addDays, dayText, money, moneyShort } from "./procurement";
 
 export type Task = {
   key: string;
-  kind: "call" | "chase" | "receive" | "approve" | "send" | "review" | "pay";
+  kind: "call" | "chase" | "receive" | "approve" | "send" | "review" | "pay" | "price" | "deliver" | "todo" | "unblock";
   title: string;
   detail: string;
   href: string;
@@ -22,6 +22,10 @@ type LeadIn = {
 type OrderIn = { id: string; number: string; supplier: string; status: PoStatus; netFils: number; open: boolean; due: string | null; daysLate: number };
 type BillIn = { id: string; poId: string; invoiceNo: string; supplier: string; status: string; dueOn: string | null; netFils: number; vatFils: number; findings: { level: string; text: string }[] };
 
+type QuoteIn = { id: string; number: string; client: string; status: QuotationStatus; estimatorId: string | null; leadOwnerId: string | null; neededOn: string | null };
+type TodoIn = { id: string; title: string; note: string | null; kind: "task" | "follow_up"; dueOn: string | null; quotationId: string | null; leadId: string | null; job: string | null; phone: string | null; maker: string | null };
+type JobIn = { id: string; title: string; steps: { id: string; name: string; dueOn: string; progress: number; blocker: string | null }[] };
+
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
 
 export function tasksFor(i: {
@@ -30,6 +34,9 @@ export function tasksFor(i: {
   leads: LeadIn[];
   orders: OrderIn[];
   bills: BillIn[];
+  quotes?: QuoteIn[];
+  todos?: TodoIn[];
+  jobs?: JobIn[];
   today: string;
 }): Task[] {
   const { me } = i;
@@ -67,6 +74,32 @@ export function tasksFor(i: {
         out.push({ key: `bill-${b.id}`, kind: "approve", late, href: `/procurement/orders/${b.poId}#invoices`, title: `Approve bill ${b.invoiceNo}`, detail: `${b.supplier} · passed every check` });
       else if (b.dueOn && b.dueOn <= addDays(i.today, 7))
         out.push({ key: `pay-${b.id}`, kind: "pay", late, href: `/procurement/orders/${b.poId}#invoices`, title: `Pay ${b.supplier}`, detail: `${money(b.netFils + b.vatFils)} · due ${dayText(b.dueOn)}` });
+    }
+  for (const q of i.quotes ?? []) {
+    const href = `/quotes/${q.id}`;
+    if ((q.status === "requested" || q.status === "pricing") && can(me.role, "price_quotes") && (q.estimatorId === me.id || !q.estimatorId))
+      out.push({ key: `price-${q.id}`, kind: "price", late: !!q.neededOn && q.neededOn < i.today, href, title: `Price ${q.number}`, detail: [q.client, q.neededOn && `needed ${dayText(q.neededOn)}`].filter(Boolean).join(" · ") });
+    if (q.status === "review" && can(me.role, "approve_spend"))
+      out.push({ key: `quote-${q.id}`, kind: "approve", late: false, href, title: `Approve ${q.number}`, detail: `${q.client} · below your minimum margin` });
+    if (q.status === "ready" && SELLING_ROLES.includes(me.role) && (q.leadOwnerId === me.id || !q.leadOwnerId))
+      out.push({ key: `deliver-${q.id}`, kind: "deliver", late: false, href, title: `Send ${q.number} to ${q.client}`, detail: "Priced and ready" });
+  }
+  for (const t of i.todos ?? [])
+    out.push({
+      key: `todo-${t.id}`, kind: "todo", late: !!t.dueOn && t.dueOn < i.today, title: t.title,
+      href: t.quotationId ? `/quotes/${t.quotationId}` : "/tasks",
+      phone: t.kind === "follow_up" ? (t.phone ?? undefined) : undefined,
+      detail: [t.job ?? t.note, t.dueOn && t.dueOn !== i.today && `due ${dayText(t.dueOn)}`, t.maker && `from ${t.maker}`].filter(Boolean).join(" · "),
+    });
+  if (can(me.role, "receive_goods"))
+    for (const j of i.jobs ?? []) {
+      const s = j.steps.find((x) => x.progress < 100 && (x.blocker || x.dueOn < i.today));
+      if (!s) continue;
+      out.push(
+        s.blocker
+          ? { key: `unblock-${s.id}`, kind: "unblock", late: true, href: `/projects/${j.id}`, title: `Clear the way: ${j.title}`, detail: `${s.name}: ${s.blocker}` }
+          : { key: `step-${s.id}`, kind: "unblock", late: true, href: `/projects/${j.id}`, title: `Update ${j.title}`, detail: `${s.name} was due ${dayText(s.dueOn)}, ${s.progress}% done` },
+      );
     }
   // Array.sort keeps the order above within each group.
   return out.sort((a, b) => Number(b.late) - Number(a.late));

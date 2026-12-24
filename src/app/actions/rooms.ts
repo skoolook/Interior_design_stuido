@@ -1,0 +1,135 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { requireStudio } from "@/lib/auth";
+import type { MakingRates, RoomData } from "@/lib/cabinet";
+import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
+import { formAmount, formInt } from "@/lib/form-values";
+import { SCENES, type SceneKey } from "@/lib/library";
+import { AVAILABILITY, MATERIAL_KINDS, PATTERNS, STARTER_MATERIALS, readMaterials } from "@/lib/materials";
+import { actorOf } from "@/lib/procurement-data";
+import { ProcurementError, type Actor } from "@/lib/procurement-service";
+import { ratesSchema, roomSchema } from "@/lib/room-schema";
+import * as svc from "@/lib/room-service";
+import type { FormState } from "./auth";
+
+const id = z.string().uuid("Something went wrong. Reload the page and try again.");
+const maybeId = z.union([z.literal(""), z.null(), z.undefined(), id]).transform((v) => v || null);
+const text = (label: string, max = 200) => z.string({ error: `Enter ${label}` }).trim().min(1, `Enter ${label}`).max(max, "That text is too long");
+
+async function caught<T>(work: () => Promise<T>): Promise<{ value: T } | { error: string }> {
+  try {
+    return { value: await work() };
+  } catch (e) {
+    if (e instanceof ProcurementError) return { error: e.message };
+    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    throw e;
+  }
+}
+async function run<T>(work: (actor: Actor) => Promise<T>) {
+  const actor = actorOf(await requireStudio());
+  const r = await caught(() => work(actor));
+  if ("value" in r) revalidatePath("/", "layout");
+  return r;
+}
+
+export async function createRoom(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await run((actor) =>
+    svc.createRoom(actor, {
+      name: text("a name", 120).parse(fd.get("name") || SCENES[(fd.get("scene") as SceneKey) ?? "empty"]?.label),
+      leadId: maybeId.parse(fd.get("leadId")),
+      scene: z.enum(Object.keys(SCENES) as [SceneKey, ...SceneKey[]]).parse(fd.get("scene")),
+      productId: maybeId.parse(fd.get("productId")),
+    }),
+  );
+  if ("error" in r) return r;
+  redirect(`/experience/rooms/${r.value}`);
+}
+
+/** Saved while people work, so it doesn't refresh the page. */
+export async function saveRoom(roomId: string, seen: string, input: { name: string; data: RoomData; rates?: MakingRates }) {
+  const actor = actorOf(await requireStudio());
+  const r = await caught(() =>
+    svc.saveRoom(actor, id.parse(roomId), String(seen), { name: text("a name", 120).parse(input.name), data: roomSchema.parse(input.data), ...(input.rates && { rates: ratesSchema.parse(input.rates) }) }),
+  );
+  return "error" in r ? r : { seen: r.value };
+}
+export async function roomAction(_: FormState, fd: FormData): Promise<FormState> {
+  const roomId = id.parse(fd.get("id"));
+  const intent = String(fd.get("intent"));
+  const r = await run(async (actor): Promise<string | null> => {
+    if (intent === "share" || intent === "unshare") await svc.shareRoom(actor, roomId, intent === "share");
+    else if (intent === "copy") return `/experience/rooms/${await svc.copyRoom(actor, roomId)}`;
+    else if (intent === "quote") return `/quotes/${await svc.quoteRoom(actor, roomId)}`;
+    else if (intent === "lead") await svc.setRoomLead(actor, roomId, maybeId.parse(fd.get("leadId")));
+    else if (intent === "delete") {
+      await svc.deleteRoom(actor, roomId);
+      return "/experience";
+    }
+    return null;
+  });
+  if ("error" in r) return r;
+  if (r.value) redirect(r.value);
+  return { ok: "Done" };
+}
+
+export async function browseProducts(f: { q?: string; category?: string; page?: number }, token?: string) {
+  const studioId = token ? (await svc.roomByToken(String(token)))?.studioId : (await requireStudio()).studio.id;
+  if (!studioId) return { rows: [], more: false };
+  return svc.browseProducts(studioId, { q: String(f.q ?? "").slice(0, 100), category: f.category ? String(f.category).slice(0, 100) : undefined, page: Number(f.page) || 1 });
+}
+export async function openedRoom(token: string) {
+  await svc.roomOpened(String(token));
+}
+export async function chooseRoom(token: string, name: string, data: RoomData): Promise<{ error?: string }> {
+  const r = await caught(() => svc.chooseRoom(String(token), { name: text("your name", 120).parse(name), data: roomSchema.parse(data) }));
+  if ("error" in r) return r;
+  revalidatePath(`/room/${token}`);
+  return {};
+}
+
+// Materials -----------------------------------------------------------------------
+
+export async function saveMaterial(_: FormState, fd: FormData): Promise<FormState> {
+  const materialId = maybeId.parse(fd.get("id"));
+  const r = await run((actor) =>
+    svc.saveMaterial(actor, materialId, {
+      vendor: text("the vendor", 100).parse(fd.get("vendor")), code: text("the code", 60).parse(fd.get("code")), name: text("a name").parse(fd.get("name")),
+      kind: z.enum(MATERIAL_KINDS).parse(fd.get("kind")), pattern: z.enum(PATTERNS).parse(fd.get("pattern")), colour: z.string().regex(/^#[0-9a-f]{6}$/i, "Choose a colour").parse(fd.get("colour")),
+      sheetL: formInt("Sheet length", 100, 10_000).parse(fd.get("sheetL")), sheetW: formInt("Sheet width", 100, 10_000).parse(fd.get("sheetW")),
+      costFils: formAmount("Cost").parse(fd.get("costFils")) ?? 0, upliftPct: formInt("The addition", 0, 500).parse(fd.get("upliftPct")) ?? 0,
+      status: z.enum(AVAILABILITY).parse(fd.get("status")), leadDays: formInt("Days to order", 0, 365).parse(fd.get("leadDays")), active: fd.get("intent") !== "retire",
+    }),
+  );
+  return "error" in r ? r : { ok: "Saved" };
+}
+export async function importMaterials(_: FormState, fd: FormData): Promise<FormState> {
+  const file = fd.get("file");
+  if (!(file instanceof File) || file.size === 0) return { error: "Choose a file" };
+  if (file.size > 3_000_000) return { error: "Files can be up to 3 MB. Split the list by vendor." };
+  const { items, errors } = readMaterials(await file.text());
+  const r = await run((actor) => svc.importMaterials(actor, items));
+  if ("error" in r) return r;
+  const skipped = errors.length ? ` ${errors.length} skipped. ${errors.slice(0, 5).join(". ")}` : "";
+  return items.length ? { ok: `${r.value} materials added or updated.${skipped}` } : { error: errors.slice(0, 5).join(". ") || "The file is empty" };
+}
+export async function addStarterMaterials(): Promise<FormState> {
+  const r = await run((actor) => svc.importMaterials(actor, STARTER_MATERIALS));
+  return "error" in r ? r : { ok: `${r.value} materials added` };
+}
+export async function addPhoto(_: FormState, fd: FormData): Promise<FormState> {
+  const file = fd.get("file");
+  if (!(file instanceof File)) return { error: "Choose a photo" };
+  if (isDemo((await requireStudio()).user.email)) return { error: DEMO_LIMIT };
+  const r = await run(async (actor) => {
+    const productId = maybeId.parse(fd.get("productId"));
+    await svc.addPhoto(actor, productId ? { productId } : { materialId: id.parse(fd.get("materialId")) }, Buffer.from(await file.arrayBuffer()));
+  });
+  return "error" in r ? r : { ok: "Photo added" };
+}
+export async function removePhoto(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await run((actor) => svc.removePhoto(actor, id.parse(fd.get("id"))));
+  return "error" in r ? r : { ok: "Photo removed" };
+}

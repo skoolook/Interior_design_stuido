@@ -50,6 +50,20 @@
       "when": 1798115531333,
       "tag": "0006_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1798116157498,
+      "tag": "0007_studio_flow",
+      "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1798117285877,
+      "tag": "0008_experience_centre",
+      "breakpoints": true
     }
   ]
 }

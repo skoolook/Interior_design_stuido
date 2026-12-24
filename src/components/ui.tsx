@@ -73,7 +73,7 @@ export function Alert({ kind, children }: { kind: "error" | "ok"; children: Reac
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4">
+    <div className="mb-8 flex flex-wrap items-end justify-between gap-4 md:pr-6 xl:pr-0">
       <div>
         <h1 className="text-3xl font-semibold tracking-tight text-neutral-900 md:text-4xl">{title}</h1>
         {description && <p className="mt-2 text-neutral-600">{description}</p>}

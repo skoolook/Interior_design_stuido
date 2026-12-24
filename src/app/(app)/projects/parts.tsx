@@ -1,0 +1,63 @@
+import type { Health } from "@/lib/execution";
+import { daysBetween, dayText } from "@/lib/procurement";
+import type { JobRow } from "@/lib/studio-data";
+import { cx } from "@/components/ui";
+import { Tag } from "../leads/badges";
+
+export function HealthTag({ health }: { health: Health | null }) {
+  if (!health) return <Tag>No programme</Tag>;
+  if (health.state === "done") return <Tag tone="solid">Finished</Tag>;
+  if (health.state === "late") return <Tag tone="red">{health.daysLate} {health.daysLate === 1 ? "day" : "days"} late</Tag>;
+  if (health.state === "risk") return <Tag tone="amber">{health.blocked.length ? "Held up" : "Behind plan"}</Tag>;
+  return <Tag tone="outline">On track</Tag>;
+}
+
+/** Progress, with a mark where the job should be by today. */
+export function ProgressBar({ health }: { health: Health }) {
+  return (
+    <span role="img" aria-label={`${health.progress}% done, ${health.planned}% planned`} className="relative block h-2 rounded-full bg-neutral-200">
+      <span className={cx("grow-x block h-2 rounded-full", health.state === "late" ? "bg-red-700" : "bg-neutral-900")} style={{ width: `${health.progress}%` }} />
+      {health.state !== "done" && <span className="absolute -top-1 h-4 w-0.5 rounded bg-neutral-500" style={{ left: `${Math.min(99.5, health.planned)}%` }} />}
+    </span>
+  );
+}
+
+/** The programme as bars on a calendar. */
+export function Timeline({ steps, health, today }: { steps: JobRow["steps"]; health: Health; today: string }) {
+  const span = daysBetween(health.startOn, health.endOn) + 1;
+  const at = (day: string) => (daysBetween(health.startOn, day) / span) * 100;
+  const marker = today >= health.startOn && today <= health.endOn;
+  return (
+    <div className="overflow-x-auto p-5" tabIndex={0} role="region" aria-label="Timeline">
+      <div className="min-w-[34rem]">
+        <div className="mb-3 flex justify-between pl-52 text-xs text-neutral-600"><span>{dayText(health.startOn)}</span><span>{dayText(health.endOn)}</span></div>
+        <div className="relative">
+          {marker && (
+            <div aria-hidden className="pointer-events-none absolute inset-y-0 left-52 right-0">
+              <span className="absolute inset-y-0 w-px bg-red-700" style={{ left: `${at(today)}%` }} />
+            </div>
+          )}
+          <ul className="space-y-3">
+            {steps.map((s) => {
+              const late = s.progress < 100 && s.dueOn < today;
+              return (
+                <li key={s.id} className="grid grid-cols-[12rem_1fr] items-center gap-4 text-sm">
+                  <span className="truncate" title={s.name}>{s.name}</span>
+                  <span className="relative block h-7">
+                    <span
+                      className={cx("absolute inset-y-0 overflow-hidden rounded-lg", late ? "bg-red-100" : "bg-neutral-200")}
+                      style={{ left: `${at(s.startOn)}%`, width: `${((daysBetween(s.startOn, s.dueOn) + 1) / span) * 100}%` }}
+                      title={`${dayText(s.startOn)} to ${dayText(s.dueOn)}, ${s.progress}%`}
+                    >
+                      <span className={cx("grow-x block h-full", late ? "bg-red-700" : "bg-neutral-900")} style={{ width: `${s.progress}%` }} />
+                    </span>
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+      </div>
+    </div>
+  );
+}

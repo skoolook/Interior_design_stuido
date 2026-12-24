@@ -3,6 +3,7 @@ import { requireStudio } from "@/lib/auth";
 import { SELLING_ROLES } from "@/lib/leads";
 import { ROLE_LABELS, can } from "@/lib/roles";
 import { Logo } from "@/components/ui";
+import { Live } from "./live";
 import { Nav, SearchButton, TabBar, type NavItem } from "./nav";
 import { Search } from "./search";
 
@@ -14,7 +15,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       ? [{ href: "/referrals", label: "My referrals" }]
       : [
           { href: "/dashboard", label: "Dashboard" },
-          { href: "/leads", label: "Leads" },
+          ...(can(role, "approve_spend") ? [{ href: "/overview", label: "Owner view" }] : []),
+          ...(role === "surveyor" ? [] : [{ href: "/leads", label: "Leads" }]),
+          ...(can(role, "view_catalogue") ? [{ href: "/quotes", label: "Quotations" }] : []),
+          { href: "/tasks", label: "Tasks" },
+          { href: "/projects", label: "Projects" },
+          ...(can(role, "view_catalogue") ? [{ href: "/experience", label: "Experience centre" }, { href: "/catalogue", label: "Catalogue" }, { href: "/materials", label: "Materials" }] : []),
           ...(can(role, "view_procurement") ? [{ href: "/procurement", label: "Procurement" }] : []),
           ...(can(role, "approve_spend") ? [{ href: "/accounts", label: "Accounts" }] : []),
           { href: "/team", label: "Team" },
@@ -79,12 +85,17 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-black/5 bg-white/80 px-4 py-2.5 backdrop-blur-xl md:hidden">
           <Logo />
-          <span className="max-w-[50%] truncate text-sm text-neutral-600">{studio.name}</span>
+          <span className="mr-12 max-w-[40%] truncate text-sm text-neutral-600">{studio.name}</span>
         </header>
-        <main id="main" className="mx-auto max-w-6xl px-4 pb-32 pt-8 md:px-10 md:py-12">{children}</main>
+        <main id="main" className="mx-auto max-w-6xl has-[.room-stage]:max-w-[110rem] px-4 pb-32 pt-8 md:px-10 md:py-12">{children}</main>
       </div>
       <TabBar items={items} search={role !== "partner"} />
-      {role !== "partner" && <Search pages={pages} />}
+      {role !== "partner" && (
+        <>
+          <Search pages={pages} />
+          <Live />
+        </>
+      )}
     </div>
   );
 }

@@ -295,3 +295,8 @@
     background: white;
   }
 }
+
+/* The 3D room filling the screen in front of a client. */
+.room-stage:fullscreen { background: var(--color-neutral-100); padding: 1rem; height: 100vh; }
+.room-stage:fullscreen > * { height: calc(100vh - 2rem); max-height: none; }
+@media print { .room-stage { display: none; } }

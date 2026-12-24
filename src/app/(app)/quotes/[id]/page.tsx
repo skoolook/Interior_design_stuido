@@ -1,0 +1,149 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { reviewQuote, reviseQuote, sendQuote } from "@/app/actions/studio";
+import { requireStudio } from "@/lib/auth";
+import { PROJECT_TYPE_LABEL, SCOPE_LABEL, SELLING_ROLES, aed, timeAgo } from "@/lib/leads";
+import { dayText, lineTotal, money, moneyShort, qtyText, today } from "@/lib/procurement";
+import { EDITABLE, byRoom } from "@/lib/quotes";
+import { can } from "@/lib/roles";
+import { getQuote } from "@/lib/studio-data";
+import { ActionForm } from "@/components/action-form";
+import { CopyLink } from "@/components/copy-link";
+import { Material } from "@/components/material";
+import { Alert, Card, Field, Input } from "@/components/ui";
+import { Tag } from "../../leads/badges";
+import { linkClass } from "../../procurement/parts";
+import { QuoteTag, QuoteTrack } from "../parts";
+import { QuoteEditor } from "./editor";
+
+export const metadata: Metadata = { title: "Quotation" };
+
+export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
+  const ctx = await requireStudio();
+  const data = await getQuote(ctx, (await params).id);
+  if (!data) notFound();
+  const { quote: q, lead, client, lines, totals, versions } = data;
+  const price = can(ctx.role, "price_quotes");
+  const costs = can(ctx.role, "view_costs");
+  const sells = SELLING_ROLES.includes(ctx.role);
+  const editing = price && EDITABLE.includes(q.status);
+  const phone = client.phone?.replace(/[^0-9]/g, "");
+  const message = encodeURIComponent(`Hello ${client.name}, here is your quotation ${q.number} from ${ctx.studio.name}: `);
+
+  return (
+    <>
+      <Link href="/quotes" className="text-sm text-neutral-600 hover:text-neutral-900">← Quotations</Link>
+      <Material id={lead.id} className="mt-3 h-20 rounded-3xl sm:h-28" />
+      <div className="mb-6 mt-5 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{lead.title}</h1>
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
+            {q.number}, version {q.version} <QuoteTag status={q.status} />
+            {versions.filter((v) => v.id !== q.id).map((v) => <Link key={v.id} className={linkClass} href={`/quotes/${v.id}`}>Version {v.version}</Link>)}
+          </p>
+        </div>
+        <p className="sm:text-right"><span className="block text-3xl font-semibold tracking-tight tabular-nums">{moneyShort(totals.netFils)}</span><span className="text-sm text-neutral-600">before VAT</span></p>
+      </div>
+      <div className="mb-6"><QuoteTrack status={q.status} /></div>
+
+      <Card className="mb-6 p-5 text-sm">
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4 [&_dd]:font-medium [&_dt]:text-neutral-600">
+          <div><dt>Client</dt><dd><Link className={linkClass} href={`/leads/${lead.id}`}>{client.name}</Link></dd></div>
+          <div><dt>Job</dt><dd>{PROJECT_TYPE_LABEL[lead.projectType]}, {SCOPE_LABEL[lead.scope].toLowerCase()}{lead.areaSqft && `, ${lead.areaSqft.toLocaleString("en-US")} sq ft`}</dd></div>
+          <div><dt>Client&apos;s budget</dt><dd>{lead.budgetMaxAed ? `up to ${aed(lead.budgetMaxAed)}` : "Not known"}</dd></div>
+          <div><dt>{q.neededOn ? "Needed" : "Estimator"}</dt><dd>{q.neededOn ? dayText(q.neededOn) : (data.estimator ?? "Nobody yet")}</dd></div>
+        </dl>
+        {q.brief && <p className="mt-4 whitespace-pre-wrap rounded-xl bg-neutral-100 p-3"><span className="font-medium">Brief: </span>{q.brief}</p>}
+        {lead.notes && lead.notes !== q.brief && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-neutral-100 p-3"><span className="font-medium">From the lead: </span>{lead.notes}</p>}
+      </Card>
+
+      {q.reason && editing && <div className="mb-6"><Alert kind="error">To change: {q.reason}</Alert></div>}
+      {q.status === "review" && (
+        <Card className="mb-6 border-amber-200">
+          <h2 className="text-lg font-semibold tracking-tight">{totals.marginPct}% margin, below your {ctx.studio.minMarginPct}% minimum</h2>
+          {can(ctx.role, "approve_spend") ? (
+            <ActionForm action={reviewQuote} hidden={{ id: q.id }} className="mt-4" buttons={[{ label: "Approve", intent: "approve" }, { label: "Send back", intent: "return" }]}>
+              <Field label="What to change" hint="Needed if you send it back."><Input name="reason" /></Field>
+            </ActionForm>
+          ) : (
+            <p className="mt-2 text-neutral-600">A manager has been asked to approve it.</p>
+          )}
+        </Card>
+      )}
+      {q.status === "ready" && (
+        <Card className="mb-6 bg-neutral-900 text-white">
+          <h2 className="text-2xl font-semibold tracking-tight">Ready for the client.</h2>
+          <p className="mt-1 text-neutral-300">{data.owner ?? "Sales"} can send it now. Sending opens the client&apos;s private link and books a follow-up.</p>
+          {sells && (
+            <div className="mt-5 [&_button]:bg-white [&_button]:text-neutral-900 [&_button]:hover:bg-neutral-200">
+              <ActionForm action={sendQuote} hidden={{ id: q.id }} buttons={[{ label: "Open the client's link" }]} />
+            </div>
+          )}
+        </Card>
+      )}
+      {q.status === "sent" && (
+        <Card className="mb-6">
+          <h2 className="text-lg font-semibold tracking-tight">{q.viewedAt ? `The client opened it ${timeAgo(q.viewedAt)}` : "Send this link to the client"}</h2>
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+            <CopyLink path={`/quote/${q.token}`} />
+            {phone && <CopyLink path={`/quote/${q.token}`} share={`https://wa.me/${phone}?text=${message}`} label="Send on WhatsApp" />}
+            {client.email && <CopyLink path={`/quote/${q.token}`} share={`mailto:${client.email}?subject=${encodeURIComponent(`Quotation ${q.number}`)}&body=${message}`} label="Send by email" />}
+            <Link className={linkClass} href={`/quote/${q.token}`}>Preview</Link>
+          </div>
+        </Card>
+      )}
+      {q.status === "accepted" && <div className="mb-6"><Alert kind="ok">Accepted by {q.decidedBy} {timeAgo(q.decidedAt!)}. <Link className="underline" href={`/projects/${lead.id}`}>Open the job</Link></Alert></div>}
+      {q.status === "declined" && <div className="mb-6"><Alert kind="error">Declined by {q.decidedBy}{q.reason && `: ${q.reason}`}</Alert></div>}
+      {q.status === "superseded" && <div className="mb-6"><Alert kind="error">A newer version replaced this one.</Alert></div>}
+
+      {editing ? (
+        <QuoteEditor
+          id={q.id}
+          seen={q.updatedAt.toISOString()}
+          vatPct={q.vatPct}
+          minMarginPct={ctx.studio.minMarginPct}
+          today={today()}
+          head={{ discountPct: q.discountPct, validUntil: q.validUntil ?? "", paymentTerms: q.paymentTerms ?? "", notes: q.notes ?? "" }}
+          lines={lines.map((l) => ({
+            key: l.id, productId: l.productId, room: l.room ?? "", name: l.name, spec: l.spec ?? "", trade: l.trade, labour: l.labour, optional: l.optional,
+            unit: l.unit, quantity: String(l.quantity), cost: String(l.costFils / 100), price: String(l.priceFils / 100),
+          }))}
+        />
+      ) : (
+        <Card className="p-5 text-sm">
+          {lines.length === 0 && <p className="py-6 text-center text-neutral-600">{data.estimator ?? "The estimator"} is pricing this. You&apos;ll be told when it&apos;s ready.</p>}
+          {byRoom(lines).map(({ room, rows }) => (
+            <section key={room} className="mb-5">
+              {room && <h2 className="mb-1 font-semibold">{room}</h2>}
+              <ul className="divide-y divide-neutral-100">
+                {rows.map((l) => (
+                  <li key={l.id} className="flex justify-between gap-4 py-2.5">
+                    <span className="min-w-0">{l.name} {l.optional && <Tag>Optional</Tag>}<span className="block text-xs text-neutral-600">{qtyText(l.quantity, l.unit)} at {money(l.priceFils)}{costs && `, cost ${money(l.costFils)}`}</span></span>
+                    <span className="shrink-0 font-medium tabular-nums">{money(lineTotal(l.quantity, l.priceFils))}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {lines.length > 0 && (
+            <dl className="ml-auto max-w-xs space-y-1 border-t border-neutral-200 pt-3 tabular-nums [&>div]:flex [&>div]:justify-between">
+              {totals.discountFils > 0 && <div><dt>Discount {q.discountPct}%</dt><dd>−{money(totals.discountFils)}</dd></div>}
+              <div><dt>VAT {q.vatPct}%</dt><dd>{money(totals.vatFils)}</dd></div>
+              <div className="font-semibold"><dt>Total</dt><dd>{money(totals.totalFils)}</dd></div>
+              {costs && <div className="text-neutral-600"><dt>Margin</dt><dd>{totals.marginPct}%</dd></div>}
+            </dl>
+          )}
+        </Card>
+      )}
+      {(sells || price) && ["ready", "sent", "declined"].includes(q.status) && (
+        <details className="mt-6 rounded-2xl border border-black/5 bg-white p-5 shadow-card">
+          <summary className="font-medium">Change something</summary>
+          <ActionForm action={reviseQuote} hidden={{ id: q.id }} className="mt-4" buttons={[{ label: "Start a new version", variant: "secondary" }]}>
+            <p className="text-sm text-neutral-600">This copies everything into version {versions[0].version + 1}. The link to this version stops working.</p>
+          </ActionForm>
+        </details>
+      )}
+    </>
+  );
+}

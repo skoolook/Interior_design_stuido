@@ -11,6 +11,7 @@ import { today } from "@/lib/procurement";
 import { listOrders, workLog } from "@/lib/procurement-data";
 import { auditBills } from "@/lib/procurement-service";
 import { can } from "@/lib/roles";
+import { listJobs, listQuotes, listTasks } from "@/lib/studio-data";
 import { greeting, tasksFor, weekOf } from "@/lib/today";
 import { Material } from "@/components/material";
 import { Alert, Card, PageHeader } from "@/components/ui";
@@ -28,6 +29,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const settings = await getStudioSettings(studio.id);
   const orders = can(role, "view_procurement") ? await listOrders(studio.id) : [];
   const bills = can(role, "approve_spend") ? await auditBills(db, studio.id) : [];
+  const [quotes, todos, jobs] = await Promise.all([listQuotes(ctx), listTasks(ctx, { mine: true }), listJobs(ctx)]);
   const now = today();
   const days = weekOf(now);
   const rows = await db
@@ -64,7 +66,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     const inStage = open.filter((r) => r.stage === stage);
     return { stage, count: inStage.length, value: inStage.reduce((sum, r) => sum + (r.budgetMaxAed ?? 0), 0) };
   });
-  const tasks = tasksFor({ me: { id: user.id, role }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, today: now });
+  const tasks = tasksFor({ me: { id: user.id, role }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, quotes, todos: todos.filter((t) => !t.doneAt), jobs, today: now });
   const mine = await workLog(studio.id, user.id, days[0]);
   const doneOn = (day: string) => mine.filter((at) => today(at) === day).length;
   const biggest = Math.max(1, ...pipeline.map((s) => s.value));

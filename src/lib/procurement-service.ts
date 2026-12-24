@@ -59,29 +59,29 @@ import { can, type Permission } from "./roles";
  */
 
 export type Actor = { studioId: string; userId: string; name: string; role: Role };
-type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
+export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** A problem the user can fix. The message is shown to them as is. */
 export class ProcurementError extends Error {}
 
-function fail(message: string): never {
+export function fail(message: string): never {
   throw new ProcurementError(message);
 }
 
-function need(actor: Actor, permission: Permission) {
+export function need(actor: Actor, permission: Permission) {
   if (!can(actor.role, permission)) fail("Your role can't do that");
 }
 
-const newToken = () => randomBytes(24).toString("base64url");
+export const newToken = () => randomBytes(24).toString("base64url");
 
 type EventRef = { leadId?: string; rfqId?: string; poId?: string };
-async function record(tx: Tx, actor: Pick<Actor, "studioId" | "name"> & { userId?: string }, ref: EventRef, body: string) {
+export async function record(tx: Tx, actor: Pick<Actor, "studioId" | "name"> & { userId?: string }, ref: EventRef, body: string) {
   await tx
     .insert(procurementEvents)
     .values({ studioId: actor.studioId, userId: actor.userId ?? null, actor: actor.name, body, ...ref });
 }
 
-async function nextNumber(tx: Tx, studioId: string, kind: "rfq" | "po" | "grn") {
+export async function nextNumber(tx: Tx, studioId: string, kind: "rfq" | "po" | "grn" | "qt") {
   const [row] = await tx
     .insert(docCounters)
     .values({ studioId, kind, last: 1 })

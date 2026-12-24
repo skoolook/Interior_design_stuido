@@ -16,6 +16,26 @@ Product plan: [Phase 1A build plan](https://claude.ai/artifact/CT2ndcABkz7ERgSWU
 
 When `DEMO_PASSWORD` is set (12 characters or more), the home and sign-in pages offer "Try the demo". It opens one shared studio with sample data, rebuilt on every deploy and when it is over a day old. Invitations, file uploads and studio settings are switched off there. `npm run db:demo` prepares it on deploy and sets the password of `demo@fitwise.example`.
 
+## From enquiry to site
+
+- **Owner view:** money, quotations waiting, held-up jobs, team workload and a live feed on one page.
+- **Quotations:** sales asks, the estimator prices from the catalogue, thin margins go to a manager, and sales is told the moment it is ready to send. The client accepts through a private link, which opens the job, its budget and its programme.
+- **Tasks and projects:** follow-ups with due dates, and each job's steps with progress and what is holding it up.
+- **Live updates:** open pages check `/api/pulse` every 10 seconds and refresh when something changed.
+
+Rules are in `src/lib/quotes.ts` and `src/lib/execution.ts`; writes go through `src/lib/studio-service.ts`.
+
+## Experience centre
+
+For selling with the client in the room, or through a private link.
+
+- **Library:** about 1,300 products in 39 categories (`src/lib/library.ts`, `src/lib/library-more.ts`). Names, descriptions and drawings are our own; rates are samples to replace. CSV import takes any number of rows, including Odoo exports.
+- **Materials:** laminates, veneers, stone, tiles, fabrics and paints by vendor, each marked available, made to order or not available. What is unavailable can't be picked, and the room offers the closest replacements.
+- **3D room:** products and made-to-measure cabinets with a live price. Clients can change the room on their own link and choose it, which puts it straight into a quotation at the studio's prices.
+- **Workshop:** dimensioned plan and elevations, cut list (CSV) and sheet layouts (DXF outlines, no drill holes), from the same data (`src/lib/cabinet.ts`).
+
+Pages for clients never include costs, codes or suppliers. The sample vendors are made up. UAE price ranges in `src/lib/market.ts` are a guide for staff only.
+
 ## Accounts
 
 For owners and sales managers:
@@ -77,7 +97,7 @@ Salespeople and partners don't have access.
 
 ### Not covered yet
 
-Everything is in AED (enter foreign quotes converted, with freight and customs in the delivery field). The app doesn't send email or WhatsApp by itself or track warehouse stock.
+Everything is in AED (enter foreign quotes converted, with freight and customs in the delivery field). The app doesn't send email or WhatsApp by itself. Stock is kept for one location.
 
 ### Code
 

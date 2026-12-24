@@ -34,7 +34,7 @@ const nextConfig: NextConfig = {
         ],
       },
       // Supplier and invitation links hold a private token, so never pass the address on or cache the page.
-      ...["/rfq/:token", "/po/:token", "/invite/:token"].map((source) => ({
+      ...["/rfq/:token", "/po/:token", "/invite/:token", "/quote/:token", "/room/:token"].map((source) => ({
         source,
         headers: [
           { key: "Referrer-Policy", value: "no-referrer" },

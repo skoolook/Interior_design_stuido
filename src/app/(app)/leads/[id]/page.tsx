@@ -22,8 +22,17 @@ import {
   timeAgo,
 } from "@/lib/leads";
 import { can } from "@/lib/roles";
-import { Alert, Button, Card, Select } from "@/components/ui";
+import { Alert, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
+import { requestQuote } from "@/app/actions/studio";
+import { moneyShort, today } from "@/lib/procurement";
+import { listQuotes, listTasks, team } from "@/lib/studio-data";
+import { ActionForm } from "@/components/action-form";
 import { Material } from "@/components/material";
+import { actorOf } from "@/lib/procurement-data";
+import { listRooms } from "@/lib/room-service";
+import { QuoteTag } from "../../quotes/parts";
+import { TaskForm } from "../../tasks/form";
+import { TaskList } from "../../tasks/list";
 import { ScoreBadge, Tag } from "../badges";
 import { ActivityForm, StageForm } from "./lead-forms";
 
@@ -52,6 +61,8 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const nameOf = (uid: string | null) => people.find((p) => p.id === uid)?.name ?? null;
   const settings = await getStudioSettings(ctx.studio.id);
   const members = canAssign(ctx.role) ? await sellingMembers(ctx.studio.id) : [];
+  const [rooms, quotes, todo, staff] = await Promise.all([ctx.role === "surveyor" ? [] : listRooms(actorOf(ctx), lead.id), listQuotes(ctx, { leadId: lead.id }), listTasks(ctx, { leadId: lead.id }), team(ctx.studio.id)]);
+  const quote = quotes.find((q) => q.status !== "superseded");
   const editable = canEditLead(ctx.role, ctx.user.id, lead);
 
   const { parts } = scoreLead({
@@ -191,6 +202,44 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         </div>
 
         <div className="space-y-6">
+          {ctx.role !== "surveyor" && (
+            <Card className="p-5 text-sm">
+              <h2 className="mb-3 font-semibold">Quotation</h2>
+              {quote ? (
+                <Link href={`/quotes/${quote.id}`} className="press block rounded-xl bg-neutral-100 p-4 hover:bg-neutral-200">
+                  <span className="mb-3 flex items-center justify-between font-medium">{quote.number} <QuoteTag status={quote.status} /></span>
+                  <span className="block text-xl font-semibold tracking-tight tabular-nums">{quote.totals.netFils ? moneyShort(quote.totals.netFils) : "Being priced"}</span>
+                  <span className="mt-1 block text-neutral-600">{quote.viewedAt && quote.status === "sent" ? `Client opened it ${timeAgo(quote.viewedAt)}` : `Updated ${timeAgo(quote.updatedAt)}`}</span>
+                </Link>
+              ) : (
+                <p className="text-neutral-600">None yet. Ask for one and you&apos;ll be told when it&apos;s ready.</p>
+              )}
+              {editable && lead.stage !== "lost" && (!quote || quote.status === "accepted" || quote.status === "declined") && (
+                <details className="mt-3">
+                  <summary className="font-medium">{quote ? "Ask for another" : "Ask for a quotation"}</summary>
+                  <ActionForm action={requestQuote} hidden={{ leadId: lead.id }} buttons={[{ label: "Send to the estimator" }]} className="mt-3">
+                    <Field label="What does the client want?"><Textarea name="brief" rows={3} /></Field>
+                    <Field label="Needed by"><Input name="neededOn" type="date" min={today()} /></Field>
+                  </ActionForm>
+                </details>
+              )}
+            </Card>
+          )}
+          {ctx.role !== "surveyor" && (
+            <Card className="p-5 text-sm">
+              <h2 className="mb-3 font-semibold">3D rooms</h2>
+              {rooms.length > 0 && <ul className="mb-3 space-y-2">{rooms.map((r) => <li key={r.id}><Link href={`/experience/rooms/${r.id}`} className="press block rounded-xl bg-neutral-100 px-4 py-3 hover:bg-neutral-200"><span className="block font-medium">{r.name}</span><span className="text-neutral-600">{r.chosenAt ? `Chosen by ${r.chosenBy}` : r.viewedAt ? `Client opened it ${timeAgo(r.viewedAt)}` : r.sharedAt ? "Shared with the client" : `Updated ${timeAgo(r.updatedAt)}`}</span></Link></li>)}</ul>}
+              <Link href={`/experience?lead=${lead.id}`} className="font-medium underline underline-offset-4">Design a room together</Link>
+            </Card>
+          )}
+          <Card className="p-5 text-sm">
+            <h2 className="font-semibold">Tasks</h2>
+            <div className="-mx-5"><TaskList rows={todo} me={ctx.user.id} empty="No follow-ups yet." /></div>
+            <details>
+              <summary className="font-medium">Add a follow-up or task</summary>
+              <div className="mt-3"><TaskForm people={staff} me={ctx.user.id} leadId={lead.id} /></div>
+            </details>
+          </Card>
           {editable && (
             <Card className="p-5">
               <StageForm leadId={lead.id} stage={lead.stage} />

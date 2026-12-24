@@ -1,0 +1,379 @@
+import "server-only";
+import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { leads, materials, photos, products, rooms } from "@/db/schema";
+import { DEFAULT_RATES, freeX, newItem, newUnit, priceRoom, sellingRates, usedMaterials, type MakingRates, type Price, type RoomData } from "./cabinet";
+import { sniffType } from "./files";
+import { SELLING_ROLES } from "./leads";
+import { COVERS, SCENE_DATA, categoryRank, type SceneKey } from "./library";
+import type { Mat, MaterialInput, Mats } from "./materials";
+import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
+import { can } from "./roles";
+import { SHAPES } from "./shapes";
+import { leadFor, log, notify, onHand, ownLead, quoteFromRoom, type QuoteLineInput } from "./studio-service";
+
+/** The materials library and the 3D rooms of the experience centre. */
+
+const MAX_MATERIALS = 3_000;
+const canDesign = (actor: Actor) => SELLING_ROLES.includes(actor.role) || can(actor.role, "price_quotes") || actor.role === "designer" || actor.role === "project_manager";
+
+// Materials ------------------------------------------------------------------
+
+export async function listMaterials(studioId: string, alsoIds: string[] = []): Promise<Mat[]> {
+  return db
+    .select({
+      id: materials.id, vendor: materials.vendor, code: materials.code, name: materials.name, kind: materials.kind, pattern: materials.pattern, colour: materials.colour, photo: materials.photo,
+      sheetL: materials.sheetL, sheetW: materials.sheetW, costFils: materials.costFils, upliftPct: materials.upliftPct, status: materials.status, leadDays: materials.leadDays,
+    })
+    .from(materials)
+    .where(and(eq(materials.studioId, studioId), or(materials.active, alsoIds.length ? inArray(materials.id, alsoIds) : undefined)))
+    .orderBy(asc(materials.kind), asc(materials.vendor), asc(materials.code))
+    .limit(MAX_MATERIALS);
+}
+
+/** The library without what anything costs, for screens a customer may look at. */
+export const sellingMaterials = async (studioId: string) => (await listMaterials(studioId)).map((m) => ({ ...m, costFils: 0 }));
+
+export async function importMaterials(actor: Actor, rows: MaterialInput[]) {
+  need(actor, "manage_catalogue");
+  const unique = [...new Map(rows.map((r) => [`${r.vendor}\n${r.code}`, r])).values()];
+  if (unique.length > MAX_MATERIALS) fail(`Send up to ${MAX_MATERIALS.toLocaleString("en-US")} materials at a time`);
+  if (unique.length === 0) return 0;
+  const from = (c: string) => sql.raw(`excluded.${c}`);
+  await db
+    .insert(materials)
+    .values(unique.map((r) => ({ ...r, studioId: actor.studioId })))
+    .onConflictDoUpdate({
+      target: [materials.studioId, materials.vendor, materials.code],
+      set: {
+        name: from("name"), kind: from("kind"), pattern: from("pattern"), colour: from("colour"), sheetL: from("sheet_l"), sheetW: from("sheet_w"), costFils: from("cost_fils"), upliftPct: from("uplift_pct"),
+        status: from("status"), leadDays: from("lead_days"), active: sql`true`, updatedAt: new Date(),
+      },
+    });
+  return unique.length;
+}
+
+export async function saveMaterial(actor: Actor, id: string | null, input: Omit<MaterialInput, "photo"> & { active?: boolean }) {
+  need(actor, "manage_catalogue");
+  return db.transaction(async (tx) => {
+    const same = and(eq(materials.studioId, actor.studioId), eq(materials.vendor, input.vendor), eq(materials.code, input.code), id ? ne(materials.id, id) : undefined);
+    if ((await tx.select({ id: materials.id }).from(materials).where(same)).length) fail(`${input.vendor} ${input.code} is already in the library`);
+    const values = { ...input, updatedAt: new Date() };
+    const [before] = id ? await tx.select().from(materials).where(and(eq(materials.id, id), eq(materials.studioId, actor.studioId))).for("update") : [];
+    if (id && !before) fail("Material not found");
+    if (!id) {
+      const [row] = await tx.insert(materials).values({ ...values, studioId: actor.studioId }).returning({ id: materials.id });
+      return row.id;
+    }
+    await tx.update(materials).set(values).where(eq(materials.id, id));
+    if (input.status === "unavailable" && before.status !== "unavailable") await warnRooms(tx, actor, id, `${input.vendor} ${input.code} ${input.name}`);
+    return id;
+  });
+}
+
+/** Tells whoever designed with a material that it can't be had any more. */
+async function warnRooms(tx: Tx, actor: Actor, id: string, name: string) {
+  const using = await tx.select().from(rooms).where(and(eq(rooms.studioId, actor.studioId), sql`${rooms.data}::text like ${`%${id}%`}`)).limit(200);
+  for (const r of using) await notify(tx, actor.studioId, [r.createdById], actor.userId, { title: `${name} is not available`, detail: `Pick another for "${r.name}"`, href: `/experience/rooms/${r.id}` });
+}
+export async function materialUse(studioId: string) {
+  const all = await db.select({ data: rooms.data }).from(rooms).where(eq(rooms.studioId, studioId)).orderBy(desc(rooms.updatedAt)).limit(500);
+  const n = new Map<string, number>();
+  for (const { data } of all) for (const id of usedMaterials(data)) n.set(id, (n.get(id) ?? 0) + 1);
+  return n;
+}
+
+// Photos ---------------------------------------------------------------------
+
+export async function addPhoto(actor: Actor, target: { productId: string } | { materialId: string }, data: Buffer) {
+  need(actor, "manage_catalogue");
+  if (data.length === 0) fail("Choose a photo");
+  if (data.length > 2_000_000) fail("Photos can be up to 2 MB");
+  const contentType = sniffType(data);
+  if (!contentType?.startsWith("image/")) fail("Upload a JPG, PNG or WebP photo");
+  await db.transaction(async (tx) => {
+    if ("productId" in target) {
+      const [p] = await tx.select({ url: products.imageUrl }).from(products).where(and(eq(products.id, target.productId), eq(products.studioId, actor.studioId))).for("update");
+      if (!p) fail("Product not found");
+      const [{ n }] = await tx.select({ n: count() }).from(photos).where(eq(photos.productId, target.productId));
+      if (n >= 8) fail("A product can hold 8 photos. Remove one first.");
+      const [row] = await tx.insert(photos).values({ ...target, studioId: actor.studioId, contentType, data }).returning({ id: photos.id });
+      if (!p.url) await tx.update(products).set({ imageUrl: `/photo/${row.id}`, updatedAt: new Date() }).where(eq(products.id, target.productId));
+    } else {
+      const [m] = await tx.select({ id: materials.id }).from(materials).where(and(eq(materials.id, target.materialId), eq(materials.studioId, actor.studioId))).for("update");
+      if (!m) fail("Material not found");
+      await tx.delete(photos).where(eq(photos.materialId, target.materialId));
+      const [row] = await tx.insert(photos).values({ ...target, studioId: actor.studioId, contentType, data }).returning({ id: photos.id });
+      await tx.update(materials).set({ photo: `/photo/${row.id}`, updatedAt: new Date() }).where(eq(materials.id, target.materialId));
+    }
+  });
+}
+export async function removePhoto(actor: Actor, id: string) {
+  need(actor, "manage_catalogue");
+  await db.transaction(async (tx) => {
+    const [row] = await tx.delete(photos).where(and(eq(photos.id, id), eq(photos.studioId, actor.studioId))).returning({ productId: photos.productId, materialId: photos.materialId });
+    if (!row) fail("Photo not found");
+    if (row.materialId) await tx.update(materials).set({ photo: null, updatedAt: new Date() }).where(eq(materials.id, row.materialId));
+    if (row.productId) {
+      const [next] = await tx.select({ id: photos.id }).from(photos).where(eq(photos.productId, row.productId)).orderBy(asc(photos.createdAt)).limit(1);
+      await tx.update(products).set({ imageUrl: next ? `/photo/${next.id}` : null, updatedAt: new Date() }).where(and(eq(products.id, row.productId), eq(products.imageUrl, `/photo/${id}`)));
+    }
+  });
+}
+export const productPhotos = (productId: string) => db.select({ id: photos.id }).from(photos).where(eq(photos.productId, productId)).orderBy(asc(photos.createdAt));
+export async function photo(id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  return (await db.select({ contentType: photos.contentType, data: photos.data }).from(photos).where(eq(photos.id, id)))[0] ?? null;
+}
+
+// Products for customers -------------------------------------------------------
+
+export type Showcase = { id: string; name: string; category: string | null; description: string | null; image: string | null; shape: string; w: number; d: number; h: number; priceFils: number; unit: string; inStock: boolean; spec: string | null; brand: string | null };
+export const SHOW_PAGE = 24;
+/** Only what a customer may see: no codes, costs or suppliers. */
+export async function browseProducts(studioId: string, f: { q?: string; category?: string; page?: number; id?: string }): Promise<{ rows: Showcase[]; more: boolean }> {
+  const page = Math.max(1, Math.min(200, f.page ?? 1));
+  const words = (f.q ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  const rows = await db
+    .select()
+    .from(products)
+    .where(and(eq(products.studioId, studioId), products.active, products.showcase, f.id ? eq(products.id, f.id) : undefined, f.category ? eq(products.category, f.category) : undefined, ...words.map((w) => sql`${products.search} like ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`)))
+    .orderBy(asc(products.category), asc(products.name), asc(products.id))
+    .limit(SHOW_PAGE + 1)
+    .offset((page - 1) * SHOW_PAGE);
+  const shown = rows.slice(0, SHOW_PAGE);
+  const stock = await onHand(db, shown.filter((p) => p.reorderAt != null).map((p) => p.id));
+  return {
+    more: rows.length > SHOW_PAGE,
+    rows: shown.map((p) => ({
+      id: p.id, name: p.name, category: p.category, description: p.description, image: p.imageUrl, spec: p.spec, brand: p.brand, unit: p.unit, priceFils: p.priceFils, inStock: (stock.get(p.id) ?? 0) > 0,
+      shape: p.shape && p.shape in SHAPES ? p.shape : "block", w: p.widthMm ?? 600, d: p.depthMm ?? 600, h: p.heightMm ?? 600,
+    })),
+  };
+}
+export async function categories(studioId: string) {
+  const rows = await db
+    .select({ category: products.category, n: count(), shape: sql<string>`(array_agg(${products.shape} order by ${products.name}))[1]`, image: sql<string | null>`(array_agg(${products.imageUrl}) filter (where ${products.imageUrl} is not null))[1]`, size: sql<string>`(array_agg(concat_ws(',', ${products.widthMm}, ${products.depthMm}, ${products.heightMm}) order by ${products.name}))[1]`, from: sql<string>`min(${products.priceFils})` })
+    .from(products)
+    .where(and(eq(products.studioId, studioId), products.active, products.showcase, isNotNull(products.category)))
+    .groupBy(products.category)
+    .orderBy(desc(count()), asc(products.category));
+  return rows.map((r) => {
+    const cover = COVERS[r.category!];
+    const [w, d, h] = cover ? [cover.w, cover.d, cover.h] : (r.size || "").split(",").map((x) => Number(x) || 600);
+    return { name: r.category!, count: r.n, shape: cover?.shape ?? (r.shape in SHAPES ? r.shape : "block"), image: r.image, w, d, h, fromFils: Number(r.from) };
+  }).sort((a, b) => categoryRank(a.name) - categoryRank(b.name));
+}
+
+// Rooms ------------------------------------------------------------------------
+
+/** Turns a ready-made scene into a room with the studio's own products and materials. */
+export function buildScene(key: SceneKey, mats: Mat[], items: (typeof products.$inferSelect)[]): RoomData {
+  const s = SCENE_DATA[key];
+  const mat = (code?: string) => mats.find((m) => m.code === code)?.id ?? null;
+  const [w, d, h] = s.room;
+  const data: RoomData = { room: { w, d, h }, floor: mat(s.floor), walls: mat(s.walls), priceFinishes: false, carcass: mat("B100"), worktop: mat(s.worktop), sheet: { l: 2800, w: 2070, kerf: 4, trim: 10 }, units: [], items: [] };
+  for (const [kind, width, wall, material, extra] of s.units ?? []) {
+    const u = newUnit(data, kind, wall, { w: width, finish: mat(material), ...extra });
+    data.units.push(extra?.x == null ? { ...u, x: afterLast(data, u) } : u);
+  }
+  for (const [code, x, z, turn = 0, material] of s.items) {
+    const p = items.find((i) => i.code === code);
+    if (!p) continue;
+    data.items.push(newItem(data, { id: p.id, name: p.name, shape: p.shape ?? "block", w: p.widthMm ?? 600, d: p.depthMm ?? 600, h: p.heightMm ?? 600 }, { x, z, turn, finish: mat(material) }));
+  }
+  return data;
+}
+/** Right after the last cabinet of its own height on the same wall. */
+function afterLast(d: RoomData, u: RoomData["units"][number]) {
+  const row = d.units.filter((o) => o.wall === u.wall && (o.kind === "wall") === (u.kind === "wall"));
+  return row.length ? Math.max(...row.map((o) => o.x + o.w)) : freeX(d, u);
+}
+
+export async function createRoom(actor: Actor, input: { name: string; leadId: string | null; scene: SceneKey; productId?: string | null }) {
+  if (!canDesign(actor)) fail("Your role can't do that");
+  const codes = [...new Set(SCENE_DATA[input.scene].items.map(([c]) => c))];
+  const [mats, items, [last]] = await Promise.all([
+    listMaterials(actor.studioId),
+    codes.length ? db.select().from(products).where(and(eq(products.studioId, actor.studioId), inArray(products.code, codes))) : [],
+    db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, actor.studioId)).orderBy(desc(rooms.createdAt)).limit(1),
+  ]);
+  const data = buildScene(input.scene, mats, items);
+  if (input.productId) {
+    const { rows: [p] } = await browseProducts(actor.studioId, { id: input.productId });
+    if (p) data.items.push(newItem(data, p));
+  }
+  return db.transaction(async (tx) => {
+    if (input.leadId) await mine(tx, actor, input.leadId);
+    const [row] = await tx
+      .insert(rooms)
+      .values({ studioId: actor.studioId, leadId: input.leadId, name: input.name, data, rates: last?.rates ?? DEFAULT_RATES, token: newToken(), createdById: actor.userId })
+      .returning({ id: rooms.id });
+    if (input.leadId) await log(tx, actor.studioId, input.leadId, actor.userId, `Started the 3D room "${input.name}"`);
+    return row.id;
+  });
+}
+async function mine(tx: Tx, actor: Actor, leadId: string) {
+  const lead = await leadFor(tx, actor, leadId);
+  if (!can(actor.role, "view_all_quotes") && !ownLead(actor, lead)) fail("Lead not found");
+  return lead;
+}
+/** A salesperson sees rooms on their own leads and rooms that belong to no lead. */
+export async function listRooms(actor: Actor, leadId?: string) {
+  const own = can(actor.role, "view_all_quotes") ? undefined : or(sql`${rooms.leadId} is null`, eq(leads.ownerId, actor.userId));
+  return db
+    .select({ id: rooms.id, name: rooms.name, leadId: rooms.leadId, lead: leads.title, updatedAt: rooms.updatedAt, sharedAt: rooms.sharedAt, viewedAt: rooms.viewedAt, chosenAt: rooms.chosenAt, chosenBy: rooms.chosenBy, items: sql<number>`(jsonb_array_length(${rooms.data}->'items') + jsonb_array_length(${rooms.data}->'units'))::int` })
+    .from(rooms)
+    .leftJoin(leads, eq(leads.id, rooms.leadId))
+    .where(and(eq(rooms.studioId, actor.studioId), own, leadId ? eq(rooms.leadId, leadId) : undefined))
+    .orderBy(desc(rooms.updatedAt))
+    .limit(100);
+}
+export async function getRoom(actor: Actor, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const [row] = await db.select({ room: rooms, lead: leads }).from(rooms).leftJoin(leads, eq(leads.id, rooms.leadId)).where(and(eq(rooms.id, id), eq(rooms.studioId, actor.studioId)));
+  if (!row || (row.lead && !can(actor.role, "view_all_quotes") && !ownLead(actor, row.lead))) return null;
+  return row;
+}
+
+/** Live prices of every product in the room. */
+async function productPrices(tx: Tx | typeof db, studioId: string, data: RoomData): Promise<Record<string, Price>> {
+  const ids = [...new Set(data.items.map((i) => i.productId).filter((x): x is string => !!x))];
+  if (!ids.length) return {};
+  const rows = await tx.select({ id: products.id, costFils: products.costFils, priceFils: products.priceFils }).from(products).where(and(eq(products.studioId, studioId), inArray(products.id, ids)));
+  return Object.fromEntries(rows.map(({ id, ...p }) => [id, p]));
+}
+/** What the browser needs to draw and price a room. Without `costs`, selling prices only. */
+export async function roomView(room: typeof rooms.$inferSelect, costs: boolean) {
+  const [mats, prices] = await Promise.all([listMaterials(room.studioId, [...usedMaterials(room.data)]), productPrices(db, room.studioId, room.data)]);
+  if (costs) return { mats, rates: room.rates, prices };
+  return { ...sellingRates(mats, room.rates), prices: Object.fromEntries(Object.entries(prices).map(([id, p]) => [id, { costFils: 0, priceFils: p.priceFils }])) };
+}
+export type RoomView = Awaited<ReturnType<typeof roomView>>;
+
+/** Every material and product in a room must belong to the studio. */
+async function checkOwned(tx: Tx, studioId: string, data: RoomData) {
+  const used = [...usedMaterials(data)];
+  if (used.length && (await tx.select({ id: materials.id }).from(materials).where(and(eq(materials.studioId, studioId), inArray(materials.id, used)))).length !== used.length) fail("One of the materials no longer exists");
+  const wanted = new Set(data.items.map((i) => i.productId).filter(Boolean));
+  if (Object.keys(await productPrices(tx, studioId, data)).length !== wanted.size) fail("One of the products no longer exists");
+}
+async function lockRoom(tx: Tx, actor: Actor, id: string) {
+  const [ref] = await tx.select({ leadId: rooms.leadId }).from(rooms).where(and(eq(rooms.id, id), eq(rooms.studioId, actor.studioId)));
+  if (!ref) fail("Room not found");
+  // Lead first, as everywhere.
+  const lead = ref.leadId ? await mine(tx, actor, ref.leadId) : null;
+  const [room] = await tx.select().from(rooms).where(eq(rooms.id, id)).for("update");
+  return { room, lead };
+}
+
+export async function saveRoom(actor: Actor, id: string, seen: string, input: { name: string; data: RoomData; rates?: MakingRates }) {
+  if (!canDesign(actor)) fail("Your role can't do that");
+  if (input.rates) need(actor, "price_quotes");
+  return db.transaction(async (tx) => {
+    const { room } = await lockRoom(tx, actor, id);
+    if (room.updatedAt.toISOString() !== seen) fail("Someone else changed this room. Reload the page to see it.");
+    if (room.chosenAt) fail("The client has chosen this room. Make a copy to change it.");
+    await checkOwned(tx, actor.studioId, input.data);
+    const updatedAt = new Date(Math.max(Date.now(), room.updatedAt.getTime() + 1));
+    await tx.update(rooms).set({ ...input, updatedAt }).where(eq(rooms.id, id));
+    return updatedAt.toISOString();
+  });
+}
+export async function setRoomLead(actor: Actor, id: string, leadId: string | null) {
+  await db.transaction(async (tx) => {
+    if (leadId) await mine(tx, actor, leadId);
+    await lockRoom(tx, actor, id);
+    await tx.update(rooms).set({ leadId }).where(eq(rooms.id, id));
+  });
+}
+export async function copyRoom(actor: Actor, id: string) {
+  if (!canDesign(actor)) fail("Your role can't do that");
+  return db.transaction(async (tx) => {
+    const { room } = await lockRoom(tx, actor, id);
+    const [row] = await tx.insert(rooms).values({ studioId: room.studioId, leadId: room.leadId, name: `${room.name.slice(0, 110)} (copy)`, data: room.data, rates: room.rates, token: newToken(), createdById: actor.userId }).returning({ id: rooms.id });
+    return row.id;
+  });
+}
+export async function deleteRoom(actor: Actor, id: string) {
+  if (!canDesign(actor)) fail("Your role can't do that");
+  await db.transaction(async (tx) => {
+    const { room } = await lockRoom(tx, actor, id);
+    if (room.chosenAt) fail("The client has chosen this room, so it is kept with the lead.");
+    await tx.delete(rooms).where(eq(rooms.id, id));
+  });
+}
+export async function shareRoom(actor: Actor, id: string, on: boolean) {
+  if (!canDesign(actor)) fail("Your role can't do that");
+  await db.transaction(async (tx) => {
+    const { room, lead } = await lockRoom(tx, actor, id);
+    if (on && !lead) fail("Choose the client's lead first, so their answer has somewhere to go");
+    // A new address each time, so an old link stays closed.
+    await tx.update(rooms).set(on ? { sharedAt: room.sharedAt ?? new Date() } : { sharedAt: null, token: newToken() }).where(eq(rooms.id, id));
+    if (on && !room.sharedAt) await log(tx, actor.studioId, lead!.id, actor.userId, `Shared the 3D room "${room.name}" with the client`);
+  });
+}
+
+/** Priced lines for the quotation, always from the studio's own rates. */
+async function roomLines(tx: Tx, room: typeof rooms.$inferSelect): Promise<QuoteLineInput[]> {
+  const mats: Mats = Object.fromEntries((await listMaterials(room.studioId, [...usedMaterials(room.data)])).map((m) => [m.id, m]));
+  const { lines } = priceRoom(room.data, mats, room.rates, await productPrices(tx, room.studioId, room.data));
+  const trades = new Map((await tx.select({ id: products.id, trade: products.trade }).from(products).where(inArray(products.id, lines.map((l) => l.productId).filter((x): x is string => !!x).concat("00000000-0000-0000-0000-000000000000")))).map((p) => [p.id, p.trade]));
+  return lines.map((l) => ({
+    productId: l.productId, room: room.name, name: l.name, spec: l.spec || null, labour: false, optional: false, unit: l.unit, quantity: l.quantity, costFils: l.costFils, priceFils: l.priceFils,
+    trade: l.kind === "unit" ? "joinery" : l.kind === "item" ? (trades.get(l.productId!) ?? "furniture") : l.key === "floor" ? "flooring" : l.key === "walls" ? "painting" : "stone_tile",
+  }));
+}
+export async function quoteRoom(actor: Actor, id: string) {
+  if (!SELLING_ROLES.includes(actor.role) && !can(actor.role, "price_quotes")) fail("Your role can't do that");
+  return db.transaction(async (tx) => {
+    const { room, lead } = await lockRoom(tx, actor, id);
+    if (!lead) fail("Choose the client's lead first");
+    if (lead.stage === "lost") fail("This lead is marked as lost. Reopen it first.");
+    const lines = await roomLines(tx, room);
+    if (!lines.length) fail("The room is empty");
+    const q = await quoteFromRoom(tx, lead, actor.userId, room.name, lines);
+    if (!q.added) fail("This lead's quotation is already finished. Start a new version of it first.");
+    await tx.update(rooms).set({ quotationId: q.id }).where(eq(rooms.id, id));
+    return q.id;
+  });
+}
+
+// The client's side ---------------------------------------------------------------
+
+export async function roomByToken(token: string) {
+  const [room] = await db.select().from(rooms).where(eq(rooms.token, token));
+  return room?.sharedAt ? room : null;
+}
+export async function roomOpened(token: string) {
+  const [room] = await db.update(rooms).set({ viewedAt: new Date() }).where(and(eq(rooms.token, token), isNotNull(rooms.sharedAt), sql`${rooms.viewedAt} is null`)).returning();
+  if (!room?.leadId) return;
+  await db.transaction(async (tx) => {
+    const [lead] = await tx.select().from(leads).where(eq(leads.id, room.leadId!));
+    await notify(tx, room.studioId, [lead.ownerId, room.createdById], null, { title: `${lead.title} is looking at the 3D room`, detail: room.name, href: `/experience/rooms/${room.id}` });
+  });
+}
+/** The client says yes to the room as it is on their screen. It goes straight into a quotation, at the studio's prices. */
+export async function chooseRoom(token: string, input: { name: string; data: RoomData }) {
+  await db.transaction(async (tx) => {
+    const [ref] = await tx.select({ leadId: rooms.leadId }).from(rooms).where(and(eq(rooms.token, token), isNotNull(rooms.sharedAt)));
+    if (!ref?.leadId) fail("This room is no longer shared. Please ask your designer for a new link.");
+    const [lead] = await tx.select().from(leads).where(eq(leads.id, ref.leadId)).for("update");
+    const [room] = await tx.select().from(rooms).where(eq(rooms.token, token)).for("update");
+    if (!room?.sharedAt) fail("This room is no longer shared. Please ask your designer for a new link.");
+    if (room.chosenAt) fail("This room has already been chosen. Thank you.");
+    await checkOwned(tx, room.studioId, input.data);
+    const chosen = { ...room, data: { ...input.data, priceFinishes: room.data.priceFinishes, sheet: room.data.sheet } };
+    const lines = await roomLines(tx, chosen);
+    if (!lines.length) fail("The room is empty");
+    const q = lead.stage === "lost" || lead.stage === "won" ? null : await quoteFromRoom(tx, lead, null, room.name, lines);
+    await tx.update(rooms).set({ data: chosen.data, chosenAt: new Date(), chosenBy: input.name, updatedAt: new Date(), quotationId: q?.added ? q.id : room.quotationId }).where(eq(rooms.id, room.id));
+    await log(tx, room.studioId, lead.id, null, `${input.name} chose the 3D room "${room.name}"`);
+    await notify(tx, room.studioId, [lead.ownerId, room.createdById], null, { title: `${input.name} chose their room`, detail: q?.added ? `${lead.title}: the quotation is being priced` : lead.title, href: q?.added ? `/quotes/${q.id}` : `/experience/rooms/${room.id}` });
+  });
+}
+/** The room behind a quotation, for its public page. */
+export async function roomOfQuote(quotationId: string) {
+  const [r] = await db.select({ token: rooms.token }).from(rooms).where(and(eq(rooms.quotationId, quotationId), isNotNull(rooms.sharedAt))).orderBy(desc(rooms.updatedAt)).limit(1);
+  return r?.token ?? null;
+}

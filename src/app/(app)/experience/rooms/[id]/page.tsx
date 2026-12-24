@@ -1,0 +1,62 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { roomAction } from "@/app/actions/rooms";
+import { requirePermission } from "@/lib/auth";
+import { SELLING_ROLES, timeAgo } from "@/lib/leads";
+import { actorOf } from "@/lib/procurement-data";
+import { can } from "@/lib/roles";
+import { categories, getRoom, roomView } from "@/lib/room-service";
+import { designLeads } from "@/lib/studio-data";
+import { ActionForm } from "@/components/action-form";
+import { CopyLink } from "@/components/copy-link";
+import { RoomStudio } from "@/components/room/studio";
+import { Alert, Card, Field, Select } from "@/components/ui";
+import { linkClass } from "../../../procurement/parts";
+
+export const metadata: Metadata = { title: "3D room" };
+
+export default async function RoomPage({ params }: PageProps<"/experience/rooms/[id]">) {
+  const ctx = await requirePermission("view_catalogue");
+  const row = await getRoom(actorOf(ctx), (await params).id);
+  if (!row) notFound();
+  const { room, lead } = row;
+  const costs = can(ctx.role, "view_costs");
+  const [view, cats, leads] = await Promise.all([roomView(room, costs), categories(ctx.studio.id), designLeads(ctx)]);
+  const quotes = SELLING_ROLES.includes(ctx.role) || can(ctx.role, "price_quotes");
+  return (
+    <>
+      <Link href="/experience" className="text-sm text-neutral-600 hover:text-neutral-900">← Experience centre</Link>
+      <div className="mt-3">
+        {room.chosenAt && <div className="mb-4"><Alert kind="ok">{room.chosenBy} chose this room {timeAgo(room.chosenAt)}. It is kept as they saw it.</Alert></div>}
+        <RoomStudio key={room.chosenAt ? "chosen" : "open"} view={view} data={room.data} name={room.name} categories={cats} save={{ id: room.id, seen: room.updatedAt.toISOString(), locked: !!room.chosenAt, costs, rates: costs && can(ctx.role, "price_quotes") }} />
+      </div>
+      <div className="mt-6 grid gap-6 md:grid-cols-3">
+        <Card className="p-5">
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">Client</h2>
+          {lead && <p className="mb-3 text-sm"><Link href={`/leads/${lead.id}`} className={linkClass}>{lead.title}</Link></p>}
+          <ActionForm action={roomAction} hidden={{ id: room.id }} buttons={[{ label: "Save", intent: "lead", variant: "secondary" }]}>
+            <Field label="This room is for"><Select name="leadId" defaultValue={room.leadId ?? ""}><option value="">No client yet</option>{leads.map((l) => <option key={l.id} value={l.id}>{l.client}: {l.title}</option>)}</Select></Field>
+          </ActionForm>
+        </Card>
+        <Card className="p-5">
+          <h2 className="mb-1 text-lg font-semibold tracking-tight">Share</h2>
+          <p className="mb-4 text-sm text-neutral-600">{room.sharedAt ? (room.viewedAt ? `The client opened it ${timeAgo(room.viewedAt)}.` : "Shared. Not opened yet.") : "The client gets the room in 3D, can change finishes and furniture, and can say yes."}</p>
+          {room.sharedAt ? (
+            <div className="space-y-3">
+              <div className="flex flex-wrap gap-2"><CopyLink path={`/room/${room.token}`} /><CopyLink path={`/room/${room.token}`} share={`https://wa.me/?text=${encodeURIComponent(`Your room "${room.name}" in 3D: `)}`} label="WhatsApp" /></div>
+              <ActionForm action={roomAction} hidden={{ id: room.id }} buttons={[{ label: "Stop sharing", intent: "unshare", variant: "ghost" }]} />
+            </div>
+          ) : <ActionForm action={roomAction} hidden={{ id: room.id }} buttons={[{ label: "Share with the client", intent: "share" }]} />}
+        </Card>
+        <Card className="p-5">
+          <h2 className="mb-1 text-lg font-semibold tracking-tight">Quotation</h2>
+          <p className="mb-4 text-sm text-neutral-600">{room.quotationId ? "Send it again to replace this room's lines with what is on screen." : "Every item, cabinet and finish becomes a priced line."}</p>
+          {quotes && <ActionForm action={roomAction} hidden={{ id: room.id }} buttons={[{ label: room.quotationId ? "Update the quotation" : "Add to a quotation", intent: "quote" }]} />}
+          {room.quotationId && <p className="mt-3 text-sm"><Link href={`/quotes/${room.quotationId}`} className={linkClass}>Open the quotation</Link></p>}
+        </Card>
+      </div>
+      <div className="mt-6"><ActionForm action={roomAction} hidden={{ id: room.id }} buttons={[{ label: "Make a copy", intent: "copy", variant: "secondary" }, ...(room.chosenAt ? [] : [{ label: "Delete room", intent: "delete", variant: "danger" as const, confirm: `Delete "${room.name}"?` }])]} /></div>
+    </>
+  );
+}

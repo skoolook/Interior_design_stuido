@@ -38,7 +38,7 @@ import {
   today,
 } from "./procurement";
 import { acceptedByLine, acceptedValue, committedNet, itemProgress, type Actor } from "./procurement-service";
-import { itemKey, priceAlerts } from "./profit";
+import { forecastJob, itemKey, priceAlerts } from "./profit";
 import { can, type Permission } from "./roles";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -637,4 +637,24 @@ export async function buyingSavings(studioId: string) {
     )
     .groupBy(purchaseOrders.leadId);
   return new Map(rows.map((r) => [r.leadId, Number(r.saved)]));
+}
+
+/** Where the margin of every started job is heading, worst first. */
+export function forecastJobs({ projects, items, committed }: Awaited<ReturnType<typeof getOverview>>, minMarginPct: number) {
+  const itemsOf = Map.groupBy(items, (i) => i.leadId);
+  return projects
+    .filter((p) => p.started)
+    .map((p) => ({
+      ...p,
+      contractFils: (p.wonValueAed ?? 0) * 100,
+      ...forecastJob({
+        contractFils: (p.wonValueAed ?? 0) * 100,
+        budgetFils: p.budgetFils ?? 0,
+        committedFils: committed.get(p.leadId) ?? 0,
+        otherCostsFils: p.otherCostsFils ?? 0,
+        minMarginPct,
+        items: (itemsOf.get(p.leadId) ?? []).map((i) => ({ left: Math.max(0, roundQty(i.needed - i.committed)), budgetRateFils: i.budgetRateFils })),
+      }),
+    }))
+    .sort((a, b) => (a.marginPct ?? 999) - (b.marginPct ?? 999));
 }

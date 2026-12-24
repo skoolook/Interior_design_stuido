@@ -8,9 +8,12 @@ import {
   clients,
   leads,
   memberships,
+  milestones,
   poLines,
   procurementItems,
+  products,
   purchaseOrders,
+  quotations,
   rfqItems,
   rfqQuotes,
   studios,
@@ -23,6 +26,11 @@ import {
 import { scoreLead, type Channel } from "./leads";
 import { addDays, today, type ImportedItem } from "./procurement";
 import { DEMO_EMAIL } from "./demo-account";
+import { defaultPlan } from "./execution";
+import { starterProducts } from "./library";
+import { STARTER_MATERIALS } from "./materials";
+import * as design from "./room-service";
+import * as flow from "./studio-service";
 import * as svc from "./procurement-service";
 
 
@@ -192,12 +200,86 @@ async function seed(ownerId: string) {
     await svc.submitPo(pm, pending);
     await db.update(purchaseOrders).set({ submittedAt: ago(3) }).where(eq(purchaseOrders.id, pending));
     await db.update(supplierInvoices).set({ createdAt: ago(4) }).where(eq(supplierInvoices.poId, tileOrder.id));
+    await seedFlow(owner, sales, pm, site, villa, office);
   } catch (err) {
     // Leave nothing half made, so the next try can start clean.
     await db.delete(studios).where(eq(studios.id, studio.id));
     await removeSamplePeople();
     throw err;
   }
+}
+
+/** Quotations at every stage, the catalogue, stock, programmes and tasks. */
+async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site: svc.Actor, villa: string, office: string) {
+  const D = today();
+  const { studioId } = owner;
+  const [{ id: estimatorId }] = await db
+    .insert(users)
+    .values({ name: "Lena (sample)", email: "lena@demo.fitwise.example", passwordHash: "!" })
+    .returning({ id: users.id });
+  await db.insert(memberships).values({ userId: estimatorId, studioId, role: "estimator" });
+  const estimator: svc.Actor = { studioId, userId: estimatorId, name: "Lena (sample)", role: "estimator" };
+
+  await flow.importProducts(estimator, starterProducts(45));
+  await design.importMaterials(estimator, STARTER_MATERIALS);
+  const all = await db.select().from(products).where(eq(products.studioId, studioId));
+  const find = (code: string) => all.find((p) => p.code === code)!;
+  for (const [code, quantity, reorder] of [["TIL-6060", 180, 50], ["LGT-DWN", 24, 40], ["HRD-HNG", 320, 100], ["HRD-HDL", 65, 30], ["PNT-EMU", 90, 40]] as const) {
+    await db.update(products).set({ reorderAt: reorder }).where(eq(products.id, find(code).id));
+    await flow.moveStock(estimator, find(code).id, { kind: "in", quantity, leadId: null, note: "Opening stock" });
+  }
+  await flow.moveStock(pm, find("LGT-DWN").id, { kind: "out", quantity: 6, leadId: villa, note: null });
+
+  const line = (code: string, room: string, quantity: number, extra: Partial<flow.QuoteLineInput> = {}): flow.QuoteLineInput => {
+    const { id, name, spec, trade, labour, unit, costFils, priceFils } = find(code);
+    return { productId: id, room, name, spec, trade, labour, unit, costFils, priceFils, quantity, optional: false, ...extra };
+  };
+  const rooms = (size: number) => [
+    line("SOF-3-2500", "Living room", 2), line("ARM-LNG", "Living room", 2), line("COF-REC-1300", "Living room", 1),
+    line("DIN-REC-2400", "Dining", 1), line("DCH-UPH", "Dining", 8), line("LGT-DOM-400", "Dining", 3),
+    line("BDR-WRD-2000", "Main bedroom", 1), line("BED-KG-2100", "Main bedroom", 1), line("BDR-SID", "Main bedroom", 2),
+    line("FLR-OAK", "Whole home", size), line("PNT-EMU", "Whole home", size * 3), line("LAB-JOI", "Whole home", 12), line("LAB-SUP", "Whole home", 25),
+    line("TVU-DRW-2200", "Living room", 1, { optional: true }),
+  ];
+  const leadOf = async (name: string) => (await db.select().from(leads).where(and(eq(leads.studioId, studioId), like(leads.title, `${name}%`))))[0].id;
+  const quote = async (name: string, brief: string, needed: number, size: number | null, discountPct = 0) => {
+    const id = await flow.requestQuote(sales, await leadOf(name), { brief, neededOn: addDays(D, needed) });
+    if (size) {
+      const [q] = await db.select().from(quotations).where(eq(quotations.id, id));
+      await flow.saveQuote(estimator, id, q.updatedAt.toISOString(), { discountPct, validUntil: addDays(D, 30), paymentTerms: q.paymentTerms, notes: null, lines: rooms(size) });
+    }
+    return id;
+  };
+  await quote("Atlas Offices", "12 workstations, meeting room for 8, warm wood finishes.", 3, null);
+  await quote("Cove Café", "40 covers, banquette along the window, terrazzo counter.", 2, 90);
+  await flow.submitQuote(estimator, await quote("Palm Apartment", "Two bedrooms. Client asked for a better price.", 1, 70, 18));
+  await flow.submitQuote(estimator, await quote("Studio Retail", "Display walls and cash desk.", 1, 110));
+  const sent = await quote("Hills Villa", "Ground floor only. Loves bouclé and walnut.", 1, 160);
+  await flow.submitQuote(estimator, sent);
+  await flow.sendQuote(owner, sent);
+  const [{ token }] = await db.select({ token: quotations.token }).from(quotations).where(eq(quotations.id, sent));
+  await flow.quoteViewed(token);
+
+  const reception = await design.createRoom(sales, { name: "Reception", leadId: await leadOf("Atlas Offices"), scene: "reception" });
+  await design.shareRoom(sales, reception, true);
+  await design.createRoom(sales, { name: "Living room", leadId: await leadOf("Hills Villa"), scene: "living" });
+  await design.createRoom(sales, { name: "Family majlis", leadId: null, scene: "majlis" });
+  await design.createRoom(sales, { name: "Show kitchen", leadId: null, scene: "kitchen" });
+
+  const plan = async (leadId: string, from: number, weeks: number, done: number[], blocker?: string) => {
+    const steps = defaultPlan(addDays(D, -from), weeks);
+    const rows = await db.insert(milestones).values(steps.map((s) => ({ ...s, studioId, leadId }))).returning();
+    for (const [n, progress] of done.entries()) await flow.reportStep(site, rows[n].id, { progress, blocker: progress < 100 ? (blocker ?? null) : null });
+  };
+  await plan(villa, 38, 15, [100, 100, 80], "Waiting for the building's gate pass");
+  await plan(office, 20, 12, [100, 60]);
+
+  const task = (title: string, assignee: svc.Actor, due: number, leadId: string | null, kind: "task" | "follow_up" = "task") =>
+    flow.createTask(owner, { title, note: null, assigneeId: assignee.userId, leadId, dueOn: addDays(D, due), kind });
+  await task("Get the gate pass renewed", pm, 0, villa);
+  await task("Photograph the finished ceiling", site, 1, villa);
+  await task("Confirm paint colours with the client", sales, 2, villa);
+  await flow.createTask(pm, { title: "Choose the wardrobe handles", note: "Samples are on your desk", assigneeId: owner.userId, leadId: villa, dueOn: D, kind: "task" });
 }
 
 const removeSamplePeople = () => db.delete(users).where(like(users.email, "%@demo.fitwise.example"));

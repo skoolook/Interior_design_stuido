@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { money, moneyShort, qtyText, roundQty } from "@/lib/procurement";
-import { buyingSavings, getOverview, getPriceAlerts, procurementContext } from "@/lib/procurement-data";
-import { combineItems, forecastJob } from "@/lib/profit";
+import { money, moneyShort, qtyText } from "@/lib/procurement";
+import { buyingSavings, forecastJobs, getOverview, getPriceAlerts, procurementContext } from "@/lib/procurement-data";
+import { combineItems } from "@/lib/profit";
 import { PageHeader } from "@/components/ui";
 import { Tag } from "../../leads/badges";
 import { Empty, Section, Stat, Table, linkClass, num, td } from "../parts";
@@ -12,33 +12,13 @@ export const metadata: Metadata = { title: "Profit" };
 export default async function ProfitPage() {
   const { ctx, studioId } = await procurementContext("approve_spend");
   const minimum = ctx.studio.minMarginPct;
-  const [{ projects, items, committed }, saved, alerts] = await Promise.all([
+  const [overview, saved, alerts] = await Promise.all([
     getOverview(studioId),
     buyingSavings(studioId),
     getPriceAlerts(studioId),
   ]);
-  const itemsByJob = new Map<string, typeof items>();
-  for (const i of items) itemsByJob.set(i.leadId, [...(itemsByJob.get(i.leadId) ?? []), i]);
-
-  const jobs = projects
-    .filter((p) => p.started)
-    .map((p) => ({
-      ...p,
-      contractFils: (p.wonValueAed ?? 0) * 100,
-      savedFils: saved.get(p.leadId) ?? 0,
-      ...forecastJob({
-        contractFils: (p.wonValueAed ?? 0) * 100,
-        budgetFils: p.budgetFils ?? 0,
-        committedFils: committed.get(p.leadId) ?? 0,
-        otherCostsFils: p.otherCostsFils ?? 0,
-        minMarginPct: minimum,
-        items: (itemsByJob.get(p.leadId) ?? []).map((i) => ({
-          left: Math.max(0, roundQty(i.needed - i.committed)),
-          budgetRateFils: i.budgetRateFils,
-        })),
-      }),
-    }))
-    .sort((a, b) => (a.marginPct ?? 999) - (b.marginPct ?? 999));
+  const { projects, items } = overview;
+  const jobs = forecastJobs(overview, minimum).map((j) => ({ ...j, savedFils: saved.get(j.leadId) ?? 0 }));
 
   const contract = jobs.reduce((s, j) => s + j.contractFils, 0);
   const profit = jobs.reduce((s, j) => s + j.profitFils, 0);

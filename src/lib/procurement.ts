@@ -80,6 +80,8 @@ export function money(fils: number | null | undefined) {
 }
 
 /** Whole dirhams, for headline figures. */
+export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+
 export function moneyShort(fils: number) {
   return `AED ${Math.round(fils / 100).toLocaleString("en-US")}`;
 }
@@ -388,9 +390,9 @@ export function parseDelimited(text: string): string[][] {
   return rows.filter((r) => r.some(Boolean));
 }
 
-const number = (v: string) => Number(v.replace(/,/g, ""));
+export const number = (v: string) => Number(v.replace(/,/g, ""));
 
-function matchTrade(v: string): Trade | null {
+export function matchTrade(v: string): Trade | null {
   if (!v) return "other";
   const key = v.toLowerCase().replace(/[^a-z]/g, "");
   return TRADES.find((t) => [t, TRADE_LABEL[t]].some((n) => n.toLowerCase().replace(/[^a-z]/g, "") === key)) ?? null;

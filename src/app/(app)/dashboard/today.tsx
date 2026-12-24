@@ -10,6 +10,10 @@ const ICON: Record<Task["kind"], string> = {
   approve: "M5 12.500l4.500 4.500L19 7.500",
   send: "M4 12l16-8-6 16-3-7z",
   review: "M11 4a7 7 0 100 14 7 7 0 000-14zM16 16l4 4",
+  price: "M4 4h9l7 7-9 9-7-7zM8.500 8.500h.01",
+  deliver: "M4 12l16-8-6 16-3-7z",
+  todo: "M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01",
+  unblock: "M12 4l9 16H3zM12 10v4M12 17h.01",
   pay: "M3 7h18v11H3zM3 11h18M7 15h3",
 };
 const SHOWN = 6;

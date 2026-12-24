@@ -41,7 +41,11 @@ export type Permission =
   | "view_costs"
   | "manage_procurement"
   | "receive_goods"
-  | "approve_spend";
+  | "approve_spend"
+  | "view_all_quotes"
+  | "price_quotes"
+  | "view_catalogue"
+  | "manage_catalogue";
 
 const PERMISSIONS: Record<Permission, Role[]> = {
   manage_team: ["owner", "sales_manager"],
@@ -53,6 +57,11 @@ const PERMISSIONS: Record<Permission, Role[]> = {
   manage_procurement: ["owner", "sales_manager", "estimator", "project_manager"],
   receive_goods: ["owner", "sales_manager", "project_manager", "surveyor"],
   approve_spend: ["owner", "sales_manager"],
+  // A salesperson sees the quotations on their own leads, without costs.
+  view_all_quotes: ["owner", "sales_manager", "estimator", "project_manager", "designer"],
+  price_quotes: ["owner", "sales_manager", "estimator"],
+  view_catalogue: ["owner", "sales_manager", "salesperson", "estimator", "project_manager", "designer"],
+  manage_catalogue: ["owner", "sales_manager", "estimator", "project_manager"],
 };
 
 export function can(role: Role, permission: Permission) {
