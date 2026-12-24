@@ -43,6 +43,13 @@
       "when": 1798114849582,
       "tag": "0005_ink_default",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1798115531333,
+      "tag": "0006_accounts",
+      "breakpoints": true
     }
   ]
 }

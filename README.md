@@ -12,9 +12,21 @@ Product plan: [Phase 1A build plan](https://claude.ai/artifact/CT2ndcABkz7ERgSWU
 
 **Week 1 (done):** sign-up for studios and freelance project managers, sign-in, studios with branding and commercial defaults, team invitations with eight roles, studio switching for people in several studios, and a platform admin page.
 
-## Demo account
+## Demo
 
-`npm run db:demo` creates a "Demo Studio" with sample leads, orders and suppliers, and the login `demo@fitwise.example`. It only runs when `DEMO_PASSWORD` is set. Running it again changes the password and leaves the data alone.
+When `DEMO_PASSWORD` is set (12 characters or more), the home and sign-in pages offer "Try the demo". It opens one shared studio with sample data, rebuilt on every deploy and when it is over a day old. Invitations, file uploads and studio settings are switched off there. `npm run db:demo` prepares it on deploy and sets the password of `demo@fitwise.example`.
+
+## Accounts
+
+For owners and sales managers:
+
+- **Overview:** what is owed and when, and VAT to reclaim per calendar quarter.
+- **Bill audit:** every bill is checked, every time, for a mismatch with the order or the goods accepted, wrong VAT, duplicates (also when the number is written differently), a missing VAT number, an expired licence, a date before the order, late payment, and one person entering and approving. A manager signs off findings with a note; a finding that changes comes back. The rules are in `src/lib/audit.ts`.
+- **Automatic approval:** off by default. When on, bills up to a set amount that pass every check are approved. Payments are always made by a person.
+- **Export:** a balanced double-entry journal, bills and the audit report as CSV, with the studio's own account codes.
+- **Feed:** `GET /api/accounts?from=2027-01-01&to=2027-03-31` with `Authorization: Bearer <key>` returns the journal as JSON. The key is made in Studio settings, stored as a hash, and read-only.
+
+This covers the buying side. Client invoices, bank reconciliation and payroll are not in the app.
 
 ## Look and feel
 

@@ -7,6 +7,7 @@ import { z } from "zod";
 import { db } from "@/db";
 import { invitations, memberships, roleEnum, users } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
+import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
 import { canAssignRole } from "@/lib/roles";
 import type { FormState } from "./auth";
 
@@ -19,6 +20,7 @@ const inviteSchema = z.object({
 
 export async function inviteMember(_: FormState, formData: FormData): Promise<FormState & { link?: string }> {
   const ctx = await requirePermission("manage_team");
+  if (isDemo(ctx.user.email)) return { error: DEMO_LIMIT };
   const parsed = inviteSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   if (!canAssignRole(ctx.role, parsed.data.role)) return { error: "You can't invite someone with that role" };

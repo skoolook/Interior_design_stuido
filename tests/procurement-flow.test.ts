@@ -18,6 +18,7 @@ import {
   purchaseOrders,
   rfqItems,
   rfqQuotes,
+  studioSettings,
   studios,
   supplierInvoices,
   users,
@@ -342,6 +343,54 @@ describe("gaps people might use", () => {
     await assert.rejects(svc.deleteFile(B.actors.owner, file.id), says(/not found/));
     await assert.rejects(svc.deleteFile(A.actors.project_manager, file.id), says(/role/));
     await svc.deleteFile(site, file.id);
+  });
+});
+
+describe("bill audit", () => {
+  const net = 500_000;
+  async function delivered(name: string) {
+    const pm = A.actors.project_manager;
+    const s = await svc.saveSupplier(pm, null, supplier(name));
+    const { poId, line } = await sentPo(pm, A.actors.owner, A.lead.id, s, item(name, 10, 500));
+    await svc.recordReceipt(A.actors.surveyor, poId, receive(line.id, 10));
+    return poId;
+  }
+  const bill = (invoiceNo: string, vatFils = net * 0.05) => ({ invoiceNo, invoicedOn: D, dueOn: null, netFils: net, vatFils });
+  const billOf = async (poId: string, no: string) => (await svc.auditBills(db, A.studio.id)).find((b) => b.poId === poId && b.invoiceNo === no)!;
+
+  it("approves clean bills by itself only when that is switched on", async () => {
+    const pm = A.actors.project_manager;
+    const first = await delivered("Audit One");
+    await svc.addInvoice(pm, first, bill("A1"));
+    assert.equal((await billOf(first, "A1")).status, "pending", "off by default");
+
+    const set = { autoApproveBillsAed: 5_250 };
+    await db.insert(studioSettings).values({ studioId: A.studio.id, ...set }).onConflictDoUpdate({ target: studioSettings.studioId, set });
+    const second = await delivered("Audit Two");
+    await svc.addInvoice(pm, second, bill("A2"));
+    assert.equal((await billOf(second, "A2")).status, "approved");
+    const third = await delivered("Audit Three");
+    await svc.addInvoice(pm, third, bill("A3", 30_000));
+    assert.equal((await billOf(third, "A3")).status, "pending", "wrong VAT needs a person");
+    await db.update(studioSettings).set({ autoApproveBillsAed: 5_249 }).where(eq(studioSettings.studioId, A.studio.id));
+    const fourth = await delivered("Audit Four");
+    await svc.addInvoice(pm, fourth, bill("A4"));
+    assert.equal((await billOf(fourth, "A4")).status, "pending", "over the limit needs a person");
+  });
+
+  it("signs off findings, which come back if they change", async () => {
+    const pm = A.actors.project_manager;
+    const poId = await delivered("Audit Five");
+    await svc.addInvoice(pm, poId, bill("B1", 30_000));
+    const b = await billOf(poId, "B1");
+    assert.ok(b.findings.some((f) => f.code === "vat"));
+    await assert.rejects(svc.clearFindings(pm, b.id, "ok"), says(/role/));
+    await assert.rejects(svc.clearFindings(B.actors.owner, b.id, "ok"), says(/not found/));
+    await svc.clearFindings(A.actors.owner, b.id, "Supplier will credit the difference");
+    assert.deepEqual((await billOf(poId, "B1")).findings, []);
+    await db.update(supplierInvoices).set({ vatFils: 40_000 }).where(eq(supplierInvoices.id, b.id));
+    assert.deepEqual((await billOf(poId, "B1")).findings.map((f) => f.code), ["vat"]);
+    assert.equal((await svc.auditBills(db, B.studio.id)).some((x) => x.id === b.id), false, "other studios see nothing");
   });
 });
 

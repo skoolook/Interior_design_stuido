@@ -1,0 +1,138 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { search, type SearchHit } from "@/app/actions/search";
+import { cx } from "@/components/ui";
+import { Icon } from "./icons";
+
+const OPEN = "fitwise:search";
+export const openSearch = () => window.dispatchEvent(new Event(OPEN));
+
+/** Search from anywhere with ⌘K or Ctrl K. */
+export function Search({ pages }: { pages: { href: string; label: string }[] }) {
+  const router = useRouter();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const latest = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const [query, setQuery] = useState("");
+  const [hits, setHits] = useState<SearchHit[]>([]);
+  const [at, setAt] = useState(0);
+  const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+
+  useEffect(() => {
+    const show = () => {
+      if (!dialog.current?.open) dialog.current?.showModal();
+    };
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
+        e.preventDefault();
+        if (dialog.current?.open) dialog.current.close();
+        else show();
+      }
+    };
+    window.addEventListener(OPEN, show);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener(OPEN, show);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, []);
+
+  function type(value: string) {
+    setQuery(value);
+    setAt(0);
+    clearTimeout(timer.current);
+    const run = ++latest.current; // Answers to older keystrokes are ignored.
+    if (value.trim().length < 2) {
+      setHits([]);
+      setState("idle");
+      return;
+    }
+    setState("busy");
+    timer.current = setTimeout(async () => {
+      try {
+        const found = await search(value);
+        if (run !== latest.current) return;
+        setHits(found);
+        setState("idle");
+      } catch {
+        if (run === latest.current) setState("failed");
+      }
+    }, 160);
+  }
+
+  const words = query.trim().toLowerCase();
+  const rows: SearchHit[] = [
+    ...hits,
+    ...pages.filter((p) => p.label.toLowerCase().includes(words)).map((p) => ({ kind: "Go to", title: p.label, detail: "", href: p.href })),
+  ];
+  const go = (href: string) => {
+    dialog.current?.close();
+    router.push(href);
+  };
+  function onKeyDown(e: KeyboardEvent) {
+    const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
+    if (step && rows.length) {
+      e.preventDefault();
+      const next = (at + step + rows.length) % rows.length;
+      setAt(next);
+      document.getElementById(`hit-${next}`)?.scrollIntoView({ block: "nearest" });
+    }
+    if (e.key === "Enter" && rows[at]) {
+      e.preventDefault();
+      go(rows[at].href);
+    }
+  }
+
+  return (
+    <dialog
+      ref={dialog}
+      aria-label="Search"
+      onClose={() => type("")}
+      onClick={(e) => e.target === dialog.current && dialog.current.close()}
+      className="sheet mx-auto mt-[12vh] w-[min(40rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-black/10 bg-white/90 p-0 text-neutral-900 shadow-2xl backdrop-blur-2xl"
+    >
+      <div className="flex items-center gap-3 px-5">
+        <Icon name="search" className="h-5 w-5 text-neutral-500" />
+        <input
+          autoFocus
+          value={query}
+          onChange={(e) => type(e.target.value)}
+          onKeyDown={onKeyDown}
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="hits"
+          aria-activedescendant={rows[at] ? `hit-${at}` : undefined}
+          aria-label="Search leads, orders and suppliers"
+          placeholder="Search"
+          autoComplete="off"
+          className="h-16 min-w-0 flex-1 bg-transparent text-xl outline-none placeholder:text-neutral-500"
+        />
+        <button type="button" onClick={() => dialog.current?.close()} className="rounded-md bg-neutral-200 px-2 py-1 text-xs font-medium text-neutral-700">
+          Close
+        </button>
+      </div>
+      <ul id="hits" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto border-t border-black/5 p-2 empty:hidden">
+        {rows.map((r, n) => (
+          <li
+            key={r.href}
+            id={`hit-${n}`}
+            role="option"
+            aria-selected={n === at}
+            onMouseMove={() => at !== n && setAt(n)}
+            onClick={() => go(r.href)}
+            className={cx("flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm", n === at && "bg-neutral-900 text-white")}
+          >
+            <span className={cx("w-16 shrink-0 text-xs", n === at ? "text-neutral-300" : "text-neutral-500")}>{r.kind}</span>
+            <span className="min-w-0 flex-1 truncate font-medium">{r.title}</span>
+            <span className={cx("shrink-0 text-xs", n === at ? "text-neutral-300" : "text-neutral-500")}>{r.detail}</span>
+          </li>
+        ))}
+      </ul>
+      <p role="status" className="px-5 pb-4 pt-3 text-sm text-neutral-500 empty:hidden">
+        {state === "failed" ? "Search isn't working right now. Try again." : rows.length === 0 && state === "idle" ? `Nothing found for “${query.trim()}”` : null}
+      </p>
+    </dialog>
+  );
+}

@@ -96,7 +96,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
     <>
       {heading}
       {costs && (
-        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Stat label="Budget" value={setup.budgetFils ? moneyShort(setup.budgetFils) : "Not set"} hint={`Schedule adds up to ${moneyShort(scheduled)}`} />
           <Stat
             label="Ordered"
@@ -128,13 +128,13 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
       {manage && (
         <Card className="mb-6 space-y-2">
           <details open={rows.length === 0}>
-            <summary className="cursor-pointer font-semibold">Add an item</summary>
+            <summary className="font-semibold">Add an item</summary>
             <div className="mt-4">
               <ActionForm action={addItem} hidden={{ leadId }} buttons={[{ label: "Add item" }]} resetOnOk><ItemFields /></ActionForm>
             </div>
           </details>
           <details>
-            <summary className="cursor-pointer font-semibold">Paste from Excel</summary>
+            <summary className="font-semibold">Paste from Excel</summary>
             <div className="mt-4">
               <ActionForm action={importItems} hidden={{ leadId }} buttons={[{ label: "Import rows" }]} resetOnOk>
                 <Field label="Rows" hint={`Columns in this order: ${IMPORT_COLUMNS.join(", ")}. Only the first three are required.`}>
@@ -169,7 +169,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
       {manage && (
         <Card className="mb-6">
           <details>
-            <summary className="cursor-pointer font-semibold">Site and budget details</summary>
+            <summary className="font-semibold">Site and budget details</summary>
             <div className="mt-4">{form}</div>
           </details>
         </Card>

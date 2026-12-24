@@ -25,7 +25,7 @@ export default async function SupplierPage({ params }: PageProps<"/procurement/s
           <Alert kind="error">Trade licence expired on {dayText(s.licenceExpiry)}. Ask for the renewed copy; orders need approval until then.</Alert>
         </div>
       )}
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Score" value={s.score.overall == null ? "—" : `${s.score.overall} / 100`} hint={s.score.overall == null ? "Needs a finished delivery" : `${moneyShort(s.spendFils)} over ${s.orders} orders`} />
         <Stat label="Delivered on time" value={pct(s.score.onTime)} hint="In full, by the date you ordered for" />
         <Stat label="Goods accepted" value={pct(s.score.quality)} hint="Of all quantity delivered" />

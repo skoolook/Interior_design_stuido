@@ -47,7 +47,7 @@ export default async function ProcurementPage() {
     <>
       <PageHeader title="Procurement" description="Everything your jobs need to buy, from the first quote request to the paid invoice." />
 
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Items to order now" value={String(urgent.length)} hint={`${urgent.filter((i) => i.urgency === "late").length} already past the order date`} alert={urgent.some((i) => i.urgency === "late")} />
         <Stat label="Late deliveries" value={String(late.length)} hint={`${deliveries.length} ${deliveries.length === 1 ? "order" : "orders"} on the way`} alert={late.length > 0} />
         {costs && (

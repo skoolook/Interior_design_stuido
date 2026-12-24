@@ -6,21 +6,13 @@ import { db } from "@/db";
 import { clients, leads } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { getStudioSettings, visibleLeads } from "@/lib/lead-data";
-import { OPEN_STAGES, aed, isCashCow, isOverdue, timeAgo } from "@/lib/leads";
+import { OPEN_STAGES, STAGE_LABEL, aed, isCashCow, isOverdue, timeAgo } from "@/lib/leads";
 import { listOrders } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { Alert, Card, PageHeader } from "@/components/ui";
 import { ScoreBadge } from "../leads/badges";
 
 export const metadata: Metadata = { title: "Dashboard" };
-
-const roadmap = [
-  { week: "Week 4", title: "AI sales assistant", text: "Voice-note qualification and client profile, including taste inputs and competitors." },
-  { week: "Week 5–6", title: "Site survey app", text: "Photo checklist, double-checked measurements, authority and logistics." },
-  { week: "Week 7", title: "Rate library", text: "Import past quotations from PDF and Excel." },
-  { week: "Week 8–9", title: "Design options", text: "Two to three options with layouts, renders and materials." },
-  { week: "Week 10–11", title: "Quotation and proposal", text: "Negotiable quotes and proposals with client comments and approval." },
-];
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const ctx = await requireStudio();
@@ -60,6 +52,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const closed = rows.filter((r) => r.stage === "won" || r.stage === "lost");
   const winRate = closed.length ? Math.round((rows.filter((r) => r.stage === "won").length / closed.length) * 100) : null;
 
+  const pipeline = OPEN_STAGES.map((stage) => {
+    const inStage = open.filter((r) => r.stage === stage);
+    return { stage, count: inStage.length, value: inStage.reduce((sum, r) => sum + (r.budgetMaxAed ?? 0), 0) };
+  });
+  const biggest = Math.max(1, ...pipeline.map((s) => s.value));
+
   return (
     <>
       <PageHeader title={`Welcome, ${user.name.split(" ")[0]}`} description={`You're working in ${studio.name}.`} />
@@ -69,7 +67,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         </div>
       )}
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Open leads" value={String(open.length)} hint={aed(open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)) + " in budgets"} />
         <Stat label="Not contacted in time" value={String(overdue.length)} hint={`Target: ${settings.speedToLeadMinutes} min`} alert={overdue.length > 0} />
         <Stat label="Won this month" value={aed(wonThisMonth.reduce((s, r) => s + (r.wonValueAed ?? 0), 0))} hint={`${wonThisMonth.length} jobs`} />
@@ -124,25 +122,31 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         </Card>
       )}
 
-      <h2 className="mb-3 text-sm font-semibold text-neutral-900">Coming next</h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {roadmap.map((r) => (
-          <Card key={r.title} className="p-5">
-            <p className="text-xs font-medium text-neutral-500">{r.week}</p>
-            <h3 className="mt-1 font-semibold">{r.title}</h3>
-            <p className="mt-2 text-sm text-neutral-600">{r.text}</p>
-          </Card>
-        ))}
-      </div>
+      {open.length > 0 && (
+        <Card className="mb-8">
+          <h2 className="text-lg font-semibold tracking-tight">Pipeline</h2>
+          <ul className="mt-5 space-y-4">
+            {pipeline.map((s) => (
+              <li key={s.stage} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-4 text-sm">
+                <span>{STAGE_LABEL[s.stage]} <span className="text-neutral-500">{s.count}</span></span>
+                <span className="h-2 rounded-full bg-neutral-100">
+                  <span className="block h-2 rounded-full bg-neutral-900" style={{ width: `${(s.value / biggest) * 100}%` }} />
+                </span>
+                <span className="w-28 text-right tabular-nums text-neutral-600">{s.value ? aed(s.value) : "—"}</span>
+              </li>
+            ))}
+          </ul>
+        </Card>
+      )}
     </>
   );
 }
 
 function Stat({ label, value, hint, alert }: { label: string; value: string; hint?: string; alert?: boolean }) {
   return (
-    <Card className={`p-5 ${alert ? "border-red-200" : ""}`}>
+    <Card className={`p-4 sm:p-5 ${alert ? "border-red-200" : ""}`}>
       <p className="text-sm text-neutral-500">{label}</p>
-      <p className={`mt-1 whitespace-nowrap text-2xl font-semibold tracking-tight tabular-nums ${alert ? "text-red-700" : ""}`}>{value}</p>
+      <p className={`mt-1 whitespace-nowrap text-lg font-semibold tracking-tight tabular-nums sm:text-2xl ${alert ? "text-red-700" : ""}`}>{value}</p>
       {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
     </Card>
   );

@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
+import { demoOn } from "@/lib/demo-account";
+import { DemoButton } from "@/components/demo-button";
 import { Logo, cx } from "@/components/ui";
 
 const next = [
@@ -36,9 +38,9 @@ export default async function Home() {
           <p className="mx-auto mt-6 max-w-2xl text-balance text-xl text-neutral-600">
             Fitwise runs the back office for interior design and fit-out studios in the UAE, from the first lead to the paid supplier.
           </p>
-          <div className="mt-10 flex flex-wrap items-center justify-center gap-6">
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-3">
             <Link href="/signup" className={dark}>Create your studio</Link>
-            <Link href="/login" className="link">Sign in</Link>
+            {demoOn() ? <DemoButton className="px-6 py-3 text-base" /> : <Link href="/login" className="link">Sign in</Link>}
           </div>
         </section>
 
@@ -61,7 +63,7 @@ export default async function Home() {
           </Tile>
           <Tile className="bg-neutral-100 md:col-span-2" title="Leads, ranked." text="Every lead is scored and assigned the moment it arrives, so the best jobs get a call first." />
           <Tile className="bg-neutral-100 md:col-span-2" title="Suppliers, one link away." text="They quote and confirm orders from a private link. No account needed." />
-          <Tile className="bg-neutral-100 md:col-span-2" title="Spend, under control." text="Orders over your limit or over budget wait for a manager." />
+          <Tile className="bg-neutral-100 md:col-span-2" title="Every bill, audited." text="Duplicates, wrong VAT and goods that never arrived are caught before you pay." />
           <Tile className="bg-neutral-100 md:col-span-2" title="Deliveries, checked in." text="Site staff accept or reject goods on their phone, without seeing prices." />
         </section>
 

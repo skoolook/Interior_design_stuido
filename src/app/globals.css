@@ -34,6 +34,38 @@
   }
 }
 
+/* A drawn arrow in place of the browser's own. */
+@utility chevron {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
+}
+
+/* Search and the phone menu float in over a soft backdrop. */
+@utility sheet {
+  transition:
+    opacity 220ms,
+    scale 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+  opacity: 0;
+  scale: 0.97;
+  &:is([open], :popover-open) {
+    opacity: 1;
+    scale: 1;
+    @starting-style {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  &::backdrop {
+    background: rgb(0 0 0 / 0.25);
+  }
+}
+
 /* Buttons give slightly when pressed. */
 @utility press {
   transition:
@@ -66,8 +98,80 @@
     outline: 2px solid var(--color-neutral-900);
     outline-offset: 2px;
   }
+  html {
+    color-scheme: light;
+    interpolate-size: allow-keywords;
+  }
   summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
     cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &::after {
+      content: "";
+      width: 0.5rem;
+      height: 0.5rem;
+      margin-right: 0.25rem;
+      border: solid var(--color-neutral-500);
+      border-width: 0 1.5px 1.5px 0;
+      rotate: 45deg;
+      transition: rotate 250ms;
+    }
+  }
+  details[open] > summary::after {
+    rotate: 225deg;
+  }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      content-visibility 300ms allow-discrete;
+  }
+  details[open]::details-content {
+    height: auto;
+    overflow: visible;
+  }
+  ::file-selector-button {
+    margin-right: 0.75rem;
+    border-radius: 999px;
+    background: var(--color-neutral-200);
+    padding: 0.25rem 0.75rem;
+    font-weight: 500;
+  }
+}
+
+/* Dark mode swaps the scale end for end, so "white" is the card and "neutral-900" the ink. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark !important;
+    --color-white: #1c1c1e;
+    --color-black: #ffffff;
+    --color-neutral-50: #242427;
+    --color-neutral-100: #0b0b0c;
+    --color-neutral-200: #2c2c2e;
+    --color-neutral-300: #3a3a3c;
+    --color-neutral-400: #6e6e73;
+    --color-neutral-500: #a1a1a6;
+    --color-neutral-600: #b8b8bd;
+    --color-neutral-700: #d2d2d7;
+    --color-neutral-800: #e8e8ed;
+    --color-neutral-900: #f5f5f7;
+    --color-red-50: #35181a;
+    --color-red-100: #4a1d20;
+    --color-red-200: #6b2a2e;
+    --color-red-300: #8a363b;
+    --color-red-700: #ff8a84;
+    --color-red-800: #ffb0ab;
+    --color-amber-50: #2e2610;
+    --color-amber-100: #43360f;
+    --color-amber-200: #5c4a12;
+    --color-amber-900: #ffd976;
+    --color-amber-950: #ffe6a3;
   }
 }
 

@@ -286,7 +286,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
           </ul>
           {manage && (
             <details className="border-t border-neutral-200 p-5">
-              <summary className="cursor-pointer text-sm font-semibold">Add an invoice</summary>
+              <summary className="text-sm font-semibold">Add an invoice</summary>
               <ActionForm action={addInvoice} hidden={{ id: po.id }} buttons={[{ label: "Add invoice" }]} className="mt-4" resetOnOk>
                 <div className="grid gap-4 sm:grid-cols-3">
                   <Field label="Invoice no."><Input name="invoiceNo" required maxLength={100} /></Field>
@@ -304,7 +304,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
       {manage && live && !complete && (
         <Card className="mb-6">
           <details>
-            <summary className="cursor-pointer font-semibold">Update delivery progress</summary>
+            <summary className="font-semibold">Update delivery progress</summary>
             <ActionForm action={updateProgress} hidden={{ id: po.id }} buttons={[{ label: "Save update" }]} className="mt-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Progress">
@@ -321,7 +321,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
       {manage && po.status !== "cancelled" && po.status !== "closed" && (
         <Card className="mb-6">
           <details>
-            <summary className="cursor-pointer font-semibold">Cancel or close this order</summary>
+            <summary className="font-semibold">Cancel or close this order</summary>
             <ActionForm
               action={endPo}
               hidden={{ id: po.id }}

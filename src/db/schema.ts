@@ -152,6 +152,15 @@ export const studioSettings = pgTable("studio_settings", {
   poApprovalLimitAed: integer("po_approval_limit_aed").notNull().default(10_000),
   /** Awards made with fewer supplier quotes than this need a written reason. */
   minQuotes: integer("min_quotes").notNull().default(3),
+  /** Bills up to this total (AED, incl. VAT) that pass every check are approved without a person. 0 = off. */
+  autoApproveBillsAed: integer("auto_approve_bills_aed").notNull().default(0),
+  /** Codes in the studio's own chart of accounts, used in the journal. */
+  codeMaterials: text("code_materials").notNull().default("5000"),
+  codeInputVat: text("code_input_vat").notNull().default("1300"),
+  codePayables: text("code_payables").notNull().default("2000"),
+  codeBank: text("code_bank").notNull().default("1000"),
+  /** SHA-256 of the key that accounting software uses to read the accounts feed. */
+  accountsKeyHash: text("accounts_key_hash").unique(),
 });
 
 export const partnerProfiles = pgTable(
@@ -618,6 +627,11 @@ export const supplierInvoices = pgTable(
     decidedById: uuid("decided_by_id").references(() => users.id, { onDelete: "set null" }),
     paidOn: day("paid_on"),
     paymentRef: text("payment_ref"),
+    /** Audit findings a manager has looked at, word for word. A finding that changes comes back. */
+    auditCleared: text("audit_cleared").array().notNull().default(sql`'{}'::text[]`),
+    auditNote: text("audit_note"),
+    auditedById: uuid("audited_by_id").references(() => users.id, { onDelete: "set null" }),
+    auditedAt: timestamp("audited_at", { withTimezone: true }),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },

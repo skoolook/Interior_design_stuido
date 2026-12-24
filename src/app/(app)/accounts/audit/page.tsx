@@ -1,0 +1,98 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { db } from "@/db";
+import { clearFindings } from "@/app/actions/procurement";
+import type { Level } from "@/lib/audit";
+import { dayText, money, moneyShort } from "@/lib/procurement";
+import { procurementContext } from "@/lib/procurement-data";
+import { auditBills } from "@/lib/procurement-service";
+import { ActionForm } from "@/components/action-form";
+import { Card, Field, Input, PageHeader } from "@/components/ui";
+import { Tag } from "../../leads/badges";
+import { Empty, Section, Stat, linkClass } from "../../procurement/parts";
+
+export const metadata: Metadata = { title: "Bill audit" };
+
+const WEIGHT: Record<Level, number> = { high: 100, medium: 10, low: 1 };
+const LEVEL = { high: { tone: "red", label: "Serious" }, medium: { tone: "amber", label: "Check" }, low: { tone: "quiet", label: "Note" } } as const;
+
+export default async function AuditPage() {
+  const { studioId, ctx } = await procurementContext("approve_spend");
+  const bills = await auditBills(db, studioId);
+  const weight = (b: (typeof bills)[number]) => b.findings.reduce((s, f) => s + WEIGHT[f.level], 0);
+  const review = bills.filter((b) => weight(b) >= WEIGHT.medium).sort((a, b) => weight(b) - weight(a));
+  const notes = bills.filter((b) => weight(b) > 0 && weight(b) < WEIGHT.medium);
+  const passed = bills.length - review.length;
+  const signedOff = bills.filter((b) => b.cleared.length > 0);
+
+  return (
+    <>
+      <PageHeader
+        title="Bill audit"
+        description="Every bill is checked against its order, the goods accepted, the VAT rules and your other bills."
+        actions={<a href="/accounts/export/file?type=audit" className="press rounded-full border border-neutral-300 bg-white px-5 py-2 text-sm font-medium hover:bg-neutral-50">Download report</a>}
+      />
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Stat label="Bills checked" value={String(bills.length)} hint="Checked again on every visit" />
+        <Stat label="Passed" value={bills.length ? `${Math.round((passed / bills.length) * 100)}%` : "—"} hint={`${passed} ${passed === 1 ? "bill" : "bills"}, ${notes.length} with a note`} />
+        <Stat label="Need review" value={String(review.length)} hint={`${signedOff.length} reviewed and signed off`} alert={review.length > 0} />
+        <Stat label="Unpaid, in question" value={moneyShort(review.filter((b) => b.status !== "paid").reduce((s, b) => s + b.netFils + b.vatFils, 0))} hint="Including VAT" />
+      </div>
+
+      {review.length === 0 && <Card><p className="text-center font-medium">Nothing needs review.</p></Card>}
+      <div className="space-y-4">
+        {review.map((b) => (
+          <Card key={b.id} className="text-sm">
+            <div className="flex flex-wrap items-start justify-between gap-3">
+              <div>
+                <h2 className="text-lg font-semibold tracking-tight">{b.supplier}</h2>
+                <p className="mt-0.5 text-neutral-600">
+                  <Link className={linkClass} href={`/procurement/orders/${b.poId}#invoices`}>{b.invoiceNo}</Link> on {b.poNumber}, {dayText(b.invoicedOn)}
+                </p>
+              </div>
+              <div className="text-right">
+                <p className="text-lg font-semibold tabular-nums tracking-tight">{money(b.netFils + b.vatFils)}</p>
+                <p className="text-neutral-600">{{ pending: "Not approved", approved: "Approved, not paid", paid: "Paid", rejected: "" }[b.status]}</p>
+              </div>
+            </div>
+            <ul className="mt-4 space-y-2">
+              {b.findings.map((f) => (
+                <li key={f.text} className="flex items-start gap-3">
+                  <span className="w-16 shrink-0"><Tag tone={LEVEL[f.level].tone}>{LEVEL[f.level].label}</Tag></span>
+                  {f.text}
+                </li>
+              ))}
+            </ul>
+            {b.createdById !== ctx.user.id && (
+              <details className="mt-4 border-t border-neutral-200 pt-4">
+                <summary className="font-medium">I&apos;ve checked this</summary>
+                <ActionForm action={clearFindings} hidden={{ id: b.id }} buttons={[{ label: "Sign off", variant: "secondary" }]} className="mt-4">
+                  <Field label="What did you check?" hint="Kept in the job's history with your name. This doesn't approve or pay the bill.">
+                    <Input name="note" required maxLength={500} />
+                  </Field>
+                </ActionForm>
+              </details>
+            )}
+          </Card>
+        ))}
+      </div>
+
+      {signedOff.length > 0 && (
+        <div className="mt-6">
+          <Section title="Signed off">
+            <ul className="divide-y divide-neutral-100 text-sm">
+              {signedOff.map((b) => (
+                <li key={b.id} className="px-5 py-4">
+                  <p className="font-medium">{b.supplier}, {b.invoiceNo}</p>
+                  <p className="text-neutral-600">{b.cleared.map((f) => f.text).join("; ")}</p>
+                  {b.auditNote && <p className="mt-1">Note: {b.auditNote}</p>}
+                </li>
+              ))}
+            </ul>
+          </Section>
+        </div>
+      )}
+      {bills.length === 0 && <Empty>Bills appear here once they are added to an order.</Empty>}
+    </>
+  );
+}

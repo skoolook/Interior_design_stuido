@@ -52,7 +52,7 @@ export default async function ProfitPage() {
   return (
     <>
       <PageHeader title="Profit" description={`Where each job's margin is heading, and where buying can improve it. Your minimum margin is ${minimum}%.`} />
-      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Forecast profit" value={moneyShort(profit)} hint={contract ? `${Math.round((profit / contract) * 1000) / 10}% of ${moneyShort(contract)} in contracts` : "No contracts yet"} alert={profit < 0} />
         <Stat label="Jobs below minimum margin" value={String(atRisk.length)} hint={atRisk.length ? `${moneyShort(atRisk.reduce((s, j) => s + j.shortfallFils, 0))} to win back` : `${jobs.length} jobs checked`} alert={atRisk.length > 0} />
         <Stat label={bought >= 0 ? "Saved against budget rates" : "Paid above budget rates"} value={moneyShort(Math.abs(bought))} hint="On open and approved orders" alert={bought < 0} />

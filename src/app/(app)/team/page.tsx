@@ -6,7 +6,7 @@ import { invitations, memberships, users } from "@/db/schema";
 import { changeRole, removeMember, revokeInvite } from "@/app/actions/team";
 import { requireStudio } from "@/lib/auth";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, can, canAssignRole } from "@/lib/roles";
-import { Button, Card, PageHeader } from "@/components/ui";
+import { Button, Card, PageHeader, Select } from "@/components/ui";
 import { InviteForm } from "./invite-form";
 
 export const metadata: Metadata = { title: "Team" };
@@ -46,62 +46,44 @@ export default async function TeamPage() {
       )}
 
       <Card className="p-0">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-              <th className="px-6 py-3 font-medium">Name</th>
-              <th className="px-6 py-3 font-medium">Role</th>
-              {manage && <th className="px-6 py-3"><span className="sr-only">Actions</span></th>}
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m) => {
-              const editable = manage && m.userId !== user.id && canAssignRole(role, m.role);
-              return (
-                <tr key={m.id} className="border-b border-neutral-100 last:border-0">
-                  <td className="px-6 py-3">
-                    <p className="font-medium">
-                      {m.name}
-                      {m.userId === user.id && <span className="ml-2 text-xs text-neutral-500">(you)</span>}
-                    </p>
-                    <p className="text-neutral-500">{m.email}</p>
-                  </td>
-                  <td className="px-6 py-3">
-                    {editable ? (
-                      <form action={changeRole} className="flex gap-2">
-                        <input type="hidden" name="membershipId" value={m.id} />
-                        <select name="role" aria-label="Role" defaultValue={m.role} className="rounded border border-neutral-300 px-2 py-1 text-sm">
-                          {assignable.map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_LABELS[r]}
-                            </option>
-                          ))}
-                        </select>
-                        <Button variant="ghost" className="px-2 py-1">
-                          Save
-                        </Button>
-                      </form>
-                    ) : (
-                      ROLE_LABELS[m.role]
-                    )}
-                  </td>
-                  {manage && (
-                    <td className="px-6 py-3 text-right">
-                      {editable && (
-                        <form action={removeMember}>
-                          <input type="hidden" name="membershipId" value={m.id} />
-                          <Button variant="danger" className="px-3 py-1">
-                            Remove
-                          </Button>
-                        </form>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <ul className="divide-y divide-neutral-100 text-sm">
+          {members.map((m) => {
+            const editable = manage && m.userId !== user.id && canAssignRole(role, m.role);
+            return (
+              <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+                <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-neutral-200 text-sm font-semibold text-neutral-700">
+                  {m.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="font-medium">
+                    {m.name}
+                    {m.userId === user.id && <span className="ml-2 text-xs text-neutral-500">(you)</span>}
+                  </p>
+                  <p className="truncate text-neutral-500">{m.email}</p>
+                </div>
+                {editable ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <form action={changeRole} className="flex items-center gap-1">
+                      <input type="hidden" name="membershipId" value={m.id} />
+                      <Select name="role" aria-label={`Role of ${m.name}`} defaultValue={m.role} className="w-40 py-1.5">
+                        {assignable.map((r) => (
+                          <option key={r} value={r}>{ROLE_LABELS[r]}</option>
+                        ))}
+                      </Select>
+                      <Button variant="ghost" className="px-3">Save</Button>
+                    </form>
+                    <form action={removeMember}>
+                      <input type="hidden" name="membershipId" value={m.id} />
+                      <Button variant="danger" className="px-3">Remove</Button>
+                    </form>
+                  </div>
+                ) : (
+                  <span className="text-neutral-600">{ROLE_LABELS[m.role]}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </Card>
 
       {pending.length > 0 && (
@@ -110,7 +92,7 @@ export default async function TeamPage() {
           <Card className="p-0">
             <ul>
               {pending.map((inv) => (
-                <li key={inv.id} className="flex items-center justify-between border-b border-neutral-100 px-6 py-3 text-sm last:border-0">
+                <li key={inv.id} className="flex flex-wrap items-center gap-2 justify-between border-b border-neutral-100 px-6 py-3 text-sm last:border-0">
                   <span>
                     {inv.email} <span className="text-neutral-500">· {ROLE_LABELS[inv.role]}</span>
                   </span>

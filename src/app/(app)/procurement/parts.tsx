@@ -12,9 +12,9 @@ export function PoTag({ status }: { status: PoStatus }) {
     {
       draft: "quiet",
       pending_approval: "amber",
-      approved: "solid",
+      approved: "outline",
       sent: "outline",
-      acknowledged: "solid",
+      acknowledged: "outline",
       closed: "quiet",
       cancelled: "red",
     } as const
@@ -66,9 +66,9 @@ export function Section({ title, aside, children, id }: { title: string; aside?:
 
 export function Stat({ label, value, hint, alert }: { label: string; value: string; hint?: string; alert?: boolean }) {
   return (
-    <Card className={cx("p-5", alert && "border-red-200")}>
+    <Card className={cx("p-4 sm:p-5", alert && "border-red-200")}>
       <p className="text-sm text-neutral-600">{label}</p>
-      <p className={cx("mt-1 text-2xl font-semibold tracking-tight tabular-nums", alert && "text-red-700")}>{value}</p>
+      <p className={cx("mt-1 text-lg font-semibold tracking-tight tabular-nums sm:text-2xl", alert && "text-red-700")}>{value}</p>
       {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
     </Card>
   );

@@ -1,6 +1,6 @@
 import { requirePermission } from "@/lib/auth";
 import { can } from "@/lib/roles";
-import { Tabs } from "./tabs";
+import { Tabs } from "../tabs";
 
 export default async function ProcurementLayout({ children }: LayoutProps<"/procurement">) {
   const { role } = await requirePermission("view_procurement");
@@ -17,7 +17,7 @@ export default async function ProcurementLayout({ children }: LayoutProps<"/proc
   if (can(role, "approve_spend")) tabs.push({ href: "/procurement/profit", label: "Profit" });
   return (
     <>
-      <Tabs tabs={tabs} />
+      <Tabs label="Procurement" tabs={tabs} />
       {children}
     </>
   );

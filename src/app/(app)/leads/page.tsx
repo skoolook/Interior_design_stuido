@@ -150,7 +150,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                       key={r.id}
                       href={`/leads/${r.id}`}
                       className={cx(
-                        "block rounded-xl border bg-white p-3 shadow-sm transition-shadow hover:shadow-md",
+                        "block rounded-xl border bg-white p-3 shadow-card transition-shadow hover:shadow-md",
                         r.overdue ? "border-red-300" : "border-black/5",
                       )}
                     >

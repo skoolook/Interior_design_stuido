@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requirePermission } from "@/lib/auth";
 import { getStudioSettings } from "@/lib/lead-data";
 import { Card, PageHeader } from "@/components/ui";
-import { ProcurementSettingsForm, SettingsForm, SpeedToLeadForm } from "./settings-form";
+import { AccountsKeyForm, AccountsSettingsForm, ProcurementSettingsForm, SettingsForm, SpeedToLeadForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Studio settings" };
 
@@ -29,6 +29,20 @@ export default async function SettingsPage() {
       <Card className="mt-6 max-w-xl">
         <h2 className="mb-4 font-semibold">Procurement</h2>
         <ProcurementSettingsForm limit={settings.poApprovalLimitAed} minQuotes={settings.minQuotes} />
+      </Card>
+      <Card className="mt-6 max-w-xl">
+        <h2 className="mb-4 font-semibold">Accounts</h2>
+        <AccountsSettingsForm
+          autoApproveBillsAed={settings.autoApproveBillsAed}
+          codeMaterials={settings.codeMaterials}
+          codeInputVat={settings.codeInputVat}
+          codePayables={settings.codePayables}
+          codeBank={settings.codeBank}
+        />
+      </Card>
+      <Card className="mt-6 max-w-xl" id="accounts-key">
+        <h2 className="mb-1 font-semibold">Link your accounting software</h2>
+        <AccountsKeyForm active={!!settings.accountsKeyHash} />
       </Card>
     </>
   );

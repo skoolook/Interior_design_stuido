@@ -46,7 +46,7 @@ export function Input(props: ComponentProps<"input">) {
 }
 
 export function Select(props: ComponentProps<"select">) {
-  return <select {...props} className={cx(inputClass, props.className)} />;
+  return <select {...props} className={cx(inputClass, "chevron", props.className)} />;
 }
 
 export function Textarea(props: ComponentProps<"textarea">) {
@@ -62,8 +62,8 @@ export function Alert({ kind, children }: { kind: "error" | "ok"; children: Reac
     <p
       role={kind === "error" ? "alert" : "status"}
       className={cx(
-        "rounded-xl px-3 py-2 text-sm",
-        kind === "error" ? "bg-red-50 text-red-800" : "bg-neutral-100 text-neutral-900",
+        "rounded-xl px-4 py-3 text-sm",
+        kind === "error" ? "bg-red-50 text-red-800" : "bg-neutral-200/70 text-neutral-900",
       )}
     >
       {children}

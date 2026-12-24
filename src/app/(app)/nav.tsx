@@ -1,59 +1,40 @@
 "use client";
 
-import Link from "next/link";
+import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
+import { useRef } from "react";
+import { logout } from "@/app/actions/auth";
 import { cx } from "@/components/ui";
+import { Icon } from "./icons";
+import { openSearch } from "./search";
 
-export type NavItem = { href: string; label: string; soon?: string };
+export type NavItem = { href: string; label: string };
 
-const ICONS: Record<string, string> = {
-  "/dashboard": "M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z",
-  "/leads": "M4 5h16l-6 8v6l-4-2v-4z",
-  "/surveys": "M4 8h16v8H4zM8 8v3M12 8v4M16 8v3",
-  "/designs": "M4 20l4-1L19 8l-3-3L5 16zM14 7l3 3",
-  "/quotations": "M6 3h9l4 4v14H6zM9 11h7M9 15h7",
-  "/procurement": "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
-  "/team": "M9 11a3 3 0 100-6 3 3 0 000 6zM3 20c0-4 3-6 6-6s6 2 6 6M16 5a3 3 0 010 6M18 14c2 1 3 3 3 6",
-  "/partners": "M9 15l6-6M10 6l2-2a4 4 0 016 6l-2 2M14 18l-2 2a4 4 0 01-6-6l2-2",
-  "/referrals": "M9 15l6-6M10 6l2-2a4 4 0 016 6l-2 2M14 18l-2 2a4 4 0 01-6-6l2-2",
-  "/settings": "M4 7h10M18 7h2M4 17h2M10 17h10M16 5v4M8 15v4",
-  "/admin": "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6z",
-};
+/** A quiet dot while the next page is on its way. */
+function Pending() {
+  const { pending } = useLinkStatus();
+  return <span aria-hidden="true" className={cx("ml-auto h-1.5 w-1.5 rounded-full bg-current transition-opacity delay-100", pending ? "animate-pulse opacity-100" : "opacity-0")} />;
+}
 
-function Icon({ href }: { href: string }) {
+export function SearchButton() {
   return (
-    <svg
-      viewBox="0 0 24 24"
-      className="hidden h-[18px] w-[18px] shrink-0 md:block"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
+    <button
+      type="button"
+      onClick={openSearch}
+      className="press flex w-full items-center gap-3 rounded-xl bg-neutral-200/60 px-3 py-2 text-sm text-neutral-600 hover:bg-neutral-200"
     >
-      <path d={ICONS[href]} />
-    </svg>
+      <Icon name="search" className="h-[18px] w-[18px]" />
+      Search
+      <kbd className="ml-auto font-sans text-xs">⌘K</kbd>
+    </button>
   );
 }
 
 export function Nav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Main" className="flex gap-1 overflow-x-auto md:block md:space-y-0.5 md:overflow-visible">
+    <nav aria-label="Main" className="space-y-0.5">
       {items.map((item) => {
-        if (item.soon)
-          return (
-            <span
-              key={item.href}
-              className="flex items-center gap-3 rounded-xl px-3 py-2 text-sm text-neutral-500"
-              title={`Coming in ${item.soon}`}
-            >
-              <Icon href={item.href} />
-              <span className="flex-1">{item.label}</span>
-              <span className="text-[11px]">{item.soon}</span>
-            </span>
-          );
         const active = pathname.startsWith(item.href);
         return (
           <Link
@@ -61,15 +42,74 @@ export function Nav({ items }: { items: NavItem[] }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cx(
-              "press flex items-center gap-3 whitespace-nowrap rounded-full px-3.5 py-2 text-sm font-medium md:rounded-xl md:px-3",
+              "press flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium",
               active ? "bg-neutral-900 text-white" : "text-neutral-700 hover:bg-neutral-200/70",
             )}
           >
-            <Icon href={item.href} />
+            <Icon name={item.href} className="h-[18px] w-[18px]" />
             {item.label}
+            <Pending />
           </Link>
         );
       })}
     </nav>
+  );
+}
+
+/** The bar at the bottom of the screen on phones. */
+export function TabBar({ items, search }: { items: NavItem[]; search: boolean }) {
+  const pathname = usePathname();
+  const more = useRef<HTMLDivElement>(null);
+  const main = items.slice(0, 3);
+  const rest = items.slice(3);
+  const tab = "press flex min-w-0 flex-1 flex-col items-center gap-1 pb-1.5 pt-2.5 text-[11px] font-medium";
+  return (
+    <>
+      <nav
+        aria-label="Tabs"
+        className="fixed inset-x-0 bottom-0 z-20 flex border-t border-black/10 bg-white/80 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+      >
+        {main.map((i) => {
+          const active = pathname.startsWith(i.href);
+          return (
+            <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cx(tab, active ? "text-neutral-900" : "text-neutral-500")}>
+              <Icon name={i.href} className={cx("h-6 w-6", active && "[stroke-width:2.2]")} />
+              {i.label}
+            </Link>
+          );
+        })}
+        {search && (
+          <button type="button" onClick={openSearch} className={cx(tab, "text-neutral-500")}>
+            <Icon name="search" className="h-6 w-6" />
+            Search
+          </button>
+        )}
+        <button type="button" popoverTarget="more" className={cx(tab, rest.some((i) => pathname.startsWith(i.href)) ? "text-neutral-900" : "text-neutral-500")}>
+          <Icon name="more" className="h-6 w-6" />
+          More
+        </button>
+      </nav>
+      <div
+        ref={more}
+        id="more"
+        popover="auto"
+        className="sheet fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-auto m-0 w-auto rounded-2xl border border-black/10 bg-white p-2 text-neutral-900 shadow-2xl md:hidden"
+      >
+        {rest.map((i) => (
+          <Link
+            key={i.href}
+            href={i.href}
+            onClick={() => more.current?.hidePopover()}
+            className="flex items-center gap-3 rounded-xl px-3 py-3 font-medium active:bg-neutral-100"
+          >
+            <Icon name={i.href} className="h-5 w-5" />
+            {i.label}
+          </Link>
+        ))}
+        <form action={logout}>
+          <button className="w-full rounded-xl px-3 py-3 text-left font-medium text-neutral-600 active:bg-neutral-100">Sign out</button>
+        </form>
+      </div>
+    </>
   );
 }

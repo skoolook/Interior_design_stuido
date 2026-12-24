@@ -58,7 +58,7 @@ export default async function RfqPage({ params }: PageProps<"/procurement/rfqs/[
             <li key={q.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <div className="text-sm">
                 <Link className={linkClass} href={`/procurement/suppliers/${q.supplierId}`}>{q.supplier.name}</Link>{" "}
-                <Tag tone={q.status === "quoted" ? "solid" : q.status === "declined" ? "red" : "quiet"}>
+                <Tag tone={q.status === "quoted" ? "outline" : q.status === "declined" ? "red" : "quiet"}>
                   {q.status === "quoted" ? "Quoted" : q.status === "declined" ? "Declined" : q.viewedAt ? "Opened the link" : "Waiting"}
                 </Tag>
                 {q.submittedAt && <span className="ml-2 text-xs text-neutral-500">{timeAgo(q.submittedAt)}</span>}

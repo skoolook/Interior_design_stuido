@@ -4,7 +4,8 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fileKindEnum, poProgressEnum, supplierStatusEnum, tradeEnum } from "@/db/schema";
-import { requirePermission } from "@/lib/auth";
+import { requirePermission, requireStudio } from "@/lib/auth";
+import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
 import { MAX_FILE_BYTES, cleanFileName } from "@/lib/files";
 import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQuote } from "@/lib/form-values";
 import { parseSchedule, type ImportedItem } from "@/lib/procurement";
@@ -24,6 +25,7 @@ async function run<T>(work: (actor: svc.Actor) => Promise<T>): Promise<{ value: 
   try {
     const value = await work(actor);
     revalidatePath("/procurement", "layout");
+    revalidatePath("/accounts", "layout");
     return { value };
   } catch (e) {
     if (e instanceof svc.ProcurementError) return { error: e.message };
@@ -269,6 +271,7 @@ export async function recordReceipt(_: FormState, fd: FormData): Promise<FormSta
 
 export async function addFile(_: FormState, fd: FormData): Promise<FormState> {
   return save("File added", async (actor) => {
+    if (isDemo((await requireStudio()).user.email)) throw new svc.ProcurementError(DEMO_LIMIT);
     const file = fd.get("file");
     if (!(file instanceof File) || file.size === 0) throw new svc.ProcurementError("Choose a file");
     if (file.size > MAX_FILE_BYTES) throw new svc.ProcurementError("Files can be up to 5 MB");
@@ -305,6 +308,12 @@ export async function decideInvoice(_: FormState, fd: FormData): Promise<FormSta
   const approve = fd.get("intent") === "approve";
   return save(approve ? "Invoice approved" : "Invoice rejected", (actor) =>
     svc.decideInvoice(actor, id.parse(fd.get("id")), approve, formText.parse(fd.get("reason"))),
+  );
+}
+
+export async function clearFindings(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Reviewed", (actor) =>
+    svc.clearFindings(actor, id.parse(fd.get("id")), required("Say what you checked").parse(fd.get("note"))),
   );
 }
 

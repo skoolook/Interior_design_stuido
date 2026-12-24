@@ -22,7 +22,7 @@ import {
   timeAgo,
 } from "@/lib/leads";
 import { can } from "@/lib/roles";
-import { Alert, Button, Card } from "@/components/ui";
+import { Alert, Button, Card, Select } from "@/components/ui";
 import { ScoreBadge, Tag } from "../badges";
 import { ActivityForm, StageForm } from "./lead-forms";
 
@@ -102,10 +102,10 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
       <Link href="/leads" className="text-sm text-neutral-500 hover:text-neutral-800">← Leads</Link>
       <div className="mb-6 mt-2 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{lead.title}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{lead.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <ScoreBadge score={lead.score} />
-            <Tag tone="solid">{STAGE_LABEL[lead.stage]}</Tag>
+            <Tag tone="outline">{STAGE_LABEL[lead.stage]}</Tag>
             {isCashCow(lead.score, lead.budgetMaxAed) && <Tag tone="amber">Cash cow</Tag>}
             {lead.source === "partner" && <Tag tone="outline">Partner referral</Tag>}
           </div>
@@ -158,7 +158,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             </dl>
             {lead.notes && (
               <div className="mt-6 rounded-xl bg-neutral-50 p-3 text-sm">
-                <p className="mb-1 text-xs font-medium uppercase tracking-wider text-neutral-500">Notes</p>
+                <p className="mb-1 text-xs font-medium text-neutral-500">Notes</p>
                 <p className="whitespace-pre-wrap">{lead.notes}</p>
               </div>
             )}
@@ -200,16 +200,15 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                 <input type="hidden" name="leadId" value={lead.id} />
                 <label className="block space-y-1.5">
                   <span className="text-sm font-medium">Owner</span>
-                  <select
+                  <Select
                     name="ownerId"
                     defaultValue={lead.ownerId ?? ""}
-                    className="block w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="" disabled>Unassigned</option>
                     {members.map((m) => (
                       <option key={m.id} value={m.id}>{m.name}</option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <Button type="submit" variant="secondary">Reassign</Button>
               </form>

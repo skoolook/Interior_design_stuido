@@ -263,7 +263,14 @@ export function billableNet(po: { netFils: number; subtotalFils: number; advance
   return Math.round(po.netFils * (advance + (1 - advance) * share));
 }
 
-export function matchInvoice(i: {
+export type MatchCode = "over_order" | "ahead_of_goods" | "vat";
+
+export function matchInvoice(i: Parameters<typeof checkInvoice>[0]) {
+  return checkInvoice(i).map((x) => x.text);
+}
+
+/** The three-way match: order, goods accepted, invoice. */
+export function checkInvoice(i: {
   po: { netFils: number; subtotalFils: number; advancePct: number; vatPct: number };
   acceptedFils: number;
   /** Net of invoices already approved or paid on this order. */
@@ -271,16 +278,16 @@ export function matchInvoice(i: {
   netFils: number;
   vatFils: number;
 }) {
-  const issues: string[] = [];
+  const issues: { code: MatchCode; text: string }[] = [];
   const billed = i.alreadyBilledFils + i.netFils;
   const billable = billableNet(i.po, i.acceptedFils);
   if (billed > i.po.netFils + MATCH_TOLERANCE_FILS)
-    issues.push(`Total billed is ${money(billed - i.po.netFils)} more than the order`);
+    issues.push({ code: "over_order", text: `Total billed is ${money(billed - i.po.netFils)} more than the order` });
   else if (billed > billable + MATCH_TOLERANCE_FILS)
-    issues.push(`Billed ${money(billed - billable)} ahead of goods accepted on site`);
+    issues.push({ code: "ahead_of_goods", text: `Billed ${money(billed - billable)} ahead of goods accepted on site` });
   const vat = Math.round((i.netFils * i.po.vatPct) / 100);
   if (Math.abs(vat - i.vatFils) > MATCH_TOLERANCE_FILS)
-    issues.push(`VAT should be ${money(vat)} (${i.po.vatPct}%), not ${money(i.vatFils)}`);
+    issues.push({ code: "vat", text: `VAT should be ${money(vat)} (${i.po.vatPct}%), not ${money(i.vatFils)}` });
   return issues;
 }
 

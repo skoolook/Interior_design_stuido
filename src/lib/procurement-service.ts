@@ -48,6 +48,7 @@ import {
   type AwardQuote,
   type ImportedItem,
 } from "./procurement";
+import { auditBill } from "./audit";
 import { FILE_KIND_LABEL, MAX_FILE_BYTES, SITE_FILE_KINDS, sniffType } from "./files";
 import { can, type Permission } from "./roles";
 
@@ -1014,15 +1015,27 @@ export async function addInvoice(actor: Actor, poId: string, input: InvoiceInput
         ),
       );
     if (clash) fail(`Invoice ${input.invoiceNo} from this supplier was already entered on ${clash.po}`);
-    await tx
+    const [added] = await tx
       .insert(supplierInvoices)
-      .values({ ...input, poId, studioId: actor.studioId, supplierId: po.supplierId, createdById: actor.userId });
+      .values({ ...input, poId, studioId: actor.studioId, supplierId: po.supplierId, createdById: actor.userId })
+      .returning({ id: supplierInvoices.id });
     await record(
       tx,
       actor,
       { leadId: po.leadId, poId },
       `Entered invoice ${input.invoiceNo} for ${money(input.netFils + input.vatFils)} on ${po.number}`,
     );
+
+    const [settings] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
+    if (input.netFils + input.vatFils > (settings?.autoApproveBillsAed ?? 0) * 100) return;
+    const audited = (await auditBills(tx, actor.studioId, po.supplierId)).find((b) => b.id === added.id)!;
+    // A missing scan is only a note: it can't be attached before the bill exists.
+    if (audited.findings.some((f) => f.level !== "low")) return;
+    await tx
+      .update(supplierInvoices)
+      .set({ status: "approved", decisionReason: "Approved automatically: it passed every check" })
+      .where(eq(supplierInvoices.id, added.id));
+    await record(tx, { ...actor, name: "Automatic check" }, { leadId: po.leadId, poId }, `Approved invoice ${input.invoiceNo}: it matches the order, the goods and the VAT`);
   });
 }
 
@@ -1033,6 +1046,87 @@ async function lockInvoice(tx: Tx, actor: Actor, invoiceId: string) {
   const { po } = await lockPo(tx, actor.studioId, ref.poId);
   const [invoice] = await tx.select().from(supplierInvoices).where(where).for("update");
   return { invoice, po };
+}
+
+/** Every live bill with what the automatic audit makes of it. */
+export async function auditBills(tx: Tx | typeof db, studioId: string, supplierId?: string) {
+  const rows = await tx
+    .select({
+      bill: supplierInvoices,
+      po: purchaseOrders,
+      supplier: { name: suppliers.name, trn: suppliers.trn, email: suppliers.email, licenceExpiry: suppliers.licenceExpiry },
+      job: leads.title,
+    })
+    .from(supplierInvoices)
+    .innerJoin(purchaseOrders, eq(purchaseOrders.id, supplierInvoices.poId))
+    .innerJoin(suppliers, eq(suppliers.id, supplierInvoices.supplierId))
+    .innerJoin(leads, eq(leads.id, purchaseOrders.leadId))
+    .where(
+      and(
+        eq(supplierInvoices.studioId, studioId),
+        ne(supplierInvoices.status, "rejected"),
+        supplierId ? eq(supplierInvoices.supplierId, supplierId) : undefined,
+      ),
+    )
+    .orderBy(asc(supplierInvoices.createdAt), asc(supplierInvoices.id));
+  const poIds = [...new Set(rows.map((r) => r.po.id))];
+  if (poIds.length === 0) return [];
+  const accepted = await acceptedValue(tx, poIds);
+  const scans = await tx
+    .selectDistinct({ poId: poFiles.poId })
+    .from(poFiles)
+    .where(and(inArray(poFiles.poId, poIds), eq(poFiles.kind, "invoice")));
+  const withScan = new Set(scans.map((s) => s.poId));
+  const bySupplier = Map.groupBy(rows, (r) => r.bill.supplierId);
+  const now = today();
+  return rows.map(({ bill, po, supplier, job }) => {
+    const all = auditBill({
+      bill,
+      po: { ...po, approvedOn: po.approvedAt ? today(po.approvedAt) : null },
+      supplier,
+      acceptedFils: accepted.get(po.id) ?? 0,
+      hasScan: withScan.has(po.id),
+      others: bySupplier.get(bill.supplierId)!.map((r) => r.bill).filter((b) => b.id !== bill.id),
+      today: now,
+    });
+    return {
+      ...bill,
+      poNumber: po.number,
+      supplier: supplier.name,
+      supplierTrn: supplier.trn,
+      supplierEmail: supplier.email,
+      job,
+      findings: all.filter((f) => !bill.auditCleared.includes(f.text)),
+      cleared: all.filter((f) => bill.auditCleared.includes(f.text)),
+    };
+  });
+}
+
+/** Signs off the findings on a bill. Only what is on record now is cleared. */
+export async function clearFindings(actor: Actor, invoiceId: string, note: string) {
+  need(actor, "approve_spend");
+  await db.transaction(async (tx) => {
+    const { invoice, po } = await lockInvoice(tx, actor, invoiceId);
+    const audited = (await auditBills(tx, actor.studioId, po.supplierId)).find((b) => b.id === invoiceId);
+    if (!audited || audited.findings.length === 0) fail("There is nothing left to review on this bill");
+    // Same rule as approval: whoever entered a bill doesn't also sign off the questions about it.
+    await assertNotOwnRequest(tx, actor, invoice.createdById, "entered this invoice");
+    await tx
+      .update(supplierInvoices)
+      .set({
+        auditCleared: [...audited.cleared, ...audited.findings].map((f) => f.text),
+        auditNote: note,
+        auditedById: actor.userId,
+        auditedAt: new Date(),
+      })
+      .where(eq(supplierInvoices.id, invoiceId));
+    await record(
+      tx,
+      actor,
+      { leadId: po.leadId, poId: po.id },
+      `Reviewed invoice ${invoice.invoiceNo}: ${audited.findings.map((f) => f.text).join("; ")}. Note: ${note}`,
+    );
+  });
 }
 
 /** Net already approved or paid on an order. */

@@ -1,7 +1,7 @@
 "use client";
 
 import { useActionState } from "react";
-import { saveProcurementSettings, updateStudio } from "@/app/actions/settings";
+import { saveAccountsSettings, saveProcurementSettings, setAccountsKey, updateStudio } from "@/app/actions/settings";
 import { saveSpeedToLead } from "@/app/actions/leads";
 import { ActionForm, keepValues } from "@/components/action-form";
 import { Alert, Button, Field, Input, Textarea } from "@/components/ui";
@@ -49,6 +49,49 @@ export function ProcurementSettingsForm({ limit, minQuotes }: { limit: number; m
         <Input name="minQuotes" type="number" min={1} max={10} defaultValue={minQuotes} required className="w-32" />
       </Field>
     </ActionForm>
+  );
+}
+
+type AccountsProps = { autoApproveBillsAed: number; codeMaterials: string; codeInputVat: string; codePayables: string; codeBank: string };
+
+export function AccountsSettingsForm(p: AccountsProps) {
+  return (
+    <ActionForm action={saveAccountsSettings} buttons={[{ label: "Save" }]}>
+      <Field
+        label="Approve bills automatically up to (AED, including VAT)"
+        hint="Only bills that pass every check. A person still makes the payment. Set 0 to have someone approve every bill."
+      >
+        <Input name="autoApproveBillsAed" type="number" min={0} max={10_000_000} defaultValue={p.autoApproveBillsAed} required className="w-40" />
+      </Field>
+      <fieldset>
+        <legend className="mb-3 text-sm text-neutral-600">Account codes from your own chart of accounts</legend>
+        <div className="grid grid-cols-2 gap-4">
+          <Field label="Materials"><Input name="codeMaterials" defaultValue={p.codeMaterials} required maxLength={20} /></Field>
+          <Field label="Input VAT"><Input name="codeInputVat" defaultValue={p.codeInputVat} required maxLength={20} /></Field>
+          <Field label="Accounts payable"><Input name="codePayables" defaultValue={p.codePayables} required maxLength={20} /></Field>
+          <Field label="Bank"><Input name="codeBank" defaultValue={p.codeBank} required maxLength={20} /></Field>
+        </div>
+      </fieldset>
+    </ActionForm>
+  );
+}
+
+export function AccountsKeyForm({ active }: { active: boolean }) {
+  const [state, action, pending] = useActionState(setAccountsKey, undefined);
+  return (
+    <form action={action} className="space-y-4 text-sm">
+      <p className="text-neutral-600">
+        With a key, your accountant or a tool such as Zapier can read your journal at <code className="font-mono text-xs">/api/accounts</code>. It can
+        read bills and payments only, never change them.
+      </p>
+      {state?.error && <Alert kind="error">{state.error}</Alert>}
+      {state?.ok && <Alert kind="ok">{state.ok}</Alert>}
+      {state?.key && <Input readOnly value={state.key} aria-label="Accounts key" className="font-mono" onFocus={(e) => e.target.select()} />}
+      <div className="flex flex-wrap gap-2">
+        <Button name="intent" value="new" variant="secondary" disabled={pending}>{active ? "Replace key" : "Create key"}</Button>
+        {active && <Button name="intent" value="off" variant="danger" disabled={pending}>Turn off access</Button>}
+      </div>
+    </form>
   );
 }
 
