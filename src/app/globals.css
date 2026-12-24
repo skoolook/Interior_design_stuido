@@ -122,6 +122,48 @@
   }
 }
 
+/* The light in the studio: warm from one side, cool from the other, never enough to disturb reading. */
+.daylight {
+  background-image:
+    radial-gradient(60rem 36rem at 88% -8rem, rgb(236 196 150 / 0.34), transparent 70%),
+    radial-gradient(52rem 34rem at 8% 6rem, rgb(170 190 205 / 0.28), transparent 70%),
+    radial-gradient(60rem 40rem at 70% 60rem, rgb(178 193 168 / 0.2), transparent 70%);
+}
+/* Small tiles cut from the studio's materials. */
+.tile {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(0 0 0 / 0.18), 0 2px 5px -2px rgb(0 0 0 / 0.4);
+}
+.tile-ink { background: linear-gradient(145deg, #55555b, #232326); }
+.tile-clay { background: linear-gradient(145deg, #c4714c, #964a2b); }
+.tile-sage { background: linear-gradient(145deg, #6f8668, #48603f); }
+.tile-walnut { background: linear-gradient(145deg, #94704f, #5b3f28); }
+.tile-slate { background: linear-gradient(145deg, #64798f, #3c4d60); }
+@utility glass {
+  border: 1px solid rgb(255 255 255 / 0.5);
+  background: color-mix(in srgb, var(--color-white) 82%, transparent);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 12px 40px -12px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(0 0 0 / 0.05);
+}
+/* The window on the first page. */
+.window-sun { animation: sun 1600ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes sun { from { transform: translateY(90px); } }
+.window-curtain { transform-box: fill-box; transform-origin: right; animation: curtain 1500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.window-curtain-left { transform-origin: left; }
+@keyframes curtain { from { transform: scaleX(2.6); } }
+.window-lamp { animation: lamp 1200ms 500ms backwards; }
+@keyframes lamp { from { opacity: 0; } }
+/* Cards settle as they scroll into view, where the browser can do it by itself. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    main li > .shadow-card, main section > .shadow-card {
+      animation: settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+@keyframes settle { from { transform: translateY(26px) scale(0.985); } }
+
 /* The room on the home page: modules drop into place, finishes cross-fade. */
 .module {
   animation: module 700ms cubic-bezier(0.2, 1.1, 0.3, 1) backwards;
@@ -281,6 +323,15 @@
   }
 }
 
+@media screen and (prefers-color-scheme: dark) {
+  .daylight {
+    background-image:
+      radial-gradient(60rem 36rem at 88% -8rem, rgb(150 95 45 / 0.22), transparent 70%),
+      radial-gradient(52rem 34rem at 8% 6rem, rgb(60 85 115 / 0.2), transparent 70%);
+  }
+  .glass { border-color: rgb(255 255 255 / 0.12); }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,
@@ -292,7 +343,7 @@
 
 @media print {
   body {
-    background: white;
+    background: white !important;
   }
 }
 

@@ -2,6 +2,10 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addSnag, changeAction, removePhoto, saveReport, snagAction } from "@/app/actions/site";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { leads } from "@/db/schema";
+import { HandoverNotes } from "@/components/road";
 import { requireStudio } from "@/lib/auth";
 import { addDays, dayText, money, today } from "@/lib/procurement";
 import { can } from "@/lib/roles";
@@ -42,7 +46,7 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
   const now = today();
   const asked = (await searchParams).day;
   const day = typeof asked === "string" && canWrite(asked, now) ? asked : now;
-  const [{ reports, snags, changes }, people] = await Promise.all([siteOf(job.id), team(ctx.studio.id)]);
+  const [{ reports, snags, changes }, people, [sold]] = await Promise.all([siteOf(job.id), team(ctx.studio.id), db.select({ said: leads.handover }).from(leads).where(eq(leads.id, job.id))]);
   const write = can(ctx.role, "receive_goods");
   const run = can(ctx.role, "manage_procurement");
   // Site staff don't see money.
@@ -92,6 +96,8 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
         <Stat label="Changes waiting" value={String(waiting.length)} hint="With the client" />
         {prices ? <Stat label="Approved changes" value={money(extra)} hint="Before VAT" /> : <Stat label="Approved changes" value={String(changes.filter((c) => c.status === "approved").length)} />}
       </div>
+
+      {sold?.said && !job.handedOverAt && <div className="mb-6"><Section title="What sales promised the client"><div className="p-5"><HandoverNotes said={sold.said} /></div></Section></div>}
 
       {write && (
         <Section id="report" title={`Report for ${day === now ? "today" : dayText(day)}`} aside={

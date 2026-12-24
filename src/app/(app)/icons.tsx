@@ -44,3 +44,9 @@ export function Icon({ name, className }: { name: string; className?: string }) 
     </svg>
   );
 }
+
+/** Each part of the studio has its own material, so the menu can be read by colour as well. */
+const TILES: Record<string, string> = { Sales: "tile-clay", Design: "tile-sage", Delivery: "tile-walnut", Studio: "tile-slate" };
+export function IconTile({ name, group, className }: { name: string; group?: string; className?: string }) {
+  return <span aria-hidden className={cx("tile grid shrink-0 place-items-center rounded-[28%] text-[#fff]", TILES[group ?? ""] ?? "tile-ink", className)}><Icon name={name} className="h-[62%] w-[62%]" /></span>;
+}

@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireStudio } from "@/lib/auth";
-import { dayText } from "@/lib/procurement";
+import { dayText, today } from "@/lib/procurement";
 import { listJobs } from "@/lib/studio-data";
 import { Material } from "@/components/material";
 import { Card, PageHeader } from "@/components/ui";
@@ -16,13 +16,13 @@ const RANK = { late: 0, risk: 1, ok: 2, done: 4 };
 export default async function ProjectsPage() {
   const ctx = await requireStudio();
   if (ctx.role === "partner") redirect("/referrals");
-  const jobs = (await listJobs(ctx)).sort((a, b) => (a.health ? RANK[a.health.state] : 3) - (b.health ? RANK[b.health.state] : 3));
-  const count = (s: keyof typeof RANK) => jobs.filter((j) => j.health?.state === s).length;
+  const jobs = (await listJobs(ctx)).sort((a, b) => Number(a.over) - Number(b.over) || (a.health ? RANK[a.health.state] : 3) - (b.health ? RANK[b.health.state] : 3));
+  const count = (s: keyof typeof RANK) => jobs.filter((j) => !j.over && j.health?.state === s).length;
   return (
     <>
       <PageHeader title="Projects" description="Every job on site: how far it is, and what is holding it up." />
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat label="On site" value={String(jobs.length - count("done"))} hint={`${count("done")} finished`} />
+        <Stat label="On site" value={String(jobs.filter((j) => !j.over).length)} hint={`${jobs.filter((j) => j.over).length} finished`} />
         <Stat label="On track" value={String(count("ok"))} />
         <Stat label="At risk" value={String(count("risk"))} hint="Held up or behind plan" />
         <Stat label="Late" value={String(count("late"))} alert={count("late") > 0} />
@@ -50,7 +50,7 @@ export default async function ProjectsPage() {
                     </span>
                   </>
                 ) : (
-                  <span className="mt-3 block text-sm text-neutral-600">No site programme yet. Open the job to make one.</span>
+                  <span className="mt-3 block text-sm text-neutral-600">{j.handedOverAt ? `Handed over on ${dayText(today(j.handedOverAt))}` : "No site programme yet. Open the job to make one."}</span>
                 )}
               </span>
             </Link>

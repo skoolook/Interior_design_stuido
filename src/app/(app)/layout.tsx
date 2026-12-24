@@ -50,13 +50,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     ...(can(role, "manage_settings") ? [{ href: "/settings/backup", label: "Backup: save or restore a copy" }] : []),
     ...(can(role, "view_catalogue") ? [{ href: "/materials/prices", label: "UAE market prices" }, { href: "/experience/plan", label: "Plan a space" }, { href: "/experience/sets", label: "Ready sets" }, { href: "/experience/sets/space", label: "Join sets into a space" }] : []),
     ...(can(role, "manage_team") ? [{ href: "/automations/messages", label: "Ready messages" }, { href: "/automations/enquiries", label: "Enquiry page and visits" }] : []),
-    ...(SALES_DESK.includes(role) ? [{ href: "/customers/calls", label: "My call list" }, { href: "/customers/funnel", label: "Sales funnel by kind of customer" }] : []),
-    ...(can(role, "manage_team") ? [{ href: "/customers/campaigns", label: "Campaigns and lead pages" }, { href: "/customers/plans", label: "Follow-up plans" }, { href: "/team/targets", label: "Sales targets" }] : []),
+    ...(SALES_DESK.includes(role) ? [{ href: "/customers/calls", label: "My call list" }, { href: "/customers/funnel", label: "Sales funnel by kind of customer" }, { href: "/customers/forecast", label: "Sales forecast" }, { href: "/customers/partners", label: "Building managers, brokers and referrals" }] : []),
+    ...(can(role, "manage_team") ? [{ href: "/customers/campaigns", label: "Campaigns and lead pages" }, { href: "/customers/plans", label: "Follow-up plans" }, { href: "/team/targets", label: "Sales targets and commission" }, { href: "/customers/reviews", label: "Client reviews" }] : []),
     ...(sells ? [{ href: "/leads/new", label: "Add lead" }] : []),
     ...(can(role, "view_procurement") ? [{ href: "/procurement/orders", label: "Purchase orders" }] : []),
     ...(can(role, "view_costs") ? [{ href: "/procurement/suppliers", label: "Suppliers" }, { href: "/procurement/invoices", label: "Invoices" }] : []),
     ...(can(role, "approve_spend") ? [{ href: "/sell", label: "My shop" }, { href: "/procurement/profit", label: "Profit" }] : []),
-    ...(can(role, "manage_money") ? [{ href: "/accounts/audit", label: "Bill audit" }] : []),
+    ...(can(role, "manage_money") ? [{ href: "/accounts/audit", label: "Bill audit" }, { href: "/accounts/rewards", label: "Referral rewards" }] : []),
     ...(role !== "partner" ? [{ href: "/team/day", label: "Daily report" }] : []),
     ...(can(role, "manage_team") || SELLING_ROLES.includes(role) ? [{ href: "/team/results", label: "Sales results" }] : []),
   ];
@@ -66,9 +66,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <a href="#main" className="sr-only z-10 rounded-xl bg-white px-4 py-2 font-medium shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-black/5 bg-white/70 p-4 md:flex">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-black/5 bg-white/60 p-4 backdrop-blur-xl md:flex print:hidden">
         <Logo className="px-2 pt-1" />
-        <div className="mt-6 rounded-xl bg-neutral-100 p-3">
+        <div className="mt-6 rounded-2xl bg-neutral-200/50 p-3">
           <div className="flex items-center gap-2">
             <span className="h-3 w-3 rounded-full" style={{ background: studio.brandColor }} />
             <span className="truncate text-sm font-semibold">{studio.name}</span>

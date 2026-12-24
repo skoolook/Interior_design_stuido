@@ -5,6 +5,7 @@ import { activities, contactCalls, contacts, clientPayments, clients, leads, mem
 import type { StudioContext } from "./auth";
 import { whoseMove, type Move } from "./flow";
 import { targetsOf } from "./contact-service";
+import { commission } from "./lifecycle";
 import { RESULTS, type Result } from "./contacts";
 import { CONTACT_ACTIVITIES, SELLING_ROLES } from "./leads";
 import { visibleLeads } from "./lead-data";
@@ -53,7 +54,7 @@ export async function sellers(studioId: string, userId?: string) {
   const thisMonth = today().slice(0, 7);
   const month = startOf(`${today().slice(0, 7)}-01`);
   const people = await db
-    .select({ id: users.id, name: users.name, role: memberships.role, membershipId: memberships.id, targetAed: memberships.monthlyTargetAed })
+    .select({ id: users.id, name: users.name, role: memberships.role, membershipId: memberships.id, targetAed: memberships.monthlyTargetAed, bps: memberships.commissionBps })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(eq(memberships.studioId, studioId), inArray(memberships.role, SELLING_ROLES), userId ? eq(users.id, userId) : undefined))
@@ -66,6 +67,7 @@ export async function sellers(studioId: string, userId?: string) {
     db.select({ id: activities.userId, n: sql<string>`count(*)` }).from(activities).where(and(eq(activities.studioId, studioId), gte(activities.createdAt, month), inArray(activities.type, [...CONTACT_ACTIVITIES]), inArray(activities.userId, ids))).groupBy(activities.userId),
   ]);
   const targets = await targetsOf(studioId, thisMonth, ids);
+  const paid = await db.select({ id: leads.ownerId, net: sql<string>`sum(${clientPayments.netFils})` }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), gte(clientPayments.paidOn, `${thisMonth}-01`), inArray(leads.ownerId, ids))).groupBy(leads.ownerId);
   const lines = sent.length ? Map.groupBy(await db.select().from(quotationLines).where(inArray(quotationLines.quotationId, sent.map((s) => s.q.id))), (l) => l.quotationId) : new Map();
   return people.map((p) => {
     const mine = rows.filter((r) => r.ownerId === p.id);
@@ -78,8 +80,12 @@ export async function sellers(studioId: string, userId?: string) {
     return {
       ...p,
       // A target for this month wins over the usual one.
+      usualAed: p.targetAed,
       targetAed: goal.total?.wonAed ?? p.targetAed,
       goal,
+      // Earned when the client pays, not when they sign.
+      earnedFils: commission(Number(paid.find((x) => x.id === p.id)?.net ?? 0), p.bps),
+      comingFils: commission(won.reduce((s, r) => s + (r.won ?? 0), 0) * 100, p.bps),
       open: open.length,
       openAed: open.reduce((s, r) => s + (r.budget ?? 0), 0),
       wonAed: won.reduce((s, r) => s + (r.won ?? 0), 0),

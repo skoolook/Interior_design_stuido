@@ -8,6 +8,7 @@ import {
   activities,
   approvals,
   campaigns,
+  clientReviews,
   clients,
   contacts,
   leads,
@@ -22,6 +23,7 @@ import {
   products,
   purchaseOrders,
   quotations,
+  rewards,
   rfqItems,
   rfqQuotes,
   rooms as roomsTable,
@@ -35,6 +37,8 @@ import {
 } from "@/db/schema";
 import { scoreLead, type Channel } from "./leads";
 import { addDays, today, type ImportedItem } from "./procurement";
+import { saveAlly, saveProgramme } from "./ally-service";
+import { saveHandover, setCloseOn, setCommission } from "./lifecycle-service";
 import { DEMO_EMAIL } from "./demo-account";
 import { defaultPlan } from "./execution";
 import type { ApprovalStatus, Place } from "./approvals";
@@ -339,6 +343,25 @@ async function seedSelling(owner: svc.Actor, sales: svc.Actor, seller: svc.Actor
   await saveSurveyRoom(site, palm, null, { name: "Main bedroom", kind: "bedroom", w: 4_400, w2: 4_480, d: 3_900, d2: 3_900, h: 2_900, h2: null, doors: 1, windows: 1, note: null });
   for (const name of ["Cove Café", "Garden Majlis"]) await makeOptions(designer, await leadOf(name));
   await shareOptions(sales, await leadOf("Cove Café"), true);
+  // Past clients, their stars, and the partners who send people.
+  const done = await db.select().from(leads).where(and(eq(leads.studioId, studioId), eq(leads.stage, "won"), like(leads.title, "Sample client %"))).orderBy(asc(leads.title));
+  const words: [number, string | null, boolean][] = [[5, "On time, and they answered every message. The wardrobes are the best part.", true], [5, "Our guests ask who did the counter.", true], [4, "Good work. The lift booking took a while.", true], [3, "We like the result, but nobody told us about the delay in week four.", false]];
+  await db.insert(clientReviews).values(done.slice(0, words.length).map((l, n) => ({ leadId: l.id, studioId, name: "Sample client", stars: words[n][0], body: words[n][1], mayShow: words[n][2], createdAt: ago(20 + n * 24) })));
+  await saveProgramme(owner, { rewardAed: 1_500, gift: "a free 3D picture of one room" });
+  const none = { email: null, note: null, listedUntil: null as string | null, nextOn: null as string | null, rewardBps: 0, rewardAed: 0 };
+  const tower = await saveAlly(owner, null, { ...none, kind: "building", name: "Sample Tower Management", person: "Building manager (sample)", phone: null, places: ["Dubai Marina", "JLT", "Palm Jumeirah"], status: "active", listedUntil: addDays(D, 35), nextOn: addDays(D, 4), ownerId: sales.userId });
+  const broker = await saveAlly(owner, null, { ...none, kind: "broker", name: "Sample Homes Brokerage", person: "Broker (sample)", phone: null, places: ["Dubai Hills", "Arabian Ranches"], status: "active", rewardBps: 200, nextOn: addDays(D, 9), ownerId: seller.userId });
+  await saveAlly(owner, null, { ...none, kind: "mall", name: "Sample Mall Leasing", person: null, phone: null, places: ["City Walk"], status: "talking", ownerId: sales.userId });
+  await saveAlly(owner, null, { ...none, kind: "designer", name: "Sample Architects", person: "Architect (sample)", phone: null, places: [], status: "idea", ownerId: null });
+  await db.update(leads).set({ allyId: tower }).where(inArray(leads.id, done.slice(4, 5).map((l) => l.id)));
+  await db.update(leads).set({ allyId: broker }).where(inArray(leads.id, done.slice(5, 6).map((l) => l.id)));
+  if (done[5]) await db.insert(rewards).values({ leadId: done[5].id, studioId, allyId: broker, toName: "Sample Homes Brokerage", amountFils: (done[5].wonValueAed ?? 0) * 2 });
+  await setCommission(owner, sales.userId, 150);
+  await setCommission(owner, seller.userId, 100);
+  await saveHandover(owner, await leadOf("Meadow Villa"), { promised: "The majlis will be ready before Eid.", matters: "Quiet mornings. The family works from home.", decides: "The owner decides, by WhatsApp after 5.", access: "Service gate only. The neighbour has a new baby." });
+  await setCloseOn(sales, await leadOf("Hills Villa"), addDays(D, 6));
+  await setCloseOn(sales, await leadOf("Palm Apartment"), addDays(D, 24));
+
   // A quotation in Arabic with extras, and a client who asks for a better price.
   const retail = await leadOf("Studio Retail");
   const [q] = await db.select().from(quotations).where(eq(quotations.leadId, retail));

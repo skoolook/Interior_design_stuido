@@ -133,7 +133,9 @@ export function weekOf(day: string) {
   return Array.from({ length: 7 }, (_, n) => addDays(day, n - back));
 }
 
+/** The hour in Dubai. */
+export const hourNow = (now = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", hour: "2-digit", hourCycle: "h23" }).format(now));
 export function greeting(now = new Date()) {
-  const hour = Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", hour: "2-digit", hourCycle: "h23" }).format(now));
+  const hour = hourNow(now);
   return hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";
 }

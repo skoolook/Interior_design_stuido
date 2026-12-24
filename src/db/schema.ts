@@ -1,6 +1,8 @@
 import type { DesignKind } from "@/lib/approvals";
 import type { DesignOption } from "@/lib/design-options";
 import type { PlanStep } from "@/lib/funnel";
+import type { AllyKind } from "@/lib/allies";
+import type { Handover } from "@/lib/lifecycle";
 import type { Level } from "@/lib/levels";
 import type { ListingStatus, OrderStatus, PayBy, ShopStatus } from "@/lib/marketplace";
 import type { Segment } from "@/lib/segments";
@@ -81,6 +83,8 @@ export const memberships = pgTable(
     role: roleEnum("role").notNull(),
     /** Sales to win each month, before VAT. For people who sell. */
     monthlyTargetAed: integer("monthly_target_aed"),
+    /** Commission on what they sell, in hundredths of a percent, earned as the client pays. */
+    commissionBps: integer("commission_bps").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("memberships_user_studio").on(t.userId, t.studioId)],
@@ -179,6 +183,9 @@ export const studioSettings = pgTable("studio_settings", {
   accountsKeyHash: text("accounts_key_hash").unique(),
   /** The address of the public enquiry page. Null = switched off. */
   enquiryToken: text("enquiry_token").unique(),
+  /** The referral programme for clients: what they get, and what their friend gets. */
+  friendRewardAed: integer("friend_reward_aed").notNull().default(0),
+  friendGift: text("friend_gift"),
   /** When someone last downloaded a copy of everything. */
   backedUpAt: timestamp("backed_up_at", { withTimezone: true }),
   /** When clients can book a site visit: days of the week from Sunday = 0, and hours in Dubai. */
@@ -262,6 +269,14 @@ export const leads = pgTable("leads", {
   lostStage: leadStageEnum("lost_stage"),
   /** What brought them in, when it was one of the studio's campaigns. */
   campaignId: uuid("campaign_id").references((): AnyPgColumn => campaigns.id, { onDelete: "set null" }),
+  /** The day the client said they will decide. */
+  closeOn: date("close_on"),
+  /** What sales tells the project team when the job is won. */
+  handover: jsonb("handover").$type<Handover>(),
+  /** The happy client who sent them. */
+  referredById: uuid("referred_by_id").references((): AnyPgColumn => leads.id, { onDelete: "set null" }),
+  /** The building manager, broker or other partner who sent them. */
+  allyId: uuid("ally_id").references((): AnyPgColumn => allies.id, { onDelete: "set null" }),
   /** Answers to the questions for this kind of customer. */
   answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
   createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
@@ -1718,5 +1733,68 @@ export const salesTargets = pgTable(
 /** The studio's own follow-up plan for a kind of customer. Without a row, the usual one is used. */
 export const followPlans = pgTable("follow_plans", { studioId: studioRef(), segment: text("segment").$type<Segment>().notNull(), steps: jsonb("steps").$type<PlanStep[]>().notNull() }, (t) => [primaryKey({ columns: [t.studioId, t.segment] })]);
 
+/** What the client said after the handover. The token goes into the link they give to friends. */
+export const clientReviews = pgTable(
+  "client_reviews",
+  {
+    leadId: uuid("lead_id").primaryKey().references(() => leads.id, { onDelete: "cascade" }),
+    studioId: studioRef(),
+    stars: integer("stars").notNull(),
+    body: text("body"),
+    name: text("name").notNull(),
+    /** They allowed the studio to show it to others. */
+    mayShow: boolean("may_show").notNull().default(false),
+    token: uuid("token").notNull().unique().defaultRandom(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("client_reviews_studio").on(t.studioId, t.createdAt), check("client_reviews_stars", sql`${t.stars} between 1 and 5`)],
+);
+
+/** Companies that send customers: building managers, developers, brokers, malls, and clients who bring more. */
+export const allies = pgTable(
+  "allies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    kind: text("kind").$type<AllyKind>().notNull(),
+    name: text("name").notNull(),
+    person: text("person"),
+    phone: text("phone"),
+    email: text("email"),
+    /** Buildings and communities they look after. A lead from there is recognised. */
+    places: jsonb("places").$type<string[]>().notNull().default([]),
+    status: text("status").$type<"idea" | "talking" | "active" | "paused">().notNull().default("idea"),
+    /** For each signed job: hundredths of a percent of it, or whole dirhams. */
+    rewardBps: integer("reward_bps").notNull().default(0),
+    rewardAed: integer("reward_aed").notNull().default(0),
+    /** On their list of approved contractors until this day. */
+    listedUntil: date("listed_until"),
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    nextOn: date("next_on"),
+    note: text("note"),
+    token: text("token").notNull().unique(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("allies_studio").on(t.studioId), check("allies_reward", sql`${t.rewardBps} between 0 and 2000 and ${t.rewardAed} >= 0`)],
+);
+/** What is owed to whoever sent a customer that signed. */
+export const rewards = pgTable(
+  "rewards",
+  {
+    leadId: uuid("lead_id").primaryKey().references(() => leads.id, { onDelete: "cascade" }),
+    studioId: studioRef(),
+    allyId: uuid("ally_id").references(() => allies.id, { onDelete: "set null" }),
+    /** The past client who sent them. */
+    friendId: uuid("friend_id").references(() => leads.id, { onDelete: "set null" }),
+    toName: text("to_name").notNull(),
+    amountFils: fils("amount_fils").notNull(),
+    paidOn: date("paid_on"),
+    paidRef: text("paid_ref"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("rewards_studio").on(t.studioId), check("rewards_amount", sql`${t.amountFils} > 0`)],
+);
+
+export type Ally = typeof allies.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;
 export type Campaign = typeof campaigns.$inferSelect;

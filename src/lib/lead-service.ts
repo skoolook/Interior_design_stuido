@@ -1,17 +1,18 @@
 import "server-only";
 import { and, count, eq, gt, gte, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, campaigns, clients, contacts, leads, memberships, messageTexts, studioSettings, studios, type Lead } from "@/db/schema";
+import { activities, allies, campaigns, clientReviews, clients, contacts, leads, memberships, messageTexts, studioSettings, studios, type Lead } from "@/db/schema";
 import { onContact, onVisit } from "./automation-service";
 import { phoneKey } from "./contacts";
 import { pickAssignee, sameClient } from "./lead-data";
 import { SELLING_ROLES, canEditLead, scoreLead } from "./leads";
+import { isId } from "./procurement";
 import { MESSAGE_KEYS, type Lang, type MessageKey } from "./messages";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { notify } from "./studio-service";
 import { freeSlots, visitText } from "./visits";
 
-type NewLead = Pick<Lead, "projectType" | "segment" | "scope" | "community" | "building" | "areaSqft" | "budgetMinAed" | "budgetMaxAed" | "timelineWeeks" | "notes" | "source" | "channel" | "partnerUserId" | "title"> & Partial<Pick<Lead, "campaignId" | "answers">>;
+type NewLead = Pick<Lead, "projectType" | "segment" | "scope" | "community" | "building" | "areaSqft" | "budgetMinAed" | "budgetMaxAed" | "timelineWeeks" | "notes" | "source" | "channel" | "partnerUserId" | "title"> & Partial<Pick<Lead, "campaignId" | "answers" | "referredById" | "allyId">>;
 /** Adds a lead with its client, scored. `ownerId` null gives it to the next salesperson in turn. */
 export async function addLead(tx: Tx, studioId: string, d: NewLead & { client: { name: string; phone: string | null; email: string | null; company: string | null } }, by: { userId: string | null; ownerId: string | null; log: string }) {
   const { client: person, ...rest } = d;
@@ -31,13 +32,21 @@ export async function addLead(tx: Tx, studioId: string, d: NewLead & { client: {
 export async function enquiryStudio(token: string) {
   if (!/^[\w-]{20,60}$/.test(token)) return null;
   const [row] = await db.select({ studio: studios, settings: studioSettings }).from(studioSettings).innerJoin(studios, eq(studios.id, studioSettings.studioId)).where(eq(studioSettings.enquiryToken, token));
-  if (row) return { ...row, campaign: null };
+  if (row) return { ...row, campaign: null, ally: null };
   const [ad] = await db.select({ studio: studios, settings: studioSettings, campaign: campaigns }).from(campaigns).innerJoin(studios, eq(studios.id, campaigns.studioId)).leftJoin(studioSettings, eq(studioSettings.studioId, campaigns.studioId)).where(and(eq(campaigns.token, token), eq(campaigns.active, true)));
-  return ad ?? null;
+  if (ad) return { ...ad, ally: null };
+  const [by] = await db.select({ studio: studios, settings: studioSettings, ally: allies }).from(allies).innerJoin(studios, eq(studios.id, allies.studioId)).leftJoin(studioSettings, eq(studioSettings.studioId, allies.studioId)).where(and(eq(allies.token, token), ne(allies.status, "paused")));
+  return by ? { ...by, campaign: null } : null;
 }
 const PER_HOUR = 30;
 /** A client asked by themselves. Someone who asked before goes back to the person they know. */
-export async function enquire(token: string, d: Omit<NewLead, "source" | "channel" | "partnerUserId" | "building" | "budgetMinAed"> & { client: { name: string; phone: string | null; email: string | null; company: string | null } }) {
+/** The happy client whose link this is. */
+export async function friendBy(tx: Tx | typeof db, studioId: string, token?: string | null) {
+  if (!token || !isId(token)) return null;
+  const [row] = await tx.select({ id: leads.id, title: leads.title, ownerId: leads.ownerId }).from(clientReviews).innerJoin(leads, eq(leads.id, clientReviews.leadId)).where(and(eq(clientReviews.token, token), eq(clientReviews.studioId, studioId)));
+  return row ?? null;
+}
+export async function enquire(token: string, d: { friend?: string | null } & Omit<NewLead, "source" | "channel" | "partnerUserId" | "building" | "budgetMinAed"> & { client: { name: string; phone: string | null; email: string | null; company: string | null } }) {
   const found = (await enquiryStudio(token)) ?? fail("This page is no longer in use. Please contact the studio.");
   const studioId = found.studio.id;
   return db.transaction(async (tx) => {
@@ -45,9 +54,13 @@ export async function enquire(token: string, d: Omit<NewLead, "source" | "channe
     const [{ n }] = await tx.select({ n: count() }).from(leads).where(and(eq(leads.studioId, studioId), isNull(leads.createdById), gt(leads.createdAt, new Date(Date.now() - 3_600_000))));
     if (n >= PER_HOUR) fail("Many people are writing right now. Please try again in an hour, or call the studio.");
     const [before] = await sameClient(tx, studioId, d.client);
-    const [still] = before?.ownerId ? await tx.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, studioId), eq(memberships.userId, before.ownerId))) : [];
+    // A known customer isn't a new one: no reward for sending them, or oneself.
+    const friend = await friendBy(tx, studioId, d.friend);
+    // Someone new goes to whoever looked after their friend.
+    const theirs = before?.ownerId ?? friend?.ownerId ?? found.ally?.ownerId;
+    const [still] = theirs ? await tx.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, studioId), eq(memberships.userId, theirs))) : [];
     const known = still && SELLING_ROLES.includes(still.role) ? still.id : null;
-    const lead = await addLead(tx, studioId, { ...d, building: null, budgetMinAed: null, source: "self", campaignId: found.campaign?.id ?? null, channel: found.campaign?.channel ?? (before ? "repeat_client" : "website"), partnerUserId: null }, { userId: null, ownerId: known, log: before ? `Asked through ${found.campaign ? `the campaign "${found.campaign.name}"` : "the enquiry page"}. They asked before: ${before.title}` : `Asked through ${found.campaign ? `the campaign "${found.campaign.name}"` : "the enquiry page"}` });
+    const lead = await addLead(tx, studioId, { ...d, building: found.ally?.kind === "building" && found.ally.places.length === 1 ? found.ally.places[0] : null, budgetMinAed: null, source: "self", campaignId: found.campaign?.id ?? null, referredById: before ? null : (friend?.id ?? null), allyId: before ? null : (found.ally?.id ?? null), channel: found.campaign?.channel ?? (before ? "repeat_client" : friend || found.ally ? "referral" : "website"), partnerUserId: null }, { userId: null, ownerId: known, log: found.ally && !before ? `Sent by ${found.ally.name}` : friend && !before ? `Sent by a happy client: ${friend.title}` : before ? `Asked through ${found.campaign ? `the campaign "${found.campaign.name}"` : "the enquiry page"}. They asked before: ${before.title}` : `Asked through ${found.campaign ? `the campaign "${found.campaign.name}"` : "the enquiry page"}` });
     if (lead.ownerId) await notify(tx, studioId, [lead.ownerId], null, { title: `New enquiry: ${lead.title}`, detail: "They just sent it. Call them now", href: `/leads/${lead.id}` });
     return lead.visitToken;
   });

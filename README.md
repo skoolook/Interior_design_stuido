@@ -89,6 +89,8 @@ This covers the buying side. Client invoices, bank reconciliation and payroll ar
 The dashboard opens on **Today**: one list of what needs this person next, with a ring that fills as work is logged (`src/lib/today.ts`). Each job has its own material finish, picked from its id and drawn in CSS (`src/components/material.tsx`). The home page has a modular room whose finish visitors can change (`src/components/room.tsx`).
 
 Ink, white and cool greys, defined in `src/app/globals.css`. Red and amber are only for things that need attention. Shared pieces are in `src/components/ui.tsx`. Motion is switched off for people who ask their device for less of it.
+- **Window scene** (`components/window-scene.tsx`): the first page and the enquiry page show a room whose light follows the hour in Dubai.
+- **Material tiles** (`IconTile`): Sales is clay, Design sage, Delivery walnut, Studio slate. Red and amber stay for what needs attention.
 
 ## Procurement
 
@@ -191,6 +193,19 @@ Each won job has a **Site work** page, and **Site today** shows them all.
 The file is packed lines of JSON, signed with a key made from `SESSION_PASSWORD`. **Keep that password: a backup can't be restored on a server that has a different one.** `src/lib/backup-service.ts` finds the tables from the schema, and a test fails if a new one can't be reached.
 
 This protects a studio's data, not the whole server. Add the host's own database backups before relying on it.
+
+## Customers, from the first call to their friends
+
+- **Customer database** (`src/lib/contacts.ts`, `contact-service.ts`): the studio's own lists, pasted or as CSV. Duplicates are found by phone and email. Shared out as call lists, called between 9 and 18 Dubai time.
+- **Campaigns, plans, funnel, targets** (`funnel.ts`): a page, questions, follow-up steps and a funnel for each kind of customer. Targets by person, month and kind.
+- **Survey, options, proposals** (`survey-service.ts`, `design-options.ts`): a survey that can't be finished with photos or measurements missing, two or three design options within budget, quotations the client can discuss, in English or Arabic.
+- **The road** (`lifecycle.ts`, `components/road.tsx`): eight steps on every lead, with what is still missing. It advises and never blocks.
+- **Forecast**: value × chance in the month the client said they decide, or an estimate from the stage.
+- **Handover to the team, reviews, after-care**: what sales promised, stars from the client's page, calls after 30, 180 and 330 days.
+- **Partners and referrals** (`allies.ts`, `ally-service.ts`): building managers, developers, brokers, malls, designers, companies, clients and suppliers. Each has a page, a QR sheet, first steps for the diary and an agreed reward. A known customer never earns a reward. Rewards are paid by the owner or accountant.
+- **Commission**: a percentage per person, earned as clients pay.
+
+`tests/customers.test.ts`, `tests/survey.test.ts` and `tests/lifecycle.test.ts` cover these with the usual trouble: double taps, own links, cancelled jobs, someone else's leads.
 
 ## Database changes
 

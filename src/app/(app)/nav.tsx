@@ -5,7 +5,7 @@ import { usePathname } from "next/navigation";
 import { Fragment, useRef } from "react";
 import { logout } from "@/app/actions/auth";
 import { cx } from "@/components/ui";
-import { Icon } from "./icons";
+import { Icon, IconTile } from "./icons";
 import { openSearch } from "./search";
 
 export type NavItem = { href: string; label: string; group?: string };
@@ -45,11 +45,11 @@ export function Nav({ items }: { items: NavItem[] }) {
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cx(
-              "press flex items-center gap-3 rounded-xl px-3 py-2 text-sm font-medium",
-              active ? "bg-neutral-900 text-white" : "text-neutral-700 hover:bg-neutral-200/70",
+              "group press flex items-center gap-3 rounded-2xl px-2 py-1.5 text-sm font-medium",
+              active ? "bg-neutral-900 text-white shadow-card" : "text-neutral-700 hover:bg-neutral-200/70",
             )}
           >
-            <Icon name={item.href} className="h-[18px] w-[18px]" />
+            <IconTile name={item.href} group={item.group} className="h-7 w-7 transition-[scale] duration-300 group-hover:scale-110" />
             {item.label}
             <Pending />
           </Link>
@@ -63,41 +63,42 @@ export function Nav({ items }: { items: NavItem[] }) {
 /** The bar at the bottom of the screen on phones. */
 export function TabBar({ items, first, search }: { items: NavItem[]; first: string[]; search: boolean }) {
   const pathname = usePathname();
-  const more = useRef<HTMLDivElement>(null);
+  const more = useRef<HTMLElement>(null);
   const main = first.flatMap((href) => items.filter((i) => i.href === href));
   const rest = items.filter((i) => !main.includes(i));
-  const tab = "press flex min-w-0 flex-1 flex-col items-center gap-1 pb-1.5 pt-2.5 text-[11px] font-medium";
+  const tab = "press flex min-w-0 flex-1 flex-col items-center gap-0.5 rounded-[1.4rem] pb-1.5 pt-2 text-[11px] font-medium";
   return (
     <>
       <nav
         aria-label="Tabs"
-        className="fixed inset-x-0 bottom-0 z-20 flex border-t border-black/10 bg-white/80 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
+        className="glass fixed inset-x-3 bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-20 flex rounded-[1.75rem] px-1.5 py-1 md:hidden print:hidden"
       >
         {main.map((i) => {
           const active = isAt(pathname, i.href);
           return (
-            <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cx(tab, active ? "text-neutral-900" : "text-neutral-500")}>
+            <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cx(tab, active ? "bg-neutral-900 text-white" : "text-neutral-600")}>
               <Icon name={i.href} className={cx("h-6 w-6", active && "[stroke-width:2.2]")} />
               {i.label}
             </Link>
           );
         })}
         {search && (
-          <button type="button" onClick={openSearch} className={cx(tab, "text-neutral-500")}>
+          <button type="button" onClick={openSearch} className={cx(tab, "text-neutral-600")}>
             <Icon name="search" className="h-6 w-6" />
             Search
           </button>
         )}
-        <button type="button" popoverTarget="more" className={cx(tab, rest.some((i) => isAt(pathname, i.href)) ? "text-neutral-900" : "text-neutral-500")}>
+        <button type="button" popoverTarget="more" className={cx(tab, rest.some((i) => isAt(pathname, i.href)) ? "bg-neutral-900 text-white" : "text-neutral-600")}>
           <Icon name="more" className="h-6 w-6" />
           More
         </button>
       </nav>
-      <div
+      <nav
+        aria-label="More"
         ref={more}
         id="more"
         popover="auto"
-        className="sheet fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-auto m-0 max-h-[70dvh] w-auto overflow-y-auto overscroll-contain rounded-2xl border border-black/10 bg-white p-2 text-neutral-900 shadow-2xl md:hidden"
+        className="sheet fixed inset-x-3 bottom-[calc(5.75rem+env(safe-area-inset-bottom))] top-auto m-0 max-h-[70dvh] w-auto overflow-y-auto overscroll-contain rounded-3xl border border-black/10 bg-white p-3 text-neutral-900 shadow-2xl md:hidden"
       >
         {rest.map((i, n) => (
           <Fragment key={i.href}>
@@ -107,7 +108,7 @@ export function TabBar({ items, first, search }: { items: NavItem[]; first: stri
             onClick={() => more.current?.hidePopover()}
             className="flex items-center gap-3 rounded-xl px-3 py-3 font-medium active:bg-neutral-100"
           >
-            <Icon name={i.href} className="h-5 w-5" />
+            <IconTile name={i.href} group={i.group} className="h-9 w-9" />
             {i.label}
           </Link>
           </Fragment>
@@ -115,7 +116,7 @@ export function TabBar({ items, first, search }: { items: NavItem[]; first: stri
         <form action={logout}>
           <button className="w-full rounded-xl px-3 py-3 text-left font-medium text-neutral-600 active:bg-neutral-100">Sign out</button>
         </form>
-      </div>
+      </nav>
     </>
   );
 }

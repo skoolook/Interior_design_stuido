@@ -1,10 +1,12 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, siteChanges, snags, studioSettings, studios, tasks, type LeadStage, type Role } from "@/db/schema";
+import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, siteChanges, snags, studioSettings, studios, tasks, type LeadStage, type Role } from "@/db/schema";
 import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
 import { HOW, planOf } from "./funnel";
 import { pickAssignee } from "./lead-data";
+import { rewardFor } from "./allies";
+import { CARE } from "./lifecycle";
 import { messageInfo } from "./messages";
 import { addDays, dayText, money, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
@@ -63,9 +65,10 @@ export async function onStage(tx: Tx, lead: Lead, to: LeadStage) {
   const r = await rulesOf(tx, studioId);
   const D = today();
   const client = await clientOf(tx, lead);
-  await finish(tx, studioId, `stage:${id}:%`, `quiet:${id}:%`, ...(to === "won" || to === "lost" ? [`opened:${id}:%`, `chase:${id}:%`, `visit:${id}`, `confirm:${id}:%`] : []));
+  await finish(tx, studioId, `stage:${id}:%`, `quiet:${id}:%`, ...(to === "won" || to === "lost" ? [`decides:${id}`, `opened:${id}:%`, `chase:${id}:%`, `visit:${id}`, `confirm:${id}:%`] : []));
   if (to !== "new" && to !== "qualified") await finish(tx, studioId, `plan:${id}:%`);
   const stage = { key: `stage:${id}:${to}`, leadId: id, again: true };
+  if (to === "lost") await tx.delete(rewards).where(and(eq(rewards.leadId, id), isNull(rewards.paidOn)));
   const sales = lead.ownerId ?? (await pick(tx, studioId, DOES.coordinate));
   if (to === "qualified" && r.book_visit.on) await make(tx, studioId, { ...stage, to: sales, title: `Book the site visit with ${client.name}`, due: addDays(D, r.book_visit.days), call: true });
   if (to === "survey" && r.measure.on)
@@ -90,6 +93,7 @@ export async function onWon(tx: Tx, lead: Lead, deal: { netFils: number; vatPct:
     const [coordinator, designer, buyer, manager] = await Promise.all([DOES.coordinate, DOES.design, DOES.buy, DOES.run].map((w) => pick(tx, studioId, w)));
     for (const t of [
       { key: `won:${id}:contract`, to: coordinator, title: `Get the contract signed: ${lead.title}`, due: addDays(D, 2) },
+      { key: `won:${id}:handover`, to: lead.ownerId ?? coordinator, title: `Tell the project team what you promised: ${lead.title}`, note: "Five short questions on the lead. It saves them from asking the client again.", due: addDays(D, 1) },
       { key: `won:${id}:meeting`, to: manager, title: `Kick-off meeting: ${lead.title}`, note: "Sales, design and site together. Check the programme and the access to the site.", due: addDays(D, 3) },
       { key: `won:${id}:orders`, to: buyer, title: `Order what takes longest: ${lead.title}`, due: addDays(D, 4) },
       { key: `won:${id}:drawings`, to: designer, title: `Final drawings and material board: ${lead.title}`, due: addDays(D, 5) },
@@ -97,6 +101,22 @@ export async function onWon(tx: Tx, lead: Lead, deal: { netFils: number; vatPct:
       await make(tx, studioId, { ...t, leadId: id });
   }
   if (r.pay_plan.on) await planPayments(tx, lead, deal);
+  if (!deal.extra) await rewardSender(tx, lead, deal.netFils);
+}
+
+/** Whoever sent this customer gets what was agreed with them. Once per job. */
+async function rewardSender(tx: Tx, lead: Lead, netFils: number) {
+  const { studioId } = lead;
+  const [ally] = lead.allyId ? await tx.select().from(allies).where(eq(allies.id, lead.allyId)) : [];
+  let owed = ally && { toName: ally.name, amountFils: rewardFor(ally, netFils), allyId: ally.id as string | null, friendId: null as string | null };
+  if (!owed && lead.referredById) {
+    const [friend] = await tx.select({ id: leads.id, name: clients.name }).from(leads).innerJoin(clients, eq(clients.id, leads.clientId)).where(eq(leads.id, lead.referredById));
+    const [st] = await tx.select({ aed: studioSettings.friendRewardAed }).from(studioSettings).where(eq(studioSettings.studioId, studioId));
+    if (friend) owed = { toName: friend.name, amountFils: (st?.aed ?? 0) * 100, allyId: null, friendId: friend.id };
+  }
+  if (!owed || owed.amountFils <= 0) return;
+  const made = await tx.insert(rewards).values({ ...owed, studioId, leadId: lead.id }).onConflictDoNothing().returning({ id: rewards.leadId });
+  if (made.length) await notify(tx, studioId, [await pick(tx, studioId, DOES.account)], null, { title: `Reward for ${owed.toName}: ${money(owed.amountFils)}`, detail: `They sent ${lead.title}. Pay it once the client has paid.`, href: "/accounts/rewards" });
 }
 
 /** Payment stages from the terms, spread over the programme. Extra work is one stage of its own. */
@@ -194,6 +214,22 @@ export async function onJobDone(tx: Tx, lead: Lead) {
   const r = await rulesOf(tx, lead.studioId);
   if (r.thanks.on) await make(tx, lead.studioId, { key: `done:${lead.id}`, to: lead.ownerId ?? (await pick(tx, lead.studioId, DOES.coordinate)), title: `Ask ${(await clientOf(tx, lead)).name} for a review and a referral`, due: addDays(today(), r.thanks.days), leadId: lead.id, call: true });
 }
+
+/** The client told us how it was. Good news goes to who sold it, bad news to a manager, today. */
+export async function onReview(tx: Tx, lead: Lead, stars: number, body: string | null) {
+  await finish(tx, lead.studioId, `done:${lead.id}`);
+  const r = await rulesOf(tx, lead.studioId);
+  const managers = await managersOf(tx, lead.studioId);
+  await notify(tx, lead.studioId, [lead.ownerId, ...managers], null, { title: `${stars} of 5 stars for ${lead.title}`, detail: body?.slice(0, 200), href: `/leads/${lead.id}` });
+  const name = (await clientOf(tx, lead)).name;
+  if (stars <= 3 && r.unhappy.on) await make(tx, lead.studioId, { key: `unhappy:${lead.id}`, to: managers[0] ?? lead.ownerId, title: `Call ${name}: they gave ${stars} of 5 stars`, note: body?.slice(0, 500) ?? null, due: today(), leadId: lead.id, call: true });
+}
+/** The client named the day they decide. The call is on that morning, and earlier chasing isn't doubled. */
+export async function onCloseDay(tx: Tx, lead: Lead, day: string | null) {
+  await finish(tx, lead.studioId, `decides:${lead.id}`);
+  if (day) await make(tx, lead.studioId, { key: `decides:${lead.id}`, again: true, to: lead.ownerId ?? (await pick(tx, lead.studioId, DOES.coordinate)), title: `Decision day: call ${(await clientOf(tx, lead)).name}`, note: lead.title, due: day, leadId: lead.id, call: true });
+}
+export const onHandedToTeam = (tx: Tx, studioId: string, leadId: string) => finish(tx, studioId, `won:${leadId}:handover`);
 
 /** Tells people once. The same words to the same person within two weeks are not repeated. */
 async function tellOnce(tx: Tx, studioId: string, to: (string | null)[], n: { title: string; detail?: string; href: string }) {
@@ -300,6 +336,25 @@ export async function sweep(studioId: string) {
     if (r.snag_late.on) {
       const late = await tx.select({ s: snags, title: leads.title }).from(snags).innerJoin(leads, eq(leads.id, snags.leadId)).where(and(eq(snags.studioId, studioId), eq(snags.status, "open"), lt(snags.dueOn, D)));
       for (const { s, title } of late) await make(tx, studioId, { key: `snag:${s.id}:${s.dueOn}`, to: s.assigneeId ?? (await pick(tx, studioId, DOES.run)), title: `Fix snag ${s.no}: ${s.title}`.slice(0, 200), note: `${title}, ${s.place}. It was due on ${dayText(s.dueOn)}.`, due: D, leadId: s.leadId });
+    }
+
+    if (r.care.on) {
+      const past = await tx.select().from(leads).where(and(eq(leads.studioId, studioId), eq(leads.stage, "won"), gte(leads.handedOverAt, new Date(Date.now() - 400 * 86_400_000))));
+      for (const l of past) {
+        const days = Math.floor((Date.parse(D) - Date.parse(today(l.handedOverAt!))) / 86_400_000);
+        const n = CARE.findLastIndex((c) => days >= c.day);
+        // Only the latest one, and not when it is long past.
+        if (n >= 0 && days < CARE[n].day + 30) await make(tx, studioId, { key: `care:${l.id}:${n}`, to: l.ownerId ?? managers[0] ?? null, title: CARE[n].title((await clientOf(tx, l)).name), note: CARE[n].say, due: D, leadId: l.id, call: true });
+      }
+    }
+
+    if (r.allies.on) {
+      const soon = await tx.select().from(allies).where(and(eq(allies.studioId, studioId), ne(allies.status, "paused"), or(lte(allies.nextOn, D), lte(allies.listedUntil, addDays(D, 42)))));
+      for (const a of soon) {
+        const to = a.ownerId ?? managers[0] ?? null;
+        if (a.nextOn && a.nextOn <= D) await make(tx, studioId, { key: `ally:${a.id}:call:${a.nextOn}`, to, title: `Call ${a.person ? `${a.person}, ` : ""}${a.name}`, note: "Ask who is planning something, and tell them what happened to the last people they sent.", due: D, leadId: null, call: true });
+        if (a.listedUntil && a.listedUntil <= addDays(D, 42)) await make(tx, studioId, { key: `ally:${a.id}:list:${a.listedUntil}`, to, title: `Renew your place on the contractor list: ${a.name}`, note: `It ${a.listedUntil < D ? "ended" : "ends"} on ${dayText(a.listedUntil)}.`, due: D, leadId: null });
+      }
     }
 
     if (r.change_wait.on) {

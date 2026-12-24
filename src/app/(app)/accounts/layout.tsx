@@ -10,6 +10,7 @@ export default async function AccountsLayout({ children }: LayoutProps<"/account
         tabs={[
           { href: "/accounts", label: "Overview" },
           { href: "/accounts/audit", label: "Bill audit" },
+          { href: "/accounts/rewards", label: "Rewards" },
           { href: "/accounts/export", label: "Export and link" },
         ]}
       />

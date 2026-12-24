@@ -59,7 +59,7 @@ export async function sendEnquiry(_: FormState, fd: FormData): Promise<FormState
     const { name, phone, email, ...d } = enquiry.parse(Object.fromEntries(fd));
     const what = PROJECT_TYPE_LABEL[d.projectType].toLowerCase();
     const ad = (await svc.enquiryStudio(String(fd.get("token"))))?.campaign;
-    next = await svc.enquire(String(fd.get("token")), { ...d, segment: ad?.segment ?? null, answers: ad ? cleanAnswers(ad.segment, Object.fromEntries([...fd].flatMap(([k, v]) => (k.startsWith("q-") ? [[k.slice(2), v]] : [])))) : {}, title: `${name}, ${what}${d.community ? ` in ${d.community}` : ""}`, client: { name, phone, email, company: null } });
+    next = await svc.enquire(String(fd.get("token")), { ...d, segment: ad?.segment ?? null, answers: ad ? cleanAnswers(ad.segment, Object.fromEntries([...fd].flatMap(([k, v]) => (k.startsWith("q-") ? [[k.slice(2), v]] : [])))) : {}, title: `${name}, ${what}${d.community ? ` in ${d.community}` : ""}`, friend: String(fd.get("friend") ?? "") || null, client: { name, phone, email, company: null } });
   });
   if (next) redirect(`/visit/${next}?thanks=1`);
   return r;

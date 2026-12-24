@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { saveTargets, shareTarget } from "@/app/actions/customers";
+import { setCommission } from "@/app/actions/lifecycle";
 import { ActionForm } from "@/components/action-form";
 import { Card, Field, Input, PageHeader, Select, cx } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
@@ -30,7 +31,7 @@ export default async function TargetsPage({ searchParams }: PageProps<"/team/tar
   const it = needFor(total, all);
   return (
     <>
-      <PageHeader title="Sales targets" description="What each person should sell, for which customers, and the calls and quotations it takes to get there." />
+      <PageHeader title="Targets and commission" description="What each person should sell, for which customers, and the calls and quotations it takes to get there." />
       <nav aria-label="Month" className="mb-6 flex flex-wrap gap-2">{months.map((m) => <Link key={m} href={`/team/targets?month=${m}`} aria-current={m === month} className={cx("press rounded-full border px-4 py-2 text-sm font-medium", m === month ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white")}>{monthName(m)}</Link>)}</nav>
       <div className="mb-6 grid items-start gap-6 lg:grid-cols-2">
         <Card className="bg-neutral-900 text-white">
@@ -70,6 +71,9 @@ export default async function TargetsPage({ searchParams }: PageProps<"/team/tar
                     <summary className="text-sm font-medium">Split it by kind of customer</summary>
                     <div className="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{SEGMENT_KEYS.map((k) => <Field key={k} label={SEGMENTS[k].label}><Input name={`s-${k}`} inputMode="numeric" defaultValue={g.parts.find((x) => x.segment === k)?.wonAed ?? ""} /></Field>)}</div>
                   </details>
+                </ActionForm>
+                <ActionForm action={setCommission} hidden={{ userId: p.id }} className="mt-5 border-t border-neutral-200 pt-5" buttons={[{ label: "Save commission", variant: "secondary" }]}>
+                  <Field label="Commission on what they sell, in percent" hint="Before VAT, earned when the client pays. Leave empty for none."><Input name="pct" inputMode="decimal" defaultValue={p.bps ? p.bps / 100 : ""} className="max-w-32" /></Field>
                 </ActionForm>
               </Card>
             </li>

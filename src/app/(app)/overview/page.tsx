@@ -41,7 +41,7 @@ export default async function OverviewPage() {
     return { status, count: rows.length, value: rows.reduce((s, q) => s + q.totals.netFils, 0) };
   });
   const biggest = Math.max(1, ...flow.map((f) => f.value));
-  const live = jobs.filter((j) => j.health?.state !== "done");
+  const live = jobs.filter((j) => !j.over);
   const slow = live.filter((j) => j.health?.state === "late" || j.health?.state === "risk");
   const thin = forecast.filter((j) => j.belowMinimum);
 

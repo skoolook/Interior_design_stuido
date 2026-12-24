@@ -134,6 +134,13 @@
       "when": 1798142451811,
       "tag": "0018_customers_campaigns_targets",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798143570946,
+      "tag": "0019_sales_lifecycle",
+      "breakpoints": true
     }
   ]
 }

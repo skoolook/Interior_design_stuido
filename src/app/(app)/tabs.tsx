@@ -14,7 +14,7 @@ export function Tabs({ label, tabs }: { label: string; tabs: { href: string; lab
     if (bar.current && current) bar.current.scrollLeft = current.offsetLeft - (bar.current.clientWidth - current.offsetWidth) / 2;
   }, [pathname]);
   return (
-    <nav ref={bar} aria-label={label} className="relative mb-8 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-neutral-200/70 p-1">
+    <nav ref={bar} aria-label={label} className="relative mb-8 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-neutral-200/80 p-1 shadow-[inset_0_1px_2px_rgb(0_0_0/0.05)]">
       {tabs.map((t) => {
         const active = t.href === tabs[0].href ? pathname === t.href : pathname.startsWith(t.href);
         return (
@@ -24,7 +24,7 @@ export function Tabs({ label, tabs }: { label: string; tabs: { href: string; lab
             aria-current={active ? "page" : undefined}
             className={cx(
               "whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-[background-color,color,box-shadow] duration-300",
-              active ? "bg-white text-neutral-900 shadow-sm dark:bg-neutral-300" : "text-neutral-600 hover:text-neutral-900",
+              active ? "bg-neutral-900 text-white shadow-sm" : "text-neutral-600 hover:text-neutral-900",
             )}
           >
             {t.label}

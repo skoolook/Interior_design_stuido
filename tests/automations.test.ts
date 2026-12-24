@@ -124,7 +124,7 @@ it("runs from a sent quotation through three follow-ups to a won job with its mo
   assert.ok(rows[0].dueOn < rows[1].dueOn);
   const left = await open(l.id);
   assert.ok(!left.some((t) => t.kind === "follow_up"), "nobody calls about a quotation that was accepted");
-  assert.deepEqual(new Set(left.map((t) => t.assigneeId)), new Set([a.actors.sales_coordinator, a.actors.designer, a.actors.buyer, a.actors.project_manager].map((x) => x.userId)));
+  assert.deepEqual(new Set(left.map((t) => t.assigneeId)), new Set([a.actors.salesperson, a.actors.sales_coordinator, a.actors.designer, a.actors.buyer, a.actors.project_manager].map((x) => x.userId)));
 
   // Extra work adds a stage and does not start the job again.
   const extra = await svc.requestQuote(a.actors.salesperson, l.id, { brief: null, neededOn: null });
@@ -134,7 +134,7 @@ it("runs from a sent quotation through three follow-ups to a won job with its mo
   await svc.sendQuote(a.actors.salesperson, extra);
   await svc.answerQuote(e.token, { accept: true, name: "Noor", reason: null });
   assert.equal((await db.select().from(clientPayments).where(eq(clientPayments.leadId, l.id))).length, 3);
-  assert.equal((await db.select().from(tasks).where(like(tasks.autoKey, `won:${l.id}:%`))).length, 4);
+  assert.equal((await db.select().from(tasks).where(like(tasks.autoKey, `won:${l.id}:%`))).length, 5);
 });
 it("a call done is a follow-up done, only for the one who called", async () => {
   const l = await a.lead({ stage: "qualified" });

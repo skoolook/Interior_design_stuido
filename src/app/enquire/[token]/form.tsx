@@ -18,14 +18,14 @@ const round = (n: number) => { const step = 10 ** Math.max(0, String(Math.round(
 export type For = { segment: Segment; type: ProjectType; questions: Question[] };
 
 /** With `known`, the page is for one kind of customer: the space is clear, and their own questions are asked. */
-export function EnquiryForm({ token, studio, known }: { token: string; studio: string; known?: For }) {
+export function EnquiryForm({ token, studio, known, friend }: { token: string; studio: string; known?: For; friend?: string }) {
   const [type, setType] = useState<ProjectType | null>(known?.type ?? null);
   const [size, setSize] = useState("");
   const [scope, setScope] = useState("full_fit_out");
   const usual = type && scope === "full_fit_out" ? FIT_OUT[known?.segment ?? LIKE[type] ?? "hotel"] : null;
   const area = whole(size);
   return (
-    <ActionForm action={sendEnquiry} hidden={{ token }} buttons={[{ label: "Send" }]} className="space-y-6">
+    <ActionForm action={sendEnquiry} hidden={{ token, friend: friend ?? "" }} buttons={[{ label: "Send" }]} className="space-y-6">
       {known ? <input type="hidden" name="projectType" value={known.type} /> : <fieldset>
         <legend className="mb-2 text-sm font-medium">What kind of space is it?</legend>
         <div className="flex flex-wrap gap-2">

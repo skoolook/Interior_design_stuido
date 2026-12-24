@@ -24,7 +24,7 @@ import {
 import { can } from "@/lib/roles";
 import { Alert, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
 import { requestQuote } from "@/app/actions/studio";
-import { moneyShort, today } from "@/lib/procurement";
+import { dayText, moneyShort, today } from "@/lib/procurement";
 import { listQuotes, listTasks, team } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
 import { Material } from "@/components/material";
@@ -36,10 +36,17 @@ import { messageRows } from "@/lib/lead-service";
 import { JOB_NAME, MESSAGE_KEYS, messageInfo, nextMessage, textsFrom, type LinkKind } from "@/lib/messages";
 import { budgetCheck, waNumber } from "@/lib/uae";
 import { visitText, visitTextAr } from "@/lib/visits";
-import { CopyLink } from "@/components/copy-link";
 import { listRooms, standards, suggestRooms } from "@/lib/room-service";
 import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
 import { EDITABLE } from "@/lib/quotes";
+import { CopyLink } from "@/components/copy-link";
+import { HandoverCard, Road, Stars } from "@/components/road";
+import { setSender } from "@/app/actions/allies";
+import { ALLIES } from "@/lib/allies";
+import { alliesFor } from "@/lib/ally-service";
+import { SALES_DESK } from "@/lib/leads";
+import { questionsFor } from "@/lib/funnel";
+import { lifeOf } from "@/lib/lifecycle-service";
 import { Qualify, SegmentCard } from "@/components/segment-card";
 import { StandardPicks } from "@/components/standard-picks";
 import { DesignIdeas } from "@/components/room/design-ideas";
@@ -89,7 +96,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
     // A salesperson is told that someone else has them, not what the other job is.
     sameClient(db, ctx.studio.id, client, lead.id),
   ]);
-  const early = await progressOf(lead.id);
+  const [early, life, known] = await Promise.all([progressOf(lead.id), lifeOf(lead.id), SALES_DESK.includes(ctx.role) ? alliesFor(ctx.studio.id, lead) : []]);
   const open = lead.stage !== "won" && lead.stage !== "lost";
   const now = new Date();
   const paths: Partial<Record<LinkKind, string>> = { ...(open && { visit: `/visit/${lead.visitToken}` }), ...(quote?.status === "sent" && { quote: `/quote/${quote.token}` }), ...(shared?.token && { room: `/room/${shared.token}` }) };
@@ -187,6 +194,28 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
+          {lead.stage !== "lost" && ctx.role !== "surveyor" && (
+            <Road leadId={lead.id} quoteId={quote?.id ?? null} editable={editable} today={today()} sees={{ quote: true, project: ctx.role !== "designer" }}
+              facts={{ stage: lead.stage, phone: !!client.phone, email: !!client.email, called: !!lead.firstContactAt, budget: !!(lead.budgetMaxAed || lead.budgetMinAed), size: !!lead.areaSqft, answered: questionsFor(segment).filter((q) => q.options.includes(lead.answers[q.key])).length, questions: questionsFor(segment).length, visitAt: lead.visitAt, closeOn: lead.closeOn,
+                survey: early.survey, design: early.design && { shared: early.design.shared, viewed: early.design.viewed, chosen: !!early.design.chosen }, quote: quote ? { status: quote.status, opened: !!quote.viewedAt } : null, waiting: life.waiting,
+                handover: !!lead.handover, payments: life.payments, steps: life.steps, handedOver: !!lead.handedOverAt, review: life.review?.stars ?? null, friends: life.friends }} />
+          )}
+          {known.length > 0 && (
+            <Card>
+              <h2 className="text-lg font-semibold tracking-tight">{known.some((a) => a.id === lead.allyId) ? `Sent by ${known.find((a) => a.id === lead.allyId)!.name}` : "You know someone here"}</h2>
+              <ul className="mt-2 divide-y divide-neutral-200 text-sm">{known.map((a) => <li key={a.id} className="py-2.5"><span className="font-medium">{a.name}</span><span className="block text-neutral-600">{[ALLIES[a.kind].label, a.person, a.phone, a.listedUntil && `you are on their contractor list until ${dayText(a.listedUntil)}`].filter(Boolean).join(" · ")}</span></li>)}</ul>
+              {editable && open && <ActionForm action={setSender} hidden={{ leadId: lead.id }} className="mt-4" buttons={[{ label: "Save", variant: "secondary" }]}><Field label="Did they send this customer?"><Select name="allyId" defaultValue={lead.allyId ?? ""}><option value="">No</option>{known.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field></ActionForm>}
+            </Card>
+          )}
+          {lead.stage === "won" && ctx.role !== "surveyor" && !lead.handedOverAt && <HandoverCard leadId={lead.id} said={lead.handover} editable={editable} />}
+          {life.review && ctx.role !== "surveyor" && (
+            <Card>
+              <p className="text-xl"><Stars n={life.review.stars} /></p>
+              {life.review.body && <p className="mt-2 whitespace-pre-wrap">{life.review.body}</p>}
+              <p className="mt-2 text-sm text-neutral-600">{life.review.name}, {timeAgo(life.review.createdAt)}. {life.friends ? `${life.friends} ${life.friends === 1 ? "friend" : "friends"} came through them.` : "No friends came through them yet."}</p>
+              {life.review.friendPath && life.review.stars >= 4 && <div className="mt-4"><CopyLink path={life.review.friendPath} label="Copy the link for their friends" quiet /></div>}
+            </Card>
+          )}
           <Card>
             <h2 className="font-semibold">{client.name}</h2>
             {client.company && <p className="text-sm text-neutral-600">{client.company}</p>}

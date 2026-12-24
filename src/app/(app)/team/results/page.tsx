@@ -4,6 +4,7 @@ import { saveTarget } from "@/app/actions/work";
 import { requireStudio } from "@/lib/auth";
 import { getStudioSettings } from "@/lib/lead-data";
 import { SELLING_ROLES, aed } from "@/lib/leads";
+import { pctText } from "@/lib/lifecycle";
 import { moneyShort } from "@/lib/procurement";
 import { ROLE_LABELS, can } from "@/lib/roles";
 import { segmentInfo } from "@/lib/segments";
@@ -45,6 +46,7 @@ export default async function ResultsPage() {
                 <div><dt>Quotations sent</dt><dd>{p.quotes}{p.goal.total?.quotes ? <span className="text-sm font-normal text-neutral-600"> of {p.goal.total.quotes}</span> : null}{p.quotes > 0 && <span className="block text-xs font-normal text-neutral-600">{moneyShort(p.quotedFils)}</span>}</dd></div>
                 <div><dt>Jobs won</dt><dd>{p.wonCount}</dd></div>
                 <div><dt>Open leads</dt><dd>{p.open}{p.openAed > 0 && <span className="block text-xs font-normal text-neutral-600">{aed(p.openAed)} in budgets</span>}</dd></div>
+                {p.bps > 0 && <div><dt>Commission earned</dt><dd>{moneyShort(p.earnedFils)}<span className="block text-xs font-normal text-neutral-600">{pctText(p.bps)} of what clients paid this month{p.comingFils > 0 && `. ${moneyShort(p.comingFils)} from this month's jobs comes as they pay`}</span></dd></div>}
               </dl>
               {p.goal.parts.length > 0 && <ul className="mt-6 space-y-3 border-t border-neutral-200 pt-5 text-sm" aria-label="By kind of customer">{p.goal.parts.map((s) => <li key={s.segment}><span className="flex justify-between gap-4"><span>{segmentInfo(s.segment).label}</span><span className="tabular-nums text-neutral-600">{aed(s.doneAed)} of {aed(s.wonAed)}</span></span><span className="mt-1.5 block h-1.5 rounded-full bg-neutral-200"><span className="block h-1.5 rounded-full bg-neutral-900" style={{ width: `${Math.min(100, (s.doneAed / s.wonAed) * 100)}%` }} /></span></li>)}</ul>}
               {manage && (

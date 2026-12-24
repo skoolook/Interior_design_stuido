@@ -15,9 +15,11 @@ import { listJobs, listQuotes, listTasks } from "@/lib/studio-data";
 import { board, sellers } from "@/lib/team-data";
 import { toCollect } from "@/lib/client-money";
 import { isDemo } from "@/lib/demo-account";
-import { greeting, tasksFor, weekOf } from "@/lib/today";
+import { greeting, hourNow, tasksFor, weekOf } from "@/lib/today";
 import { Material } from "@/components/material";
-import { Alert, Card, PageHeader } from "@/components/ui";
+import { WindowScene } from "@/components/window-scene";
+import { Doors } from "./doors";
+import { Alert, Card } from "@/components/ui";
 import { ScoreBadge } from "../leads/badges";
 import { RolePanels } from "./panels";
 import { Setup } from "./setup";
@@ -90,15 +92,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
   return (
     <>
-      <PageHeader
-        title={`${greeting()}, ${user.name.split(" ")[0]}`}
-        description={new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date())}
-        actions={
-          desk && (
-            <Link href="/leads/new" className="press rounded-full bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-neutral-700">Add lead</Link>
-          )
-        }
-      />
+      <WindowScene hour={hourNow()}>
+        <p className="font-medium text-[var(--soft)]">{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date())}</p>
+        <h1 className="mt-2 text-balance text-4xl font-semibold leading-[1.02] tracking-[-0.035em] sm:text-6xl">{greeting()}, {user.name.split(" ")[0]}</h1>
+        <p className="mt-4 max-w-sm text-pretty text-lg text-[var(--soft)]">{tasks.length ? <>{plural(tasks.length, "thing")} for you today. First: {tasks[0].title.charAt(0).toLowerCase() + tasks[0].title.slice(1)}.</> : "Nothing is waiting for you."}</p>
+        {tasks[0] && <Link href={tasks[0].href} className="press mt-6 inline-flex rounded-full bg-[var(--ink)] px-6 py-3 text-sm font-medium text-[var(--wall)] hover:opacity-85">Start with this</Link>}
+      </WindowScene>
       {denied && (
         <div className="mb-6">
           <Alert kind="error">Your role doesn&apos;t have access to that page.</Alert>
@@ -106,6 +105,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       )}
 
       {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
+      <Doors role={role} />
       <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
 
       <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} jobs={jobs} orders={orders} people={people} collect={collect} today={now} />

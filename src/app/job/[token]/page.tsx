@@ -6,7 +6,12 @@ import { SNAG_SAYS } from "@/lib/site";
 import { handoverWaits, jobByToken } from "@/lib/site-service";
 import { ActionForm } from "@/components/action-form";
 import { PhotosField } from "@/components/photos-field";
-import { Card, Field, Input } from "@/components/ui";
+import { CopyLink } from "@/components/copy-link";
+import { Material } from "@/components/material";
+import { Stars } from "@/components/road";
+import { Card, Field, Input, Textarea } from "@/components/ui";
+import { sendReview } from "@/app/actions/lifecycle";
+import { reviewOf } from "@/lib/lifecycle-service";
 
 export const metadata: Metadata = { title: "Your project", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
@@ -16,12 +21,14 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
   const page = await jobByToken(token);
   if (!page) notFound();
   const { lead, client, studio, health, steps, reports, changes, snags } = page;
+  const said = lead.handedOverAt ? await reviewOf(lead.id) : null;
   const asking = changes.filter((c) => c.status === "sent");
   const answered = changes.filter((c) => c.status !== "sent");
   const waits = handoverWaits(steps, snags);
   const name = <Field label="Your full name"><Input name="name" required autoComplete="name" maxLength={200} /></Field>;
   return (
     <main className="mx-auto max-w-2xl px-4 py-10 sm:py-16">
+      <Material id={lead.id} className="mb-8 h-32 rounded-[2rem] shadow-card sm:h-44" />
       <p className="text-sm font-medium text-neutral-600">{studio.name}</p>
       <h1 className="mt-2 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">{lead.handedOverAt ? "It's yours." : lead.title.startsWith(client.name) ? "Your project." : `Hello, ${client.name}.`}</h1>
       <p className="mt-3 text-lg text-neutral-600">{lead.title}{lead.handedOverAt && `, handed over on ${dayText(today(lead.handedOverAt))}`}</p>
@@ -73,6 +80,24 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
           </ul>
         </section>
       )}
+
+      {lead.handedOverAt && (said ? (
+        <Card className="mt-8">
+          <p className="text-2xl"><Stars n={said.stars} /></p>
+          <p className="mt-2 text-lg font-semibold tracking-tight">Thank you, {said.name}.</p>
+          {said.stars >= 4 && said.friendPath ? <><p className="mb-4 mt-1 text-neutral-600">Do you know someone who is planning a space? Send them this link, and the person who looked after you will look after them.</p><CopyLink path={said.friendPath} label="Copy the link for a friend" /></> : <p className="mt-1 text-neutral-600">{said.stars <= 3 ? "We want to put this right. Someone will call you today or on the next working day." : "It means a lot to us."}</p>}
+        </Card>
+      ) : (
+        <Card className="mt-8">
+          <h2 className="text-2xl font-semibold tracking-tight">How did we do?</h2>
+          <ActionForm action={sendReview} hidden={{ token }} className="mt-4" buttons={[{ label: "Send" }]}>
+            <fieldset><legend className="mb-2 text-sm font-medium">Your stars</legend><div className="flex gap-2">{[1, 2, 3, 4, 5].map((n) => <label key={n} className="press grid h-12 w-12 cursor-pointer place-items-center rounded-full border border-neutral-300 bg-white font-semibold has-checked:border-neutral-900 has-checked:bg-neutral-900 has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-neutral-500"><input type="radio" name="stars" value={n} aria-label={`${n} of 5 stars`} className="sr-only" />{n}</label>)}</div></fieldset>
+            <Field label="What went well, and what didn't? (optional)"><Textarea name="body" rows={3} maxLength={2000} /></Field>
+            {name}
+            <label className="flex items-start gap-3 text-sm"><input type="checkbox" name="mayShow" className="mt-0.5 h-5 w-5" /> <span>{studio.name} may show this to others</span></label>
+          </ActionForm>
+        </Card>
+      ))}
 
       <Card className="mt-10">
         <h2 className="text-2xl font-semibold tracking-tight">Something not right?</h2>

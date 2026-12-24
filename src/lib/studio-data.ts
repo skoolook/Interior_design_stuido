@@ -234,7 +234,7 @@ export async function listJobs(ctx: StudioContext, leadId?: string) {
   const steps = ids.length ? await db.select().from(milestones).where(inArray(milestones.leadId, ids)).orderBy(asc(milestones.startOn), asc(milestones.dueOn)) : [];
   const of = Map.groupBy(steps, (s) => s.leadId);
   const now = today();
-  return rows.map((r) => ({ ...r, steps: of.get(r.id) ?? [], health: jobHealth(of.get(r.id) ?? [], now) }));
+  return rows.map((r) => ({ ...r, steps: of.get(r.id) ?? [], health: jobHealth(of.get(r.id) ?? [], now) })).map((j) => ({ ...j, /** Handed over, or every step is finished. */ over: !!j.handedOverAt || j.health?.state === "done" }));
 }
 export type JobRow = Awaited<ReturnType<typeof listJobs>>[number];
 
