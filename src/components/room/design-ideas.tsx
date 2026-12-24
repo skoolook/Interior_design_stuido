@@ -1,4 +1,5 @@
 import { createRoom } from "@/app/actions/rooms";
+import { LEVEL_LABEL } from "@/lib/levels";
 import { moneyShort } from "@/lib/procurement";
 import type { suggestRooms } from "@/lib/room-service";
 import { ActionForm } from "@/components/action-form";
@@ -19,10 +20,10 @@ export function DesignIdeas({ rooms, leadId, budgetAed }: { rooms: Awaited<Retur
             <ScenePicture data={r.data} mats={r.mats} className="h-40 bg-neutral-100" />
             <div className="flex flex-1 flex-col p-4 text-sm">
               <h3 className="text-base font-semibold">{r.label}</h3>
-              <p className="text-neutral-600">{(r.data.room.w / 1000).toFixed(1)} × {(r.data.room.d / 1000).toFixed(1)} m, {r.data.items.length + r.data.units.length} pieces</p>
+              <p className="text-neutral-600">{(r.data.room.w / 1000).toFixed(1)} × {(r.data.room.d / 1000).toFixed(1)} m, {r.data.items.length + r.data.units.length} pieces, {r.lookLabel.toLowerCase()} look at {LEVEL_LABEL[r.level].toLowerCase()} prices</p>
               <Plan data={r.data} mats={Object.fromEntries(r.mats.map((m) => [m.id, m]))} small className="my-4 h-24 text-neutral-700" />
               <p className="mb-3 mt-auto text-lg font-semibold tabular-nums">{moneyShort(r.priceFils)}</p>
-              <ActionForm action={createRoom} hidden={{ scene: r.key, leadId, name: r.label }} buttons={[{ label: "Open in 3D", variant: "secondary" }]} />
+              <ActionForm action={createRoom} hidden={{ scene: r.key, leadId, name: r.label, look: r.look, level: r.level }} buttons={[{ label: "Open in 3D", variant: "secondary" }]} />
             </div>
           </li>
         ))}

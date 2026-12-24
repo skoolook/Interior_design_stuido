@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities,
@@ -21,6 +21,7 @@ import {
   type Trade,
 } from "@/db/schema";
 import { SELLING_ROLES } from "./leads";
+import type { Level } from "./levels";
 import { addDays, money, moneyShort, qtyText, roundQty, today } from "./procurement";
 import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 import { defaultPlan } from "./execution";
@@ -171,7 +172,7 @@ export async function askForProduct(actor: Actor, id: string, input: { productId
   await db.transaction(async (tx) => {
     const { quote, lead } = await lockQuote(tx, actor, id);
     if (!EDITABLE.includes(quote.status)) fail("This quotation is finished. Start a new version first.");
-    const [p] = await tx.select({ name: products.name, unit: products.unit }).from(products).where(and(eq(products.id, input.productId), eq(products.studioId, actor.studioId), products.active, products.showcase));
+    const [p] = await tx.select({ name: products.name, unit: products.unit }).from(products).where(and(eq(products.id, input.productId), eq(products.studioId, actor.studioId), products.active, or(products.showcase, products.labour)));
     if (!p) fail("Product not found");
     const wish = `Add ${qtyText(input.quantity, p.unit)} ${p.name}${input.room ? ` in ${input.room}` : ""}`;
     if (quote.brief?.split("\n").includes(wish)) fail("You already asked for this");
@@ -536,7 +537,7 @@ export async function saveProduct(actor: Actor, id: string | null, input: Produc
     if (clash) fail(`Code ${input.code} is already used`);
     const values = { ...input, updatedAt: new Date() };
     const [row] = id
-      ? await tx.update(products).set(values).where(and(eq(products.id, id), eq(products.studioId, actor.studioId))).returning({ id: products.id })
+      ? await tx.update(products).set({ ...values, standard: sql`case when ${products.category} is not distinct from ${input.category} and ${input.showcase ?? true} and ${input.active ?? true} then ${products.standard} end` }).where(and(eq(products.id, id), eq(products.studioId, actor.studioId))).returning({ id: products.id })
       : await tx.insert(products).values({ ...values, studioId: actor.studioId }).returning({ id: products.id });
     return row?.id ?? fail("Product not found");
   });
@@ -572,6 +573,34 @@ export async function importProducts(actor: Actor, rows: ProductInput[]) {
       },
     });
   return unique.length;
+}
+
+/** Adds the ready-made library. A code the studio already has keeps the studio's own name and rates. */
+export async function importLibrary(actor: Actor, rows: Iterable<ProductInput>) {
+  need(actor, "manage_catalogue");
+  let added = 0;
+  let batch: ProductInput[] = [];
+  const flush = async () => {
+    if (!batch.length) return;
+    added += (await db.insert(products).values(batch.map((r) => ({ ...r, studioId: actor.studioId }))).onConflictDoNothing().returning({ id: products.id })).length;
+    batch = [];
+  };
+  for (const r of rows) if (batch.push(r) === IMPORT_BATCH) await flush();
+  await flush();
+  return added;
+}
+
+/** Marks the product to offer first at one price level of its category, or clears it. */
+export async function setStandard(actor: Actor, productId: string, level: Level | null) {
+  need(actor, "manage_catalogue");
+  await db.transaction(async (tx) => {
+    const [p] = await tx.select().from(products).where(and(eq(products.id, productId), eq(products.studioId, actor.studioId))).for("update");
+    if (!p) fail("Product not found");
+    if (level && !p.category) fail("Give the product a category first");
+    if (level && (!p.active || !p.showcase || p.labour)) fail("Only products shown to customers can be a standard choice");
+    if (level) await tx.update(products).set({ standard: null }).where(and(eq(products.studioId, actor.studioId), eq(products.category, p.category!), eq(products.standard, level)));
+    await tx.update(products).set({ standard: level, updatedAt: new Date() }).where(eq(products.id, productId));
+  });
 }
 
 export async function onHand(tx: Tx | typeof db, productIds: string[]) {

@@ -1,10 +1,10 @@
 /** Materials from vendor catalogues. No database, so it can be unit-tested. */
 import { number, parseDelimited } from "./procurement";
 
-export const MATERIAL_KINDS = ["board", "laminate", "veneer", "stone", "tile", "floor", "paint", "wallpanel", "fabric", "leather", "metal"] as const;
+export const MATERIAL_KINDS = ["board", "laminate", "veneer", "stone", "tile", "floor", "paint", "wallpanel", "ceiling", "fabric", "leather", "metal"] as const;
 export type MaterialKind = (typeof MATERIAL_KINDS)[number];
 export const KIND_LABEL: Record<MaterialKind, string> = {
-  board: "Faced boards", laminate: "Laminates", veneer: "Veneers", stone: "Stone and quartz", tile: "Tiles", floor: "Floors", paint: "Paint", wallpanel: "Wall panels", fabric: "Fabrics", leather: "Leathers", metal: "Metals",
+  board: "Faced boards", laminate: "Laminates", veneer: "Veneers", stone: "Stone and quartz", tile: "Tiles", floor: "Floors", paint: "Paint", wallpanel: "Wall panels", ceiling: "Ceilings", fabric: "Fabrics", leather: "Leathers", metal: "Metals",
 };
 export const PATTERNS = ["plain", "wood", "marble", "terrazzo", "weave", "tile", "planks", "fluted", "metal"] as const;
 export type Pattern = (typeof PATTERNS)[number];
@@ -17,9 +17,11 @@ export type Availability = (typeof AVAILABILITY)[number];
 export type Mat = {
   id: string; vendor: string; code: string; name: string; kind: MaterialKind; pattern: Pattern; colour: string; photo: string | null;
   sheetL: number | null; sheetW: number | null; costFils: number; upliftPct: number; status: Availability; leadDays: number | null;
+  /** On the shelf now, when the matching product is kept in stock. */
+  left?: number | null;
 };
 export type Mats = Record<string, Mat>;
-export type MaterialInput = Omit<Mat, "id">;
+export type MaterialInput = Omit<Mat, "id" | "left">;
 
 export const availabilityText = (m: Pick<Mat, "status" | "leadDays">) =>
   m.status === "available" ? "In stock" : m.status === "unavailable" ? "Not available" : m.leadDays ? `${m.leadDays} days to order` : "To order";
@@ -33,6 +35,7 @@ export const FITS = {
   worktop: ["stone"],
   floor: ["floor", "tile", "stone"],
   walls: ["paint", "wallpanel", "tile"],
+  ceiling: ["ceiling", "paint", "wallpanel"],
   soft: ["fabric", "leather"],
   wood: ["laminate", "veneer", "board", "stone"],
   metal: ["metal"],
@@ -54,7 +57,7 @@ export function alternatives(m: Mat, all: Mat[], n = 3) {
 export const MATERIAL_COLUMNS = ["Vendor", "Code", "Name", "Kind", "Pattern", "Colour (#hex)", "Sheet length mm", "Sheet width mm", "Cost (AED)", "Adds to furniture price %", "Availability", "Days to order"] as const;
 const plain = (s: string) => s.toLowerCase().replace(/[^a-z]/g, "");
 const KIND_WORDS: [RegExp, MaterialKind][] = [
-  [/laminat|hpl/, "laminate"], [/veneer/, "veneer"], [/leather/, "leather"], [/fabric|textile|velvet|upholst/, "fabric"], [/tile|porcelain|ceramic|mosaic/, "tile"],
+  [/ceiling/, "ceiling"], [/laminat|hpl/, "laminate"], [/veneer/, "veneer"], [/leather/, "leather"], [/fabric|textile|velvet|upholst/, "fabric"], [/tile|porcelain|ceramic|mosaic/, "tile"],
   [/paint|emulsion/, "paint"], [/panel/, "wallpanel"], [/floor|parquet|vinyl|spc|carpet/, "floor"], [/stone|marble|quartz|granite|solid surface/, "stone"], [/metal|steel|brass|aluminium/, "metal"], [/board|mdf|melamine|ply|acrylic/, "board"],
 ];
 const pick = <T extends string>(list: readonly T[], label: Record<T, string>, v: string) => list.find((k) => plain(k) === plain(v) || plain(label[k]) === plain(v));

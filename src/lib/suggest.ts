@@ -1,6 +1,4 @@
-/** What sells together: the next pieces for a quotation, and ready rooms for a lead. No database, so it can be unit-tested. */
-import type { ProjectType } from "@/db/schema";
-import type { SceneKey } from "./library";
+/** What sells together: the next pieces for a quotation. No database, so it can be unit-tested. */
 
 /** Another category, words that pick the right piece in it, and how many: a number, or one per seat. */
 type Pair = [category: string, words?: string, many?: number | "seats"];
@@ -69,14 +67,3 @@ export function goesWith(bought: Bought[], limit = 8): Want[] {
 }
 /** Categories with several different things in them, so one doesn't stand for all. */
 const DISTINCT = new Set(["Appliances", "Bedroom storage", "Office chairs", "Bathrooms", "Rugs, mirrors and art", "Fire safety"]);
-
-/** Ready rooms that suit a job, best first. */
-export const ROOMS_FOR: Record<ProjectType, SceneKey[]> = {
-  villa: ["majlis", "living", "kitchen", "bedroom"],
-  apartment: ["living", "kitchen", "bedroom"],
-  office: ["reception", "office", "meeting"],
-  retail: ["shop", "reception"],
-  f_and_b: ["cafe", "reception"],
-  hospitality: ["hotel", "reception", "cafe", "majlis"],
-  other: ["reception", "clinic", "meeting", "shop"],
-};

@@ -15,7 +15,8 @@ import { linePicture } from "@/lib/quotes";
 import { importMaterials, suggest, suggestRooms } from "@/lib/room-service";
 import { SHAPES } from "@/lib/shapes";
 import * as studio from "@/lib/studio-service";
-import { ROOMS_FOR, goesWith, seats } from "@/lib/suggest";
+import { SEGMENTS, segmentOf } from "@/lib/segments";
+import { goesWith, seats } from "@/lib/suggest";
 
 const D = today();
 const tag = `design-${Date.now()}`;
@@ -78,7 +79,7 @@ it("suggests only what a room is missing", () => {
 });
 
 it("has a complete room for every kind of job, with everything inside the walls", () => {
-  for (const type of projectTypeEnum.enumValues) assert.ok(ROOMS_FOR[type].length >= 2, type);
+  for (const type of projectTypeEnum.enumValues) assert.ok(SEGMENTS[segmentOf({ segment: null, projectType: type, budgetMinAed: null, budgetMaxAed: null, areaSqft: null })].rooms.length >= 2, type);
   const size = new Map(starterProducts(40).map((p) => [p.code, p]));
   for (const [name, s] of Object.entries(SCENE_DATA))
     for (const [code, x, z, turn = 0] of s.items) {
@@ -146,9 +147,9 @@ it("suggests from the studio's own catalogue, its favourites first, and never le
 });
 
 it("prices ready rooms for a lead, and shows none to a studio without the library", async () => {
-  const rooms = await suggestRooms(a.id, "f_and_b");
+  const rooms = await suggestRooms(a.id, "restaurant", "mid");
   assert.ok(rooms.length === 2 && rooms.every((r) => r.priceFils > 500_000));
-  assert.deepEqual(await suggestRooms(b.id, "f_and_b"), []);
+  assert.deepEqual(await suggestRooms(b.id, "restaurant", "mid"), []);
 });
 
 it("lets sales ask for an item without disturbing the estimator's work", async () => {

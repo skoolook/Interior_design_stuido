@@ -31,7 +31,11 @@ import { Material } from "@/components/material";
 import { actorOf } from "@/lib/procurement-data";
 import { approvalHealth } from "@/lib/approvals";
 import { listApprovals } from "@/lib/design-service";
-import { listRooms, suggestRooms } from "@/lib/room-service";
+import { listRooms, standards, suggestRooms } from "@/lib/room-service";
+import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
+import { EDITABLE } from "@/lib/quotes";
+import { SegmentCard } from "@/components/segment-card";
+import { StandardPicks } from "@/components/standard-picks";
 import { DesignIdeas } from "@/components/room/design-ideas";
 import { QuoteTag } from "../../quotes/parts";
 import { TaskForm } from "../../tasks/form";
@@ -64,7 +68,9 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const nameOf = (uid: string | null) => people.find((p) => p.id === uid)?.name ?? null;
   const settings = await getStudioSettings(ctx.studio.id);
   const members = canAssign(ctx.role) ? await sellingMembers(ctx.studio.id) : [];
-  const [ideas, permits, rooms, quotes, todo, staff] = await Promise.all([ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : suggestRooms(ctx.studio.id, lead.projectType), listApprovals(actorOf(ctx), lead.id), ctx.role === "surveyor" ? [] : listRooms(actorOf(ctx), lead.id), listQuotes(ctx, { leadId: lead.id }), listTasks(ctx, { leadId: lead.id }), team(ctx.studio.id)]);
+  const segment = segmentOf(lead);
+  const level = levelFor(lead);
+  const [ideas, permits, rooms, quotes, todo, staff, picks] = await Promise.all([ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : suggestRooms(ctx.studio.id, segment, level), listApprovals(actorOf(ctx), lead.id), ctx.role === "surveyor" ? [] : listRooms(actorOf(ctx), lead.id), listQuotes(ctx, { leadId: lead.id }), listTasks(ctx, { leadId: lead.id }), team(ctx.studio.id), ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : standards(ctx.studio.id, segmentInfo(segment).categories.slice(0, 4))]);
   const permit = approvalHealth(permits, today());
   const quote = quotes.find((q) => q.status !== "superseded");
   const editable = canEditLead(ctx.role, ctx.user.id, lead);
@@ -182,6 +188,13 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
           </Card>
 
           <DesignIdeas rooms={ideas} leadId={lead.id} budgetAed={lead.budgetMaxAed} />
+          {picks.length > 0 && (
+            <section aria-labelledby="picks">
+              <h2 id="picks" className="mb-1 text-xl font-semibold tracking-tight">What sells to this customer</h2>
+              <p className="mb-5 text-sm text-neutral-600">{segmentInfo(segment).label}: one choice at each price level.</p>
+              <StandardPicks rows={picks} level={level} quoteId={editable && quote && EDITABLE.includes(quote.status) ? quote.id : undefined} />
+            </section>
+          )}
 
           <Card>
             <h2 className="mb-4 font-semibold">Activity</h2>
@@ -208,6 +221,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         </div>
 
         <div className="space-y-6">
+          {ctx.role !== "surveyor" && <SegmentCard leadId={lead.id} segment={segment} chosen={!!lead.segment} level={level} editable={editable} />}
           {ctx.role !== "surveyor" && (
             <Card className="p-5 text-sm">
               <h2 className="mb-3 font-semibold">Quotation</h2>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
+import type { Level } from "@/lib/levels";
 import { goesInQuote, pickProducts, saveQuote, type ProductHit } from "@/app/actions/studio";
 import type { Trade } from "@/db/schema";
 import { TRADES, TRADE_LABEL, lineTotal, money, moneyShort, qtyText } from "@/lib/procurement";
@@ -14,7 +15,7 @@ export type EditorLine = {
   unit: string; quantity: string; cost: string; price: string; picture: LinePicture | null;
 };
 type Props = {
-  id: string; seen: string; vatPct: number; minMarginPct: number; today: string;
+  id: string; seen: string; vatPct: number; minMarginPct: number; level: Level; today: string;
   head: { discountPct: number; validUntil: string; paymentTerms: string; notes: string };
   lines: EditorLine[];
 };
@@ -25,7 +26,7 @@ const cell = "w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5
 let made = 0;
 const newKey = () => `n${++made}`;
 
-export function QuoteEditor({ id, seen, vatPct, minMarginPct, today, head, lines: initial }: Props) {
+export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head, lines: initial }: Props) {
   const [state, action, pending] = useActionState(saveQuote, undefined);
   const [h, setHead] = useState({ ...head, discountPct: String(head.discountPct) });
   const [lines, setLines] = useState(initial);
@@ -128,7 +129,7 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, today, head, lines
           </ul>
           <Button type="button" variant="secondary" className="mt-4" onClick={() => add({})}>Add a line by hand</Button>
         </Card>
-        <GoesWell lines={lines} onAdd={addPick} />
+        <GoesWell level={level} lines={lines} onAdd={addPick} />
         <Card className="space-y-4 p-5">
           <h2 className="text-lg font-semibold tracking-tight">Terms</h2>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -242,7 +243,7 @@ function Picker({ onPick }: { onPick: (p: ProductHit) => void }) {
 }
 
 /** The pieces that usually go with what is on the quotation, with pictures. */
-function GoesWell({ lines, onAdd }: { lines: EditorLine[]; onAdd: (s: Suggestion, p: Pick, optional: boolean) => void }) {
+function GoesWell({ lines, level, onAdd }: { level: Level; lines: EditorLine[]; onAdd: (s: Suggestion, p: Pick, optional: boolean) => void }) {
   const [found, setFound] = useState<Suggestion[]>([]);
   const [turn, setTurn] = useState<Record<string, number>>({});
   const [hidden, setHidden] = useState<string[]>([]);
@@ -250,14 +251,14 @@ function GoesWell({ lines, onAdd }: { lines: EditorLine[]; onAdd: (s: Suggestion
   useEffect(() => {
     let old = false;
     const t = setTimeout(async () => {
-      const next = await goesInQuote(JSON.parse(key)).catch(() => null);
+      const next = await goesInQuote(JSON.parse(key), level).catch(() => null);
       if (!old && next) setFound(next);
     }, 400);
     return () => {
       old = true;
       clearTimeout(t);
     };
-  }, [key]);
+  }, [key, level]);
   const idOf = (s: Suggestion) => `${s.room}/${s.category}/${s.picks[0].id}`;
   const shown = found.filter((s) => !hidden.includes(idOf(s)));
   if (!shown.length) return null;

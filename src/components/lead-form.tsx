@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { createLead } from "@/app/actions/leads";
 import { CHANNEL_LABEL, PROJECT_TYPE_LABEL, SCOPE_LABEL } from "@/lib/leads";
+import { SEGMENTS, SEGMENT_KEYS } from "@/lib/segments";
 import { keepValues } from "@/components/action-form";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 
@@ -51,6 +52,12 @@ export function LeadForm({
               {Object.entries(PROJECT_TYPE_LABEL).map(([v, l]) => (
                 <option key={v} value={v}>{l}</option>
               ))}
+            </Select>
+          </Field>
+          <Field label="Kind of customer" hint="Leave it and we suggest one from the project and budget">
+            <Select name="segment" defaultValue="">
+              <option value="">Suggest one</option>
+              {SEGMENT_KEYS.map((k) => <option key={k} value={k}>{SEGMENTS[k].label}</option>)}
             </Select>
           </Field>
           <Field label="Scope">

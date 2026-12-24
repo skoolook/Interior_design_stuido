@@ -6,7 +6,8 @@ import { z } from "zod";
 import { tradeEnum, type Trade } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { readProducts } from "@/lib/catalogue";
-import { starterProducts } from "@/lib/library";
+import { LEVELS } from "@/lib/levels";
+import { libraryMaterials, libraryProducts } from "@/lib/library-full";
 import { formAmount, formDay, formInt, formQty, formText } from "@/lib/form-values";
 import { isDay } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
@@ -14,8 +15,7 @@ import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { can } from "@/lib/roles";
 import { findProducts } from "@/lib/studio-data";
 import * as svc from "@/lib/studio-service";
-import { STARTER_MATERIALS } from "@/lib/materials";
-import { importMaterials, suggest, type Suggestion } from "@/lib/room-service";
+import { importLibraryMaterials, suggest, type Suggestion } from "@/lib/room-service";
 import { SHAPES } from "@/lib/shapes";
 import { getSession } from "@/lib/session";
 import type { FormState } from "./auth";
@@ -208,10 +208,13 @@ export async function importProducts(text: string): Promise<{ added: number; err
   return "error" in r ? r : r.value;
 }
 export async function addStarter(): Promise<FormState> {
-  return save((n) => `Added ${n} products and a set of materials. Replace the sample rates with your own.`, async (actor) => {
-    await importMaterials(actor, STARTER_MATERIALS);
-    return svc.importProducts(actor, starterProducts(35));
+  return save((n) => `Added ${Number(n).toLocaleString("en-US")} products and services, and the finishes for 3D rooms. Replace the sample rates with your own.`, async (actor) => {
+    await importLibraryMaterials(actor, libraryMaterials());
+    return svc.importLibrary(actor, libraryProducts(35));
   });
+}
+export async function setStandard(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Saved", (actor) => svc.setStandard(actor, id.parse(fd.get("id")), z.enum(LEVELS).nullable().parse(fd.get("standard") || null)));
 }
 export async function moveStock(_: FormState, fd: FormData): Promise<FormState> {
   return save("Stock updated", (actor) =>
@@ -233,11 +236,11 @@ export async function pickProducts(query: string): Promise<ProductHit[]> {
 }
 
 /** What goes with the lines on screen, for the person pricing them. */
-export async function goesInQuote(lines: { room: string; productId: string; quantity: number }[]): Promise<Suggestion[]> {
+export async function goesInQuote(lines: { room: string; productId: string; quantity: number }[], level?: string): Promise<Suggestion[]> {
   const ctx = await requireStudio();
   const asked = z.array(z.object({ room: z.string().max(200), productId: z.string().uuid(), quantity: z.number().min(0).max(1e6) })).max(300).safeParse(lines);
   if (!can(ctx.role, "price_quotes") || !asked.success) return [];
-  return suggest(ctx.studio.id, asked.data, true);
+  return suggest(ctx.studio.id, asked.data, true, 8, z.enum(LEVELS).optional().catch(undefined).parse(level));
 }
 export async function askForProduct(_: FormState, fd: FormData): Promise<FormState> {
   return save("Asked. The estimator has been told.", (actor) =>

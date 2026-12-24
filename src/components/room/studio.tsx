@@ -2,18 +2,20 @@
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 import { addDesignFile } from "@/app/actions/design";
-import { browseProducts, goesInRoom, saveRoom } from "@/app/actions/rooms";
+import { browseProducts, goesInRoom, saveRoom, standIns } from "@/app/actions/rooms";
 import {
   FRONTS, LIMITS, UNIT_KINDS, UNIT_LABEL, WALLS, WALL_LABEL, freeId, freeX, keepInside, newItem, newUnit, priceRoom, problems, swapMaterial, usedMaterials, wallLength, withFinish,
   type Item, type MakingRates, type Price, type RoomData, type Unit,
 } from "@/lib/cabinet";
-import { FITS, alternatives, availabilityText, type Mat, type Mats, type Surface } from "@/lib/materials";
+import { FITS, KIND_LABEL, alternatives, availabilityText, distance, type Mat, type Mats, type Surface } from "@/lib/materials";
 import { moneyShort } from "@/lib/procurement";
 import type { RoomView, Showcase } from "@/lib/room-service";
+import { LEVELS, LEVEL_LABEL, levelsOf, replaceItem, type Alt, type Alts, type Level } from "@/lib/levels";
 import { SHAPES } from "@/lib/shapes";
 import { Alert, Button, cx } from "@/components/ui";
 import { Picture } from "@/app/(app)/catalogue/picture";
 import type { RoomEngine, ViewName } from "./engine";
+import { LooksPanel, SalePanel, type Sale } from "./looks";
 import { swatch } from "./swatch";
 import { Workshop } from "./workshop";
 
@@ -24,13 +26,18 @@ type Props = {
   categories: { name: string; count: number }[];
   /** Staff can save; a client's changes stay on their screen until they choose the room. */
   save?: { id: string; seen: string; locked: boolean; costs: boolean; rates: boolean; leadId: string | null };
+  /** Budget and stock, for staff only. */
+  sale?: Sale;
+  alts?: Alts;
   token?: string;
   footer?: (state: { data: RoomData; total: number; blocked: boolean }) => ReactNode;
   readOnly?: boolean;
 };
+const NONE: Alts = {};
+const NO_LOOKS: Sale["looks"] = [];
 const input = "w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-sm tabular-nums focus:border-neutral-900";
 
-export function RoomStudio({ view, data: initial, name: firstName, categories, save, token, footer, readOnly }: Props) {
+export function RoomStudio({ view, data: initial, name: firstName, categories, save, sale, alts: firstAlts = NONE, token, footer, readOnly }: Props) {
   const [data, setData] = useState(initial);
   const [name, setName] = useState(firstName);
   const [rates, setRates] = useState<MakingRates>(view.rates);
@@ -38,7 +45,7 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
   const [past, setPast] = useState<RoomData[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [look, setLook] = useState({ open: false, apart: false, evening: false });
-  const [tab, setTab] = useState<"add" | "surfaces" | "list">("add");
+  const [tab, setTab] = useState<"add" | "looks" | "surfaces" | "list">("add");
   const engine = useRef<RoomEngine | null>(null);
   const stage = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -46,7 +53,22 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
   const locked = save?.locked ?? !!readOnly;
 
   const mats: Mats = useMemo(() => Object.fromEntries(view.mats.map((m) => [m.id, m])), [view.mats]);
-  const prices = useMemo(() => ({ ...added, ...view.prices }), [added, view.prices]);
+  const [fetched, setFetched] = useState<Alts>(NONE);
+  // A stand-in has the same stand-ins as the piece it replaced.
+  const alts = useMemo<Alts>(() => {
+    const known = { ...firstAlts, ...fetched };
+    return { ...Object.fromEntries(Object.values(known).flatMap((l) => l.map((a) => [a.id, l]))), ...known };
+  }, [firstAlts, fetched]);
+  const missing = sale ? [...new Set(data.items.flatMap((i) => (i.productId && !alts[i.productId] ? [i.productId] : [])))].join() : "";
+  useEffect(() => {
+    if (!missing) return;
+    let old = false;
+    void standIns(missing.split(",")).then((a) => !old && setFetched((f) => ({ ...f, ...a })), () => {});
+    return () => {
+      old = true;
+    };
+  }, [missing]);
+  const prices = useMemo(() => ({ ...added, ...Object.fromEntries(Object.values(alts).flatMap((l) => l.map((a) => [a.id, { costFils: a.costFils, priceFils: a.priceFils }]))), ...view.prices }), [added, alts, view.prices]);
   // Laying out sheets is the slow part, so dragging doesn't wait for it.
   const settled = useDeferredValue(data);
   const priced = useMemo(() => priceRoom(settled, mats, rates, prices), [settled, mats, rates, prices]);
@@ -186,8 +208,8 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
           {unit || item ? (
             <div className="overflow-y-auto p-5">
               <button type="button" onClick={() => setSelected(null)} className="press mb-3 text-sm text-neutral-600 hover:text-neutral-900">← Whole room</button>
-              {unit && <UnitPanel key={unit.id} u={unit} data={data} mats={view.mats} locked={locked} price={priced.lines.find((l) => l.key === unit.id)?.priceFils} set={(p) => setUnit(unit.id, p)} client={!!token} />}
-              {item && <ItemPanel key={item.id} i={item} mats={view.mats} mat={item.finish ? mats[item.finish] : undefined} locked={locked} price={item.productId ? prices[item.productId]?.priceFils : undefined} set={(p) => setItem(item.id, p)} />}
+              {unit && <UnitPanel key={unit.id} u={unit} data={data} mats={view.mats} locked={locked} price={priced.lines.find((l) => l.key === unit.id)?.priceFils} set={(p) => setUnit(unit.id, p)} client={!!token} all={data.units.length > 1 ? () => change({ ...data, units: data.units.map((u) => ({ ...u, finish: unit.finish })) }) : undefined} />}
+              {item && <ItemPanel key={item.id} i={item} mats={view.mats} mat={item.finish ? mats[item.finish] : undefined} locked={locked} price={item.productId ? prices[item.productId]?.priceFils : undefined} set={(p) => setItem(item.id, p)} swaps={item.productId ? alts[item.productId] : undefined} onSwap={(a) => setItem(item.id, replaceItem(data, item, a))} all={() => change({ ...data, items: data.items.map((i) => (SHAPES[i.shape]?.takes === SHAPES[item.shape]?.takes ? { ...i, finish: item.finish } : i)) })} />}
               {!locked && (
                 <div className="mt-6 flex gap-2 border-t border-neutral-200 pt-4">
                   <Button type="button" variant="secondary" onClick={() => copy(selected!)}>Copy</Button>
@@ -197,9 +219,9 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
             </div>
           ) : (
             <>
-              <div role="tablist" aria-label="Room" className="m-3 mb-0 grid grid-cols-3 rounded-xl bg-neutral-100 p-1 text-sm font-medium">
-                {([["add", "Add"], ["surfaces", "Surfaces"], ["list", "In the room"]] as const).map(([k, label]) => (
-                  <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx("press rounded-lg px-2 py-1.5", tab === k && "bg-white shadow-card")}>{label}</button>
+              <div role="tablist" aria-label="Room" className="m-3 mb-0 grid grid-cols-4 rounded-xl bg-neutral-100 p-1 text-sm font-medium">
+                {([["add", "Add"], ["looks", "Looks"], ["surfaces", "Surfaces"], ["list", "Pieces"]] as const).map(([k, label]) => (
+                  <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx("press rounded-lg px-1 py-1.5", tab === k && "bg-white shadow-card")}>{label}</button>
                 ))}
               </div>
               <div className="min-h-0 flex-1 overflow-y-auto p-4" tabIndex={0} role="tabpanel" aria-label={tab}>
@@ -222,6 +244,7 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
                     }}
                   />
                 ))}
+                {tab === "looks" && <LooksPanel room={{ data: settled, mats, rates, prices, alts }} start={sale?.level ?? "mid"} first={sale?.looks ?? NO_LOOKS} locked={locked} change={change} />}
                 {tab === "surfaces" && <Surfaces data={data} mats={view.mats} locked={locked} change={change} client={!!token} />}
                 {tab === "list" && (
                   <ul className="divide-y divide-neutral-100 text-sm">
@@ -254,6 +277,7 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
       ))}
       {!token && issues.length > 0 && <div className="mt-4"><Alert kind="error">{issues.map((p) => p.text).join(". ")}.</Alert></div>}
       {footer?.({ data, total: priced.priceFils, blocked: gone.length > 0 })}
+      {sale && <SalePanel room={{ data: settled, mats, rates, prices, alts }} sale={sale} total={priced.priceFils} locked={locked} change={change} />}
       {save && <Workshop data={settled} mats={mats} priced={priced} rates={rates} costs={save.costs} name={name} setRates={save.rates && !locked ? setRates : undefined} setData={locked ? undefined : (d) => change(d)} />}
     </div>
   );
@@ -331,16 +355,34 @@ function useAutosave(save: Props["save"], value: { name: string; data: RoomData;
 
 export function MaterialPicker({ label, surface, mats, value, onPick, locked, extra }: { label: string; surface: Surface; mats: Mat[]; value: string | null; onPick: (id: string | null) => void; locked?: boolean; extra?: string }) {
   const [vendor, setVendor] = useState("");
+  const [kind, setKind] = useState("");
+  const [level, setLevel] = useState<Level | "">("");
+  const [like, setLike] = useState("");
   const [q, setQ] = useState("");
-  const kinds = FITS[surface] as string[];
-  const all = mats.filter((m) => kinds.includes(m.kind));
+  const all = useMemo(() => mats.filter((m) => (FITS[surface] as string[]).includes(m.kind)), [mats, surface]);
+  const levels = useMemo(() => levelsOf(mats, surface), [mats, surface]);
+  const has = [...new Set(all.map((m) => m.kind))];
   const vendors = [...new Set(all.map((m) => m.vendor))];
-  const found = all.filter((m) => (!vendor || m.vendor === vendor) && `${m.name} ${m.code}`.toLowerCase().includes(q.toLowerCase()));
+  const found = all.filter((m) => (!vendor || m.vendor === vendor) && (!kind || m.kind === kind) && (!level || levels.get(m.id) === level) && `${m.name} ${m.code}`.toLowerCase().includes(q.toLowerCase()));
+  if (like) found.sort((a, b) => distance({ colour: like, pattern: a.pattern } as Mat, a) - distance({ colour: like, pattern: b.pattern } as Mat, b));
   const now = all.find((m) => m.id === value);
   return (
     <fieldset disabled={locked} className="text-sm">
       <legend className="mb-1 font-medium">{label}</legend>
-      <p className="mb-2 text-neutral-600">{now ? <>{now.name}<span className="block text-xs">{now.vendor} {now.code}, {availabilityText(now).toLowerCase()}</span></> : (extra ?? "Standard finish")}</p>
+      <p className="mb-2 text-neutral-600">{now ? <>{now.name}<span className="block text-xs">{now.vendor} {now.code}, {LEVEL_LABEL[levels.get(now.id) ?? "mid"].toLowerCase()}, {availabilityText(now).toLowerCase()}{now.left != null && `, ${now.left} sqm in stock`}</span></> : (extra ?? "Standard finish")}</p>
+      {all.length > 12 && (
+        <div className="mb-2 grid grid-cols-2 gap-2">
+          <select aria-label={`${label}: price level`} value={level} onChange={(e) => setLevel(e.target.value as Level | "")} className="chevron rounded-lg border border-neutral-300 bg-white py-1.5 pl-2.5">
+            <option value="">Any price</option>{LEVELS.map((l) => <option key={l} value={l}>{LEVEL_LABEL[l]}</option>)}
+          </select>
+          {has.length > 1 && (
+            <select aria-label={`${label}: type`} value={kind} onChange={(e) => setKind(e.target.value)} className="chevron rounded-lg border border-neutral-300 bg-white py-1.5 pl-2.5">
+              <option value="">All types</option>{has.map((k) => <option key={k} value={k}>{KIND_LABEL[k]}</option>)}
+            </select>
+          )}
+          <label className="col-span-2 flex items-center gap-2">Match a colour <input type="color" value={like || "#c9b79c"} onChange={(e) => setLike(e.target.value)} className="h-7 w-10 cursor-pointer rounded border border-neutral-300" />{like && <button type="button" onClick={() => setLike("")} className="underline">Clear</button>}</label>
+        </div>
+      )}
       {vendors.length > 1 && (
         <select aria-label={`${label}: vendor`} value={vendor} onChange={(e) => setVendor(e.target.value)} className="chevron mb-2 w-full rounded-lg border border-neutral-300 bg-white py-1.5 pl-2.5">
           <option value="">All vendors</option>{vendors.map((v) => <option key={v}>{v}</option>)}
@@ -364,7 +406,7 @@ export function MaterialPicker({ label, surface, mats, value, onPick, locked, ex
           </button>
         ))}
       </div>
-      {found.length > 120 && <p className="mt-2 text-xs text-neutral-600">Showing 120 of {found.length}. Choose a vendor or search.</p>}
+      {found.length > 120 && <p className="mt-2 text-xs text-neutral-600">Showing 120 of {found.length}. Narrow it down above.</p>}
       {found.some((m) => m.status !== "available") && <p className="mt-2 text-xs text-neutral-600">Orange dot: made to order. Faded: not available.</p>}
       {extra && value && <button type="button" onClick={() => onPick(null)} className="mt-2 underline">{extra}</button>}
     </fieldset>
@@ -394,7 +436,7 @@ function Size({ label, value, min, max, set, locked }: { label: string; value: n
   );
 }
 
-function UnitPanel({ u, data, mats, set, price, locked, client }: { u: Unit; data: RoomData; mats: Mat[]; set: (p: Partial<Unit>) => void; price?: number; locked: boolean; client: boolean }) {
+function UnitPanel({ u, data, mats, set, price, locked, client, all }: { all?: () => void; u: Unit; data: RoomData; mats: Mat[]; set: (p: Partial<Unit>) => void; price?: number; locked: boolean; client: boolean }) {
   const select = "chevron mt-0.5 w-full rounded-lg border border-neutral-300 bg-white py-1.5 pl-2.5 text-sm text-neutral-900";
   return (
     <div className="space-y-5">
@@ -404,6 +446,7 @@ function UnitPanel({ u, data, mats, set, price, locked, client }: { u: Unit; dat
         {price != null && <p className="mt-1 text-lg font-semibold tabular-nums">{moneyShort(price)}</p>}
       </div>
       <MaterialPicker label="Finish" surface="cabinet" mats={mats} value={u.finish} onPick={(finish) => set({ finish })} locked={locked} />
+      {all && u.finish && !locked && <button type="button" onClick={all} className="text-sm font-medium underline underline-offset-4">Use on every cabinet</button>}
       <div className="grid grid-cols-3 gap-2">
         <Size label="Width" value={u.w} min={LIMITS.w[0]} max={LIMITS.w[1]} set={(w) => set({ w })} locked={locked} />
         <Size label="Height" value={u.h} min={LIMITS.h[0]} max={Math.min(LIMITS.h[1], data.room.h)} set={(h) => set({ h })} locked={locked} />
@@ -420,7 +463,7 @@ function UnitPanel({ u, data, mats, set, price, locked, client }: { u: Unit; dat
   );
 }
 
-function ItemPanel({ i, mats, mat, set, price, locked }: { i: Item; mats: Mat[]; mat?: Mat; set: (p: Partial<Item>) => void; price?: number; locked: boolean }) {
+function ItemPanel({ i, mats, mat, set, price, locked, swaps = [], onSwap, all }: { swaps?: Alt[]; onSwap: (a: Alt) => void; all: () => void; i: Item; mats: Mat[]; mat?: Mat; set: (p: Partial<Item>) => void; price?: number; locked: boolean }) {
   const takes = SHAPES[i.shape]?.takes;
   const [about, setAbout] = useState<string | null>(null);
   return (
@@ -433,6 +476,17 @@ function ItemPanel({ i, mats, mat, set, price, locked }: { i: Item; mats: Mat[];
         {!about && i.productId && <button type="button" onClick={async () => setAbout((await browseProducts({ q: i.label }).catch(() => ({ rows: [] }))).rows.find((r) => r.id === i.productId)?.description ?? "No description yet.")} className="mt-1 text-sm underline">About this piece</button>}
       </div>
       {takes && <MaterialPicker label={takes === "soft" ? "Upholstery" : takes === "metal" ? "Metal" : "Finish"} surface={takes} mats={mats} value={i.finish} onPick={(finish) => set({ finish })} locked={locked} extra="Standard finish" />}
+      {takes && i.finish && !locked && <button type="button" onClick={all} className="text-sm font-medium underline underline-offset-4">Use on all {takes === "soft" ? "upholstery" : takes === "metal" ? "metal" : "wood"} in the room</button>}
+      {swaps.length > 1 && !locked && (
+        <div>
+          <h3 className="mb-1 text-sm font-medium">Same size, other prices</h3>
+          <ul className="max-h-56 divide-y divide-neutral-100 overflow-y-auto text-sm">
+            {[...swaps].sort((a, b) => a.priceFils - b.priceFils).map((a) => (
+              <li key={a.id}><button type="button" aria-pressed={a.id === i.productId} onClick={() => onSwap(a)} className={cx("press flex w-full items-baseline justify-between gap-3 py-2 text-left hover:bg-neutral-50", a.id === i.productId && "font-semibold")}><span>{a.name}<span className="block text-xs font-normal text-neutral-600">{a.left ? `${a.left} in stock` : "To order"}</span></span><span className="tabular-nums">{moneyShort(a.priceFils)}</span></button></li>
+            ))}
+          </ul>
+        </div>
+      )}
       <fieldset disabled={locked}>
         <legend className="mb-1 text-sm font-medium">Turn</legend>
         <div className="flex gap-2">
@@ -458,11 +512,12 @@ function Surfaces({ data, mats, change, locked, client }: { data: RoomData; mats
     <div className="space-y-6">
       <MaterialPicker label="Floor" surface="floor" mats={mats} value={data.floor} onPick={(floor) => change({ ...data, floor })} locked={locked} />
       <MaterialPicker label="Walls" surface="walls" mats={mats} value={data.walls} onPick={(walls) => change({ ...data, walls })} locked={locked} />
+      <MaterialPicker label="Ceiling" surface="ceiling" mats={mats} value={data.ceiling ?? null} onPick={(ceiling) => change({ ...data, ceiling })} locked={locked} extra="Painted white" />
       {data.units.some((u) => u.kind === "base") && <MaterialPicker label="Worktop" surface="worktop" mats={mats} value={data.worktop} onPick={(worktop) => change({ ...data, worktop })} locked={locked} extra="No worktop" />}
       {!client && (
         <>
           {data.units.length > 0 && <MaterialPicker label="Inside the cabinets" surface="cabinet" mats={mats} value={data.carcass} onPick={(carcass) => change({ ...data, carcass })} locked={locked} extra="White board" />}
-          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={locked} checked={data.priceFinishes} onChange={(e) => change({ ...data, priceFinishes: e.target.checked })} /> Include floor and walls in the price</label>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={locked} checked={data.priceFinishes} onChange={(e) => change({ ...data, priceFinishes: e.target.checked })} /> Include floor, walls and ceiling in the price</label>
           <div className="grid grid-cols-3 gap-2">
             <Size label="Room width" value={data.room.w} min={1_500} max={30_000} set={(w) => room({ w })} locked={locked} />
             <Size label="Room depth" value={data.room.d} min={1_500} max={30_000} set={(d) => room({ d })} locked={locked} />
@@ -480,6 +535,9 @@ function Tray({ categories, token, has, onItem, onUnit }: { categories: Props["c
   const [category, setCategory] = useState(has.length ? TOGETHER : (categories[0]?.name ?? ""));
   const together = !q && category === TOGETHER;
   const inRoom = together ? [...new Set(has)].join() : "";
+  const [max, setMax] = useState("");
+  const [stocked, setStocked] = useState(false);
+  const maxAed = Number(max) || 0;
   const [page, setPage] = useState(1);
   const [got, setGot] = useState<{ rows: Showcase[]; more: boolean }>({ rows: [], more: false });
   const [pending, start] = useTransition();
@@ -487,15 +545,15 @@ function Tray({ categories, token, has, onItem, onUnit }: { categories: Props["c
     let old = false;
     const t = setTimeout(() => {
       start(async () => {
-        const r = await (together ? goesInRoom(inRoom.split(",").filter(Boolean), token).then((rows) => ({ rows, more: false })) : browseProducts({ q, category: category === TOGETHER ? "" : category, page }, token)).catch(() => ({ rows: [], more: false }));
+        const r = await (together ? goesInRoom(inRoom.split(",").filter(Boolean), token).then((rows) => ({ rows, more: false })) : browseProducts({ q, category: category === TOGETHER ? "" : category, page, maxAed, stocked }, token)).catch(() => ({ rows: [], more: false }));
         if (!old) setGot((g) => ({ rows: page > 1 ? [...g.rows, ...r.rows] : r.rows, more: r.more }));
       });
-    }, q ? 200 : 0);
+    }, q || maxAed ? 200 : 0);
     return () => {
       old = true;
       clearTimeout(t);
     };
-  }, [q, category, page, token, together, inRoom]);
+  }, [q, category, page, token, together, inRoom, maxAed, stocked]);
   return (
     <div className="space-y-4 text-sm">
       <div className="grid gap-2">
@@ -503,6 +561,12 @@ function Tray({ categories, token, has, onItem, onUnit }: { categories: Props["c
         <select aria-label="Category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }} className="chevron rounded-lg border border-neutral-300 bg-white py-2 pl-2.5">
           <option value={TOGETHER}>Goes with this room</option><option value="">All categories</option>{categories.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.count})</option>)}
         </select>
+        {!together && (
+          <div className="flex items-center gap-3">
+            <input inputMode="numeric" aria-label="Highest price in AED" placeholder="Up to AED" value={max} onChange={(e) => { setMax(e.target.value.replace(/\D/g, "")); setPage(1); }} className={cx(input, "min-w-0 flex-1")} />
+            <label className="flex shrink-0 items-center gap-2"><input type="checkbox" checked={stocked} onChange={(e) => { setStocked(e.target.checked); setPage(1); }} /> In stock</label>
+          </div>
+        )}
       </div>
       {!q && (
         <div>

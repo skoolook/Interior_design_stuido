@@ -1,6 +1,8 @@
 import type { Trade } from "@/db/schema";
 import { SHAPES, type Prim, type Slot } from "@/lib/shapes";
+import { finishOf } from "@/lib/finish";
 import { cx } from "@/components/ui";
+import { swatch } from "@/components/room/swatch";
 
 type P = { name: string; imageUrl: string | null; shape: string | null; trade?: Trade; widthMm: number | null; depthMm: number | null; heightMm: number | null };
 
@@ -68,14 +70,21 @@ export function Picture({ p, className }: { p: P; className?: string }) {
   const { widthMm: w, depthMm: d, heightMm: h } = p;
   const shape = SHAPES[p.shape ?? "block"];
   if (!shape || !w || !d || !h || !p.shape) return <span aria-hidden className={cx("mat block", (p.trade && SURFACE[p.trade]) ?? "mat-linen", className)} />;
-  const [left, right, top, bottom] = [-d * 0.866, w * 0.866, -h, (w + d) * 0.5];
-  const pad = Math.max(right - left, bottom - top) * 0.09;
+  const look = finishOf(p.name);
+  // A tile or board is best shown as its own surface.
+  if (p.shape === "sheet" && look) return <span aria-hidden className={cx("block", className)} style={{ ...swatch({ ...look, photo: null }), ...(look.pattern === "tile" && { backgroundSize: "56px 56px" }) }} />;
+  const main = look?.colour ?? shape.colour;
   const parts = farFirst(shape.build(w, h, d));
+  // Around what is drawn: a 50 m roll is drawn as a roll, not as 50 m.
+  const max = (axis: 0 | 1 | 2) => Math.max(...parts.map((q) => q.at[axis] + q.size[axis]));
+  const [W, H, D] = [max(0), max(1), max(2)];
+  const [left, right, top, bottom] = [-D * 0.866, W * 0.866, -H, (W + D) * 0.5];
+  const pad = Math.max(right - left, bottom - top) * 0.09;
   return (
     <span aria-hidden className={cx("block bg-neutral-100", className)}>
       <svg viewBox={`${left - pad} ${top - pad} ${right - left + pad * 2} ${bottom - top + pad * 2}`} className="h-full w-full" strokeLinejoin="round">
-        {!shape.hang && <polygon points={pts([-pad / 3, 0, -pad / 3], [w + pad / 3, 0, -pad / 3], [w + pad / 3, 0, d + pad / 3], [-pad / 3, 0, d + pad / 3])} fill="#000" opacity="0.07" />}
-        {parts.map((q, n) => <Solid key={n} p={q} colour={q.slot === "main" ? shape.colour : q.slot === "second" ? mix(shape.colour, 25) : FIXED[q.slot]} />)}
+        {!shape.hang && <polygon points={pts([-pad / 3, 0, -pad / 3], [W + pad / 3, 0, -pad / 3], [W + pad / 3, 0, D + pad / 3], [-pad / 3, 0, D + pad / 3])} fill="#000" opacity="0.07" />}
+        {parts.map((q, n) => <Solid key={n} p={q} colour={q.slot === "main" ? main : q.slot === "second" ? mix(main, 25) : FIXED[q.slot]} />)}
       </svg>
     </span>
   );

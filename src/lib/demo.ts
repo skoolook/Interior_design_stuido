@@ -1,7 +1,7 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, asc, eq, inArray, like } from "drizzle-orm";
+import { and, asc, eq, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities,
@@ -31,8 +31,8 @@ import { defaultPlan } from "./execution";
 import type { ApprovalStatus, Place } from "./approvals";
 import * as files from "./design-service";
 import { starterProducts } from "./library";
+import { libraryMaterials, libraryProducts } from "./library-full";
 import { shapeObj } from "./obj";
-import { STARTER_MATERIALS } from "./materials";
 import * as design from "./room-service";
 import * as flow from "./studio-service";
 import * as svc from "./procurement-service";
@@ -224,14 +224,18 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
   await db.insert(memberships).values({ userId: estimatorId, studioId, role: "estimator" });
   const estimator: svc.Actor = { studioId, userId: estimatorId, name: "Lena (sample)", role: "estimator" };
 
-  await flow.importProducts(estimator, starterProducts(45));
-  await design.importMaterials(estimator, STARTER_MATERIALS);
-  const all = await db.select().from(products).where(eq(products.studioId, studioId));
+  await flow.importLibrary(estimator, libraryProducts(45));
+  await design.importLibraryMaterials(estimator, libraryMaterials());
+  const all = await db.select().from(products).where(and(eq(products.studioId, studioId), inArray(products.code, starterProducts(45).map((p) => p.code))));
   const find = (code: string) => all.find((p) => p.code === code)!;
   for (const [code, quantity, reorder] of [["TIL-6060", 180, 50], ["LGT-DWN", 24, 40], ["HRD-HNG", 320, 100], ["HRD-HDL", 65, 30], ["PNT-EMU", 90, 40]] as const) {
     await db.update(products).set({ reorderAt: reorder }).where(eq(products.id, find(code).id));
     await flow.moveStock(estimator, find(code).id, { kind: "in", quantity, leadId: null, note: "Opening stock" });
   }
+  // A believable warehouse: a third of the finishes and one in twelve products are on the shelf.
+  const shelf = sql`studio_id = ${studioId} and reorder_at is null and not labour and (abs(hashtext(code)) % 12 = 0 or (abs(hashtext(code)) % 3 = 0 and code in (select code from materials where studio_id = ${studioId})))`;
+  await db.execute(sql`with s as (update products set reorder_at = case when unit = 'pcs' then 2 else 40 end where ${shelf} returning id, code, unit)
+    insert into stock_moves (studio_id, product_id, quantity, user_id, note) select ${studioId}, id, case when unit = 'pcs' then 3 + abs(hashtext(code)) % 14 else 60 + abs(hashtext(code)) % 240 end, ${estimator.userId}, 'Opening stock' from s`);
   await flow.moveStock(pm, find("LGT-DWN").id, { kind: "out", quantity: 6, leadId: villa, note: null });
 
   const line = (code: string, room: string, quantity: number, extra: Partial<flow.QuoteLineInput> = {}): flow.QuoteLineInput => {
@@ -266,7 +270,7 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
 
   const reception = await design.createRoom(sales, { name: "Reception", leadId: await leadOf("Atlas Offices"), scene: "reception" });
   await design.shareRoom(sales, reception, true);
-  await design.createRoom(sales, { name: "Living room", leadId: await leadOf("Hills Villa"), scene: "living" });
+  await design.createRoom(sales, { name: "Living room", leadId: await leadOf("Hills Villa"), scene: "living", look: "luxe", level: "premium" });
   await design.createRoom(sales, { name: "Family majlis", leadId: null, scene: "majlis" });
   await design.createRoom(sales, { name: "Show kitchen", leadId: null, scene: "kitchen" });
 

@@ -6,7 +6,9 @@ import { requireStudio } from "@/lib/auth";
 import { PROJECT_TYPE_LABEL, SCOPE_LABEL, SELLING_ROLES, aed, timeAgo } from "@/lib/leads";
 import { dayText, lineTotal, money, moneyShort, qtyText, today } from "@/lib/procurement";
 import { EDITABLE, byRoom } from "@/lib/quotes";
+import { LEVEL_LABEL } from "@/lib/levels";
 import { can } from "@/lib/roles";
+import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
 import { suggest, suggestRooms } from "@/lib/room-service";
 import { getQuote } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
@@ -32,9 +34,11 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const sells = SELLING_ROLES.includes(ctx.role);
   const editing = price && EDITABLE.includes(q.status);
   const asks = !editing && sells && EDITABLE.includes(q.status);
+  const segment = segmentOf(lead);
+  const level = levelFor(lead);
   const [ideas, rooms] = await Promise.all([
-    asks ? suggest(ctx.studio.id, lines.flatMap((l) => (l.productId ? [{ productId: l.productId, room: l.room ?? "", quantity: l.quantity }] : [])), false) : [],
-    lines.length === 0 && EDITABLE.includes(q.status) ? suggestRooms(ctx.studio.id, lead.projectType) : [],
+    asks ? suggest(ctx.studio.id, lines.flatMap((l) => (l.productId ? [{ productId: l.productId, room: l.room ?? "", quantity: l.quantity }] : [])), false, 8, level) : [],
+    lines.length === 0 && EDITABLE.includes(q.status) ? suggestRooms(ctx.studio.id, segment, level) : [],
   ]);
   const phone = client.phone?.replace(/[^0-9]/g, "");
   const message = encodeURIComponent(`Hello ${client.name}, here is your quotation ${q.number} from ${ctx.studio.name}: `);
@@ -111,6 +115,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           seen={q.updatedAt.toISOString()}
           vatPct={q.vatPct}
           minMarginPct={ctx.studio.minMarginPct}
+          level={level}
           today={today()}
           head={{ discountPct: q.discountPct, validUntil: q.validUntil ?? "", paymentTerms: q.paymentTerms ?? "", notes: q.notes ?? "" }}
           lines={lines.map((l) => ({
@@ -147,7 +152,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
       )}
       {asks && ideas.length > 0 && (
         <div className="mt-6"><Section title="Goes well with this">
-          <p className="px-5 pt-4 text-sm text-neutral-600">Show these to your client. One tap asks {data.estimator ?? "the estimator"} to add them.</p>
+          <p className="px-5 pt-4 text-sm text-neutral-600">{segmentInfo(segment).label}, {LEVEL_LABEL[level].toLowerCase()} prices first. One tap asks {data.estimator ?? "the estimator"} to add them.</p>
           <ul className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
             {ideas.map((s) => {
               const p = s.picks[0];
@@ -167,6 +172,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
         </Section></div>
       )}
       {rooms.length > 0 && <DesignIdeas rooms={rooms} leadId={lead.id} budgetAed={lead.budgetMaxAed} />}
+      {(asks || editing) && <p className="mt-6 text-sm"><Link className={linkClass} href={`/experience/services?quote=${q.id}`}>Services, A to Z</Link></p>}
       {(sells || price) && ["ready", "sent", "declined"].includes(q.status) && (
         <details className="mt-6 rounded-2xl border border-black/5 bg-white p-5 shadow-card">
           <summary className="font-medium">Change something</summary>

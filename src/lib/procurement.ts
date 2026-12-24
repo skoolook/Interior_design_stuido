@@ -88,7 +88,7 @@ export function moneyShort(fils: number) {
 
 export function qtyText(n: number, unit?: string) {
   const v = n.toLocaleString("en-US", { maximumFractionDigits: 3 });
-  return unit ? `${v} ${unit}` : v;
+  return unit ? `${v} ${unit}${n !== 1 && /^(sheet|roll|unit|point|door|panel|set|bag|tin|view|visit|day|hour|month)$/.test(unit) ? "s" : ""}` : v;
 }
 
 export type TotalsInput = {

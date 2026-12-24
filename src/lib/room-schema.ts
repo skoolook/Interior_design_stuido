@@ -10,7 +10,7 @@ const label = z.string().trim().min(1).max(120);
 export const roomSchema: z.ZodType<RoomData> = z
   .object({
     room: z.object({ w: mm(1_500, 30_000), d: mm(1_500, 30_000), h: mm(2_000, 6_000) }),
-    floor: mat, walls: mat, carcass: mat, worktop: mat,
+    floor: mat, walls: mat, ceiling: mat.optional(), carcass: mat, worktop: mat,
     priceFinishes: z.boolean(),
     sheet: z.object({ l: mm(1_000, 6_000), w: mm(500, 3_000), kerf: mm(0, 10), trim: mm(0, 50) }),
     units: z.array(z.object({

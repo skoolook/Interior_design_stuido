@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { moveStock, saveProduct } from "@/app/actions/studio";
+import { moveStock, saveProduct, setStandard } from "@/app/actions/studio";
 import { requirePermission } from "@/lib/auth";
 import { timeAgo } from "@/lib/leads";
 import { TRADE_LABEL, money, qtyText } from "@/lib/procurement";
 import { activeSuppliers } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
+import { LEVELS, LEVEL_LABEL } from "@/lib/levels";
 import { MARKET_SEEN, marketCheck, standing } from "@/lib/market";
 import { productFiles } from "@/lib/design-service";
 import { categories, productPhotos } from "@/lib/room-service";
@@ -89,6 +90,15 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/[id]
                 ))}
               </Table>
             )}
+          </Section>
+        )}
+        {manage && !p.labour && p.showcase && p.active && p.category && (
+          <Section title="Standard choice">
+            <div className="p-5">
+              <ActionForm action={setStandard} hidden={{ id: p.id }} buttons={[{ label: "Save" }]}>
+                <Field label={`Offer this first in ${p.category}`} hint="Sales sees one product at each price level. Until you choose, the app picks one from your prices and stock."><Select name="standard" defaultValue={p.standard ?? ""}><option value="">No</option>{LEVELS.map((l) => <option key={l} value={l}>As the {LEVEL_LABEL[l].toLowerCase()} choice</option>)}</Select></Field>
+              </ActionForm>
+            </div>
           </Section>
         )}
         {manage && (

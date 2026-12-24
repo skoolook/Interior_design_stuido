@@ -7,8 +7,11 @@ import { timeAgo } from "@/lib/leads";
 import { SCENES, type SceneKey } from "@/lib/library";
 import { moneyShort } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
+import { byDepartment } from "@/lib/departments";
 import { can } from "@/lib/roles";
-import { browseProducts, buildScene, categories, listMaterials, listRooms } from "@/lib/room-service";
+import { SEGMENTS, SEGMENT_KEYS, segmentInfo } from "@/lib/segments";
+import { StandardPicks } from "@/components/standard-picks";
+import { browseProducts, buildScene, categories, listMaterials, listRooms, standards } from "@/lib/room-service";
 import { designLeads, sceneProducts } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
 import { ScenePicture } from "@/components/room/scene-picture";
@@ -25,20 +28,33 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
   const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
   const [q, category, leadId] = [one("q"), one("category"), one("lead")];
   const page = Math.max(1, Number(one("page")) || 1);
-  const looking = !!(q || category);
-  const [cats, rooms, leads, found, mats, items] = await Promise.all([
-    categories(ctx.studio.id), looking ? [] : listRooms(actorOf(ctx)), looking ? [] : designLeads(ctx), looking ? browseProducts(ctx.studio.id, { q, category, page }) : { rows: [], more: false },
+  const min = Math.max(0, Number(one("min")) || 0);
+  const max = Math.max(0, Number(one("max")) || 0);
+  const stocked = one("stock") === "1";
+  const byPrice = one("sort") === "price";
+  const looking = !!(q || category || min || max || stocked);
+  const who = SEGMENT_KEYS.find((k) => k === one("for"));
+  const [cats, rooms, leads, found, mats, items, picks] = await Promise.all([
+    categories(ctx.studio.id), looking ? [] : listRooms(actorOf(ctx)), looking ? [] : designLeads(ctx), looking ? browseProducts(ctx.studio.id, { q, category, page, minFils: min * 100, maxFils: max * 100, stocked, byPrice }) : { rows: [], more: false },
     looking ? [] : listMaterials(ctx.studio.id), looking ? [] : sceneProducts(ctx.studio.id),
+    looking ? (page === 1 && category && !q ? standards(ctx.studio.id, [category]) : []) : who ? standards(ctx.studio.id, segmentInfo(who).categories) : [],
   ]);
+  // Rooms that suit the chosen customer come first.
+  const scenes = [...new Set([...(who ? segmentInfo(who).rooms : []), ...(Object.keys(SCENES) as SceneKey[])])];
+  const departments = byDepartment(cats);
   const total = cats.reduce((s, c) => s + c.count, 0);
-  const link = (n: number) => `/experience?${new URLSearchParams({ ...(q && { q }), ...(category && { category }), page: String(n) })}`;
+  const link = (n: number) => `/experience?${new URLSearchParams({ ...(q && { q }), ...(category && { category }), ...(min && { min: String(min) }), ...(max && { max: String(max) }), ...(stocked && { stock: "1" }), ...(byPrice && { sort: "price" }), page: String(n) })}`;
 
   return (
     <>
       <PageHeader title="Experience centre" description="Open a room with your client, change anything, and see the price as you go." />
       <form className="mb-8 flex flex-wrap gap-2" role="search">
         <Input name="q" type="search" defaultValue={q} placeholder={`Search ${total.toLocaleString("en-US")} products`} aria-label="Search products" className="min-w-52 flex-1" />
-        <Select name="category" defaultValue={category} aria-label="Category" className="w-auto max-w-full"><option value="">All categories</option>{cats.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.count})</option>)}</Select>
+        <Select name="category" defaultValue={category} aria-label="Category" className="w-auto max-w-full"><option value="">All categories</option>{departments.map(([d, list]) => <optgroup key={d} label={d}>{list.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.count})</option>)}</optgroup>)}</Select>
+        <Input name="min" inputMode="numeric" defaultValue={min || ""} placeholder="From AED" aria-label="Lowest price in AED" className="w-28" />
+        <Input name="max" inputMode="numeric" defaultValue={max || ""} placeholder="Up to AED" aria-label="Highest price in AED" className="w-28" />
+        <Select name="sort" defaultValue={byPrice ? "price" : ""} aria-label="Order" className="w-auto"><option value="">By name</option><option value="price">Lowest price first</option></Select>
+        <label className="flex items-center gap-2 px-1 text-sm"><input type="checkbox" name="stock" value="1" defaultChecked={stocked} /> In stock</label>
         <Button>Show</Button>
       </form>
 
@@ -52,7 +68,8 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
 
       {looking ? (
         <section aria-label="Products">
-          <div className="mb-5 flex items-baseline justify-between gap-4"><h2 className="text-2xl font-semibold tracking-tight">{category || `Results for "${q}"`}</h2><Link href="/experience" className={linkClass}>All categories</Link></div>
+          <div className="mb-5 flex items-baseline justify-between gap-4"><h2 className="text-2xl font-semibold tracking-tight">{category || (q ? `Results for "${q}"` : "Matching products")}</h2><Link href="/experience" className={linkClass}>All categories</Link></div>
+          {picks.length > 0 && <div className="mb-10"><p className="mb-4 text-neutral-600">Start here: one standard choice at each price level.</p><StandardPicks rows={picks} bare /></div>}
           {found.rows.length === 0 ? <p className="text-neutral-600">Nothing matches. Try fewer words.</p> : (
             <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-5 xl:grid-cols-4">
               {found.rows.map((p) => (
@@ -62,7 +79,7 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
                     <span className="block p-4">
                       <span className="block font-medium leading-snug">{p.name}</span>
                       <span className="mt-1 line-clamp-2 text-sm text-neutral-600">{p.description}</span>
-                      <span className="mt-3 flex flex-wrap items-center justify-between gap-1 text-sm"><span className="font-semibold tabular-nums">{moneyShort(p.priceFils)}</span>{p.inStock && <Tag>In stock</Tag>}</span>
+                      <span className="mt-3 flex flex-wrap items-center justify-between gap-1 text-sm"><span className="font-semibold tabular-nums">{moneyShort(p.priceFils)}{p.unit !== "pcs" && <span className="font-normal text-neutral-600"> per {p.unit}</span>}</span>{p.inStock && <Tag>In stock</Tag>}</span>
                     </span>
                   </Link>
                 </li>
@@ -73,13 +90,30 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
         </section>
       ) : (
         <>
+          <section aria-labelledby="who" className="mb-12">
+            <h2 id="who" className="mb-4 text-2xl font-semibold tracking-tight">Who is it for?</h2>
+            <ul className="flex flex-wrap gap-2">
+              {SEGMENT_KEYS.map((k) => <li key={k}><Link href={k === who ? "/experience" : `/experience?for=${k}`} scroll={false} aria-current={k === who || undefined} className={cx("press block rounded-full border px-4 py-2 text-sm font-medium", k === who ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white hover:bg-neutral-100")}>{SEGMENTS[k].label}</Link></li>)}
+            </ul>
+            {who && (
+              <div className="mt-6">
+                <Card className="mb-8 grid gap-4 p-5 text-sm sm:grid-cols-3">
+                  <p><span className="block text-neutral-600">They care about</span><span className="font-medium">{segmentInfo(who).cares}</span></p>
+                  <p><span className="block text-neutral-600">Ask them</span><span className="font-medium">{segmentInfo(who).ask}</span></p>
+                  <p><span className="block text-neutral-600">Services to offer</span>{segmentInfo(who).services.map((s, n) => <span key={s}>{n > 0 && ", "}<Link className={linkClass} href={`/experience/services?${new URLSearchParams({ q: s })}`}>{s}</Link></span>)}</p>
+                </Card>
+                <StandardPicks rows={picks} level={segmentInfo(who).level} />
+              </div>
+            )}
+          </section>
+
           <section aria-labelledby="start" className="mb-12">
             <h2 id="start" className="mb-4 text-2xl font-semibold tracking-tight">Start a room</h2>
             <ActionForm action={createRoom} buttons={[{ label: "Open the room" }]}>
               <fieldset>
                 <legend className="sr-only">Starting point</legend>
                 <div className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-                  {(Object.keys(SCENES) as SceneKey[]).map((k, n) => (
+                  {scenes.map((k, n) => (
                     <label key={k} className="lift cursor-pointer overflow-hidden rounded-3xl border border-black/5 bg-white shadow-card has-checked:ring-2 has-checked:ring-neutral-900 has-focus-visible:outline-2">
                       <input type="radio" name="scene" value={k} defaultChecked={n === 0} className="sr-only" />
                       <ScenePicture data={buildScene(k, mats, items)} mats={mats} className="h-28 bg-neutral-100 sm:h-36" />
@@ -112,17 +146,24 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
           )}
 
           <section aria-labelledby="library">
-            <h2 id="library" className="mb-4 text-2xl font-semibold tracking-tight">Browse by category</h2>
-            <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
-              {cats.map((c, n) => (
-                <li key={c.name} className={cx(n < 2 && total > 100 && "col-span-2")}>
-                  <Link href={`/experience?${new URLSearchParams({ category: c.name })}`} className="lift block h-full overflow-hidden rounded-3xl border border-black/5 bg-white shadow-card">
-                    <Picture p={{ name: c.name, imageUrl: c.image, shape: c.shape, widthMm: c.w, depthMm: c.d, heightMm: c.h }} className="h-32 sm:h-40" />
-                    <span className="block p-4"><span className="block font-semibold">{c.name}</span><span className="block text-sm text-neutral-600">{c.count} products, from {moneyShort(c.fromFils)}</span></span>
-                  </Link>
-                </li>
-              ))}
-            </ul>
+            <h2 id="library" className="mb-1 text-2xl font-semibold tracking-tight">The library</h2>
+            <p className="mb-6 text-neutral-600">{total.toLocaleString("en-US")} products in {cats.length} categories, and <Link href="/experience/services" className={linkClass}>services from A to Z</Link>.</p>
+            <nav aria-label="Departments" className="mb-8 flex flex-wrap gap-2">{departments.map(([name], n) => <a key={name} href={`#d${n}`} className="press rounded-full bg-neutral-200 px-3.5 py-1.5 text-sm font-medium hover:bg-neutral-300">{name}</a>)}</nav>
+            {departments.map(([name, list], n) => (
+              <section key={name} id={`d${n}`} aria-label={name} className="mb-10 scroll-mt-20">
+                <h3 className="mb-3 text-lg font-semibold tracking-tight">{name}</h3>
+                <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                  {list.map((c) => (
+                    <li key={c.name}>
+                      <Link href={`/experience?${new URLSearchParams({ category: c.name })}`} className="lift block h-full overflow-hidden rounded-3xl border border-black/5 bg-white shadow-card">
+                        <Picture p={{ name: c.cover, imageUrl: c.image, shape: c.shape, widthMm: c.w, depthMm: c.d, heightMm: c.h }} className="h-32 sm:h-36" />
+                        <span className="block p-4"><span className="block font-semibold">{c.name}</span><span className="block text-sm text-neutral-600">{c.count.toLocaleString("en-US")} products, from {moneyShort(c.fromFils)}</span></span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+              </section>
+            ))}
           </section>
         </>
       )}

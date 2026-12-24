@@ -188,10 +188,47 @@ export const SHAPES: Record<string, Shape> = {
   sprinkler: s("Sprinkler head", null, "#b3935a", (w, h, d) => [cyl(0, h * 0.85, 0, w, h * 0.15, d, "white"), cyl(w * 0.36, h * 0.2, d * 0.36, w * 0.28, h * 0.65, d * 0.28, "metal"), cyl(w * 0.15, h * 0.1, d * 0.15, w * 0.7, h * 0.1, d * 0.7, "metal")], "ceiling"),
   call_point: s("Alarm call point", null, "#b3261e", (w, h, d) => [box(0, 0, 0, w, h, d, "main", 8), box(w * 0.18, h * 0.2, d, w * 0.64, h * 0.6, 3, "white")], "wall"),
   fire_blanket: s("Fire blanket", null, "#b3261e", (w, h, d) => [box(0, 0, 0, w, h, d, "main", 10), box(w * 0.15, h * 0.35, d, w * 0.7, h * 0.4, 3, "white"), box(w * 0.3, -40, d * 0.4, 20, 60, 6, "white"), box(w * 0.6, -40, d * 0.4, 20, 60, 6, "white")], "wall"),
+  // Goods that are not placed in a room, drawn so they can be recognised.
+  sheet: s("Sheet, tile or panel", null, "#d8cdbb", (w, h, d) => [box(0, 0, 0, w, h, d)]),
+  roll: s("Roll", null, "#cbbfae", (w, h, d) => [cyl(0, 0, 0, d, w > d * 3 ? d * 3 : w, d), cyl(d * 0.34, w > d * 3 ? d * 3 : w, d * 0.34, d * 0.32, 2, d * 0.32, "dark")]),
+  paint_can: s("Tin", null, "#e9e4da", (w, h, d) => [cyl(0, 0, 0, w, h * 0.92, d, "white"), cyl(w * 0.04, h * 0.92, d * 0.04, w * 0.92, h * 0.08, d * 0.92)]),
+  sack: s("Bag", null, "#d9d3c6", (w, h, d) => [box(0, 0, 0, w, h, d, "main", 30), box(0, h * 0.35, d, w, h * 0.3, 2, "dark")]),
+  carton: s("Boxed part", null, "#c9b08c", (w, h, d) => [box(0, 0, 0, w, h, d), box(w * 0.42, h, 0, w * 0.16, 2, d, "second")]),
+  bottle: s("Cartridge", null, "#e4e2dc", (w, h, d) => [cyl(0, 0, 0, w, h * 0.72, d), cyl(w * 0.35, h * 0.72, d * 0.35, w * 0.3, h * 0.28, d * 0.3, "white")]),
+  profile: s("Length or strip", null, "#d5d0c6", (w, h, d) => [box(0, 0, 0, Math.min(w, Math.max(h, d) * 9), h, d)]),
+  slats: s("Slatted panel", null, "#c79f6e", (w, h, d) => [box(0, 0, 0, w, h, d * 0.35, "dark"), ...each(Math.max(4, Math.min(16, Math.round(w / 45))), (i) => box((w / Math.max(4, Math.min(16, Math.round(w / 45)))) * i, 0, d * 0.35, (w / Math.max(4, Math.min(16, Math.round(w / 45)))) * 0.62, h, d * 0.65))]),
+  lattice: s("Lattice screen", null, "#a87f52", (w, h, d) => {
+    const n = Math.max(4, Math.round(w / 180));
+    const m = Math.max(6, Math.round(h / 180));
+    return [...each(n + 1, (i) => box(Math.min(w - 26, (w / n) * i), 0, 0, 26, h, d)), ...each(m + 1, (i) => box(0, Math.min(h - 26, (h / m) * i), 0, w, 26, d))];
+  }),
+  handle: s("Handle", null, "#b9b3a8", (w, h, d) => [box(0, 0, 0, Math.min(w, 260), h, d * 0.4, "main", 4), box(Math.min(w, 260) * 0.12, 0, d * 0.4, h, h, d * 0.6), box(Math.min(w, 260) * 0.88 - h, 0, d * 0.4, h, h, d * 0.6)]),
+  knob: s("Knob", null, "#b9b3a8", (w, h, d) => [cyl(w * 0.3, 0, d * 0.3, w * 0.4, h * 0.5, d * 0.4), cyl(0, h * 0.5, 0, w, h * 0.5, d)]),
+  furniture_leg: s("Furniture leg", null, "#333", (w, h, d) => [cyl(w * 0.2, 0, d * 0.2, w * 0.6, h - 6, d * 0.6), box(0, h - 6, 0, w, 6, d, "metal")]),
+  wall_plate: s("Wall plate", null, "#f2f0eb", (w, h, d) => [box(0, 0, 0, w, h, d, "main", 3), box(w * 0.3, h * 0.28, d, w * 0.4, h * 0.44, 3, "white")], "wall"),
+  dome: s("Dome camera", null, "#efede8", (w, h, d) => [cyl(0, h * 0.6, 0, w, h * 0.4, d), ball(w * 0.12, 0, d * 0.12, w * 0.76, h * 0.9, d * 0.76, "screen")], "ceiling"),
+  wall_speaker: s("Speaker or fan", null, "#efede8", (w, h, d) => [box(0, 0, 0, w, h, d, "main", 10), box(w * 0.12, h * 0.12, d, w * 0.76, h * 0.76, 4, "dark")], "wall"),
+  downlight: s("Downlight", null, "#f2f0eb", (w, h, d) => [cyl(w * 0.12, h * 0.15, d * 0.12, w * 0.76, h * 0.85, d * 0.76, "dark"), cyl(0, 0, 0, w, h * 0.15, d), cyl(w * 0.2, h * 0.15, d * 0.2, w * 0.6, 2, d * 0.6, "light")], "ceiling"),
+  spot: s("Spotlight", null, "#2b2b2d", (w, h, d) => [box(w * 0.35, h * 0.88, d * 0.35, w * 0.3, h * 0.12, d * 0.3), cyl(w * 0.45, h * 0.6, d * 0.45, w * 0.1, h * 0.3, d * 0.1), cyl(0, 0, 0, w, h * 0.62, d), cyl(w * 0.15, h * 0.62, d * 0.15, w * 0.7, 2, d * 0.7, "light")], "ceiling"),
+  tap: s("Tap", null, "#cfd3d6", (w, h, d) => [cyl(w * 0.1, 0, 0, w * 0.8, h * 0.06, w * 0.8), cyl(w * 0.25, h * 0.06, w * 0.15, w * 0.5, h * 0.86, w * 0.5), box(w * 0.3, h * 0.78, w * 0.4, w * 0.4, w * 0.4, Math.max(20, d - w * 0.4)), box(w * 0.4, h * 0.92, w * 0.1, w * 0.2, h * 0.08, w * 0.9)]),
+  pipe: s("Pipe or duct", null, "#cfd2d4", (w, h, d) => [cyl(0, 0, 0, d, Math.min(w, d * 4), d), cyl(d * 0.12, Math.min(w, d * 4), d * 0.12, d * 0.76, 2, d * 0.76, "dark")]),
+  tank: s("Water heater", null, "#f0efec", (w, h, d) => [cyl(0, h * 0.05, 0, w, h * 0.95, d), cyl(w * 0.1, 0, d * 0.1, w * 0.8, h * 0.05, d * 0.8, "dark"), box(w * 0.42, h * 0.25, d * 0.95, w * 0.16, h * 0.1, d * 0.06, "dark")]),
+  ac_unit: s("Air conditioner", null, "#f4f3f0", (w, h, d) => [box(0, 0, 0, w, h, d, "main", 25), box(w * 0.05, h * 0.06, d, w * 0.9, h * 0.14, 4, "dark"), box(w * 0.82, h * 0.6, d, w * 0.06, h * 0.05, 4, "light")], "wall"),
+  grille: s("Air grille", null, "#f0efec", (w, h, d) => [box(0, 0, 0, w, h, d * 0.4, "dark"), box(0, 0, 0, w, h * 0.08, d), box(0, h * 0.92, 0, w, h * 0.08, d), ...each(6, (i) => box(0, h * (0.14 + i * 0.13), 0, w, h * 0.05, d))], "ceiling"),
+  cushion: s("Cushion", null, "#cfc2ac", (w, h, d) => [box(0, 0, 0, w, h, d, "main", 60)]),
+  folded: s("Folded linen", null, "#efece5", (w, h, d) => each(4, (i) => box(0, (h / 4) * i, 0, w, h / 4 - 6, d, "main", 14))),
+  mattress: s("Mattress", null, "#f1eee8", (w, h, d) => [box(0, 0, 0, w, h * 0.45, d, "main", 40), box(0, h * 0.45, 0, w, h * 0.55, d, "white", 50)]),
+  partition_wall: s("Solid partition", "wood", "#efece5", (w, h, d) => [box(0, 0, 0, w, h, d), box(0, 0, d, w, 80, 12, "white")]),
+  door_partition: s("Partition with door", "wood", "#efece5", (w, h, d) => {
+    const door = Math.min(900, w * 0.45);
+    return [box(0, 0, 0, w - door - 300, h, d), box(w - 300, 0, 0, 300, h, d), box(w - door - 300, 2100, 0, door, h - 2100, d), box(w - door - 300, 0, d * 0.3, door, 2095, 45, "wood"), box(w - 400, 1000, d * 0.3 + 45, 18, 140, 30, "metal")];
+  }),
   block: s("Simple block", "wood", "#c9b79c", (w, h, d) => [box(0, 0, 0, w, h, d)]),
 };
 
 /** Marks on the fire safety plan. */
+/** Bought by the metre, sheet or box: shown in the library, never put in a room as they are. */
+export const NOT_PLACED = new Set(["sheet", "roll", "paint_can", "sack", "carton", "bottle", "profile", "slats", "handle", "knob", "furniture_leg", "cushion", "folded", "pipe", "tap", "wall_plate", "downlight", "grille", "tank", "mattress"]);
 export const SAFETY: Record<string, { mark: string; label: string }> = {
   extinguisher: { mark: "FE", label: "Fire extinguisher" }, hose_cabinet: { mark: "HR", label: "Hose reel cabinet" }, exit_sign: { mark: "EX", label: "Exit sign" }, emergency_light: { mark: "EL", label: "Emergency light" },
   smoke_detector: { mark: "SD", label: "Smoke or heat detector" }, sprinkler: { mark: "SP", label: "Sprinkler head" }, call_point: { mark: "CP", label: "Alarm call point" }, fire_blanket: { mark: "FB", label: "Fire blanket" },

@@ -59,6 +59,8 @@ export type RoomData = {
   room: { w: number; d: number; h: number };
   floor: Finish | null;
   walls: Finish | null;
+  /** Rooms made before ceilings could be chosen don't have it. */
+  ceiling?: Finish | null;
   /** Count the floor and walls in the price. */
   priceFinishes: boolean;
   carcass: Finish | null;
@@ -405,7 +407,7 @@ export function layOut(d: RoomData, mats: Mats): Layout[] {
 // Price -----------------------------------------------------------------------
 
 export type Price = { costFils: number; priceFils: number };
-export type PriceLine = { key: string; name: string; spec: string; kind: "unit" | "item" | "finish"; productId: string | null; unit: string; quantity: number } & Price;
+export type PriceLine = { key: string; name: string; spec: string; kind: "unit" | "item" | "finish"; productId: string | null; unit: string; quantity: number; /** The material of a finish line. */ matId?: string } & Price;
 
 /** Selling price, rounded up to 5 dirhams. */
 const sell = (cost: number, markupPct: number) => Math.ceil((cost * (100 + markupPct)) / 100 / 500 - 1e-6) * 500;
@@ -452,11 +454,12 @@ export function priceRoom(d: RoomData, mats: Mats, r: MakingRates, products: Rec
   }
   const finish = (key: string, name: string, id: Finish | null, sqm: number) => {
     const m = id ? mats[id] : undefined;
-    if (m && sqm > 0) lines.push({ key, name, spec: matName(m, ""), kind: "finish", productId: null, unit: "sqm", quantity: round2(sqm), costFils: m.costFils, priceFils: Math.round((m.costFils * (100 + r.markupPct)) / 100) });
+    if (m && sqm > 0) lines.push({ key, name, spec: matName(m, ""), kind: "finish", productId: null, matId: m.id, unit: "sqm", quantity: round2(sqm), costFils: m.costFils, priceFils: Math.round((m.costFils * (100 + r.markupPct)) / 100) });
   };
   finish("worktop", "Worktop", d.worktop, worktops(d).reduce((s, t) => s + t.w * t.d, 0) / 1e6);
   if (d.priceFinishes) {
     finish("floor", "Floor", d.floor, (d.room.w * d.room.d) / 1e6);
+    finish("ceiling", "Ceiling", d.ceiling ?? null, (d.room.w * d.room.d) / 1e6);
     finish("walls", "Walls", d.walls, (2 * (d.room.w + d.room.d) * d.room.h) / 1e6);
   }
   const hardware = made.reduce(
@@ -479,12 +482,24 @@ export function sellingRates(mats: Mat[], r: MakingRates): { mats: Mat[]; rates:
   return { mats: mats.map((m) => ({ ...m, costFils: up(m.costFils) })), rates: { ...(Object.fromEntries(Object.entries(rest).map(([k, v]) => [k, up(v)])) as Omit<MakingRates, "markupPct">), markupPct: 0 } };
 }
 
+/** Square metres of every finish that covers a surface. */
+export function surfaceAreas(d: RoomData): Record<Finish, number> {
+  const out: Record<Finish, number> = {};
+  const add = (id: Finish | null | undefined, sqm: number) => {
+    if (id) out[id] = round2((out[id] ?? 0) + sqm);
+  };
+  add(d.floor, (d.room.w * d.room.d) / 1e6);
+  add(d.ceiling, (d.room.w * d.room.d) / 1e6);
+  add(d.walls, (2 * (d.room.w + d.room.d) * d.room.h) / 1e6);
+  add(d.worktop, worktops(d).reduce((s, t) => s + t.w * t.d, 0) / 1e6);
+  return out;
+}
 /** Every material the room uses. */
-export const usedMaterials = (d: RoomData) => new Set([d.floor, d.walls, d.carcass, d.worktop, ...d.units.map((u) => u.finish), ...d.items.map((i) => i.finish)].filter((x): x is string => !!x));
+export const usedMaterials = (d: RoomData) => new Set([d.floor, d.walls, d.ceiling, d.carcass, d.worktop, ...d.units.map((u) => u.finish), ...d.items.map((i) => i.finish)].filter((x): x is string => !!x));
 /** Replaces a material everywhere in the room. */
 export function swapMaterial(d: RoomData, from: Finish, to: Finish): RoomData {
   const s = <T extends Finish | null>(x: T) => (x === from ? to : x) as T;
-  return { ...d, floor: s(d.floor), walls: s(d.walls), carcass: s(d.carcass), worktop: s(d.worktop), units: d.units.map((u) => ({ ...u, finish: s(u.finish) })), items: d.items.map((i) => ({ ...i, finish: s(i.finish) })) };
+  return { ...d, floor: s(d.floor), walls: s(d.walls), ceiling: s(d.ceiling ?? null), carcass: s(d.carcass), worktop: s(d.worktop), units: d.units.map((u) => ({ ...u, finish: s(u.finish) })), items: d.items.map((i) => ({ ...i, finish: s(i.finish) })) };
 }
 
 // Files for the workshop --------------------------------------------------------

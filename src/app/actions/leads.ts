@@ -22,6 +22,7 @@ import { requirePermission, requireStudio } from "@/lib/auth";
 import { hasOpenOrders } from "@/lib/procurement-service";
 import { getLeadForUser, pickAssignee } from "@/lib/lead-data";
 import { CONTACT_ACTIVITIES, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead, scoreLead } from "@/lib/leads";
+import { SEGMENT_KEYS } from "@/lib/segments";
 import type { FormState } from "./auth";
 
 const optionalText = z
@@ -49,6 +50,7 @@ const leadSchema = z
     company: optionalText,
     title: optionalText,
     projectType: z.enum(projectTypeEnum.enumValues),
+    segment: z.enum(SEGMENT_KEYS).nullable().catch(null),
     scope: z.enum(scopeEnum.enumValues),
     channel: z.enum(leadChannelEnum.enumValues),
     partnerUserId: optionalText,
@@ -135,6 +137,7 @@ export async function createLead(_: FormState, formData: FormData): Promise<Form
         channel,
         partnerUserId,
         projectType: d.projectType,
+        segment: d.segment ?? null,
         scope: d.scope,
         community: d.community,
         building: d.building,
@@ -336,6 +339,18 @@ export async function saveSpeedToLead(_: FormState, formData: FormData): Promise
     .insert(studioSettings)
     .values({ studioId: ctx.studio.id, speedToLeadMinutes: minutes.data })
     .onConflictDoUpdate({ target: studioSettings.studioId, set: { speedToLeadMinutes: minutes.data } });
+  revalidatePath("/", "layout");
+  return { ok: "Saved" };
+}
+
+export async function setSegment(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireStudio();
+  const id = z.string().uuid().safeParse(fd.get("leadId"));
+  const lead = id.success && ctx.role !== "partner" ? await getLeadForUser(ctx, id.data) : null;
+  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead)) return { error: "You can't change this lead" };
+  const segment = z.enum(SEGMENT_KEYS).nullable().safeParse(fd.get("segment") || null);
+  if (!segment.success) return { error: "Choose a kind of customer" };
+  await db.update(leads).set({ segment: segment.data, updatedAt: new Date() }).where(eq(leads.id, lead.id));
   revalidatePath("/", "layout");
   return { ok: "Saved" };
 }

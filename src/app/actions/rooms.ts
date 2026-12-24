@@ -8,11 +8,14 @@ import type { MakingRates, RoomData } from "@/lib/cabinet";
 import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
 import { formAmount, formInt } from "@/lib/form-values";
 import { SCENES, type SceneKey } from "@/lib/library";
-import { AVAILABILITY, MATERIAL_KINDS, PATTERNS, STARTER_MATERIALS, readMaterials } from "@/lib/materials";
+import { LEVELS, LOOK_KEYS, type Alts } from "@/lib/levels";
+import { libraryMaterials } from "@/lib/library-full";
+import { AVAILABILITY, MATERIAL_KINDS, PATTERNS, readMaterials } from "@/lib/materials";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { ratesSchema, roomSchema } from "@/lib/room-schema";
 import * as svc from "@/lib/room-service";
+import { can } from "@/lib/roles";
 import type { Showcase } from "@/lib/room-service";
 import type { FormState } from "./auth";
 
@@ -43,6 +46,8 @@ export async function createRoom(_: FormState, fd: FormData): Promise<FormState>
       leadId: maybeId.parse(fd.get("leadId")),
       scene: z.enum(Object.keys(SCENES) as [SceneKey, ...SceneKey[]]).parse(fd.get("scene")),
       productId: maybeId.parse(fd.get("productId")),
+      look: z.enum(LOOK_KEYS).nullable().catch(null).parse(fd.get("look")),
+      level: z.enum(LEVELS).nullable().catch(null).parse(fd.get("level")),
     }),
   );
   if ("error" in r) return r;
@@ -76,10 +81,10 @@ export async function roomAction(_: FormState, fd: FormData): Promise<FormState>
   return { ok: "Done" };
 }
 
-export async function browseProducts(f: { q?: string; category?: string; page?: number }, token?: string) {
+export async function browseProducts(f: { q?: string; category?: string; page?: number; maxAed?: number; stocked?: boolean }, token?: string) {
   const studioId = token ? (await svc.roomByToken(String(token)))?.studioId : (await requireStudio()).studio.id;
   if (!studioId) return { rows: [], more: false };
-  return svc.browseProducts(studioId, { q: String(f.q ?? "").slice(0, 100), category: f.category ? String(f.category).slice(0, 100) : undefined, page: Number(f.page) || 1 });
+  return svc.browseProducts(studioId, { q: String(f.q ?? "").slice(0, 100), category: f.category ? String(f.category).slice(0, 100) : undefined, page: Number(f.page) || 1, maxFils: Math.min(1e11, Math.max(0, Number(f.maxAed) || 0)) * 100 || undefined, stocked: f.stocked === true, placeable: true });
 }
 /** Pieces that complete the room on screen. */
 export async function goesInRoom(productIds: string[], token?: string): Promise<Showcase[]> {
@@ -88,6 +93,17 @@ export async function goesInRoom(productIds: string[], token?: string): Promise<
   const ids = z.array(z.string().uuid()).max(300).catch([]).parse(productIds);
   const found = await svc.suggest(studioId, ids.map((productId) => ({ productId, room: "", quantity: 1 })), false, 14);
   return found.flatMap((f) => f.picks.slice(0, 2).map((p) => ({ id: p.id, name: p.name, category: f.category, description: null, image: p.image, shape: p.shape, w: p.w, d: p.d, h: p.h, priceFils: p.priceFils, unit: p.unit, inStock: false, spec: p.spec, brand: null })));
+}
+/** Stand-ins and stock for the pieces in the room. */
+export async function standIns(productIds: string[]): Promise<Alts> {
+  const ctx = await requireStudio();
+  if (!can(ctx.role, "view_catalogue")) return {};
+  return svc.standIns(ctx.studio.id, z.array(z.string().uuid()).max(300).catch([]).parse(productIds), can(ctx.role, "view_costs"));
+}
+export async function setRoomBudget(roomId: string, aed: number | null) {
+  const actor = actorOf(await requireStudio());
+  const r = await caught(() => svc.setRoomBudget(actor, id.parse(roomId), z.number().int().min(1).max(1e9).nullable().parse(aed && Math.round(aed) * 100)));
+  return "error" in r ? r : {};
 }
 export async function openedRoom(token: string) {
   await svc.roomOpened(String(token));
@@ -125,7 +141,7 @@ export async function importMaterials(_: FormState, fd: FormData): Promise<FormS
   return items.length ? { ok: `${r.value} materials added or updated.${skipped}` } : { error: errors.slice(0, 5).join(". ") || "The file is empty" };
 }
 export async function addStarterMaterials(): Promise<FormState> {
-  const r = await run((actor) => svc.importMaterials(actor, STARTER_MATERIALS));
+  const r = await run((actor) => svc.importLibraryMaterials(actor, libraryMaterials()));
   return "error" in r ? r : { ok: `${r.value} materials added` };
 }
 export async function addPhoto(_: FormState, fd: FormData): Promise<FormState> {

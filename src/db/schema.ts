@@ -1,4 +1,6 @@
 import type { DesignKind } from "@/lib/approvals";
+import type { Level } from "@/lib/levels";
+import type { Segment } from "@/lib/segments";
 import type { MakingRates, RoomData } from "@/lib/cabinet";
 import type { Availability, MaterialKind, Pattern } from "@/lib/materials";
 import { sql } from "drizzle-orm";
@@ -210,6 +212,8 @@ export const leads = pgTable("leads", {
   channel: leadChannelEnum("channel").notNull().default("other"),
   partnerUserId: uuid("partner_user_id").references(() => users.id, { onDelete: "set null" }),
   projectType: projectTypeEnum("project_type").notNull(),
+  /** Kind of customer, when the team chose one. Otherwise worked out from the job. */
+  segment: text("segment").$type<Segment>(),
   scope: scopeEnum("scope").notNull().default("full_fit_out"),
   community: text("community"),
   building: text("building"),
@@ -745,6 +749,8 @@ export const products = pgTable(
     shape: text("shape"),
     /** Shown to customers in the experience centre. */
     showcase: boolean("showcase").notNull().default(false),
+    /** The studio's standard choice of its category at one price level. */
+    standard: text("standard").$type<Level>(),
     active: boolean("active").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     search: text("search").generatedAlwaysAs(sql`lower(name || ' ' || code || ' ' || coalesce(brand, '') || ' ' || coalesce(category, ''))`),
@@ -754,6 +760,7 @@ export const products = pgTable(
     index("products_name").on(t.studioId, t.name, t.id),
     index("products_trade").on(t.studioId, t.trade, t.name),
     index("products_showcase").on(t.studioId, t.category, t.name),
+    uniqueIndex("products_standard").on(t.studioId, t.category, t.standard).where(sql`${t.standard} is not null`),
     index("products_stocked").on(t.studioId).where(sql`${t.reorderAt} is not null`),
     index("products_search").using("gin", sql`${t.search} gin_trgm_ops`),
     check("products_amounts", sql`${t.costFils} >= 0 and ${t.priceFils} >= 0`),
@@ -989,6 +996,8 @@ export const rooms = pgTable(
     name: text("name").notNull(),
     data: jsonb("data").$type<RoomData>().notNull(),
     rates: jsonb("rates").$type<MakingRates>().notNull(),
+    /** What the client wants to spend on this room. For the team only. */
+    budgetFils: fils("budget_fils"),
     /** Address the client opens. It works once `sharedAt` is set. */
     token: text("token").notNull().unique(),
     sharedAt: timestamp("shared_at", { withTimezone: true }),

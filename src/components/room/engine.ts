@@ -261,7 +261,7 @@ export class RoomEngine {
     this.options = options;
     const { w, d, h } = data.room;
 
-    const shell = JSON.stringify([data.room, data.floor, data.walls, data.floor && mats[data.floor], data.walls && mats[data.walls]]);
+    const shell = JSON.stringify([data.room, data.floor, data.walls, data.floor && mats[data.floor], data.walls && mats[data.walls], data.ceiling && mats[data.ceiling]]);
     if (shell !== this.shellKey) {
       this.shellKey = shell;
       this.clear(this.shell);
@@ -283,7 +283,7 @@ export class RoomEngine {
       plane(d, h, wall, [0, h / 2, d / 2], [0, Math.PI / 2, 0]);
       plane(d, h, wall, [w, h / 2, d / 2], [0, -Math.PI / 2, 0]);
       plane(w, h, wall, [w / 2, h / 2, d], [0, Math.PI, 0]);
-      plane(w, d, this.of(undefined, "#fbfaf8"), [w / 2, h, d / 2], [Math.PI / 2, 0, 0], false);
+      plane(w, d, this.of(data.ceiling ? mats[data.ceiling] : undefined, "#fbfaf8"), [w / 2, h, d / 2], [Math.PI / 2, 0, 0], false);
       const far = Math.max(w, d, h) * M;
       this.sun.position.set(w * M * 0.85, h * M + far * 0.9, d * M + far * 0.75);
       this.sun.target.position.set((w * M) / 2, 0, (d * M) / 2);

@@ -29,10 +29,15 @@ Rules are in `src/lib/quotes.ts` and `src/lib/execution.ts`; writes go through `
 
 For selling with the client in the room, or through a private link.
 
-- **Library:** about 1,300 products in 39 categories (`src/lib/library.ts`, `src/lib/library-more.ts`). Names, descriptions and drawings are our own; rates are samples to replace. CSV import takes any number of rows, including Odoo exports.
-- **Materials:** laminates, veneers, stone, tiles, fabrics and paints by vendor, each marked available, made to order or not available. What is unavailable can't be picked, and the room offers the closest replacements.
-- **3D room:** products and made-to-measure cabinets with a live price. Clients can change the room on their own link and choose it, which puts it straight into a quotation at the studio's prices.
+- **Library:** about 25,900 products in 85 categories (`src/lib/library*.ts`), from furniture to boards, laminates, acrylics, floors, ceilings and partitions, and over 200 services covering A to Z. The large ranges are written as families with their sizes, colours and grades. Adding the library never changes products a studio already has. Names, descriptions and drawings are our own; rates are samples to replace. CSV import takes any number of rows, including Odoo exports.
+- **Customer types:** each lead gets a kind of customer, chosen by the team or worked out from the project and budget (`src/lib/segments.ts`). Rooms, products, services and price level follow it.
+- **Standard choices:** one product per category at budget, mid-range and premium. The studio picks them on the product page; until then the app picks from prices and stock.
+- **Materials:** over 1,000 laminates, veneers, stone, tiles, fabrics and paints by vendor, each marked available, made to order or not available. What is unavailable can't be picked, and the room offers the closest replacements.
+- **3D room:** products and made-to-measure cabinets with a live price. One tap puts a look on the floor, walls, ceiling, cabinets and furniture at a price level (`src/lib/levels.ts`). For the team, the room also shows the client's budget, can bring the price under it, and checks what is on the shelf. A finish shares its code with a product, so stock is counted once. Clients can change the room on their own link and choose it, which puts it straight into a quotation at the studio's prices.
 - **Workshop:** dimensioned plan and elevations, cut list (CSV) and sheet layouts (DXF outlines, no drill holes), from the same data (`src/lib/cabinet.ts`).
+
+- **Suggestions:** quotations suggest what goes well with their lines, with pictures, at the customer's price level.
+- **Approvals and files:** each job has its list of permits and fire safety approvals with papers, dates and expiry, and keeps 3D models, drawings and certificates. The list is a starting point: the authority and the building decide, and nothing is submitted from the app.
 
 Pages for clients never include costs, codes or suppliers. The sample vendors are made up. UAE price ranges in `src/lib/market.ts` are a guide for staff only.
 

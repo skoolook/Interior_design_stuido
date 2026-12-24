@@ -12,7 +12,7 @@ export default async function ClientRoomPage({ params }: PageProps<"/room/[token
   const { token } = await params;
   const room = await roomByToken(token);
   if (!room) notFound();
-  const [[studio], view, cats] = await Promise.all([db.select({ name: studios.name }).from(studios).where(eq(studios.id, room.studioId)), roomView(room, false), categories(room.studioId)]);
+  const [[studio], view, cats] = await Promise.all([db.select({ name: studios.name }).from(studios).where(eq(studios.id, room.studioId)), roomView(room, false), categories(room.studioId, true)]);
   return (
     <main className="mx-auto max-w-7xl px-4 py-6 sm:py-10">
       <p className="text-sm text-neutral-600">{studio.name}</p>

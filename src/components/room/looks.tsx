@@ -1,0 +1,147 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { setRoomBudget } from "@/app/actions/rooms";
+import { priceRoom, surfaceAreas, type MakingRates, type Price, type RoomData } from "@/lib/cabinet";
+import { LEVELS, LEVEL_LABEL, LOOKS, LOOK_KEYS, applyLook, availability, finisher, fitToBudget, fromStock, furnitureAt, sameLookAt, type Alts, type Level, type LookKey } from "@/lib/levels";
+import type { Mats } from "@/lib/materials";
+import { moneyShort } from "@/lib/procurement";
+import { Button, Card, cx } from "@/components/ui";
+import { swatch } from "./swatch";
+
+type Room = { data: RoomData; mats: Mats; rates: MakingRates; prices: Record<string, Price>; alts: Alts };
+export type Change = (d: RoomData) => void;
+
+function useTools({ mats, rates, prices }: Room) {
+  const list = useMemo(() => Object.values(mats), [mats]);
+  const find = useMemo(() => finisher(list), [list]);
+  const price = useMemo(() => (d: RoomData) => priceRoom(d, mats, rates, prices).priceFils, [mats, rates, prices]);
+  return { list, find, price };
+}
+
+export function LevelPicker({ level, set, label = "Price level" }: { level: Level; set: (l: Level) => void; label?: string }) {
+  return (
+    <div role="group" aria-label={label} className="grid grid-cols-3 rounded-xl bg-neutral-100 p-1 text-sm font-medium">
+      {LEVELS.map((l) => <button key={l} type="button" aria-pressed={l === level} onClick={() => set(l)} className={cx("press rounded-lg px-1 py-1.5", l === level && "bg-white shadow-card")}>{LEVEL_LABEL[l]}</button>)}
+    </div>
+  );
+}
+
+/** One tap puts a whole scheme on the floor, walls, ceiling, cabinets and furniture. */
+export function LooksPanel({ room, start, first, locked, change }: { room: Room; start: Level; first: LookKey[]; locked: boolean; change: Change }) {
+  const { data, alts } = room;
+  const { find, price } = useTools(room);
+  const [level, setLevel] = useState(start);
+  const [pieces, setPieces] = useState(false);
+  const canSwap = Object.values(alts).some((a) => a.length > 1);
+  const looks = useMemo(() => {
+    const base = pieces ? furnitureAt(data, alts, level) : data;
+    return [...first, ...LOOK_KEYS.filter((k) => !first.includes(k))].map((key) => {
+      const made = applyLook(base, LOOKS[key], level, find);
+      return { key, made, total: price(made), on: JSON.stringify(made) === JSON.stringify(data) };
+    });
+  }, [data, alts, level, pieces, find, price, first]);
+  if (locked) return <p className="text-sm text-neutral-600">This room has been chosen. Make a copy to change it.</p>;
+  return (
+    <div className="space-y-4 text-sm">
+      <LevelPicker level={level} set={setLevel} />
+      {canSwap && <label className="flex items-center gap-2"><input type="checkbox" checked={pieces} onChange={(e) => setPieces(e.target.checked)} /> Change the furniture to this level too</label>}
+      <label className="flex items-center gap-2"><input type="checkbox" checked={data.priceFinishes} onChange={(e) => change({ ...data, priceFinishes: e.target.checked })} /> Price the floor, walls and ceiling</label>
+      <ul className="space-y-2.5">
+        {looks.map(({ key, made, total, on }) => {
+          const l = LOOKS[key];
+          const shown = [made.floor, made.walls, made.units[0]?.finish, made.items.find((i) => i.finish)?.finish, made.ceiling].flatMap((id) => (id && room.mats[id] ? [room.mats[id]] : []));
+          return (
+            <li key={key}>
+              <button type="button" aria-pressed={on} onClick={() => change(made)} className={cx("lift w-full overflow-hidden rounded-2xl border bg-white text-left shadow-card", on ? "border-neutral-900" : "border-black/5")}>
+                <span aria-hidden className="flex h-14">{shown.map((m, n) => <span key={n} className="flex-1" style={swatch(m)} />)}</span>
+                <span className="flex items-end justify-between gap-3 p-3"><span><span className="block font-semibold">{l.label}</span><span className="text-xs text-neutral-600">{l.hint}</span></span><span className="shrink-0 font-semibold tabular-nums">{moneyShort(total)}</span></span>
+              </button>
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
+
+export type Sale = { roomId: string; budgetFils: number | null; jobBudgetAed: number | null; customer: string | null; cares: string | null; level: Level; looks: LookKey[] };
+const STATE = { stock: "In stock", short: "Not enough", order: "To order", gone: "Not available" };
+
+/** For the salesperson: is it inside the budget, and can we deliver it? */
+export function SalePanel({ room, sale, total, locked, change }: { room: Room; sale: Sale; total: number; locked: boolean; change: Change }) {
+  const { data, mats, alts } = room;
+  const { list, find, price } = useTools(room);
+  const [text, setText] = useState(sale.budgetFils ? String(sale.budgetFils / 100) : "");
+  const [saved, setSaved] = useState(text);
+  const [note, setNote] = useState<string | null>(null);
+  const budget = Math.round(Number(text.replace(/[, ]/g, "")) || 0) * 100;
+  const sqm = useMemo(() => surfaceAreas(data), [data]);
+  const stock = useMemo(() => Object.fromEntries(Object.values(alts).flat().map((a) => [a.id, a.left])), [alts]);
+  const needs = useMemo(() => availability(data, mats, stock, sqm), [data, mats, stock, sqm]);
+  const levels = useMemo(() => LEVELS.map((level) => { const made = furnitureAt(sameLookAt(data, mats, level, find), alts, level); return { level, made, total: price(made) }; }), [data, mats, alts, find, price]);
+  const ready = needs.filter((n) => n.state === "stock").length;
+  const over = total - budget;
+
+  async function keep() {
+    if (text === saved) return;
+    const r = await setRoomBudget(sale.roomId, budget ? budget / 100 : null).catch(() => ({ error: "Not saved: no connection." }));
+    if ("error" in r && r.error) setNote(r.error);
+    else setSaved(text);
+  }
+  function fit() {
+    const r = fitToBudget(data, budget, mats, alts, find, price);
+    setNote(r.ok ? `Now ${moneyShort(r.total)}. The colours stayed the same.` : r.total < total ? `${moneyShort(r.total)} is the lowest with these pieces. Remove something or make the room simpler.` : "These are already the lowest-priced choices of this size.");
+    if (r.total < total) change(r.data);
+  }
+  function shelf() {
+    const next = fromStock(data, list, alts, sqm);
+    const same = JSON.stringify(next) === JSON.stringify(data);
+    setNote(same ? "Nothing similar is in stock for the pieces to order." : `Changed to what is on the shelf. The room is now ${moneyShort(price(next))}.`);
+    if (!same) change(next);
+  }
+  return (
+    <div className="mt-6 grid gap-6 lg:grid-cols-2">
+      <Card className="p-5">
+        <h2 className="text-lg font-semibold tracking-tight">Client&apos;s budget</h2>
+        <p className="mt-1 text-sm text-neutral-600">Only your team sees this.{sale.customer && ` ${sale.customer}: ${sale.cares!.toLowerCase()}.`}</p>
+        <label className="mt-4 block text-sm font-medium">For this room, before VAT (AED)
+          <input inputMode="numeric" disabled={locked} value={text} onChange={(e) => setText(e.target.value.replace(/[^\d, ]/g, ""))} onBlur={keep} onKeyDown={(e) => e.key === "Enter" && keep()} className="mt-1.5 w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-base font-normal tabular-nums focus:border-neutral-900" />
+        </label>
+        {sale.jobBudgetAed ? <p className="mt-1.5 text-sm text-neutral-600">The whole job: up to {moneyShort(sale.jobBudgetAed * 100)}. This room is {Math.round(total / sale.jobBudgetAed)}% of it.</p> : null}
+        {budget > 0 && (
+          <div className="mt-4 text-sm">
+            <div className="h-2 overflow-hidden rounded-full bg-neutral-200"><div className={cx("h-full rounded-full", over > 0 ? "bg-red-600" : "bg-neutral-900")} style={{ width: `${Math.min(100, (total / budget) * 100)}%` }} /></div>
+            <p className="mt-2 flex flex-wrap items-center justify-between gap-2"><strong className={cx("font-semibold", over > 0 && "text-red-700")}>{moneyShort(Math.abs(over))} {over > 0 ? "over" : "left to spend"}</strong>{over > 0 && !locked && <Button type="button" onClick={fit}>Fit the budget</Button>}</p>
+          </div>
+        )}
+        <h3 className="mb-2 mt-5 text-sm font-medium">Same room, same colours</h3>
+        <ul className="grid grid-cols-3 gap-2 text-sm">
+          {levels.map((l) => (
+            <li key={l.level}>
+              <button type="button" disabled={locked} onClick={() => change(l.made)} className="press h-full w-full rounded-2xl bg-neutral-100 p-3 text-left hover:bg-neutral-200">
+                <span className="block text-neutral-700">{LEVEL_LABEL[l.level]}</span><span className="block font-semibold tabular-nums">{moneyShort(l.total)}</span>
+                {budget > 0 && <span className="block text-xs text-neutral-700">{l.total <= budget ? "Fits" : "Over"}</span>}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      <Card className="p-5">
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div><h2 className="text-lg font-semibold tracking-tight">Can we deliver it?</h2><p className="mt-1 text-sm text-neutral-600">{needs.length ? `${ready} of ${needs.length} are ready to go.` : "Add something to check it."}</p></div>
+          {!locked && ready < needs.length && <Button type="button" variant="secondary" onClick={shelf}>Use what&apos;s in stock</Button>}
+        </div>
+        <ul className="mt-3 max-h-72 divide-y divide-neutral-100 overflow-y-auto text-sm" tabIndex={0} aria-label="Availability">
+          {needs.map((n) => (
+            <li key={n.key} className="flex items-baseline justify-between gap-4 py-2">
+              <span className="min-w-0">{n.name}<span className="block text-xs text-neutral-600">Needs {n.need || "some"} {n.unit}{n.left != null && `, ${n.left} on the shelf`}{n.state === "order" && n.days ? `, about ${n.days} days` : ""}</span></span>
+              <span className={cx("shrink-0 font-medium", n.state === "gone" && "text-red-700", n.state === "short" && "text-amber-800", n.state === "order" && "text-neutral-600")}>{STATE[n.state]}</span>
+            </li>
+          ))}
+        </ul>
+      </Card>
+      {note && <p role="status" className="rounded-2xl bg-neutral-100 px-4 py-3 text-sm lg:col-span-2">{note}</p>}
+    </div>
+  );
+}
