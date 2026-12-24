@@ -1,12 +1,13 @@
 "use client";
 
-import { startTransition, useActionState } from "react";
+import { startTransition } from "react";
 import { addPhoto } from "@/app/actions/rooms";
 import { shrink } from "@/lib/shrink";
 import { Alert, cx } from "@/components/ui";
+import { useSaving } from "@/components/use-saving";
 
 export function PhotoForm({ target, label = "Add a photo" }: { target: { productId: string } | { materialId: string }; label?: string }) {
-  const [state, dispatch, pending] = useActionState(addPhoto, undefined);
+  const [state, dispatch, pending] = useSaving(addPhoto);
   return (
     <div className="space-y-2">
       <label className={cx("press inline-block cursor-pointer rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-medium focus-within:outline-2", pending && "opacity-60")}>

@@ -1,17 +1,17 @@
 "use client";
 
-import { useActionState } from "react";
 import { saveAccountsSettings, saveProcurementSettings, setAccountsKey, updateStudio } from "@/app/actions/settings";
 import { saveSpeedToLead } from "@/app/actions/leads";
 import { ActionForm, keepValues } from "@/components/action-form";
 import { Alert, Button, Field, Input, Textarea } from "@/components/ui";
+import { useSaving } from "@/components/use-saving";
 
 type Props = { trn: string | null; address: string | null; name: string; brandColor: string; minMarginPct: number; paymentTerms: string };
 
 export function SettingsForm(props: Props) {
-  const [state, action, pending] = useActionState(updateStudio, undefined);
+  const [state, action, pending, formAction] = useSaving(updateStudio);
   return (
-    <form action={action} onSubmit={keepValues(action)} className="space-y-5">
+    <form action={formAction} onSubmit={keepValues(action)} className="space-y-5">
       <Field label="Studio name">
         <Input name="name" defaultValue={props.name} required />
       </Field>
@@ -77,9 +77,9 @@ export function AccountsSettingsForm(p: AccountsProps) {
 }
 
 export function AccountsKeyForm({ active }: { active: boolean }) {
-  const [state, action, pending] = useActionState(setAccountsKey, undefined);
+  const [state, action, pending, formAction] = useSaving(setAccountsKey);
   return (
-    <form action={action} className="space-y-4 text-sm">
+    <form action={formAction} onSubmit={keepValues(action)} className="space-y-4 text-sm">
       <p className="text-neutral-600">
         With a key, your accountant or a tool such as Zapier can read your journal at <code className="font-mono text-xs">/api/accounts</code>. It can
         read bills and payments only, never change them.
@@ -96,9 +96,9 @@ export function AccountsKeyForm({ active }: { active: boolean }) {
 }
 
 export function SpeedToLeadForm({ minutes }: { minutes: number }) {
-  const [state, action, pending] = useActionState(saveSpeedToLead, undefined);
+  const [state, action, pending, formAction] = useSaving(saveSpeedToLead);
   return (
-    <form action={action} onSubmit={keepValues(action)} className="space-y-4">
+    <form action={formAction} onSubmit={keepValues(action)} className="space-y-4">
       <Field
         label="Reach new leads within (minutes)"
         hint="New leads not contacted in this time are flagged in red on the board and the dashboard."

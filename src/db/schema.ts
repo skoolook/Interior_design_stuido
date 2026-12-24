@@ -24,6 +24,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { ChangeStatus, Crew, CrewKey, SnagStatus } from "../lib/site";
 
 export const roleEnum = pgEnum("role", [
   "owner",
@@ -251,6 +252,10 @@ export const leads = pgTable("leads", {
   /** Lets the client book or move the site visit without signing in. */
   visitToken: uuid("visit_token").notNull().unique().defaultRandom(),
   visitAt: timestamp("visit_at", { withTimezone: true }),
+  /** The client's page while the job is on site. */
+  jobToken: uuid("job_token").notNull().unique().defaultRandom(),
+  handedOverAt: timestamp("handed_over_at", { withTimezone: true }),
+  handedOverBy: text("handed_over_by"),
   createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1092,6 +1097,107 @@ export const photos = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("photos_product").on(t.productId, t.createdAt), index("photos_material").on(t.materialId)],
+);
+
+/** One page a day from site: who was there, what was done, what stood in the way. */
+export const siteReports = pgTable(
+  "site_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    day: day("day").notNull(),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    crew: jsonb("crew").$type<Crew>().notNull(),
+    done: text("done").notNull(),
+    heldUp: text("held_up"),
+    /** What was done, and the photos, show on the client's page. Never who was there or what stood in the way. */
+    shared: boolean("shared").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_reports_day").on(t.leadId, t.day), index("site_reports_studio").on(t.studioId)],
+);
+
+/** Things to put right before the client moves in, and after. */
+export const snags = pgTable(
+  "snags",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    no: integer("no").notNull(),
+    place: text("place").notNull(),
+    title: text("title").notNull(),
+    trade: text("trade").$type<CrewKey>(),
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    dueOn: day("due_on"),
+    status: text("status").$type<SnagStatus>().notNull().default("open"),
+    /** What still has to be done, when it was sent back. */
+    note: text("note"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Name of the client who reported it. */
+    byClient: text("by_client"),
+    createdAt: createdAt(),
+    fixedAt: timestamp("fixed_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("snags_no").on(t.leadId, t.no), index("snags_studio").on(t.studioId, t.status), check("snags_status", sql`${t.status} in ('open', 'fixed', 'closed')`)],
+);
+
+/** Changes to a job under way, approved by the client before the work is done. */
+export const siteChanges = pgTable(
+  "site_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    no: integer("no").notNull(),
+    title: text("title").notNull(),
+    reason: text("reason"),
+    netFils: fils("net_fils").notNull(),
+    vatFils: fils("vat_fils").notNull().default(0),
+    costFils: fils("cost_fils").notNull().default(0),
+    extraDays: integer("extra_days").notNull().default(0),
+    status: text("status").$type<ChangeStatus>().notNull().default("draft"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    /** Kept to the millisecond, because it tells the client's page which version it shows. */
+    sentAt: timestamp("sent_at", { withTimezone: true, precision: 3 }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedBy: text("decided_by"),
+    note: text("note"),
+  },
+  (t) => [
+    uniqueIndex("site_changes_no").on(t.leadId, t.no),
+    index("site_changes_studio").on(t.studioId, t.status),
+    check("site_changes_values", sql`${t.netFils} >= 0 and ${t.vatFils} >= 0 and ${t.costFils} >= 0 and ${t.extraDays} >= 0 and ${t.status} in ('draft', 'sent', 'approved', 'declined')`),
+  ],
+);
+
+export const sitePhotos = pgTable(
+  "site_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    reportId: uuid("report_id").references(() => siteReports.id, { onDelete: "cascade" }),
+    snagId: uuid("snag_id").references(() => snags.id, { onDelete: "cascade" }),
+    /** Taken once the snag was fixed. */
+    after: boolean("after").notNull().default(false),
+    contentType: text("content_type").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("site_photos_lead").on(t.leadId, t.createdAt), index("site_photos_report").on(t.reportId), index("site_photos_snag").on(t.snagId), index("site_photos_studio").on(t.studioId)],
 );
 
 /** Rooms in the experience centre. Cut list, drawings and price are all worked out from `data`. */

@@ -1,8 +1,9 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { startTransition, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import type { FormState } from "@/app/actions/auth";
 import { Alert, Button, cx } from "@/components/ui";
+import { useSaving } from "./use-saving";
 
 /**
  * React clears a form's fields after its action runs, even when the action
@@ -40,13 +41,13 @@ export function ActionForm({
   /** Clears the fields after a successful save, for forms that add records. */
   resetOnOk?: boolean;
 }) {
-  const [state, dispatch, pending] = useActionState(action, undefined);
+  const [state, dispatch, pending, formAction] = useSaving(action);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (resetOnOk && state?.ok) ref.current?.reset();
   }, [state, resetOnOk]);
   return (
-    <form id={id} ref={ref} action={dispatch} onSubmit={keepValues(dispatch)} className={cx("space-y-4", className)}>
+    <form id={id} ref={ref} action={formAction} onSubmit={keepValues(dispatch)} className={cx("space-y-4", className)}>
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}

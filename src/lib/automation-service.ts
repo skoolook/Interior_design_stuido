@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, approvals, automations, clientPayments, clients, leads, memberships, milestones, notifications, quotations, studioSettings, studios, tasks, type LeadStage, type Role } from "@/db/schema";
+import { activities, approvals, automations, clientPayments, clients, leads, memberships, milestones, notifications, quotations, siteChanges, snags, studioSettings, studios, tasks, type LeadStage, type Role } from "@/db/schema";
 import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
 import { pickAssignee } from "./lead-data";
 import { addDays, dayText, money, today } from "./procurement";
@@ -161,6 +161,11 @@ async function tellOnce(tx: Tx, studioId: string, to: (string | null)[], n: { ti
   await notify(tx, studioId, ids.filter((id) => !told.some((t) => t.id === id)), null, n);
 }
 
+const settle = (tx: Tx, studioId: string, key: string) => tx.update(tasks).set({ doneAt: new Date() }).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), like(tasks.autoKey, `${key}:%`)));
+export const onReport = (tx: Tx, studioId: string, leadId: string) => settle(tx, studioId, `report:${leadId}`);
+export const onSnagFixed = (tx: Tx, studioId: string, id: string) => settle(tx, studioId, `snag:${id}`);
+export const onChangeSettled = (tx: Tx, studioId: string, id: string) => settle(tx, studioId, `change:${id}`);
+
 /** A copy was just saved: the reminder is done. */
 export async function onBackup(studioId: string) {
   await db.insert(studioSettings).values({ studioId, backedUpAt: new Date() }).onConflictDoUpdate({ target: studioSettings.studioId, set: { backedUpAt: new Date() } });
@@ -233,6 +238,30 @@ export async function sweep(studioId: string) {
     if (r.permits.on) {
       const ending = await tx.select({ a: approvals, title: leads.title }).from(approvals).innerJoin(leads, eq(leads.id, approvals.leadId)).where(and(eq(approvals.studioId, studioId), eq(approvals.status, "approved"), lte(approvals.expiresOn, addDays(D, r.permits.days)), ne(leads.stage, "lost")));
       for (const { a, title } of ending) await make(tx, studioId, { key: `permit:${a.id}:${a.expiresOn}`, to: a.assigneeId ?? (await pick(tx, studioId, DOES.run)), title: `Renew "${a.name}" for ${title}`, note: `It ${a.expiresOn! < D ? "ran" : "runs"} out on ${dayText(a.expiresOn)}.`, due: a.expiresOn! < D ? D : a.expiresOn!, leadId: a.leadId });
+    }
+
+    if (r.site_report.on) {
+      const running = await tx
+        .select({ lead: leads, from: sql<string>`min(${milestones.startOn})`, last: sql<string | null>`(select max(day) from site_reports s where s.lead_id = ${sql.raw('"leads"."id"')})` })
+        .from(milestones)
+        .innerJoin(leads, eq(leads.id, milestones.leadId))
+        // Drawings come first, and happen in the office.
+        .where(and(eq(leads.studioId, studioId), eq(leads.stage, "won"), isNull(leads.handedOverAt), lte(milestones.startOn, D), lt(milestones.progress, 100), sql`${milestones.name} not ilike 'drawing%'`))
+        .groupBy(leads.id);
+      for (const { lead, from, last } of running) {
+        const since = last && last > from ? last : from;
+        if (addDays(since, r.site_report.days) <= D) await make(tx, studioId, { key: `report:${lead.id}:${since}`, to: await pick(tx, studioId, DOES.run), title: `Write the site report for ${lead.title}`, note: last ? `The last one is from ${dayText(last)}.` : "There is none yet.", due: D, leadId: lead.id });
+      }
+    }
+
+    if (r.snag_late.on) {
+      const late = await tx.select({ s: snags, title: leads.title }).from(snags).innerJoin(leads, eq(leads.id, snags.leadId)).where(and(eq(snags.studioId, studioId), eq(snags.status, "open"), lt(snags.dueOn, D)));
+      for (const { s, title } of late) await make(tx, studioId, { key: `snag:${s.id}:${s.dueOn}`, to: s.assigneeId ?? (await pick(tx, studioId, DOES.run)), title: `Fix snag ${s.no}: ${s.title}`.slice(0, 200), note: `${title}, ${s.place}. It was due on ${dayText(s.dueOn)}.`, due: D, leadId: s.leadId });
+    }
+
+    if (r.change_wait.on) {
+      const waiting = await tx.select({ c: siteChanges, lead: leads }).from(siteChanges).innerJoin(leads, eq(leads.id, siteChanges.leadId)).where(and(eq(siteChanges.studioId, studioId), eq(siteChanges.status, "sent"), lt(siteChanges.sentAt, new Date(Date.now() - r.change_wait.days * 86_400_000))));
+      for (const { c, lead } of waiting) await make(tx, studioId, { key: `change:${c.id}:${c.sentAt!.getTime()}`, to: lead.ownerId ?? managers[0] ?? null, title: `Ask ${(await clientOf(tx, lead)).name} to approve change ${c.no}`, note: `${c.title}. The work shouldn't start before the answer.`.slice(0, 500), due: D, leadId: lead.id, call: true });
     }
 
     if (r.pay_chase.on) {

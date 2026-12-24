@@ -31,7 +31,7 @@ const TABLES = new Map((Object.values(schema) as unknown[]).filter((t): t is PgT
 /** Not part of a studio, or worth nothing in a copy. Every other table must be reachable from the studio: a test checks it. */
 const LEFT_OUT = new Set(["users", "login_attempts", "invitations", "notifications", "shops", "listings", "listing_photos", "market_orders", "market_order_lines", "market_events", "market_reviews", "commission_payments"]);
 /** Rows that can hold a whole file go one at a time. */
-const HEAVY = new Set(["design_files", "po_files", "photos"]);
+const HEAVY = new Set(["design_files", "po_files", "photos", "site_photos"]);
 
 type Link = { column: string; to: string; required: boolean };
 const linksOf = (name: string): Link[] =>
@@ -232,7 +232,7 @@ export async function restoreBackup(user: { id: string }, path: string): Promise
 }
 
 const UUID_ONLY = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const TOKENS = ["token", "visit_token", "enquiry_token"];
+const TOKENS = ["token", "visit_token", "job_token", "enquiry_token"];
 async function insertRows(tx: Tx, name: string, batch: Record<string, unknown>[], t: { links: Link[]; columns: Set<string> }) {
   const table = sql.identifier(name);
   let rows = batch;

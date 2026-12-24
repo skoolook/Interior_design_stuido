@@ -27,7 +27,7 @@ export function MessageCard({ leadId, next, keys, texts, phone, email, subject, 
     if (by === "whatsapp") window.open(`https://wa.me/${phone}?text=${encodeURIComponent(full)}`, "_blank", "noopener");
     else window.location.href = `mailto:${email}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(full)}`;
     start(async () => {
-      const r = await logMessage(leadId, by, full);
+      const r = await logMessage(leadId, by, full).catch(() => ({ error: "Not kept on the lead: no connection." }));
       setNote(r && "error" in r ? r.error! : "Kept on the lead");
       setTyped(null);
     });

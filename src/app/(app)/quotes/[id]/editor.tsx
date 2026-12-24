@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Level } from "@/lib/levels";
 import { goesInQuote, pickProducts, saveQuote, type ProductHit } from "@/app/actions/studio";
 import type { Trade } from "@/db/schema";
@@ -9,6 +9,8 @@ import { linePicture, quoteTotals, type LinePicture } from "@/lib/quotes";
 import type { Pick, Suggestion } from "@/lib/room-service";
 import { Alert, Button, Card, Field, Input, Textarea, cx } from "@/components/ui";
 import { LinePic, Picture } from "../../catalogue/picture";
+import { keepValues } from "@/components/action-form";
+import { useSaving } from "@/components/use-saving";
 
 export type EditorLine = {
   key: string; productId: string | null; room: string; name: string; spec: string; trade: Trade; labour: boolean; optional: boolean;
@@ -27,7 +29,7 @@ let made = 0;
 const newKey = () => `n${++made}`;
 
 export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head, lines: initial }: Props) {
-  const [state, action, pending] = useActionState(saveQuote, undefined);
+  const [state, action, pending, formAction] = useSaving(saveQuote);
   const [h, setHead] = useState({ ...head, discountPct: String(head.discountPct) });
   const [lines, setLines] = useState(initial);
   const [dirty, setDirty] = useState(false);
@@ -84,7 +86,7 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
   });
 
   return (
-    <form action={action} className="grid gap-6 lg:grid-cols-[1fr_18rem]">
+    <form action={formAction} onSubmit={keepValues(action)} className="grid gap-6 lg:grid-cols-[1fr_18rem]">
       <input type="hidden" name="id" value={id} />
       <input type="hidden" name="seen" value={seen} />
       <input type="hidden" name="data" value={data} />

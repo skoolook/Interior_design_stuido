@@ -1,10 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { signup } from "@/app/actions/auth";
 import { keepValues } from "@/components/action-form";
 import { Alert, Button, Card, Field, Input, cx } from "@/components/ui";
+import { useSaving } from "@/components/use-saving";
 
 const types = [
   { value: "studio", title: "Design studio", text: "A company with a team" },
@@ -12,13 +13,13 @@ const types = [
 ] as const;
 
 export function SignupForm() {
-  const [state, action, pending] = useActionState(signup, undefined);
+  const [state, action, pending, formAction] = useSaving(signup);
   const [type, setType] = useState<"studio" | "freelance">("studio");
   return (
     <Card>
       <h1 className="text-xl font-semibold">Create your Fitwise account</h1>
       <p className="mt-1 text-sm text-neutral-600">Free during the pilot.</p>
-      <form action={action} onSubmit={keepValues(action)} className="mt-6 space-y-4">
+      <form action={formAction} onSubmit={keepValues(action)} className="mt-6 space-y-4">
         <fieldset className="grid grid-cols-2 gap-3">
           <legend className="sr-only">Account type</legend>
           {types.map((t) => (

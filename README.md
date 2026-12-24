@@ -173,6 +173,17 @@ npm run lint && npm run typecheck && npm test
 
 `/api/health` returns 200 when the app can reach its database, for uptime checks.
 
+## Site work
+
+Each won job has a **Site work** page, and **Site today** shows them all.
+
+- **Daily report**: people by trade, what was done, what held the site up, photos. One per day, open for a week, then fixed as a record.
+- **Snag list**: anyone on the job adds a point. Site marks it fixed, whoever runs the job closes it or sends it back.
+- **Changes**: written with a price, a cost and extra days, then approved by the client before the work starts. Approval moves the contract value, the payment stages, the budget and the finish date together. Below the minimum margin, a manager has to send it.
+- **The client's page** (`/job/…`): progress, shared photos, changes to answer, points to report, and the handover once everything is closed. It never shows costs, crews or what held the site up.
+
+`tests/site.test.ts` runs one job with the usual trouble: late snags, silent clients, a price that changes while the client is looking, and several people pressing at once. Forms keep what was typed when the signal drops (`src/components/use-saving.ts`).
+
 ## Backups
 
 **Studio settings, Backup** gives the owner one `.fitwise` file with everything in the studio: every table, photo and file, as it was at one moment. Putting it back makes a new studio beside the others, with new ids, so it never changes one that exists. The owner's colleagues join it by email; anyone else is listed to invite. Links that clients hold keep working if the original studio is gone. After a week without a copy, the owner gets a task.

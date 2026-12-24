@@ -1,9 +1,9 @@
 "use client";
 
-import { useActionState } from "react";
 import { savePartnerProfile } from "@/app/actions/leads";
 import { keepValues } from "@/components/action-form";
 import { Alert, Button } from "@/components/ui";
+import { useSaving } from "@/components/use-saving";
 
 export function PartnerForm({
   userId,
@@ -16,10 +16,10 @@ export function PartnerForm({
   commissionType: "percent" | "fixed";
   commissionValue: number;
 }) {
-  const [state, action, pending] = useActionState(savePartnerProfile, undefined);
+  const [state, action, pending, formAction] = useSaving(savePartnerProfile);
   const input = "rounded-xl border border-neutral-300 px-2 py-1.5 text-sm";
   return (
-    <form action={action} onSubmit={keepValues(action)} className="flex flex-wrap items-center gap-2">
+    <form action={formAction} onSubmit={keepValues(action)} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="userId" value={userId} />
       <input name="company" defaultValue={company} placeholder="Company" aria-label="Company" className={`${input} w-36`} />
       <select name="commissionType" defaultValue={commissionType} aria-label="Commission type" className={input}>

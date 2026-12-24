@@ -13,6 +13,8 @@ import {
   materials,
   memberships,
   milestones,
+  siteChanges,
+  snags,
   poLines,
   procurementItems,
   products,
@@ -43,6 +45,8 @@ import * as auto from "./automation-service";
 import * as collect from "./client-money";
 import * as flow from "./studio-service";
 import { setEnquiryPage } from "./lead-service";
+import type { Crew, CrewKey } from "./site";
+import * as works from "./site-service";
 import * as svc from "./procurement-service";
 import { removeSampleShops, seedMarket } from "./demo-market";
 import * as link from "./supplier-link";
@@ -397,6 +401,21 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
   };
   await plan(villa, 38, 15, [100, 100, 80], "Waiting for the building's gate pass");
   await plan(office, 20, 12, [100, 60]);
+
+  const wrote = (who: svc.Actor, leadId: string, ago: number, done: string, crew: Crew, heldUp: string | null = null) => works.saveReport(who, leadId, { day: addDays(D, -ago), crew, done, heldUp, shared: true, photos: [] });
+  await wrote(site, villa, 2, "Second coat of paint in the bedrooms. Wardrobe frames fixed in the master bedroom.", { supervision: 1, painting: 4, joinery: 3, helpers: 2 });
+  await wrote(site, villa, 1, "Gypsum ceiling closed in the majlis. Light points marked with the electrician.", { supervision: 1, gypsum: 4, electrical: 2, helpers: 2 }, "The gate pass for the marble truck hasn't come");
+  await wrote(site, villa, 0, "Ceiling jointed and sanded. Kitchen carcasses levelled.", { supervision: 1, gypsum: 3, joinery: 4, helpers: 2 });
+  await wrote(pm, office, 1, "Old partitions out. Floor marked for the new meeting rooms.", { supervision: 1, civil: 5, helpers: 3 });
+  const snag = (place: string, title: string, trade: CrewKey, due: number) => works.addSnag(pm, villa, { place, title, trade, assigneeId: site.userId, dueOn: addDays(D, due) }, []);
+  await snag("Master bathroom", "Chipped tile behind the door", "tiling", 2);
+  await snag("Majlis", "Paint marks on the window frame", "painting", 1);
+  await snag("Entrance", "Door closes too fast", "joinery", 3);
+  const [first] = await db.select().from(snags).where(eq(snags.leadId, villa)).orderBy(asc(snags.no));
+  await works.moveSnag(site, first.id, "fixed", { note: null, photos: [] });
+  await works.saveChange(pm, villa, null, { title: "Two more sockets by the kitchen island", reason: "For the coffee machine and a charger. The floor is still open, so now is the cheapest time.", netFils: 1_450_00, costFils: 820_00, extraDays: 1 });
+  const [change] = await db.select().from(siteChanges).where(eq(siteChanges.leadId, villa));
+  await works.sendChange(pm, change.id);
 
   const task = (title: string, assignee: svc.Actor, due: number, leadId: string | null, kind: "task" | "follow_up" = "task") =>
     flow.createTask(owner, { title, note: null, assigneeId: assignee.userId, leadId, dueOn: addDays(D, due), kind });

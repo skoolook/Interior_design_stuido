@@ -1,14 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
 import { acceptInvite } from "@/app/actions/auth";
 import { keepValues } from "@/components/action-form";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import { useSaving } from "@/components/use-saving";
 
 export function AcceptForm({ token, needsAccount }: { token: string; needsAccount: boolean }) {
-  const [state, action, pending] = useActionState(acceptInvite, undefined);
+  const [state, action, pending, formAction] = useSaving(acceptInvite);
   return (
-    <form action={action} onSubmit={keepValues(action)} className="mt-6 space-y-4">
+    <form action={formAction} onSubmit={keepValues(action)} className="mt-6 space-y-4">
       <input type="hidden" name="token" value={token} />
       {needsAccount && (
         <>

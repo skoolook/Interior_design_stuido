@@ -1,20 +1,21 @@
 "use client";
 
-import { useActionState, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { saveAutomation } from "@/app/actions/work";
 import { keepValues } from "@/components/action-form";
 import { cx } from "@/components/ui";
 import type { autoInfo, Rule } from "@/lib/automations";
+import { useSaving } from "@/components/use-saving";
 
 /** Saves as soon as it is switched, or when the number of days is left. */
 export function AutomationSwitch({ id, info, rule }: { id: string; info: ReturnType<typeof autoInfo>; rule: Rule }) {
-  const [state, dispatch, pending] = useActionState(saveAutomation, undefined);
+  const [state, dispatch, pending, formAction] = useSaving(saveAutomation);
   const [on, setOn] = useState(rule.on);
   const form = useRef<HTMLFormElement>(null);
   const saved = useRef(String(rule.days));
   const send = () => form.current?.requestSubmit();
   return (
-    <form ref={form} action={dispatch} onSubmit={keepValues(dispatch)} className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:flex-nowrap">
+    <form ref={form} action={formAction} onSubmit={keepValues(dispatch)} className="flex flex-wrap items-center gap-x-6 gap-y-3 sm:flex-nowrap">
       <input type="hidden" name="key" value={id} />
       <div className="min-w-0 flex-1 basis-full sm:basis-0">
         <p className="font-medium" id={`${id}-name`}>{info.label}</p>

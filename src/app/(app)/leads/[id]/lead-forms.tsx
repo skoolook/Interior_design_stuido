@@ -1,23 +1,24 @@
 "use client";
 
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { addActivity, changeStage } from "@/app/actions/leads";
 import type { LeadStage } from "@/db/schema";
 import { ACTIVITY_LABEL, LOST_REASONS, STAGES } from "@/lib/leads";
 import { keepValues } from "@/components/action-form";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { useSaving } from "@/components/use-saving";
 
 const LOGGABLE = ["call", "whatsapp", "email", "meeting", "site_visit", "note"] as const;
 
 export function ActivityForm({ leadId }: { leadId: string }) {
-  const [state, action, pending] = useActionState(addActivity, undefined);
+  const [state, action, pending, formAction] = useSaving(addActivity);
   const [type, setType] = useState<string>("call");
   const formRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (state?.ok) formRef.current?.querySelector("textarea")?.form?.reset();
   }, [state]);
   return (
-    <form ref={formRef} action={action} onSubmit={keepValues(action)} className="space-y-3">
+    <form ref={formRef} action={formAction} onSubmit={keepValues(action)} className="space-y-3">
       <input type="hidden" name="leadId" value={leadId} />
       <div className="flex flex-wrap gap-1.5">
         {LOGGABLE.map((t) => (
@@ -47,11 +48,11 @@ export function ActivityForm({ leadId }: { leadId: string }) {
 }
 
 export function StageForm({ leadId, stage }: { leadId: string; stage: LeadStage }) {
-  const [state, action, pending] = useActionState(changeStage, undefined);
+  const [state, action, pending, formAction] = useSaving(changeStage);
   const [next, setNext] = useState<LeadStage>(stage);
   const [reason, setReason] = useState("");
   return (
-    <form action={action} onSubmit={keepValues(action)} className="space-y-3">
+    <form action={formAction} onSubmit={keepValues(action)} className="space-y-3">
       <input type="hidden" name="leadId" value={leadId} />
       <Field label="Stage">
         <Select name="stage" value={next} onChange={(e) => setNext(e.target.value as LeadStage)}>

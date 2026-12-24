@@ -1,11 +1,12 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { createLead } from "@/app/actions/leads";
 import { CHANNEL_LABEL, PROJECT_TYPE_LABEL, SCOPE_LABEL } from "@/lib/leads";
 import { SEGMENTS, SEGMENT_KEYS } from "@/lib/segments";
 import { keepValues } from "@/components/action-form";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
+import { useSaving } from "./use-saving";
 
 type Person = { id: string; name: string };
 
@@ -23,12 +24,12 @@ export function LeadForm({
   /** Whether this person can own a lead. Someone who only sells keeps the leads they find. */
   sells?: boolean;
 }) {
-  const [state, action, pending] = useActionState(createLead, undefined);
+  const [state, action, pending, formAction] = useSaving(createLead);
   const [channel, setChannel] = useState("whatsapp");
   const staff = mode === "staff";
 
   return (
-    <form action={action} onSubmit={keepValues(action)} className="space-y-8">
+    <form action={formAction} onSubmit={keepValues(action)} className="space-y-8">
       <section className="space-y-4">
         <h2 className="font-semibold">Client</h2>
         <div className="grid gap-4 sm:grid-cols-2">

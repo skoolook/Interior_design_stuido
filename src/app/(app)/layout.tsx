@@ -30,6 +30,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           { href: "/design", label: "Approvals and files", group: "Design" },
           ...(can(role, "view_catalogue") ? [{ href: "/catalogue", label: "Catalogue", group: "Design" }, { href: "/materials", label: "Materials", group: "Design" }] : []),
           { href: "/projects", label: "Projects", group: "Delivery" },
+          { href: "/site", label: "Site today", group: "Delivery" },
           ...(can(role, "view_procurement") ? [{ href: "/procurement", label: "Procurement", group: "Delivery" }] : []),
           ...(can(role, "view_catalogue") ? [{ href: "/market", label: "Marketplace", group: "Delivery" }] : []),
           ...(can(role, "manage_money") ? [{ href: "/accounts", label: "Accounts", group: "Studio" }] : []),
@@ -40,7 +41,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         ];
   const menu = items.filter((i) => !skip.includes(i.href));
   // What each role opens most, for the bar on phones.
-  const first = role === "partner" ? ["/referrals"] : ["/dashboard", ...(sells ? ["/leads", "/quotes"] : role === "estimator" ? ["/quotes", "/catalogue"] : role === "designer" ? ["/leads", "/design"] : role === "buyer" ? ["/procurement", "/catalogue"] : role === "accountant" ? ["/accounts", "/projects"] : ["/projects", "/tasks"])];
+  const first = role === "partner" ? ["/referrals"] : ["/dashboard", ...(sells ? ["/leads", "/quotes"] : role === "estimator" ? ["/quotes", "/catalogue"] : role === "designer" ? ["/leads", "/design"] : role === "buyer" ? ["/procurement", "/catalogue"] : role === "accountant" ? ["/accounts", "/projects"] : ["/site", "/tasks"])];
   const viewers = isDemo(user.email) ? await team(studio.id) : [];
 
   const pages = [

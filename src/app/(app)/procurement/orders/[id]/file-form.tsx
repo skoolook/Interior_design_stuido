@@ -1,10 +1,11 @@
 "use client";
 
-import { startTransition, useActionState, useEffect, useRef, useState, type FormEvent } from "react";
+import { startTransition, useEffect, useRef, useState, type FormEvent } from "react";
 import { addFile } from "@/app/actions/procurement";
 import type { FileKind } from "@/db/schema";
 import { FILE_ACCEPT, FILE_KIND_LABEL, MAX_FILE_BYTES } from "@/lib/files";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
+import { useSaving } from "@/components/use-saving";
 
 const MAX_SIDE = 2000;
 
@@ -27,7 +28,7 @@ async function shrink(file: File): Promise<File> {
 }
 
 export function FileForm({ poId, kinds }: { poId: string; kinds: FileKind[] }) {
-  const [state, dispatch, pending] = useActionState(addFile, undefined);
+  const [state, dispatch, pending, formAction] = useSaving(addFile);
   const [preparing, setPreparing] = useState(false);
   const [tooBig, setTooBig] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
@@ -49,7 +50,7 @@ export function FileForm({ poId, kinds }: { poId: string; kinds: FileKind[] }) {
 
   const busy = pending || preparing;
   return (
-    <form ref={ref} action={dispatch} onSubmit={submit} className="space-y-4">
+    <form ref={ref} action={formAction} onSubmit={submit} className="space-y-4">
       <input type="hidden" name="id" value={poId} />
       <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
         <Field label="Kind">

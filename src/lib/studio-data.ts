@@ -215,6 +215,7 @@ export async function listJobs(ctx: StudioContext, leadId?: string) {
     .select({
       id: leads.id, title: leads.title, client: clients.name, phone: clients.phone, community: leads.community, owner: owners.name,
       wonValueAed: leads.wonValueAed, closedAt: leads.closedAt, handoverDate: procurementProjects.handoverDate, started: procurementProjects.leadId,
+      jobToken: leads.jobToken, handedOverAt: leads.handedOverAt, handedOverBy: leads.handedOverBy,
     })
     .from(leads)
     .innerJoin(clients, eq(clients.id, leads.clientId))
