@@ -114,10 +114,11 @@ export async function findProducts(studioId: string, f: { q?: string; trade?: Tr
     ...words.map((w): SQL => sql`${products.search} like ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`),
   );
   // Sorting every match of a common word takes seconds in a list of millions, so
-  // a search looks at the first few thousand. More words narrow it down.
+  // a search looks at the first few thousand. More words narrow it down. As an
+  // array the inner search runs once; with IN the database may repeat it per row.
   const some = db.select({ id: products.id }).from(products).where(where).limit(SEARCH_DEPTH);
   const [rows, counted] = await Promise.all([
-    db.select().from(products).where(words.length ? inArray(products.id, some) : where).orderBy(asc(products.name), asc(products.id)).limit(limit + 1).offset((page - 1) * limit),
+    db.select().from(products).where(words.length ? sql`${products.id} = any(array(${some}))` : where).orderBy(asc(products.name), asc(products.id)).limit(limit + 1).offset((page - 1) * limit),
     // Counting stops early: nobody needs to know it is 1,234,567 rather than "over 10,000".
     f.limit ? null : db.select({ n: sql<string>`count(*)` }).from(db.select({ one: sql`1` }).from(products).where(where).limit(10_001).as("c")),
   ]);

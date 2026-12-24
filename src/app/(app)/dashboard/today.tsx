@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { dayText } from "@/lib/procurement";
 import type { Task } from "@/lib/today";
 import { cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
@@ -52,7 +53,7 @@ const Row = ({ t }: { t: Task }) => (
   </li>
 );
 
-export function Today({ tasks, done, week, today }: { tasks: Task[]; done: number; week: { day: string; count: number }[]; today: string }) {
+export function Today({ tasks, later, done, week, today }: { tasks: Task[]; /** Own tasks that aren't due yet, soonest first. */ later: { id: string; title: string; dueOn: string | null }[]; done: number; week: { day: string; count: number }[]; today: string }) {
   const all = done + tasks.length;
   const part = all ? done / all : 1;
   const R = 52;
@@ -112,6 +113,12 @@ export function Today({ tasks, done, week, today }: { tasks: Task[]; done: numbe
             </details>
           )}
         </div>
+      )}
+      {later.length > 0 && (
+        <Link href="/tasks" className="flex items-center justify-between gap-4 border-t border-neutral-200 px-5 py-3.5 text-sm transition-colors hover:bg-neutral-50 lg:col-span-2 lg:px-8">
+          <span className="min-w-0 truncate"><span className="font-medium">Coming up:</span> <span className="text-neutral-600">{later[0].title}{later[0].dueOn && `, ${dayText(later[0].dueOn)}`}</span></span>
+          {later.length > 1 && <span className="shrink-0 text-neutral-600">and {later.length - 1} more</span>}
+        </Link>
       )}
     </section>
   );

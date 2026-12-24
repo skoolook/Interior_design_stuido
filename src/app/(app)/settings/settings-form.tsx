@@ -27,7 +27,7 @@ export function SettingsForm(props: Props) {
       <Field label="Minimum margin (%)" hint="Discounts that take a quotation below this need a manager's approval.">
         <Input name="minMarginPct" type="number" min={0} max={90} defaultValue={props.minMarginPct} className="w-32" />
       </Field>
-      <Field label="Default payment terms">
+      <Field label="Default payment terms" hint="For example: 40% advance, 40% on progress, 20% on handover. When the shares add up to 100%, each becomes a payment stage of the job.">
         <Textarea name="paymentTerms" rows={2} defaultValue={props.paymentTerms} />
       </Field>
       {state?.error && <Alert kind="error">{state.error}</Alert>}

@@ -7,7 +7,7 @@ import { approvals, clients, leads } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { getStudioSettings, visibleLeads } from "@/lib/lead-data";
 import { OPEN_STAGES, SALES_DESK, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
-import { plural, today } from "@/lib/procurement";
+import { addDays, plural, today } from "@/lib/procurement";
 import { listOrders, workLog } from "@/lib/procurement-data";
 import { auditBills } from "@/lib/procurement-service";
 import { can } from "@/lib/roles";
@@ -79,7 +79,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     const inStage = open.filter((r) => r.stage === stage);
     return { stage, count: inStage.length, value: inStage.reduce((sum, r) => sum + (r.budgetMaxAed ?? 0), 0) };
   });
-  const tasks = tasksFor({ me: { id: user.id, role }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, quotes, todos: todos.filter((t) => !t.doneAt), jobs, payments: collect?.rows, permits, today: now });
+  // A call to make in three months isn't work for today.
+  const isLater = (t: { dueOn: string | null }) => !!t.dueOn && t.dueOn > addDays(now, 2);
+  const todo = todos.filter((t) => !t.doneAt);
+  const tasks = tasksFor({ me: { id: user.id, role }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, quotes, todos: todo.filter((t) => !isLater(t)), jobs, payments: collect?.rows, permits, today: now });
+  const later = todo.filter(isLater);
   const mine = await workLog(studio.id, user.id, days[0]);
   const doneOn = (day: string) => mine.filter((at) => today(at) === day).length;
   const biggest = Math.max(1, ...pipeline.map((s) => s.value));
@@ -102,7 +106,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       )}
 
       {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
-      <Today tasks={tasks} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
+      <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
 
       <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} jobs={jobs} orders={orders} people={people} collect={collect} today={now} />
 

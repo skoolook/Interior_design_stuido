@@ -177,7 +177,7 @@ export async function browseProducts(studioId: string, f: Browse): Promise<{ row
   const rows = await db
     .select()
     .from(products)
-    .where(words.length ? inArray(products.id, some) : where)
+    .where(words.length ? sql`${products.id} = any(array(${some}))` : where)
     .orderBy(...(f.byPrice ? [asc(products.priceFils)] : [asc(products.category), asc(products.name)]), asc(products.id))
     .limit(SHOW_PAGE + 1)
     .offset((page - 1) * SHOW_PAGE);
