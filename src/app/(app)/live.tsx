@@ -103,7 +103,7 @@ export function Live() {
                 <span className="min-w-0">
                   <span className="block font-medium">{i.title}</span>
                   {i.detail && <span className="block truncate text-neutral-600">{i.detail}</span>}
-                  <span className="block text-xs text-neutral-500">{timeAgo(new Date(i.at))}</span>
+                  <span suppressHydrationWarning className="block text-xs text-neutral-500">{timeAgo(new Date(i.at))}</span>
                 </span>
               </Link>
             </li>

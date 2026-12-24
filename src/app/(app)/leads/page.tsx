@@ -6,8 +6,9 @@ import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { clients, leads, users } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
-import { getStudioSettings, visibleLeads } from "@/lib/lead-data";
+import { chances, getStudioSettings, visibleLeads } from "@/lib/lead-data";
 import { OPEN_STAGES, PROJECT_TYPE_LABEL, SALES_DESK, STAGES, aed, isCashCow, isOverdue, leadVisibility } from "@/lib/leads";
+import { CopyLink } from "@/components/copy-link";
 import { PageHeader, cx } from "@/components/ui";
 import { Material } from "@/components/material";
 import { ScoreBadge, Tag } from "./badges";
@@ -35,6 +36,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
       budgetMaxAed: leads.budgetMaxAed,
       wonValueAed: leads.wonValueAed,
       source: leads.source,
+      channel: leads.channel,
+      visitAt: leads.visitAt,
       createdAt: leads.createdAt,
       assignedAt: leads.assignedAt,
       firstContactAt: leads.firstContactAt,
@@ -51,8 +54,10 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
     .orderBy(desc(leads.score), desc(leads.createdAt));
 
   const now = new Date();
+  const chance = await chances(rows);
   const decorated = rows.map((r) => ({
     ...r,
+    chance: chance.get(r.id)!.pct,
     overdue: isOverdue(r, settings.speedToLeadMinutes, now),
     cashCow: isCashCow(r.score, r.budgetMaxAed),
   }));
@@ -60,6 +65,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const openValue = decorated
     .filter((r) => OPEN_STAGES.includes(r.stage))
     .reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0);
+  const likely = decorated.filter((r) => OPEN_STAGES.includes(r.stage)).reduce((s, r) => s + ((r.budgetMaxAed ?? 0) * r.chance) / 100, 0);
   const canAdd = SALES_DESK.includes(ctx.role);
   const asList = view === "list";
 
@@ -76,12 +82,15 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
       <div className="px-4 md:px-10">
         <PageHeader
           title="Leads"
-          description={`${decorated.filter((r) => OPEN_STAGES.includes(r.stage)).length} open · ${aed(openValue)} in open budgets`}
+          description={`${decorated.filter((r) => OPEN_STAGES.includes(r.stage)).length} open · ${aed(openValue)} in open budgets, of which about ${aed(Math.round(likely / 1000) * 1000)} is likely`}
           actions={
             canAdd && (
-              <Link href="/leads/new" className="press rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700">
-                Add lead
-              </Link>
+              <div className="flex flex-wrap gap-2">
+                {settings.enquiryToken && <CopyLink path={`/enquire/${settings.enquiryToken}`} label="Copy the enquiry link" quiet />}
+                <Link href="/leads/new" className="press rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700">
+                  Add lead
+                </Link>
+              </div>
             )
           }
         />
@@ -110,6 +119,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                 <th className="px-4 py-3 font-medium">Lead</th>
                 <th className="px-4 py-3 font-medium">Stage</th>
                 <th className="px-4 py-3 text-right font-medium">Budget up to</th>
+                <th className="px-4 py-3 text-right font-medium">Chance</th>
                 <th className="px-4 py-3 font-medium">Owner</th>
               </tr>
             </thead>
@@ -125,6 +135,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                     </td>
                     <td className="px-4 py-3">{STAGES.find((s) => s.id === r.stage)?.label}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{aed(r.budgetMaxAed)}</td>
+                    <td className="px-4 py-3 text-right tabular-nums">{r.chance}%</td>
                     <td className="px-4 py-3">{r.ownerName ?? <span className="text-neutral-500">Unassigned</span>}</td>
                   </tr>
                 ))}
@@ -169,7 +180,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                         {s.id === "won" ? aed(r.wonValueAed) : r.budgetMaxAed ? `up to ${aed(r.budgetMaxAed)}` : "Budget unknown"}
                       </p>
                       <div className="mt-2 flex flex-wrap gap-1"><LeadTags r={r} /></div>
-                      <p className="mt-2 text-[11px] text-neutral-500">{r.ownerName ?? "Unassigned"}</p>
+                      <p className="mt-2 flex justify-between gap-2 text-[11px] text-neutral-600"><span className="truncate">{r.ownerName ?? "Unassigned"}</span>{OPEN_STAGES.includes(r.stage) && <span className="shrink-0 tabular-nums">{r.chance}% chance</span>}</p>
                       </div>
                     </Link>
                   ))}
@@ -183,11 +194,12 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   );
 }
 
-function LeadTags({ r }: { r: { overdue: boolean; cashCow: boolean; source: string; partnerName: string | null } }) {
+function LeadTags({ r }: { r: { visitAt: Date | null; overdue: boolean; cashCow: boolean; source: string; partnerName: string | null } }) {
   return (
     <>
       {r.overdue && <Tag tone="red">Not contacted</Tag>}
       {r.cashCow && <Tag tone="amber">Cash cow</Tag>}
+      {r.visitAt && r.visitAt > new Date() && <Tag tone="outline">Visit {new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dubai" }).format(r.visitAt)}</Tag>}
       {r.source === "partner" && <Tag tone="outline">{r.partnerName ? `via ${r.partnerName}` : "Partner"}</Tag>}
     </>
   );

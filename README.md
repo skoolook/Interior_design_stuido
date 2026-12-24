@@ -186,3 +186,11 @@ On Railway, the `web` service runs `npm run db:migrate` as its pre-deploy comman
 | `DATABASE_URL` | Postgres connection string |
 | `SESSION_PASSWORD` | 32+ random characters used to encrypt the session cookie |
 | `PLATFORM_ADMIN_EMAILS` | Comma-separated emails that get the platform admin page |
+
+## Sales automation and UAE figures
+
+- **Enquiry page** (`/enquire/[token]`, switched on under Automations): a public form. The lead is scored, goes to the next salesperson, or to the one who already knows the client. At most 30 an hour for each studio.
+- **Site visits** (`/visit/[token]`): the client picks a free hour or moves the visit. Hours and days are set by the studio; visits of one salesperson are 90 minutes apart. The day before, the salesperson gets a task to confirm.
+- **Ready messages** (`src/lib/messages.ts`): English and Arabic. The lead shows the one that fits its moment. The app opens WhatsApp or email with the text filled in; a person sends it.
+- **Chance of winning** (`winChance` in `src/lib/leads.ts`): a rule of thumb that lists its reasons.
+- **UAE figures** (`src/lib/uae.ts`): price ranges and usual unit sizes collected from published prices in December 2026. They are for checking, not for quoting. Update `CHECKED` whenever they are reviewed.

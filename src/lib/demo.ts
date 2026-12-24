@@ -41,6 +41,7 @@ import * as design from "./room-service";
 import * as auto from "./automation-service";
 import * as collect from "./client-money";
 import * as flow from "./studio-service";
+import { setEnquiryPage } from "./lead-service";
 import * as svc from "./procurement-service";
 import { removeSampleShops, seedMarket } from "./demo-market";
 import * as link from "./supplier-link";
@@ -103,7 +104,7 @@ async function seed(ownerId: string) {
       return lead.id;
     };
     await addLead("Noor Residence", "villa", "Al Barari", 1_400_000, "new", 0.2, { channel: "referral", area: 6200 });
-    await addLead("Atlas Offices", "office", "Business Bay", 850_000, "qualified", 3, { area: 5400 });
+    const atlas = await addLead("Atlas Offices", "office", "Business Bay", 850_000, "qualified", 3, { area: 5400 });
     await addLead("Palm Apartment", "apartment", "Palm Jumeirah", 320_000, "survey", 8, { channel: "instagram", area: 1700 });
     await addLead("Cove Café", "f_and_b", "Jumeirah", 640_000, "design", 14, { channel: "walk_in", area: 1900 });
     await addLead("Hills Villa", "villa", "Dubai Hills", 980_000, "quoted", 21, { area: 4800 });
@@ -124,6 +125,11 @@ async function seed(ownerId: string) {
     const tower = await addLead("Tower Pantry", "office", "DIFC", 160_000, "won", 25, { won: 145_000, area: 600 });
     await db.update(leads).set({ ownerId: seller.userId }).where(inArray(leads.id, [garden, bistro, tower]));
     await db.update(activities).set({ userId: seller.userId }).where(and(inArray(activities.leadId, [garden, bistro, tower]), eq(activities.userId, sales.userId)));
+    // Site visits in the diary, and the enquiry page switched on.
+    const at = (days: number, hour: number) => new Date(`${addDays(today(), days)}T${String(hour).padStart(2, "0")}:00:00+04:00`);
+    await db.update(leads).set({ visitAt: at(1, 11) }).where(eq(leads.id, atlas));
+    await db.update(leads).set({ visitAt: at(2, 16) }).where(eq(leads.id, bistro));
+    await setEnquiryPage(owner, true);
     for (const [who, aed] of [[sales, 1_500_000], [seller, 500_000]] as const) await db.update(memberships).set({ monthlyTargetAed: aed }).where(and(eq(memberships.studioId, studio.id), eq(memberships.userId, who.userId)));
 
     const start = (leadId: string, budget: number, other: number) =>

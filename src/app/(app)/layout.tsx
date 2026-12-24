@@ -45,6 +45,8 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   const pages = [
     ...items,
+    ...(can(role, "view_catalogue") ? [{ href: "/materials/prices", label: "UAE market prices" }, { href: "/experience/plan", label: "Plan a space" }] : []),
+    ...(can(role, "manage_team") ? [{ href: "/automations/messages", label: "Ready messages" }, { href: "/automations/enquiries", label: "Enquiry page and visits" }] : []),
     ...(sells ? [{ href: "/leads/new", label: "Add lead" }] : []),
     ...(can(role, "view_procurement") ? [{ href: "/procurement/orders", label: "Purchase orders" }] : []),
     ...(can(role, "view_costs") ? [{ href: "/procurement/suppliers", label: "Suppliers" }, { href: "/procurement/invoices", label: "Invoices" }] : []),

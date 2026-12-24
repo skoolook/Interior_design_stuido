@@ -8,7 +8,6 @@ import { db } from "@/db";
 import {
   activities,
   activityTypeEnum,
-  clients,
   leadChannelEnum,
   leadStageEnum,
   leads,
@@ -21,8 +20,9 @@ import {
 import { requirePermission, requireStudio } from "@/lib/auth";
 import * as auto from "@/lib/automation-service";
 import { hasOpenOrders } from "@/lib/procurement-service";
-import { getLeadForUser, pickAssignee } from "@/lib/lead-data";
-import { CONTACT_ACTIVITIES, SALES_DESK, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead, scoreLead } from "@/lib/leads";
+import { getLeadForUser } from "@/lib/lead-data";
+import { addLead } from "@/lib/lead-service";
+import { CONTACT_ACTIVITIES, SALES_DESK, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead } from "@/lib/leads";
 import { SEGMENT_KEYS } from "@/lib/segments";
 import type { FormState } from "./auth";
 
@@ -98,18 +98,6 @@ export async function createLead(_: FormState, formData: FormData): Promise<Form
   const source = partnerUserId ? "partner" : "self";
   const channel = isPartner ? "referral" : d.channel;
 
-  const { score } = scoreLead({
-    budgetMaxAed: d.budgetMaxAed,
-    areaSqft: d.areaSqft,
-    projectType: d.projectType,
-    scope: d.scope,
-    source,
-    channel,
-    timelineWeeks: d.timelineWeeks,
-    hasPhone: !!d.phone,
-    hasEmail: !!d.email,
-  });
-
   const leadId = await db.transaction(async (tx) => {
     let ownerId: string | null = null;
     if (!isPartner && d.assignTo === "me" && SELLING_ROLES.includes(ctx.role)) ownerId = ctx.user.id;
@@ -120,48 +108,8 @@ export async function createLead(_: FormState, formData: FormData): Promise<Form
         .where(and(eq(memberships.studioId, ctx.studio.id), eq(memberships.userId, d.assignTo), inArray(memberships.role, SELLING_ROLES)));
       ownerId = m?.userId ?? null;
     }
-    if (!ownerId) ownerId = await pickAssignee(tx, ctx.studio.id);
-
-    const [client] = await tx
-      .insert(clients)
-      .values({ studioId: ctx.studio.id, name: d.clientName, phone: d.phone, email: d.email, company: d.company })
-      .returning({ id: clients.id });
-
-    const now = new Date();
-    const [lead] = await tx
-      .insert(leads)
-      .values({
-        studioId: ctx.studio.id,
-        clientId: client.id,
-        title: d.title ?? defaultTitle(d),
-        source,
-        channel,
-        partnerUserId,
-        projectType: d.projectType,
-        segment: d.segment ?? null,
-        scope: d.scope,
-        community: d.community,
-        building: d.building,
-        areaSqft: d.areaSqft,
-        budgetMinAed: d.budgetMinAed,
-        budgetMaxAed: d.budgetMaxAed,
-        timelineWeeks: d.timelineWeeks,
-        notes: d.notes,
-        score,
-        ownerId,
-        assignedAt: ownerId ? now : null,
-        createdById: ctx.user.id,
-      })
-      .returning({ id: leads.id });
-
-    await tx.insert(activities).values({
-      studioId: ctx.studio.id,
-      leadId: lead.id,
-      userId: ctx.user.id,
-      type: "system",
-      body: isPartner ? "Lead referred by partner" : `Lead created (${source === "partner" ? "partner referral" : "self-generated"})`,
-      partnerVisible: true,
-    });
+    const { projectType, segment, scope, community, building, areaSqft, budgetMinAed, budgetMaxAed, timelineWeeks, notes, clientName, phone, email, company } = d;
+    const lead = await addLead(tx, ctx.studio.id, { projectType, segment, scope, community, building, areaSqft, budgetMinAed, budgetMaxAed, timelineWeeks, notes, title: d.title ?? defaultTitle(d), source, channel, partnerUserId, client: { name: clientName, phone, email, company } }, { userId: ctx.user.id, ownerId, log: isPartner ? "Lead referred by partner" : `Lead created (${source === "partner" ? "partner referral" : "self-generated"})` });
     return lead.id;
   });
 

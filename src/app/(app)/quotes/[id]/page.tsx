@@ -11,6 +11,7 @@ import { can } from "@/lib/roles";
 import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
 import { suggest, suggestRooms } from "@/lib/room-service";
 import { getQuote } from "@/lib/studio-data";
+import { waNumber } from "@/lib/uae";
 import { ActionForm } from "@/components/action-form";
 import { CopyLink } from "@/components/copy-link";
 import { Material } from "@/components/material";
@@ -40,7 +41,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
     asks ? suggest(ctx.studio.id, lines.flatMap((l) => (l.productId ? [{ productId: l.productId, room: l.room ?? "", quantity: l.quantity }] : [])), false, 8, level) : [],
     lines.length === 0 && EDITABLE.includes(q.status) ? suggestRooms(ctx.studio.id, segment, level, lead.areaSqft ? lead.areaSqft * 0.0929 : null) : [],
   ]);
-  const phone = client.phone?.replace(/[^0-9]/g, "");
+  const phone = waNumber(client.phone);
   const message = encodeURIComponent(`Hello ${client.name}, here is your quotation ${q.number} from ${ctx.studio.name}: `);
 
   return (

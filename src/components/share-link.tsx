@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { waNumber } from "@/lib/uae";
 
 const button = "press rounded-full border border-neutral-300 bg-white px-3.5 py-1.5 text-xs font-medium hover:bg-neutral-50";
 
@@ -42,7 +43,7 @@ export function ShareLink({
           type="button"
           className={button}
           onClick={() =>
-            window.open(`https://wa.me/${phone.replace(/[^0-9]/g, "")}?text=${encodeURIComponent(text())}`, "_blank", "noopener")
+            window.open(`https://wa.me/${waNumber(phone)}?text=${encodeURIComponent(text())}`, "_blank", "noopener")
           }
         >
           WhatsApp

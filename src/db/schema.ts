@@ -174,7 +174,14 @@ export const studioSettings = pgTable("studio_settings", {
   codeBank: text("code_bank").notNull().default("1000"),
   /** SHA-256 of the key that accounting software uses to read the accounts feed. */
   accountsKeyHash: text("accounts_key_hash").unique(),
+  /** The address of the public enquiry page. Null = switched off. */
+  enquiryToken: text("enquiry_token").unique(),
+  /** When clients can book a site visit: days of the week from Sunday = 0, and hours in Dubai. */
+  visitDays: integer("visit_days").array().notNull().default([1, 2, 3, 4, 5, 6]),
+  visitFrom: integer("visit_from").notNull().default(9),
+  visitTo: integer("visit_to").notNull().default(18),
 });
+
 
 export const partnerProfiles = pgTable(
   "partner_profiles",
@@ -239,6 +246,9 @@ export const leads = pgTable("leads", {
   lostReason: text("lost_reason"),
   lostCompetitor: text("lost_competitor"),
   lostCompetitorPriceAed: integer("lost_competitor_price_aed"),
+  /** Lets the client book or move the site visit without signing in. */
+  visitToken: uuid("visit_token").notNull().unique().defaultRandom(),
+  visitAt: timestamp("visit_at", { withTimezone: true }),
   createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -927,6 +937,13 @@ export const automations = pgTable(
   "automations",
   { studioId: studioRef(), key: text("key").notNull(), on: boolean("is_on").notNull(), days: integer("days") },
   (t) => [primaryKey({ columns: [t.studioId, t.key] })],
+);
+
+/** The studio's own wording of the ready messages. Those without a row read as they come. */
+export const messageTexts = pgTable(
+  "message_texts",
+  { studioId: studioRef(), key: text("key").notNull(), lang: text("lang").notNull(), body: text("body").notNull() },
+  (t) => [primaryKey({ columns: [t.studioId, t.key, t.lang] })],
 );
 
 /** The stages a client pays a job in. */

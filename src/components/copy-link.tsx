@@ -4,12 +4,12 @@ import { useState } from "react";
 import { Button } from "./ui";
 
 /** Copies a private link, or opens an app with the link at the end of the message. */
-export function CopyLink({ path, share, label = "Copy link" }: { path: string; share?: string; label?: string }) {
+export function CopyLink({ path, share, label = "Copy link", quiet }: { path: string; share?: string; label?: string; quiet?: boolean }) {
   const [copied, setCopied] = useState(false);
   return (
     <Button
       type="button"
-      variant={share ? "secondary" : "primary"}
+      variant={share || quiet ? "secondary" : "primary"}
       onClick={async () => {
         const url = window.location.origin + path;
         if (share) return void window.open(share + encodeURIComponent(url), "_blank", "noopener");

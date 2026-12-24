@@ -5,10 +5,12 @@ import { createRoom } from "@/app/actions/rooms";
 import { priceRoom, usedMaterials } from "@/lib/cabinet";
 import { LEVELS, LEVEL_LABEL, LOOKS, LOOK_KEYS, applyLook, finisher, type Level, type LookKey } from "@/lib/levels";
 import { availabilityText, type Mats } from "@/lib/materials";
-import { DIVIDERS, ROOMS, SPACES, SPACE_KEYS, planFacts, planSpace, spaceInfo, type Brief, type Dividers, type RoomKind, type SpaceKind } from "@/lib/planner";
+import { DIVIDERS, ROOMS, SPACES, SPACE_KEYS, SPACE_OF, briefFor, planFacts, planSpace, spaceInfo, type Brief, type Dividers, type RoomKind, type SpaceKind } from "@/lib/planner";
 import { moneyShort } from "@/lib/procurement";
 import type { plannerKit } from "@/lib/room-service";
 import { ActionForm } from "@/components/action-form";
+import { UAE_UNITS } from "@/lib/uae";
+import { MeasurePlan } from "./measure-plan";
 import { Plan } from "@/components/room/plan";
 import { RoomView } from "@/components/room/room-view";
 import { swatch } from "@/components/room/swatch";
@@ -42,6 +44,13 @@ export function Planner({ kit, first, look: firstLook, level: firstLevel, looks,
     const n = spaceInfo(kind);
     setB({ ...b, kind, style: Object.keys(n.styles)[0], rooms: { ...n.rooms }, w: n.size[0], d: n.size[1], cut: null });
   };
+  const units = UAE_UNITS.filter((u) => SPACE_OF[u.segment] === b.kind);
+  const setUnit = (name: string) => {
+    const u = units.find((x) => x.name === name);
+    if (u) { const n = briefFor(u.segment, u.sqft * 0.0929, u.style); setB({ ...n, h: b.h, entrance: b.entrance, rooms: { ...n.rooms, ...u.rooms } }); }
+  };
+  /** From the client's own drawing. */
+  const setOutline = (w: number, d: number) => set({ w: Math.round(Math.min(30, Math.max(3, w)) * 1_000), d: Math.round(Math.min(30, Math.max(3, d)) * 1_000), cut: null });
   const setSize = (k: "w" | "d", metres: number) => {
     const v = Math.round(Math.min(30, Math.max(3, metres || 3)) * 1_000);
     const next = { ...b, [k]: v };
@@ -68,6 +77,13 @@ export function Planner({ kit, first, look: firstLook, level: firstLevel, looks,
           </div>
         </Step>
         <Step n={3} title="How big is it, and what shape?">
+          {units.length > 0 && (
+            <div role="group" aria-label="Common sizes in the UAE" className="mb-5">
+              <p className="mb-2 text-sm">Common sizes in the UAE</p>
+              <div className="flex flex-wrap gap-2">{units.map((u) => <button key={u.name} type="button" onClick={() => setUnit(u.name)} className="press rounded-2xl border border-neutral-300 bg-white px-3.5 py-2 text-left text-sm hover:bg-neutral-100"><span className="block font-medium">{u.name}</span><span className="text-neutral-600">{u.sqft.toLocaleString("en-US")} sq ft</span></button>)}</div>
+            </div>
+          )}
+          <MeasurePlan onSize={setOutline} />
           <div className="grid grid-cols-3 gap-2">
             {([["w", "Width", b.w], ["d", "Depth", b.d]] as const).map(([k, label, v]) => <Metres key={k} label={label} value={v} min={3} max={30} onChange={(m) => setSize(k, m)} />)}
             <Metres label="Ceiling" value={b.h} min={2.4} max={6} onChange={(m) => set({ h: Math.round(m * 1_000) })} />
@@ -127,9 +143,10 @@ export function Planner({ kit, first, look: firstLook, level: firstLevel, looks,
             <div><dt>Floor area</dt><dd>{facts.sqm.toFixed(0)} m²</dd></div>
             <div><dt>Seats</dt><dd>{facts.seats}</dd></div>
             <div><dt>Free floor</dt><dd>{Math.round(facts.free * 100)}%</dd></div>
-            <div><dt>Estimate before VAT</dt><dd>{moneyShort(total)}</dd></div>
+            <div><dt>Furniture and finishes</dt><dd>{moneyShort(total)}</dd></div>
           </dl>
           {budgetAed != null && budgetAed > 0 && <p className="mt-3 text-sm">{Math.round(total / budgetAed)}% of the client&apos;s budget of AED {budgetAed.toLocaleString("en-US")}.</p>}
+          <p className="mt-3 text-sm text-neutral-600">Before VAT. Building work, air conditioning, power, water and approvals come on top.</p>
           <details className="mt-4 text-sm"><summary className="font-medium">Room by room</summary><ul className="mt-2 divide-y divide-neutral-200">{facts.zones.map((z) => <li key={z.name} className="flex justify-between gap-3 py-2"><span>{z.name}</span><span className="tabular-nums text-neutral-600">{z.sqm.toFixed(1)} m²{z.seats > 0 && `, ${z.seats} ${z.seats === 1 ? "seat" : "seats"}`}</span></li>)}</ul></details>
           {used.length > 0 && (
             <details className="mt-3 text-sm"><summary className="font-medium">Materials in this look</summary>

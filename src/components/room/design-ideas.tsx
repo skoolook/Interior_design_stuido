@@ -27,7 +27,7 @@ export function DesignIdeas({ rooms, segment, leadId = "", budgetAed = null, tit
               <p className="text-neutral-600">{r.hint}</p>
               <p className="mt-2">{r.facts.seats} seats, {r.facts.zones.length} {r.facts.zones.length === 1 ? "area" : "areas"}, {r.lookLabel.toLowerCase()} at {LEVEL_LABEL[r.level].toLowerCase()} prices</p>
               <Plan data={r.data} mats={Object.fromEntries(r.mats.map((m) => [m.id, m]))} small className="my-4 h-32 text-neutral-700" />
-              <p className="mb-3 mt-auto text-xl font-semibold tabular-nums">{moneyShort(r.priceFils)}{budgetAed ? <span className="block text-sm font-normal text-neutral-600">{Math.round(r.priceFils / budgetAed)}% of the budget</span> : null}</p>
+              <p className="mb-3 mt-auto text-xl font-semibold tabular-nums">{moneyShort(r.priceFils)}{budgetAed ? <span className="block text-sm font-normal text-neutral-600">{Math.round(r.priceFils / budgetAed)}% of the budget, for furniture and finishes</span> : null}</p>
               <div className="flex flex-wrap items-center gap-2">
                 <ActionForm action={createRoom} hidden={{ scene: "empty", brief: JSON.stringify(r.brief), leadId, name: r.label, look: r.look, level: r.level }} buttons={[{ label: "Open in 3D" }]} />
                 <Link href={`/experience/plan?${new URLSearchParams({ for: segment, style: r.style, look: r.look, level: r.level, ...(leadId && { lead: leadId }) })}`} className="press rounded-full px-4 py-2.5 font-medium hover:bg-neutral-100">Change the plan</Link>

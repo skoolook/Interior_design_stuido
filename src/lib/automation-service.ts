@@ -8,6 +8,7 @@ import { addDays, dayText, money, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { notify } from "./studio-service";
+import { timeText, visitText } from "./visits";
 
 /**
  * Runs the automations. The first half reacts to something that just happened and
@@ -59,7 +60,7 @@ export async function onStage(tx: Tx, lead: Lead, to: LeadStage) {
   const r = await rulesOf(tx, studioId);
   const D = today();
   const client = await clientOf(tx, lead);
-  await finish(tx, studioId, `stage:${id}:%`, `quiet:${id}:%`, ...(to === "won" || to === "lost" ? [`opened:${id}:%`, `chase:${id}:%`] : []));
+  await finish(tx, studioId, `stage:${id}:%`, `quiet:${id}:%`, ...(to === "won" || to === "lost" ? [`opened:${id}:%`, `chase:${id}:%`, `visit:${id}`, `confirm:${id}:%`] : []));
   const stage = { key: `stage:${id}:${to}`, leadId: id, again: true };
   const sales = lead.ownerId ?? (await pick(tx, studioId, DOES.coordinate));
   if (to === "qualified" && r.book_visit.on) await make(tx, studioId, { ...stage, to: sales, title: `Book the site visit with ${client.name}`, due: addDays(D, r.book_visit.days), call: true });
@@ -67,6 +68,13 @@ export async function onStage(tx: Tx, lead: Lead, to: LeadStage) {
     await make(tx, studioId, { ...stage, to: await pick(tx, studioId, DOES.measure), title: `Measure ${lead.title}`, note: [[lead.building, lead.community].filter(Boolean).join(", "), client.phone].filter(Boolean).join(" · ") || null, due: addDays(D, r.measure.days) });
   if (to === "design" && r.layout.on) await make(tx, studioId, { ...stage, to: await pick(tx, studioId, DOES.design), title: `Prepare the layout and 3D room for ${lead.title}`, note: lead.notes, due: addDays(D, r.layout.days) });
   if (to === "lost" && r.win_back.on && lead.lostReason !== "Out of our scope") await make(tx, studioId, { ...stage, to: sales, title: `Ask ${client.name} how their project went`, note: "They said no last time. Things change.", due: addDays(D, r.win_back.days), call: true });
+}
+
+/** A visit is in the diary. It takes the place of the task to book one. */
+export async function onVisit(tx: Tx, lead: Lead, at: Date) {
+  await finish(tx, lead.studioId, `stage:${lead.id}:qualified`, `quiet:${lead.id}:%`);
+  const client = await clientOf(tx, lead);
+  await make(tx, lead.studioId, { key: `visit:${lead.id}`, again: true, to: lead.ownerId ?? (await pick(tx, lead.studioId, DOES.coordinate)), title: `Site visit with ${client.name}, ${timeText(at)}`, note: [[lead.building, lead.community].filter(Boolean).join(", "), client.phone].filter(Boolean).join(" · ") || null, due: today(at), leadId: lead.id });
 }
 
 /** A job was won, by the client's yes or by hand. Safe to call again for extra work. */
@@ -191,6 +199,11 @@ export async function sweep(studioId: string) {
         if (days >= r.quiet.days * 2) await tellOnce(tx, studioId, managers, { title: `Going cold: ${l.title}`, detail: `Nothing for ${days} days`, href: `/leads/${l.id}` });
       }
     }
+
+    if (r.confirm_visit.on)
+      for (const l of open)
+        if (l.visitAt && today(l.visitAt) === addDays(D, 1))
+          await make(tx, studioId, { key: `confirm:${l.id}:${l.visitAt.getTime()}`, to: l.ownerId ?? managers[0] ?? null, title: `Confirm tomorrow's visit with ${(await clientOf(tx, l)).name}`, note: `${visitText(l.visitAt)}. The message is ready on the lead.`, due: D, leadId: l.id });
 
     if (r.quote_late.on) {
       const due = await tx.select({ q: quotations, title: leads.title, owner: leads.ownerId }).from(quotations).innerJoin(leads, eq(leads.id, quotations.leadId)).where(and(eq(quotations.studioId, studioId), inArray(quotations.status, ["requested", "pricing"]), lte(quotations.neededOn, addDays(D, 1))));

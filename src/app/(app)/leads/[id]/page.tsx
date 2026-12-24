@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, clients, users } from "@/db/schema";
+import { activities, clients, rooms as roomRows, users } from "@/db/schema";
 import { assignLead } from "@/app/actions/leads";
 import { requireStudio } from "@/lib/auth";
-import { getLeadForUser, getStudioSettings, sellingMembers } from "@/lib/lead-data";
+import { chances, getLeadForUser, getStudioSettings, sameClient, sellingMembers } from "@/lib/lead-data";
 import {
   ACTIVITY_LABEL,
   CHANNEL_LABEL,
@@ -31,6 +31,12 @@ import { Material } from "@/components/material";
 import { actorOf } from "@/lib/procurement-data";
 import { approvalHealth } from "@/lib/approvals";
 import { listApprovals } from "@/lib/design-service";
+import { planVisit } from "@/app/actions/sales";
+import { messageRows } from "@/lib/lead-service";
+import { JOB_NAME, MESSAGE_KEYS, messageInfo, nextMessage, textsFrom, type LinkKind } from "@/lib/messages";
+import { budgetCheck, waNumber } from "@/lib/uae";
+import { visitText, visitTextAr } from "@/lib/visits";
+import { CopyLink } from "@/components/copy-link";
 import { listRooms, standards, suggestRooms } from "@/lib/room-service";
 import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
 import { EDITABLE } from "@/lib/quotes";
@@ -42,6 +48,7 @@ import { TaskForm } from "../../tasks/form";
 import { TaskList } from "../../tasks/list";
 import { ScoreBadge, Tag } from "../badges";
 import { ActivityForm, StageForm } from "./lead-forms";
+import { MessageCard } from "./message-card";
 
 export const metadata: Metadata = { title: "Lead" };
 
@@ -74,6 +81,20 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const permit = approvalHealth(permits, today());
   const quote = quotes.find((q) => q.status !== "superseded");
   const editable = canEditLead(ctx.role, ctx.user.id, lead);
+  const [[shared], own, chance, others] = await Promise.all([
+    db.select({ token: roomRows.token }).from(roomRows).where(and(eq(roomRows.leadId, lead.id), isNotNull(roomRows.sharedAt))).orderBy(desc(roomRows.updatedAt)).limit(1),
+    messageRows(ctx.studio.id),
+    chances([lead]).then((m) => m.get(lead.id)!),
+    // A salesperson is told that someone else has them, not what the other job is.
+    sameClient(db, ctx.studio.id, client, lead.id),
+  ]);
+  const open = lead.stage !== "won" && lead.stage !== "lost";
+  const now = new Date();
+  const paths: Partial<Record<LinkKind, string>> = { ...(open && { visit: `/visit/${lead.visitToken}` }), ...(quote?.status === "sent" && { quote: `/quote/${quote.token}` }), ...(shared?.token && { room: `/room/${shared.token}` }) };
+  const visit = lead.visitAt && lead.visitAt > now ? lead.visitAt : null;
+  const keys = MESSAGE_KEYS.filter((k) => { const { link } = messageInfo(k); return (!link || paths[link]) && (k !== "visit" || visit); });
+  const fits = nextMessage({ stage: lead.stage, contacted: !!lead.firstContactAt, visitAt: lead.visitAt, quote: quote?.status ?? null, quoteSentAt: quote?.sentAt ?? null, quoteOpened: !!quote?.viewedAt, followUps: todo.filter((t) => t.doneAt && t.quotationId === quote?.id && t.kind === "follow_up").length, room: !!shared?.token }, now);
+  const usual = open && lead.scope === "full_fit_out" ? budgetCheck(segment, lead.areaSqft, lead.budgetMaxAed) : null;
   const activity = (a: (typeof log)[number]) => (
                 <li key={a.id} className="flex gap-3 text-sm">
                   <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-neutral-300" />
@@ -99,7 +120,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
     hasEmail: !!client.email,
   });
   const overdue = isOverdue(lead, settings.speedToLeadMinutes);
-  const whatsapp = client.phone ? `https://wa.me/${client.phone.replace(/[^0-9]/g, "")}` : null;
+  const whatsapp = client.phone ? `https://wa.me/${waNumber(client.phone)}` : null;
 
   const details: [string, React.ReactNode][] = [
     ["Project type", PROJECT_TYPE_LABEL[lead.projectType]],
@@ -143,6 +164,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             <Tag tone="outline">{STAGE_LABEL[lead.stage]}</Tag>
             {isCashCow(lead.score, lead.budgetMaxAed) && <Tag tone="amber">Cash cow</Tag>}
             {lead.source === "partner" && <Tag tone="outline">Partner referral</Tag>}
+            {open && <Tag tone="outline">{chance.pct}% chance</Tag>}
           </div>
         </div>
         {lead.stage === "won" && can(ctx.role, "view_procurement") && (
@@ -191,6 +213,18 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                 </div>
               ))}
             </dl>
+            {usual && (
+              <p className="mt-6 rounded-2xl bg-neutral-100 p-4 text-sm">
+                <span className="font-medium">AED {usual.perFoot.toLocaleString("en-US")} a square foot. </span>
+                {usual.enough ? `Enough for a full fit-out like this, which usually costs AED ${usual.from} to ${usual.to.toLocaleString("en-US")} in the UAE.` : `Low for a full fit-out like this, which starts near AED ${usual.from} in the UAE, about AED ${usual.needsAed.toLocaleString("en-US")} here. Talk about doing less, or about the budget, before anyone measures.`}
+              </p>
+            )}
+            {others.length > 0 && (
+              <div className="mt-3 rounded-2xl bg-neutral-100 p-4 text-sm">
+                <p className="font-medium">They asked before</p>
+                <ul className="mt-1 space-y-1">{others.map((o) => <li key={o.id}>{can(ctx.role, "view_all_leads") || o.ownerId === ctx.user.id ? <Link className="underline underline-offset-4" href={`/leads/${o.id}`}>{o.title}, {STAGE_LABEL[o.stage].toLowerCase()}</Link> : "A colleague has another lead with the same phone or email. Talk to them first."}</li>)}</ul>
+              </div>
+            )}
             {lead.notes && (
               <div className="mt-6 rounded-xl bg-neutral-50 p-3 text-sm">
                 <p className="mb-1 text-xs font-medium text-neutral-500">Notes</p>
@@ -198,6 +232,11 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               </div>
             )}
           </Card>
+
+          {editable && (
+            <MessageCard key={`${fits}${lead.visitAt?.getTime()}`} leadId={lead.id} next={keys.includes(fits) ? fits : keys[0]} keys={keys} texts={textsFrom(own)} phone={waNumber(client.phone) || null} email={client.email} subject={`${ctx.studio.name}: ${lead.title}`} paths={paths}
+              values={{ client: client.name, me: ctx.user.name, studio: ctx.studio.name, project: { en: JOB_NAME.en[lead.projectType], ar: JOB_NAME.ar[lead.projectType] } }} when={visit && { en: visitText(visit), ar: visitTextAr(visit) }} />
+          )}
 
           <Card>
             <h2 className="mb-4 font-semibold">Activity</h2>
@@ -223,6 +262,23 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         </div>
 
         <div className="space-y-6">
+          {open && (
+            <Card className={visit ? "bg-neutral-900 p-5 text-sm text-white" : "p-5 text-sm"}>
+              <h2 className="font-semibold">Site visit</h2>
+              {visit ? <p className="mt-2 text-xl font-semibold tracking-tight">{visitText(visit)}</p> : <p className="mt-2 text-neutral-600">{lead.visitAt ? `The last one was ${visitText(lead.visitAt)}.` : "Not planned yet. Send the client the link and they choose a free hour."}</p>}
+              {editable && (
+                <>
+                  <div className="mt-4"><CopyLink path={paths.visit!} label="Copy the booking link" /></div>
+                  <details className="mt-4">
+                    <summary className="font-medium">{visit ? "Move it yourself" : "Plan it yourself"}</summary>
+                    <ActionForm action={planVisit} hidden={{ leadId: lead.id }} buttons={[{ label: "Save the visit", variant: "secondary" }]} className="mt-3">
+                      <div className="grid grid-cols-2 gap-3"><Field label="Day"><Input name="day" type="date" min={today()} required /></Field><Field label="Time"><Input name="time" type="time" required defaultValue="10:00" /></Field></div>
+                    </ActionForm>
+                  </details>
+                </>
+              )}
+            </Card>
+          )}
           {ctx.role !== "surveyor" && <SegmentCard leadId={lead.id} segment={segment} chosen={!!lead.segment} level={level} editable={editable} />}
           {ctx.role !== "surveyor" && (
             <Card className="p-5 text-sm">
@@ -290,6 +346,13 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                 </label>
                 <Button type="submit" variant="secondary">Reassign</Button>
               </form>
+            </Card>
+          )}
+          {open && (
+            <Card className="p-5">
+              <div className="flex items-baseline justify-between"><h2 className="font-semibold">Chance of winning</h2><span className="text-2xl font-semibold tracking-tight tabular-nums">{chance.pct}%</span></div>
+              <ul className="mt-3 space-y-1.5 text-sm">{chance.why.map((w) => <li key={w.label} className="flex justify-between gap-3"><span>{w.label}</span><span className="tabular-nums text-neutral-600">{w.points > 0 ? "+" : "−"}{Math.abs(w.points)}</span></li>)}</ul>
+              <p className="mt-3 text-xs text-neutral-600">A rule of thumb, not a promise.</p>
             </Card>
           )}
           <Card className="p-5">

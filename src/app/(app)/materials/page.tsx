@@ -31,7 +31,7 @@ export default async function MaterialsPage({ searchParams }: PageProps<"/materi
   const vendors = [...new Set(all.map((m) => m.vendor))].sort();
   return (
     <>
-      <PageHeader title="Materials" description="Laminates, veneers, stone, tiles, fabrics and paints from your vendors' catalogues. What you mark here decides what clients can pick in 3D." />
+      <PageHeader title="Materials" description="Laminates, veneers, stone, tiles, fabrics and paints from your vendors' catalogues. What you mark here decides what clients can pick in 3D." actions={<Link href="/materials/prices" className="press rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-50">UAE market prices</Link>} />
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Materials" value={String(all.length)} />
         <Stat label="Vendors" value={String(vendors.length)} />

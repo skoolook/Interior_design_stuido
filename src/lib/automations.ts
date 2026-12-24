@@ -7,6 +7,7 @@ import type { Role } from "@/db/schema";
 type Automation = { group: string; label: string; what: string; for: string; on: boolean; days?: { usual: number; label: string; max: number } };
 export const AUTOMATIONS = {
   book_visit: { group: "Winning the job", label: "Book the site visit", what: "When a lead is qualified, its salesperson gets a task to book the visit.", for: "Salesperson", on: true, days: { usual: 1, label: "Days to do it", max: 30 } },
+  confirm_visit: { group: "Winning the job", label: "Confirm tomorrow's visit", what: "The day before a site visit, its salesperson gets a task with the message ready to send. Fewer wasted trips.", for: "Salesperson", on: true },
   measure: { group: "Winning the job", label: "Measure the site", what: "When a lead reaches Site survey, a surveyor gets it, with the address and the client's number.", for: "Surveyor", on: true, days: { usual: 2, label: "Days to do it", max: 30 } },
   layout: { group: "Winning the job", label: "Prepare the layout", what: "When a lead reaches Design, a designer is asked for the plan and the 3D room.", for: "Designer", on: true, days: { usual: 3, label: "Days to do it", max: 30 } },
   quote_late: { group: "Winning the job", label: "Warn about late prices", what: "The day before a quotation is needed, whoever is pricing it, sales and the coordinator are told if it isn't ready.", for: "Estimator, sales, coordinator", on: true },
@@ -36,6 +37,7 @@ export function rulesFrom(rows: { key: string; on: boolean; days: number | null 
 /** Things that always happen, so nobody has to ask whether they do. */
 export const ALWAYS = [
   "New leads go to your salespeople in turn, scored by budget, size and timing.",
+  "Clients can book and move their own site visit, in your free hours.",
   "Quotation requests go to the estimator with the least on their desk.",
   "A price below your minimum margin goes to a manager before the client sees it.",
   "An accepted quotation sets up the job: budget, shopping list and site programme.",

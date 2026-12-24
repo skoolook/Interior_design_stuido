@@ -155,7 +155,7 @@ export function SalePanel({ room, sale, lines, parts, total, locked, change }: {
         <ul className="mt-3 max-h-72 divide-y divide-neutral-100 overflow-y-auto text-sm" tabIndex={0} aria-label="Availability">
           {needs.map((n) => (
             <li key={n.key} className="flex items-baseline justify-between gap-4 py-2">
-              <span className="min-w-0">{n.name}<span className="block text-xs text-neutral-600">Needs {n.need || "some"} {n.unit}{n.left != null && `, ${n.left} on the shelf`}{n.state === "order" && n.days ? `, about ${n.days} days` : ""}</span>{n.said && <span className="block text-xs text-neutral-600">{heard(n)}</span>}</span>
+              <span className="min-w-0">{n.name}<span className="block text-xs text-neutral-600">Needs {n.need || "some"} {n.unit}{n.left != null && `, ${n.left} on the shelf`}{n.state === "order" && n.days ? `, about ${n.days} days` : ""}</span>{n.said && <span suppressHydrationWarning className="block text-xs text-neutral-600">{heard(n)}</span>}</span>
               <span className={cx("shrink-0 font-medium", n.state === "gone" && "text-red-700", n.state === "short" && "text-amber-800", n.state === "order" && "text-neutral-600")}>{STATE[n.state]}</span>
             </li>
           ))}
