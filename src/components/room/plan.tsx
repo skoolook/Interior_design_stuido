@@ -1,4 +1,4 @@
-import { footprint, type RoomData } from "@/lib/cabinet";
+import { footprint, outline, type RoomData } from "@/lib/cabinet";
 import type { Mats } from "@/lib/materials";
 import { SAFETY } from "@/lib/shapes";
 import { cx } from "@/components/ui";
@@ -23,14 +23,16 @@ export function Plan({ data, mats, className, small, safety }: { data: RoomData;
   const marked = data.items.filter((i) => SAFETY[i.shape]);
   return (
     <svg viewBox={`${-edge} ${-edge} ${w + (small ? size * 2 : size * 6)} ${d + (small ? size * 2 : size * 6)}`} className={cx("w-full", className)} role={small ? undefined : "img"} aria-hidden={small} aria-label={small ? undefined : `${safety ? "Fire safety plan" : "Floor plan"}, ${w} by ${d} mm`}>
-      <rect width={w} height={d} fill="none" stroke="currentColor" strokeWidth={size * (small ? 0.5 : 0.25)} />
+      <polygon points={outline(data.room).map((p) => p.join()).join(" ")} fill={small ? "#fff" : "none"} stroke="currentColor" strokeWidth={size * (small ? 0.5 : 0.25)} />
       {!small && <Dim x1={0} y1={-size * 1.8} x2={w} y2={-size * 1.8} text={String(w)} size={size} />}
       {!small && <Dim x1={-size * 1.8} y1={d} x2={-size * 1.8} y2={0} text={String(d)} size={size} />}
       <g opacity={safety ? 0.35 : 1}>
         {data.items.filter((i) => !SAFETY[i.shape]).map((i) => <g key={i.id} transform={`translate(${i.x} ${i.z}) rotate(${-i.turn})`}><rect x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} rx={30} fill={colour(i.finish)} fillOpacity={0.35} stroke="currentColor" strokeWidth={size * (small ? 0.18 : 0.08)} strokeDasharray={i.y > 0 ? `${size * 0.4}` : undefined} /></g>)}
+        {data.partitions?.map((p) => <polyline key={p.id} points={p.path.map((q) => q.join()).join(" ")} fill="none" stroke={p.door ? "#b08a4a" : p.kind === "glass" ? "#5b93ad" : p.kind === "slats" ? "#8a5a3c" : "currentColor"} strokeWidth={p.door ? 40 : 100} strokeDasharray={p.kind === "slats" && !p.door ? "120 60" : undefined} />)}
         {data.units.map((u) => { const f = footprint(u, data.room); return <rect key={u.id} x={f.x[0]} y={f.z[0]} width={f.x[1] - f.x[0]} height={f.z[1] - f.z[0]} fill={colour(u.finish)} fillOpacity={0.75} stroke="currentColor" strokeWidth={size * (small ? 0.18 : 0.1)} strokeDasharray={u.kind === "wall" ? `${size * 0.4}` : undefined} />; })}
       </g>
-      {!small && marked.map((i) => {
+      {!small && !safety && data.zones?.map((z) => <text key={z.name} x={z.x + z.w / 2} y={z.z + z.d / 2} fontSize={size * 0.95} fontWeight={600} textAnchor="middle" fill="currentColor" stroke="#fff" strokeWidth={size * 0.25} paintOrder="stroke"><tspan>{z.name}</tspan><tspan x={z.x + z.w / 2} dy={size * 1.1} fontWeight={400} fontSize={size * 0.8}>{z.kind === "main" ? "" : `${((z.w * z.d) / 1e6).toFixed(1)} m²`}</tspan></text>)}
+      {!small && (safety || !data.zones) && marked.map((i) => {
         const r = size * (safety ? 1.05 : 0.6);
         // Kept inside the walls, so marks on a wall can be read.
         const [x, y] = [Math.min(w - r, Math.max(r, i.x)), Math.min(d - r, Math.max(r, i.z))];

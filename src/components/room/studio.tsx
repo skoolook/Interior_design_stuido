@@ -12,6 +12,7 @@ import { moneyShort } from "@/lib/procurement";
 import type { RoomView, Showcase } from "@/lib/room-service";
 import { LEVELS, LEVEL_LABEL, levelsOf, replaceItem, type Alt, type Alts, type Level } from "@/lib/levels";
 import type { Part, Parts } from "@/lib/parts";
+import { planFacts } from "@/lib/planner";
 import { SHAPES, extrasOf, type Extra } from "@/lib/shapes";
 import { Alert, Button, cx } from "@/components/ui";
 import { Picture } from "@/app/(app)/catalogue/picture";
@@ -46,7 +47,7 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
   const [added, setAdded] = useState<Record<string, Goods>>({});
   const [past, setPast] = useState<RoomData[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
-  const [look, setLook] = useState({ open: false, apart: false, evening: false });
+  const [look, setLook] = useState({ open: false, apart: false, evening: false, tall: false });
   const [tab, setTab] = useState<"add" | "looks" | "surfaces" | "list">("add");
   const engine = useRef<RoomEngine | null>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -78,6 +79,7 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
   // Laying out sheets is the slow part, so dragging doesn't wait for it.
   const settled = useDeferredValue(data);
   const priced = useMemo(() => priceRoom(settled, mats, rates, prices), [settled, mats, rates, prices]);
+  const facts = useMemo(() => planFacts(settled), [settled]);
   const issues = useMemo(() => problems(settled), [settled]);
   const gone = useMemo(() => [...usedMaterials(settled)].map((id) => mats[id]).filter((m) => m?.status === "unavailable"), [settled, mats]);
 
@@ -195,6 +197,7 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
           <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-2 text-sm">
             <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">
               <Chip on={look.evening} onClick={() => setLook({ ...look, evening: !look.evening })}>Evening</Chip>
+              {!!data.partitions?.length && <Chip on={look.tall} onClick={() => setLook({ ...look, tall: !look.tall })}>Full walls</Chip>}
               {data.units.length > 0 && <Chip on={look.open} onClick={() => setLook({ ...look, open: !look.open })}>Open doors</Chip>}
               {data.units.length > 0 && !token && <Chip on={look.apart} onClick={() => setLook({ ...look, apart: !look.apart })}>Take apart</Chip>}
               <Chip onClick={() => download(engine.current?.picture(), `${name}.jpg`)}>Save picture</Chip>
@@ -271,6 +274,11 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
         </aside>
       </div>
 
+      {!!data.zones?.length && (
+        <p className="mt-4 text-sm text-neutral-700">
+          {facts.sqm.toFixed(0)} m², {facts.seats} seats. {facts.zones.map((z) => `${z.name} ${z.sqm.toFixed(0)} m²`).join(", ")}.{save && <> <a href={`/experience/plan?room=${save.id}`} className="font-medium underline underline-offset-4">Plan it again</a> with other rooms or sizes.</>}
+        </p>
+      )}
       {gone.map((m) => (
         <div key={m.id} role="alert" className="mt-4 flex flex-wrap items-center gap-3 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <span className="flex-1"><strong>{m.name}</strong> ({m.vendor} {m.code}) is not available right now.{!locked && " Closest you can have:"}</span>
@@ -536,7 +544,7 @@ function Surfaces({ data, mats, change, locked, client, tools }: { tools: PartTo
         <>
           {data.units.length > 0 && <MaterialPicker label="Inside the cabinets" surface="cabinet" mats={mats} value={data.carcass} onPick={(carcass) => change({ ...data, carcass })} locked={locked} extra="White board" />}
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" disabled={locked} checked={data.priceFinishes} onChange={(e) => change({ ...data, priceFinishes: e.target.checked })} /> Include floor, walls and ceiling in the price</label>
-          <div className="grid grid-cols-3 gap-2">
+          <div className={cx("grid grid-cols-3 gap-2", !!data.partitions?.length && "hidden")}>
             <Size label="Room width" value={data.room.w} min={1_500} max={30_000} set={(w) => room({ w })} locked={locked} />
             <Size label="Room depth" value={data.room.d} min={1_500} max={30_000} set={(d) => room({ d })} locked={locked} />
             <Size label="Height" value={data.room.h} min={2_000} max={6_000} set={(h) => room({ h })} locked={locked} />

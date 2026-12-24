@@ -11,9 +11,12 @@ import { byDepartment } from "@/lib/departments";
 import { can } from "@/lib/roles";
 import { SEGMENTS, SEGMENT_KEYS, segmentInfo } from "@/lib/segments";
 import { StandardPicks } from "@/components/standard-picks";
-import { browseProducts, buildScene, categories, listMaterials, listRooms, standards } from "@/lib/room-service";
+import { browseProducts, buildScene, categories, listMaterials, listRooms, materialUse, standards, suggestRooms } from "@/lib/room-service";
 import { designLeads, sceneProducts } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
+import { KIND_LABEL, availabilityText } from "@/lib/materials";
+import { DesignIdeas } from "@/components/room/design-ideas";
+import { swatch } from "@/components/room/swatch";
 import { ScenePicture } from "@/components/room/scene-picture";
 import { Button, Card, Field, Input, PageHeader, Select, cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
@@ -34,13 +37,16 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
   const byPrice = one("sort") === "price";
   const looking = !!(q || category || min || max || stocked);
   const who = SEGMENT_KEYS.find((k) => k === one("for"));
-  const [cats, rooms, leads, found, mats, items, picks] = await Promise.all([
+  const [cats, rooms, leads, found, mats, items, picks, layouts, popular] = await Promise.all([
     categories(ctx.studio.id), looking ? [] : listRooms(actorOf(ctx)), looking ? [] : designLeads(ctx), looking ? browseProducts(ctx.studio.id, { q, category, page, minFils: min * 100, maxFils: max * 100, stocked, byPrice }) : { rows: [], more: false },
     looking ? [] : listMaterials(ctx.studio.id), looking ? [] : sceneProducts(ctx.studio.id),
     looking ? (page === 1 && category && !q ? standards(ctx.studio.id, [category]) : []) : who ? standards(ctx.studio.id, segmentInfo(who).categories) : [],
+    looking || !who ? [] : suggestRooms(ctx.studio.id, who, segmentInfo(who).level), looking || !who ? null : materialUse(ctx.studio.id),
   ]);
-  // Rooms that suit the chosen customer come first.
-  const scenes = [...new Set([...(who ? segmentInfo(who).rooms : []), ...(Object.keys(SCENES) as SceneKey[])])];
+  // Only what suits the chosen customer. A restaurant owner has no use for an office.
+  const scenes: SceneKey[] = who ? [...segmentInfo(who).rooms, "empty"] : (Object.keys(SCENES) as SceneKey[]);
+  // Finishes from these layouts that can be had now, the ones this studio uses most first.
+  const suited = [...new Map(layouts.flatMap((l) => l.mats).map((m) => [m.id, m])).values()].filter((m) => m.status !== "unavailable").sort((a, b) => (popular?.get(b.id) ?? 0) - (popular?.get(a.id) ?? 0) || (b.left ?? 0) - (a.left ?? 0)).slice(0, 18);
   const departments = byDepartment(cats);
   const total = cats.reduce((s, c) => s + c.count, 0);
   const link = (n: number) => `/experience?${new URLSearchParams({ ...(q && { q }), ...(category && { category }), ...(min && { min: String(min) }), ...(max && { max: String(max) }), ...(stocked && { stock: "1" }), ...(byPrice && { sort: "price" }), page: String(n) })}`;
@@ -102,13 +108,28 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
                   <p><span className="block text-neutral-600">Ask them</span><span className="font-medium">{segmentInfo(who).ask}</span></p>
                   <p><span className="block text-neutral-600">Services to offer</span>{segmentInfo(who).services.map((s, n) => <span key={s}>{n > 0 && ", "}<Link className={linkClass} href={`/experience/services?${new URLSearchParams({ q: s })}`}>{s}</Link></span>)}</p>
                 </Card>
+                <DesignIdeas rooms={layouts} segment={who} leadId={leads.some((l) => l.id === leadId) ? leadId : ""} title={`Furnished layouts: ${SEGMENTS[who].label.toLowerCase()}`} />
+                {suited.length > 0 && (
+                  <section aria-labelledby="suited" className="my-10">
+                    <h2 id="suited" className="text-2xl font-semibold tracking-tight">Materials that suit them</h2>
+                    <p className="mb-4 mt-1 text-neutral-600">From the layouts above, the ones you use most first. All can be had now.</p>
+                    <ul className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">
+                      {suited.map((m) => <li key={m.id} className="overflow-hidden rounded-2xl border border-black/5 bg-white shadow-card"><span aria-hidden className="block h-20" style={swatch(m)} /><span className="block p-3 text-sm"><span className="line-clamp-2 font-medium leading-snug">{m.name}</span><span className="mt-1 block text-neutral-600">{KIND_LABEL[m.kind]}, {availabilityText(m).toLowerCase()}</span>{(popular?.get(m.id) ?? 0) > 0 && <span className="block text-neutral-600">Used in {popular!.get(m.id)} {popular!.get(m.id) === 1 ? "room" : "rooms"}</span>}</span></li>)}
+                    </ul>
+                  </section>
+                )}
                 <StandardPicks rows={picks} level={segmentInfo(who).level} />
               </div>
             )}
+            <Link href={`/experience/plan${who || leadId ? `?${new URLSearchParams({ ...(who && { for: who }), ...(leadId && { lead: leadId }) })}` : ""}`} className="lift mt-8 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-neutral-900 p-6 text-white sm:p-8">
+              <span><span className="block text-2xl font-semibold tracking-tight">Plan a whole space</span><span className="mt-1 block max-w-xl text-neutral-300">Give the size, the shape, the rooms and the partitions. The layout draws and furnishes itself.</span></span>
+              <span className="rounded-full bg-white px-5 py-2.5 text-sm font-medium text-neutral-900">Start planning</span>
+            </Link>
           </section>
 
           <section aria-labelledby="start" className="mb-12">
-            <h2 id="start" className="mb-4 text-2xl font-semibold tracking-tight">Start a room</h2>
+            <h2 id="start" className="mb-1 text-2xl font-semibold tracking-tight">Start with one room</h2>
+            <p className="mb-4 text-neutral-600">{who ? `Rooms for a ${SEGMENTS[who].label.toLowerCase()}.` : "Choose who it is for above to see only what suits them."}</p>
             <ActionForm action={createRoom} buttons={[{ label: "Open the room" }]}>
               <fieldset>
                 <legend className="sr-only">Starting point</legend>

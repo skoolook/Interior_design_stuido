@@ -5,6 +5,7 @@
  * Sizes are millimetres. No database and no browser, so it can be unit-tested.
  */
 import { bagKg, groutKg, tilingOf, type Tiling } from "./parts";
+import type { Brief } from "./planner";
 import { SHAPES, type Extra } from "./shapes";
 import { needsCore, type Mat, type Mats } from "./materials";
 
@@ -58,8 +59,27 @@ export type Item = {
   /** Cushions, accents and legs with a finish of their own. */
   extras?: Partial<Record<Extra, Finish | null>>;
 };
+/** The part of a rectangle that isn't there: one front corner, square or rounded. */
+export type Corner = { side: "left" | "right"; w: number; d: number; round: boolean };
+/** A wall inside the space, as the line it follows. A door is an opening with its own leaf. */
+export type Partition = {
+  id: string;
+  kind: "solid" | "glass" | "slats";
+  door: boolean;
+  path: [x: number, z: number][];
+  productId: string | null;
+  name: string;
+  /** The size it is sold in, to work out how many to buy. */
+  piece: { w: number; h: number };
+};
+export type Zone = { name: string; kind: string; x: number; z: number; w: number; d: number };
 export type RoomData = {
-  room: { w: number; d: number; h: number };
+  room: { w: number; d: number; h: number; cut?: Corner };
+  /** Only in spaces made by the planner. */
+  partitions?: Partition[];
+  zones?: Zone[];
+  /** The answers the plan was made from, so it can be planned again. */
+  brief?: Brief;
   floor: Finish | null;
   walls: Finish | null;
   /** Rooms made before ceilings could be chosen don't have it. */
@@ -266,7 +286,35 @@ export function footprint(u: Unit, room: RoomData["room"]) {
   if (u.wall === "right") return { x: [room.w - u.d, room.w], y: [p.y, p.y + u.h], z: [u.x, u.x + u.w] };
   return { x: [u.x, u.x + u.w], y: [p.y, p.y + u.h], z: [p.z, p.z + u.d] };
 }
-export const wallLength = (wall: Wall, room: RoomData["room"]) => (wall === "left" || wall === "right" ? room.d : room.w);
+export const wallLength = (wall: Wall, room: RoomData["room"]) => (wall === "left" || wall === "right" ? room.d - (room.cut?.side === wall ? room.cut.d : 0) : room.w);
+
+/** The corners of the floor, clockwise from the back left. A rounded corner becomes many short walls. */
+export function outline({ w, d, cut }: RoomData["room"]): [number, number][] {
+  if (!cut) return [[0, 0], [w, 0], [w, d], [0, d]];
+  const steps = 14;
+  // From the side wall round to the front, seen from the right. Mirrored for the left.
+  const bend: [number, number][] = cut.round
+    ? Array.from({ length: steps + 1 }, (_, n) => { const a = ((n / steps) * Math.PI) / 2; return [w - cut.w + cut.w * Math.cos(a), d - cut.d + cut.d * Math.sin(a)]; })
+    : [[w, d - cut.d], [w - cut.w, d - cut.d], [w - cut.w, d]];
+  if (cut.side === "right") return [[0, 0], [w, 0], ...bend, [0, d]];
+  return [[0, 0], [w, 0], [w, d], ...bend.map(([x, z]): [number, number] => [w - x, z]).reverse()];
+}
+export function insideRoom({ w, d, cut }: RoomData["room"], x: number, z: number) {
+  if (x < -1 || z < -1 || x > w + 1 || z > d + 1) return false;
+  if (!cut) return true;
+  const u = (cut.side === "right" ? x : w - x) - (w - cut.w);
+  const v = z - (d - cut.d);
+  if (u <= 1 || v <= 1) return true;
+  return cut.round && (u / cut.w) ** 2 + (v / cut.d) ** 2 <= 1.001;
+}
+const edges = (p: [number, number][]) => p.map((a, n) => [a, p[(n + 1) % p.length]] as const);
+/** Square metres of floor. */
+export const roomArea = (r: RoomData["room"]) => Math.abs(edges(outline(r)).reduce((s, [a, b]) => s + a[0] * b[1] - b[0] * a[1], 0)) / 2e6;
+/** Metres of outer wall. */
+export const roomAround = (r: RoomData["room"]) => edges(outline(r)).reduce((s, [a, b]) => s + Math.hypot(a[0] - b[0], a[1] - b[1]), 0) / 1_000;
+export const pathLength = (p: [number, number][]) => p.slice(1).reduce((s, b, n) => s + Math.hypot(b[0] - p[n][0], b[1] - p[n][1]), 0);
+/** Square metres of wall to paint: the outer walls and both sides of solid partitions. */
+export const wallArea = (d: RoomData) => (roomAround(d.room) * d.room.h) / 1_000 + (d.partitions ?? []).filter((p) => p.kind === "solid" && !p.door).reduce((s, p) => s + (2 * pathLength(p.path) * d.room.h) / 1e6, 0);
 
 /** The first free place along a wall that fits, or the end of the row. */
 export function freeX(d: RoomData, u: Unit): number {
@@ -481,9 +529,9 @@ export function priceRoom(d: RoomData, mats: Mats, r: MakingRates, products: Rec
   };
   finish("worktop", "Worktop", d.worktop, worktops(d).reduce((s, t) => s + t.w * t.d, 0) / 1e6);
   if (d.priceFinishes) {
-    finish("floor", "Floor", d.floor, (d.room.w * d.room.d) / 1e6);
-    finish("ceiling", "Ceiling", d.ceiling ?? null, (d.room.w * d.room.d) / 1e6);
-    finish("walls", "Walls", d.walls, (2 * (d.room.w + d.room.d) * d.room.h) / 1e6);
+    finish("floor", "Floor", d.floor, roomArea(d.room));
+    finish("ceiling", "Ceiling", d.ceiling ?? null, roomArea(d.room));
+    finish("walls", "Walls", d.walls, wallArea(d));
   }
   const hardware = made.reduce(
     (t, { hardware: h }) => ({ hinge: t.hinge + h.hinge, runner: t.runner + h.runner, handle: t.handle + h.handle, leg: t.leg + h.leg, rail: t.rail + h.rail, pin: t.pin + h.pin }),
@@ -494,11 +542,17 @@ export function priceRoom(d: RoomData, mats: Mats, r: MakingRates, products: Rec
     if (p && quantity > 0) lines.push({ key: `part:${key}`, name: p.name ?? name, spec, kind: "item", productId: id!, unit: p.unit ?? "pcs", quantity, costFils: p.costFils, priceFils: p.priceFils });
   };
   part("handle", d.parts?.handle, "Handles", hardware.handle);
-  const around = Math.ceil((2 * (d.room.w + d.room.d)) / 1000);
+  const around = Math.ceil(roomAround(d.room));
   part("skirting", d.parts?.skirting, "Skirting", around);
   part("cornice", d.parts?.cornice, "Cornice", around);
+  for (const [id, list] of Map.groupBy(d.partitions ?? [], (p) => p.productId)) {
+    const [{ door, name, piece }] = list;
+    const run = list.reduce((s, p) => s + pathLength(p.path), 0);
+    // Panels are cut to height, and offcuts in length go into the next wall.
+    part(`wall:${id}`, id, name, door ? list.length : Math.ceil((run / piece.w) * Math.max(1, d.room.h / piece.h) - 0.05), door ? "" : `For ${round2(run / 1000)} m of partition`);
+  }
   if (d.priceFinishes) {
-    const areas = { floor: (d.room.w * d.room.d) / 1e6, walls: (2 * (d.room.w + d.room.d) * d.room.h) / 1e6 };
+    const areas = { floor: roomArea(d.room), walls: wallArea(d) };
     const kg = new Map<string, { kg: number; where: string[] }>();
     for (const where of ["floor", "walls"] as const) {
       const t = tilingOf(d, where, mats);
@@ -530,9 +584,9 @@ export function surfaceAreas(d: RoomData): Record<Finish, number> {
   const add = (id: Finish | null | undefined, sqm: number) => {
     if (id) out[id] = round2((out[id] ?? 0) + sqm);
   };
-  add(d.floor, (d.room.w * d.room.d) / 1e6);
-  add(d.ceiling, (d.room.w * d.room.d) / 1e6);
-  add(d.walls, (2 * (d.room.w + d.room.d) * d.room.h) / 1e6);
+  add(d.floor, roomArea(d.room));
+  add(d.ceiling, roomArea(d.room));
+  add(d.walls, wallArea(d));
   add(d.worktop, worktops(d).reduce((s, t) => s + t.w * t.d, 0) / 1e6);
   return out;
 }
@@ -544,7 +598,7 @@ export function swapMaterial(d: RoomData, from: Finish, to: Finish): RoomData {
   return { ...d, floor: s(d.floor), walls: s(d.walls), ceiling: s(d.ceiling ?? null), carcass: s(d.carcass), worktop: s(d.worktop), units: d.units.map((u) => ({ ...u, finish: s(u.finish) })), items: d.items.map((i) => ({ ...i, finish: s(i.finish), ...(i.extras && { extras: Object.fromEntries(Object.entries(i.extras).map(([k, v]) => [k, s(v ?? null)])) }) })) };
 }
 /** Every product the room uses, furniture and parts. */
-export const usedProducts = (d: RoomData) => [...new Set([...d.items.map((i) => i.productId), d.parts?.handle, d.parts?.skirting, d.parts?.cornice, d.tiling?.floor?.grout, d.tiling?.walls?.grout].filter((x): x is string => !!x))];
+export const usedProducts = (d: RoomData) => [...new Set([...d.items.map((i) => i.productId), ...(d.partitions ?? []).map((p) => p.productId), d.parts?.handle, d.parts?.skirting, d.parts?.cornice, d.tiling?.floor?.grout, d.tiling?.walls?.grout].filter((x): x is string => !!x))];
 
 // Files for the workshop --------------------------------------------------------
 
@@ -595,5 +649,7 @@ export function keepInside(i: Item, room: RoomData["room"]) {
   const a = (i.turn * Math.PI) / 180;
   const half = (p: number, q: number) => (Math.abs(p * Math.cos(a)) + Math.abs(q * Math.sin(a))) / 2;
   const clamp = (v: number, r: number, max: number) => Math.round(r * 2 > max ? max / 2 : Math.min(max - r, Math.max(r, v)));
-  return { x: clamp(i.x, half(i.w, i.d), room.w), z: clamp(i.z, half(i.d, i.w), room.d) };
+  const at = { x: clamp(i.x, half(i.w, i.d), room.w), z: clamp(i.z, half(i.d, i.w), room.d) };
+  // Out of the missing corner, back towards the room.
+  return room.cut && !insideRoom(room, at.x, at.z) ? { x: at.x, z: clamp(at.z, half(i.d, i.w), room.d - room.cut.d) } : at;
 }

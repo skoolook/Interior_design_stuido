@@ -3,7 +3,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { WORKTOP_THICKNESS, buildUnit, place, worktops, type Item, type Panel, type RoomData, type Unit } from "@/lib/cabinet";
+import { WORKTOP_THICKNESS, buildUnit, outline, place, worktops, type Item, type Partition, type Panel, type RoomData, type Unit } from "@/lib/cabinet";
 import type { Mat, Mats, Pattern } from "@/lib/materials";
 import { handleStyle, tilingOf, type Part, type Parts, type Tiling } from "@/lib/parts";
 import { SHAPES, legSlots, type Slot } from "@/lib/shapes";
@@ -11,7 +11,7 @@ import { SHAPES, legSlots, type Slot } from "@/lib/shapes";
 /** Draws a room. Sizes come in millimetres and are drawn in metres. It only paints when something changed. */
 
 export type ViewName = "corner" | "front" | "top" | "inside";
-type Options = { selected: string | null; open: boolean; apart: boolean; evening: boolean };
+type Options = { selected: string | null; open: boolean; apart: boolean; evening: boolean; /** Full-height partitions. Otherwise they are cut low, to look into every room. */ tall?: boolean };
 type Moving = { object: THREE.Object3D; apply: (open: number, apart: number) => void };
 type Entry = { key: string; group: THREE.Group; moving: Moving[]; size: [number, number, number] };
 
@@ -216,6 +216,9 @@ export class RoomEngine {
   private shellKey = "";
   private tops = new THREE.Group();
   private topsKey = "";
+  private inner = new THREE.Group();
+  private innerKey = "";
+  private standing = false;
   private things = new Map<string, Entry>();
   private outline: THREE.LineSegments;
   private textures = new Map<string, THREE.Texture>();
@@ -244,7 +247,7 @@ export class RoomEngine {
     this.sun.shadow.normalBias = 0.02;
     this.outline = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: "#0a84ff", depthTest: false, transparent: true }));
     this.outline.renderOrder = 9;
-    this.scene.add(this.sun, this.sun.target, this.sky, this.lamps, this.shell, this.tops, this.outline);
+    this.scene.add(this.sun, this.sun.target, this.sky, this.lamps, this.shell, this.tops, this.inner, this.outline);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = !this.still;
     this.controls.maxPolarAngle = Math.PI / 2 - 0.02;
@@ -348,9 +351,11 @@ export class RoomEngine {
     return m;
   }
 
+  private again = () => {};
   /** Redraws whatever is different. Unchanged furniture is kept and only moved. */
   update(data: RoomData, mats: Mats, options: Options, parts: Parts = {}) {
     const first = !this.data;
+    this.again = () => this.update(data, mats, options, parts);
     this.data = data;
     this.options = options;
     const { w, d, h } = data.room;
@@ -376,29 +381,49 @@ export class RoomEngine {
         mesh.receiveShadow = shadow;
         this.shell.add(mesh);
       };
+      const corners = outline(data.room);
+      const flat = (m: THREE.Material, y: number, up: boolean) => {
+        const g = new THREE.ShapeGeometry(new THREE.Shape(corners.map(([x, z]) => new THREE.Vector2(x * M, (up ? -z : z) * M))));
+        const uv = g.getAttribute("uv");
+        for (let i = 0; i < uv.count; i++) uv.setXY(i, uv.getX(i) / REPEAT, uv.getY(i) / REPEAT);
+        const mesh = new THREE.Mesh(g, m);
+        mesh.position.y = y * M;
+        mesh.rotation.x = up ? -Math.PI / 2 : Math.PI / 2;
+        mesh.receiveShadow = up;
+        this.shell.add(mesh);
+      };
+      flat(floor, 0, true);
+      flat(this.of(data.ceiling ? mats[data.ceiling] : undefined, "#fbfaf8"), h, false);
       // Walls are one-sided, so the ones between you and the room can't be seen.
-      plane(w, d, floor, [w / 2, 0, d / 2], [-Math.PI / 2, 0, 0]);
-      plane(w, h, wall, [w / 2, h / 2, 0], [0, 0, 0]);
-      plane(d, h, wall, [0, h / 2, d / 2], [0, Math.PI / 2, 0]);
-      plane(d, h, wall, [w, h / 2, d / 2], [0, -Math.PI / 2, 0]);
-      plane(w, h, wall, [w / 2, h / 2, d], [0, Math.PI, 0]);
-      plane(w, d, this.of(data.ceiling ? mats[data.ceiling] : undefined, "#fbfaf8"), [w / 2, h, d / 2], [Math.PI / 2, 0, 0], false);
-      // Skirting and cornice: a thin strip on the room side of each wall. The strips of the near walls would hide the room, so only their inside shows.
-      for (const [id, top] of [[data.parts?.skirting, false], [data.parts?.cornice, true]] as const) {
-        const p = id ? parts[id] : undefined;
-        if (!p) continue;
-        const [m, tall, y] = [this.partLook(p), Math.min(300, p.h), top ? h - Math.min(300, p.h) / 2 : Math.min(300, p.h) / 2];
-        const out = top ? Math.min(300, p.h) : 15;
-        plane(w, tall, m, [w / 2, y, top ? out / 2 : out], [0, 0, 0]);
-        plane(d, tall, m, [top ? out / 2 : out, y, d / 2], [0, Math.PI / 2, 0]);
-        plane(d, tall, m, [w - (top ? out / 2 : out), y, d / 2], [0, -Math.PI / 2, 0]);
-        plane(w, tall, m, [w / 2, y, d - (top ? out / 2 : out)], [0, Math.PI, 0]);
-      }
+      corners.forEach((p, n) => {
+        const q = corners[(n + 1) % corners.length];
+        const run = Math.hypot(q[0] - p[0], q[1] - p[1]);
+        if (run < 1) return;
+        const inward = [-(q[1] - p[1]) / run, (q[0] - p[0]) / run];
+        const side = (tall: number, m: THREE.Material, y: number, out: number) => plane(run, tall, m, [(p[0] + q[0]) / 2 + inward[0] * out, y, (p[1] + q[1]) / 2 + inward[1] * out], [0, Math.atan2(inward[0], inward[1]), 0]);
+        side(h, wall, h / 2, 0);
+        // Skirting and cornice: a thin strip on the room side of each wall.
+        for (const [id, top] of [[data.parts?.skirting, false], [data.parts?.cornice, true]] as const) {
+          const part = id ? parts[id] : undefined;
+          if (!part) continue;
+          const tall = Math.min(300, part.h);
+          side(tall, this.partLook(part), top ? h - tall / 2 : tall / 2, top ? tall / 2 : 15);
+        }
+      });
       const far = Math.max(w, d, h) * M;
       this.sun.position.set(w * M * 0.85, h * M + far * 0.9, d * M + far * 0.75);
       this.sun.target.position.set((w * M) / 2, 0, (d * M) / 2);
       Object.assign(this.sun.shadow.camera, { left: -far, right: far, top: far, bottom: -far, near: 0.1, far: far * 4 });
       this.sun.shadow.camera.updateProjectionMatrix();
+    }
+
+    const full = !!options.tall || this.standing;
+    const inner = JSON.stringify([data.partitions, h, full, data.walls && mats[data.walls]]);
+    if (inner !== this.innerKey) {
+      this.innerKey = inner;
+      this.clear(this.inner);
+      const face = this.of(data.walls ? mats[data.walls] : undefined, "#f2efe9");
+      for (const p of data.partitions ?? []) this.partition(p, full ? h : 1_150, h, face);
     }
 
     const seen = new Set<string>();
@@ -457,7 +482,7 @@ export class RoomEngine {
   async model(): Promise<Blob> {
     const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
     const all = new THREE.Group();
-    for (const g of [this.shell, this.tops, ...[...this.things.values()].map((t) => t.group)]) all.add(g.clone(true));
+    for (const g of [this.shell, this.inner, this.tops, ...[...this.things.values()].map((t) => t.group)]) all.add(g.clone(true));
     const out = await new GLTFExporter().parseAsync(all, { binary: true, maxTextureSize: 1024 });
     return new Blob([out as ArrayBuffer], { type: "model/gltf-binary" });
   }
@@ -499,6 +524,46 @@ export class RoomEngine {
     const mesh = new THREE.Mesh(g, m);
     mesh.castShadow = mesh.receiveShadow = true;
     return mesh;
+  }
+
+  /** One inner wall, along its line. `tall` is how much of it to show. */
+  private partition(p: Partition, tall: number, h: number, paint: THREE.Material) {
+    const dark = this.surface("frame", "#232326", "plain", null, 0.4, 0.5);
+    const wood = this.surface("inner-door", "#a67c52", "wood", null, 0.55, 0);
+    const box = (run: number, high: number, thick: number, m: THREE.Material, x: number, y: number, z: number, turn: number, shadow = true) => {
+      const mesh = this.mesh(mapUv(new THREE.BoxGeometry(run * M, high * M, thick * M), 1), m);
+      mesh.castShadow = shadow;
+      mesh.position.set(x * M, (y + high / 2) * M, z * M);
+      mesh.rotation.y = turn;
+      this.inner.add(mesh);
+    };
+    p.path.slice(1).forEach((b, n) => {
+      const a = p.path[n];
+      const run = Math.hypot(b[0] - a[0], b[1] - a[1]);
+      if (run < 1) return;
+      const turn = Math.atan2(-(b[1] - a[1]), b[0] - a[0]);
+      const [x, z] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+      if (p.door) {
+        const top = Math.min(tall, 2_100);
+        // The leaf stands open, so the way through is clear to see.
+        const open = turn - 1.15;
+        box(run, top, 40, wood, a[0] + (Math.cos(open) * run) / 2, 0, a[1] - (Math.sin(open) * run) / 2, open);
+        if (tall > 2_100) box(run, tall - 2_100, 100, paint, x, 2_100, z, turn);
+        return;
+      }
+      // A little longer than its line, so curved pieces and corners close.
+      if (p.kind === "solid") return box(run + 60, tall, 100, paint, x, 0, z, turn);
+      if (p.kind === "glass") {
+        box(run, tall, 12, this.slot("glass", dark, "#fff"), x, 0, z, turn, false);
+        box(run, 60, 50, dark, x, 0, z, turn);
+        if (tall === h) box(run, 60, 50, dark, x, h - 60, z, turn);
+        if (p.path.length < 5) for (let u = 0; u <= Math.round(run / 1_000); u++) { const k = u / Math.max(1, Math.round(run / 1_000)) - 0.5; box(40, tall, 50, dark, x + Math.cos(turn) * run * k, 0, z - Math.sin(turn) * run * k, turn); }
+        return;
+      }
+      const slats = Math.max(1, Math.round(run / 130));
+      for (let u = 0; u < slats; u++) { const k = (u + 0.5) / slats - 0.5; box(45, tall, 70, wood, x + Math.cos(turn) * run * k, 0, z - Math.sin(turn) * run * k, turn); }
+      for (const y of [0, tall * 0.5, tall - 60]) box(run + 40, 60, 60, wood, x, y, z, turn);
+    });
   }
 
   private cabinet(u: Unit, data: RoomData, mats: Mats, handle?: Part) {
@@ -572,6 +637,11 @@ export class RoomEngine {
   }
 
   view(name: ViewName) {
+    // From inside, partitions stand at their full height.
+    if (this.standing !== (name === "inside")) {
+      this.standing = name === "inside";
+      if (this.data.partitions?.length) this.again();
+    }
     const { w, d, h } = this.data.room;
     const [W, D, H] = [w * M, d * M, h * M];
     const c = this.controls;
@@ -582,8 +652,10 @@ export class RoomEngine {
     c.minDistance = name === "inside" ? 0 : 1;
     c.maxDistance = reach(Math.max(W, D, H)) * 4;
     if (name === "inside") {
-      this.camera.position.set(W / 2, 1.6, D - 0.35);
-      c.target.set(W / 2, 1.55, D - 0.55);
+      const door = this.data.brief?.entrance;
+      const x = door === "left" ? 1.2 + (this.data.room.cut?.side === "left" ? this.data.room.cut.w * M : 0) : door === "right" ? W - 1.2 - (this.data.room.cut?.side === "right" ? this.data.room.cut.w * M : 0) : W / 2;
+      this.camera.position.set(x, 1.6, D - 0.35);
+      c.target.set(x + (W / 2 - x) * 0.05, 1.55, D - 0.55);
     } else if (name === "top") {
       this.camera.position.set(W / 2, H + reach(Math.max(D * 1.15, (W * 1.1) / Math.max(1, this.camera.aspect))), D / 2 + 0.01);
       c.target.set(W / 2, 0, D / 2);

@@ -5,7 +5,8 @@ import { leads, materials, photos, products, quotationLines, quotations, rooms, 
 import { DEFAULT_RATES, freeX, newItem, newUnit, priceRoom, sellingRates, usedMaterials, usedProducts, type Goods, type MakingRates, type RoomData } from "./cabinet";
 import { sniffType } from "./files";
 import { SELLING_ROLES } from "./leads";
-import { COVERS, SCENES, SCENE_DATA, categoryRank, type SceneKey } from "./library";
+import { PLANNER_CODES, SPACE_OF, briefFor, planFacts, planSpace, spaceInfo, type Brief } from "./planner";
+import { COVERS, SCENE_DATA, categoryRank, type SceneKey } from "./library";
 import type { Mat, MaterialInput, Mats } from "./materials";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
@@ -330,27 +331,35 @@ export async function suggest(studioId: string, bought: { room: string; productI
   return found.filter((f) => f.picks.length);
 }
 
-/** Ready rooms for a kind of job, made from the studio's own products and priced at its rates. */
-export async function suggestRooms(studioId: string, segment: Segment, level: Level, limit = 3) {
-  const who = segmentInfo(segment);
-  const keys = who.rooms.slice(0, limit);
-  const codes = [...new Set(keys.flatMap((k) => SCENE_DATA[k].items.map(([c]) => c)))];
-  const [mats, items, [last]] = await Promise.all([
-    listMaterials(studioId),
-    db.select().from(products).where(and(eq(products.studioId, studioId), products.active, inArray(products.code, codes))),
-    db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, studioId)).orderBy(desc(rooms.createdAt)).limit(1),
-  ]);
+/** The furniture the space planner works with, as this studio sells it. */
+export const plannerPieces = async (studioId: string) =>
+  (await db.select({ id: products.id, code: products.code, name: products.name, shape: products.shape, w: products.widthMm, d: products.depthMm, h: products.heightMm, priceFils: products.priceFils }).from(products).where(and(eq(products.studioId, studioId), products.active, inArray(products.code, PLANNER_CODES))))
+    .map((p) => ({ ...p, code: p.code!, shape: p.shape ?? "block", w: p.w ?? 600, d: p.d ?? 600, h: p.h ?? 600 }));
+const latestRates = async (studioId: string) => (await db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, studioId)).orderBy(desc(rooms.createdAt)).limit(1))[0]?.rates ?? DEFAULT_RATES;
+/** Everything the planner needs to plan, draw and price in the browser. Selling prices only. */
+export async function plannerKit(studioId: string) {
+  const [mats, pieces, rates] = await Promise.all([listMaterials(studioId), plannerPieces(studioId), latestRates(studioId)]);
+  return { ...sellingRates(mats, rates), pieces: pieces.map(({ priceFils: _, ...p }) => (void _, p)), prices: Object.fromEntries(pieces.map((p) => [p.id, { costFils: 0, priceFils: p.priceFils }])) };
+}
+/** Furnished layouts for a kind of customer, at the size of their space, from the studio's own products and prices. */
+export async function suggestRooms(studioId: string, segment: Segment, level: Level, areaSqm?: number | null, limit = 3) {
+  const { mats, rates, pieces, prices } = await plannerKit(studioId);
+  if (pieces.length < PLANNER_CODES.length / 3) return [];
   const byId: Mats = Object.fromEntries(mats.map((m) => [m.id, m]));
-  const prices = Object.fromEntries(items.map((p) => [p.id, { costFils: 0, priceFils: p.priceFils }]));
   const find = finisher(mats);
-  return keys.flatMap((key, n) => {
+  const who = segmentInfo(segment);
+  const styles = Object.entries(spaceInfo(SPACE_OF[segment]).styles);
+  return Array.from({ length: limit }, (_, n) => {
+    const [style, { label, hint }] = styles[n % styles.length];
+    const again = n >= styles.length;
     const look = who.looks[n % who.looks.length];
-    const plain = buildScene(key, mats, items);
+    const first = briefFor(segment, areaSqm, style);
+    // With fewer layouts than places to show them, the last one gets the other kind of walls.
+    const brief: Brief = again ? { ...first, curved: !first.curved, dividers: first.dividers === "glass" ? "slats" : "glass" } : first;
+    const { data: plain, missing } = planSpace(brief, pieces);
     const data = mats.length ? applyLook(plain, LOOKS[look], level, find) : plain;
-    // A studio with its own catalogue and none of the library has nothing to show here.
-    if (data.items.length < SCENE_DATA[key].items.length / 2) return [];
     const used = usedMaterials(data);
-    return [{ key, look, level, lookLabel: LOOKS[look].label, label: SCENES[key].label, hint: SCENES[key].hint, data, mats: mats.filter((m) => used.has(m.id)), priceFils: priceRoom(data, byId, last?.rates ?? DEFAULT_RATES, prices).priceFils }];
+    return { key: `${style}${n}`, brief, style, look, level, lookLabel: LOOKS[look].label, label: again ? `${label}, ${brief.curved ? "curved" : "straight"}` : label, hint, data, missing, facts: planFacts(data), mats: mats.filter((m) => used.has(m.id)), priceFils: priceRoom(data, byId, rates, prices).priceFils };
   });
 }
 
@@ -379,7 +388,7 @@ function afterLast(d: RoomData, u: RoomData["units"][number]) {
   return row.length ? Math.max(...row.map((o) => o.x + o.w)) : freeX(d, u);
 }
 
-export async function createRoom(actor: Actor, input: { name: string; leadId: string | null; scene: SceneKey; productId?: string | null; finish?: string | null; extras?: RoomData["items"][number]["extras"]; look?: LookKey | null; level?: Level | null }) {
+export async function createRoom(actor: Actor, input: { name: string; leadId: string | null; scene: SceneKey; brief?: Brief | null; productId?: string | null; finish?: string | null; extras?: RoomData["items"][number]["extras"]; look?: LookKey | null; level?: Level | null }) {
   if (!canDesign(actor)) fail("Your role can't do that");
   const codes = [...new Set(SCENE_DATA[input.scene].items.map(([c]) => c))];
   const [mats, items, [last]] = await Promise.all([
@@ -387,7 +396,7 @@ export async function createRoom(actor: Actor, input: { name: string; leadId: st
     codes.length ? db.select().from(products).where(and(eq(products.studioId, actor.studioId), inArray(products.code, codes))) : [],
     db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, actor.studioId)).orderBy(desc(rooms.createdAt)).limit(1),
   ]);
-  const plain = buildScene(input.scene, mats, items);
+  const plain = input.brief ? planSpace(input.brief, await plannerPieces(actor.studioId)).data : buildScene(input.scene, mats, items);
   const data = input.look ? applyLook(plain, LOOKS[input.look], input.level ?? "mid", finisher(mats)) : plain;
   if (input.productId) {
     const { rows: [p] } = await browseProducts(actor.studioId, { id: input.productId });

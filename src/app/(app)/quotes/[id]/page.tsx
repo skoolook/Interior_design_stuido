@@ -38,7 +38,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const level = levelFor(lead);
   const [ideas, rooms] = await Promise.all([
     asks ? suggest(ctx.studio.id, lines.flatMap((l) => (l.productId ? [{ productId: l.productId, room: l.room ?? "", quantity: l.quantity }] : [])), false, 8, level) : [],
-    lines.length === 0 && EDITABLE.includes(q.status) ? suggestRooms(ctx.studio.id, segment, level) : [],
+    lines.length === 0 && EDITABLE.includes(q.status) ? suggestRooms(ctx.studio.id, segment, level, lead.areaSqft ? lead.areaSqft * 0.0929 : null) : [],
   ]);
   const phone = client.phone?.replace(/[^0-9]/g, "");
   const message = encodeURIComponent(`Hello ${client.name}, here is your quotation ${q.number} from ${ctx.studio.name}: `);
@@ -171,7 +171,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           </ul>
         </Section></div>
       )}
-      {rooms.length > 0 && <DesignIdeas rooms={rooms} leadId={lead.id} budgetAed={lead.budgetMaxAed} />}
+      {rooms.length > 0 && <DesignIdeas rooms={rooms} segment={segment} leadId={lead.id} budgetAed={lead.budgetMaxAed} sized={!!lead.areaSqft} />}
       {(asks || editing) && <p className="mt-6 text-sm"><Link className={linkClass} href={`/experience/services?quote=${q.id}`}>Services, A to Z</Link></p>}
       {(sells || price) && ["ready", "sent", "declined"].includes(q.status) && (
         <details className="mt-6 rounded-2xl border border-black/5 bg-white p-5 shadow-card">

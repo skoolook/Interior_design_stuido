@@ -13,7 +13,8 @@ import { libraryMaterials } from "@/lib/library-full";
 import { AVAILABILITY, MATERIAL_KINDS, PATTERNS, readMaterials } from "@/lib/materials";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
-import { ratesSchema, roomSchema } from "@/lib/room-schema";
+import { briefSchema, ratesSchema, roomSchema } from "@/lib/room-schema";
+import { spaceInfo, type Brief } from "@/lib/planner";
 import * as svc from "@/lib/room-service";
 import { PART_KINDS, type Part } from "@/lib/parts";
 import { can } from "@/lib/roles";
@@ -42,18 +43,28 @@ async function run<T>(work: (actor: Actor) => Promise<T>) {
 }
 
 export async function createRoom(_: FormState, fd: FormData): Promise<FormState> {
-  const r = await run((actor) =>
-    svc.createRoom(actor, {
-      name: text("a name", 120).parse(fd.get("name") || SCENES[(fd.get("scene") as SceneKey) ?? "empty"]?.label),
+  const r = await run((actor) => {
+    let brief: Brief | null = null;
+    if (fd.get("brief")) {
+      try {
+        brief = briefSchema.parse(JSON.parse(String(fd.get("brief")).slice(0, 5_000)));
+      } catch (e) {
+        if (e instanceof SyntaxError) throw new ProcurementError("Plan the space again");
+        throw e;
+      }
+    }
+    return svc.createRoom(actor, {
+      name: text("a name", 120).parse(String(fd.get("name") ?? "").trim() || (brief && spaceInfo(brief.kind).label) || SCENES[(fd.get("scene") as SceneKey) ?? "empty"]?.label),
       leadId: maybeId.parse(fd.get("leadId")),
-      scene: z.enum(Object.keys(SCENES) as [SceneKey, ...SceneKey[]]).parse(fd.get("scene")),
+      scene: z.enum(Object.keys(SCENES) as [SceneKey, ...SceneKey[]]).parse(fd.get("scene") ?? "empty"),
+      brief,
       productId: maybeId.parse(fd.get("productId")),
       finish: maybeId.parse(fd.get("finish")),
       extras: { cushion: maybeId.parse(fd.get("cushion")), second: maybeId.parse(fd.get("second")), legs: maybeId.parse(fd.get("legs")) },
       look: z.enum(LOOK_KEYS).nullable().catch(null).parse(fd.get("look")),
       level: z.enum(LEVELS).nullable().catch(null).parse(fd.get("level")),
-    }),
-  );
+    });
+  });
   if ("error" in r) return r;
   redirect(`/experience/rooms/${r.value}`);
 }

@@ -70,7 +70,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const members = canAssign(ctx.role) ? await sellingMembers(ctx.studio.id) : [];
   const segment = segmentOf(lead);
   const level = levelFor(lead);
-  const [ideas, permits, rooms, quotes, todo, staff, picks] = await Promise.all([ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : suggestRooms(ctx.studio.id, segment, level), listApprovals(actorOf(ctx), lead.id), ctx.role === "surveyor" ? [] : listRooms(actorOf(ctx), lead.id), listQuotes(ctx, { leadId: lead.id }), listTasks(ctx, { leadId: lead.id }), team(ctx.studio.id), ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : standards(ctx.studio.id, segmentInfo(segment).categories.slice(0, 4))]);
+  const [ideas, permits, rooms, quotes, todo, staff, picks] = await Promise.all([ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : suggestRooms(ctx.studio.id, segment, level, lead.areaSqft ? lead.areaSqft * 0.0929 : null), listApprovals(actorOf(ctx), lead.id), ctx.role === "surveyor" ? [] : listRooms(actorOf(ctx), lead.id), listQuotes(ctx, { leadId: lead.id }), listTasks(ctx, { leadId: lead.id }), team(ctx.studio.id), ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : standards(ctx.studio.id, segmentInfo(segment).categories.slice(0, 4))]);
   const permit = approvalHealth(permits, today());
   const quote = quotes.find((q) => q.status !== "superseded");
   const editable = canEditLead(ctx.role, ctx.user.id, lead);
@@ -187,7 +187,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             )}
           </Card>
 
-          <DesignIdeas rooms={ideas} leadId={lead.id} budgetAed={lead.budgetMaxAed} />
+          <DesignIdeas rooms={ideas} segment={segment} leadId={lead.id} budgetAed={lead.budgetMaxAed} sized={!!lead.areaSqft} />
           {picks.length > 0 && (
             <section aria-labelledby="picks">
               <h2 id="picks" className="mb-1 text-xl font-semibold tracking-tight">What sells to this customer</h2>

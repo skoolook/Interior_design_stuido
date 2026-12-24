@@ -1,4 +1,4 @@
-import { footprint, type RoomData } from "@/lib/cabinet";
+import { footprint, outline, type RoomData } from "@/lib/cabinet";
 import type { Mat } from "@/lib/materials";
 import { SHAPES } from "@/lib/shapes";
 
@@ -21,13 +21,17 @@ export function ScenePicture({ data, mats, className }: { data: RoomData; mats: 
     }),
   ].sort((a, b) => a.x + a.z + (a.w + a.d) / 2 - (b.x + b.z + (b.w + b.d) / 2) || a.h - b.h);
   blocks.sort((a, b) => Number(b.h < 30) - Number(a.h < 30));
+  // Inner walls are low, so every room can be seen into.
+  const inner = (data.partitions ?? []).filter((p) => !p.door).flatMap((p) => p.path.slice(1).map((b, n) => ({ a: p.path[n], b, kind: p.kind })));
+  const drawn = [...blocks.map((b) => ({ at: b.h < 30 ? -1 : b.x + b.z + (b.w + b.d) / 2, b, p: null })), ...inner.map((p) => ({ at: (p.a[0] + p.a[1] + p.b[0] + p.b[1]) / 2, b: null, p }))].sort((m, n) => m.at - n.at);
   const wall = colour(data.walls, "#f2efe9");
   return (
     <svg aria-hidden viewBox={`${-d * 0.866 - 200} ${-H - 200} ${(w + d) * 0.866 + 400} ${(w + d) * 0.5 + H + 400}`} className={`block w-full ${className ?? ""}`} strokeLinejoin="round">
       <polygon points={[at(0, 0, 0), at(w, 0, 0), at(w, H, 0), at(0, H, 0)].join(" ")} fill={wall} />
       <polygon points={[at(0, 0, 0), at(0, 0, d), at(0, H, d), at(0, H, 0)].join(" ")} style={{ fill: `color-mix(in srgb, ${wall}, #17130f 9%)` }} />
-      <polygon points={[at(0, 0, 0), at(w, 0, 0), at(w, 0, d), at(0, 0, d)].join(" ")} fill={colour(data.floor, "#d8d2c8")} />
-      {blocks.map((b, n) => {
+      <polygon points={outline(data.room).map(([x, z]) => at(x, 0, z)).join(" ")} fill={colour(data.floor, "#d8d2c8")} />
+      {drawn.map(({ b, p }, n) => {
+        if (p) return <polygon key={n} points={[at(p.a[0], 0, p.a[1]), at(p.b[0], 0, p.b[1]), at(p.b[0], 950, p.b[1]), at(p.a[0], 950, p.a[1])].join(" ")} style={{ fill: p.kind === "glass" ? "#9fc4d4" : p.kind === "slats" ? "#a67c52" : `color-mix(in srgb, ${wall}, #17130f 16%)` }} fillOpacity={p.kind === "glass" ? 0.45 : 0.95} />;
         const [X, Y, Z] = [b.x + b.w, b.y + b.h, b.z + b.d];
         return (
           <g key={n}>
