@@ -3,7 +3,7 @@
  * things, matched by words, so the same words always do the same. When it isn't sure who
  * or what is meant it asks, and it never guesses. No database, so it can be unit-tested.
  */
-import type { LeadStage } from "@/db/schema";
+import type { LeadStage, Role } from "@/db/schema";
 import { STAGES } from "./leads";
 import { readLead, readTask } from "./read-text";
 
@@ -20,6 +20,8 @@ export type Intent =
   | { do: "note"; lead: On; note: string }
   | { do: "task"; title: string; dueOn: string; lead: On | null; to: { id: string; name: string } | null; call: boolean }
   | { do: "repeat"; title: string; every: "day" | "week" | "month"; from: string }
+  | { do: "tell"; to: { id: string; name: string } | null; /** No name: the whole team. */ body: string; lead: On | null }
+  | { do: "how"; lead: On }
   | { do: "which"; leads: On[] }
   | { do: "none" };
 
@@ -54,7 +56,7 @@ const SHOW: [Show, RegExp][] = [
 /** Where a lead's name is only a help, the sentence is about something else. */
 const TASKY = /^(call|phone|ring|whatsapp|message|email|send|order|book|check|visit|meet|ask|remind|buy|measure|prepare|get|give|tell|follow|confirm|draw|pay|invoice|fix|clean|print|bring|make|write|review|finish|update|collect|deliver|pick|start|plan|arrange|share|request|chase|talk to)\b/;
 
-export function understand(input: string, now: string, who: Who, chosen?: string): Intent {
+export function understand(input: string, now: string, who: Who, chosen?: string, /** The lead on screen, or the one just talked about. */ near?: string): Intent {
   const text = input.replace(/\s+/g, " ").trim().slice(0, 4000);
   const t = plain(text);
   if (t.length < 2) return { do: "none" };
@@ -62,9 +64,13 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   if (who.sells && text.length > 20 && (read.phone || read.email) && (read.projectType || read.budgetMaxAed || read.areaSqft || read.channel)) return { do: "lead" };
   if (who.sells && /^(add|new|create)( a| new)* lead\b/.test(t)) return { do: "lead" };
 
-  const found = chosen ? who.leads.filter((l) => l.id === chosen) : findLeads(text, who.leads);
+  const named = chosen ? who.leads.filter((l) => l.id === chosen) : findLeads(text, who.leads);
+  // "Call them tomorrow" means the one just talked about.
+  const theirs = /\b(them|him|her|they|he|she|it|this( lead| job| client)?|the client)\b/.test(t);
+  const close = who.leads.filter((l) => l.id === near);
+  const found = named.length ? named : theirs ? close : [];
   const on = (l: Who["leads"][number]): On => ({ leadId: l.id, name: l.client });
-  const needsOne = (make: (l: Who["leads"][number]) => Intent): Intent => (found.length === 1 ? make(found[0]) : found.length ? { do: "which", leads: found.slice(0, 6).map((l) => ({ leadId: l.id, name: l.title })) } : { do: "none" });
+  const needsOne = (make: (l: Who["leads"][number]) => Intent): Intent => (found.length === 1 ? make(found[0]) : !found.length && close.length ? make(close[0]) : found.length ? { do: "which", leads: found.slice(0, 6).map((l) => ({ leadId: l.id, name: l.title })) } : { do: "none" });
 
   const every = t.match(/\bevery (day|morning|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/);
   if (every) {
@@ -78,7 +84,8 @@ export function understand(input: string, now: string, who: Who, chosen?: string
     // The words after "to" or "as" name the step, so a client called "Design House" doesn't.
     const end = t.match(/\b(?:to|as|in|into)\s+([^,.]+)$/)?.[1] ?? t.split(" ").at(-1)!;
     const stage = STAGE_WORDS.find(([, re]) => re.test(end))?.[0];
-    if (stage) return needsOne((l) => ({ do: "move", lead: on(l), from: l.stage, stage }));
+    // "Move the sofa to the new design" is about a sofa: what isn't a lead stays untouched.
+    if (stage && (named.length || theirs || new RegExp(`^(move|put|set|mark|change) (to|as|in|into) `).test(t))) return needsOne((l) => ({ do: "move", lead: on(l), from: l.stage, stage }));
   }
 
   const note = (re: RegExp) => { const m = text.match(re); return m ? m[1].trim() : null; };
@@ -87,6 +94,8 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   if (who.sells && /^(i )?(just )?(talked|spoke|called|met)( to| with)?\b/.test(t)) return needsOne((l) => ({ do: "said", lead: on(l), talked: true, note: note(/[,:.]\s*(.+)$/), again }));
   if (who.sells && /^note\b/.test(t)) return needsOne((l) => { const body = note(/[:,]\s*(.+)$/); return body ? { do: "note", lead: on(l), note: body } : { do: "none" }; });
 
+  if (/^(how('s| is| are|s)|status|state|update on|where are we|what about|what's happening|news)\b/.test(t) && (found.length || close.length)) return needsOne((l) => ({ do: "how", lead: on(l) }));
+
   if (!TASKY.test(t)) {
     const show = SHOW.find(([, re]) => re.test(t));
     if (show) return { do: "show", what: show[0] };
@@ -94,7 +103,7 @@ export function understand(input: string, now: string, who: Who, chosen?: string
 
   // "Ask Omar to send the samples tomorrow", "give Omar a task: …"
   const others = who.people.filter((p) => p.id !== who.me);
-  const asks = text.match(/^(?:ask|tell|remind|get)\s+(.+?)\s+to\s+(.+)$/i) ?? text.match(/^(?:give|assign)\s+(.+?)\s+(?:a |the )?task:?\s+(?:to\s+)?(.+)$/i);
+  const asks = text.match(/^(?:ask|tell|remind|get|message)\s+(.+?)\s+to\s+(.+)$/i) ?? text.match(/^(?:give|assign)\s+(.+?)\s+(?:a |the )?task:?\s+(?:to\s+)?(.+)$/i);
   if (asks && plain(asks[1]) !== "me") {
     const name = plain(asks[1]);
     const to = others.filter((p) => plain(p.name) === name || plain(p.name).split(" ")[0] === name);
@@ -103,6 +112,22 @@ export function understand(input: string, now: string, who: Who, chosen?: string
       const leads = chosen ? found : findLeads(asks[2], who.leads);
       if (leads.length > 1) return { do: "which", leads: leads.slice(0, 6).map((l) => ({ leadId: l.id, name: l.title })) };
       return { do: "task", title: task.title, dueOn: task.dueOn, lead: leads[0] ? on(leads[0]) : null, to: to[0], call: task.call };
+    }
+  }
+  // "Tell Omar the client wants oak", "message everyone: …", "ask Lina when the plan is ready"
+  const says = text.match(/^(ask|tell|message|let|write to)\s+(.+)$/i);
+  if (says) {
+    const rest = plain(says[2]);
+    const all = rest.match(/^(everyone|everybody|all|the team|the whole team|my team)(?![\p{L}\d])/u)?.[1];
+    const hits = all ? [] : others.filter((p) => has(rest, plain(p.name)) && rest.startsWith(plain(p.name)));
+    const byFirst = all || hits.length ? hits : others.filter((p) => { const f = plain(p.name).split(" ")[0]; return rest.startsWith(f) && has(rest, f); });
+    if (all || byFirst.length === 1) {
+      const name = all ?? (hits.length ? plain(byFirst[0].name) : plain(byFirst[0].name).split(" ")[0]);
+      const body = says[2].slice(name.length).replace(/^\s*(know\b)?\s*(that\b)?[\s:,]*/i, "").trim();
+      if (body.length < 2) return { do: "none" };
+      const about = chosen ? named : findLeads(body, who.leads);
+      const ask = says[1].toLowerCase() === "ask" && !/[?.!]$/.test(body);
+      return { do: "tell", to: all ? null : byFirst[0], body: (body[0].toUpperCase() + body.slice(1) + (ask ? "?" : "")).slice(0, 1000), lead: about.length === 1 ? on(about[0]) : null };
     }
   }
   if (TASKY.test(t)) {
@@ -116,3 +141,17 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   return { do: "none" };
 }
 export const stageName = (s: LeadStage) => STAGES.find((x) => x.id === s)!.label;
+
+/** What each role is offered to try first. */
+export const CHIPS: Partial<Record<Role, string[]>> = {
+  owner: ["What is late?", "Who hasn't paid?", "This month", "Order fruit every Monday"],
+  sales_manager: ["New leads", "What is late?", "This month", "Open quotations"],
+  salesperson: ["What's next?", "New leads", "This month", "Call my best client tomorrow"],
+  sales_coordinator: ["New leads", "Open quotations", "What is late?"],
+  designer: ["What's next?", "Jobs", "Order samples tomorrow"],
+  estimator: ["Open quotations", "What's next?"],
+  buyer: ["What is late?", "Jobs", "Check deliveries every Monday"],
+  project_manager: ["Jobs", "What is late?", "Site meeting every Sunday"],
+  surveyor: ["What's next?", "Jobs"],
+  accountant: ["Who hasn't paid?", "What's next?", "Send the VAT papers every month"],
+};

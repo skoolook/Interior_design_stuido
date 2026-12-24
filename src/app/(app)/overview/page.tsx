@@ -90,7 +90,7 @@ export default async function OverviewPage() {
       </Section>
 
       <Rooms jobs={live} margin={(id) => { const f = forecast.find((x) => x.leadId === id); return f ? { pct: f.marginPct, low: f.belowMinimum } : null; }} />
-      {waiting.length > 0 && <p className="-mt-3 mb-8 text-sm text-neutral-600">Won, but without a site programme: {waiting.map((j, n) => <span key={j.id}>{n > 0 && ", "}<Link href={`/projects/${j.id}`} className={linkClass}>{j.title}</Link></span>)}</p>}
+      {waiting.length > 0 && <p className="mb-8 text-sm text-neutral-600">Won, but without a site programme: {waiting.map((j, n) => <span key={j.id}>{n > 0 && ", "}<Link href={`/projects/${j.id}`} className={linkClass}>{j.title}</Link></span>)}</p>}
 
       <div className="grid items-start gap-6 *:min-w-0 xl:grid-cols-[1.4fr_1fr]">
         <Section title="Your team" aside={<Link className={`${linkClass} text-sm`} href="/tasks">Assign a task</Link>}>
@@ -101,7 +101,7 @@ export default async function OverviewPage() {
                 <td className={num}>{p.late > 0 && <Tag tone="red">{p.late} late</Tag>} {p.tasks}</td>
                 <td className={num}>{p.leads || "—"}</td>
                 <td className={num}>{p.quotes || "—"}</td>
-                <td className={num}><span className="flex items-center justify-end gap-3"><span aria-hidden className="hidden h-2 w-20 sm:block"><span className="grow-x block h-2 rounded-r-[4px] bg-[var(--cash-in)]" style={{ width: `${(p.done / busiest) * 100}%` }} /></span>{p.done}</span></td>
+                <td className={num}><span className="flex items-center justify-end gap-3"><span aria-hidden className="hidden h-2 w-20 shrink-0 sm:block"><span className="grow-x ml-auto block h-2 rounded-l-[4px] bg-[var(--cash-in)]" style={{ width: `${(p.done / busiest) * 100}%` }} /></span>{p.done}</span></td>
               </tr>
             ))}
           </Table>

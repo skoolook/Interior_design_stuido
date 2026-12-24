@@ -1,0 +1,110 @@
+import "server-only";
+import { and, eq, gte, inArray, isNull, lt, like } from "drizzle-orm";
+import { db } from "@/db";
+import { habitsOff, notes, quotationLines, tasks } from "@/db/schema";
+import type { StudioContext } from "./auth";
+import { DOES } from "./automations";
+import { invoicePayment } from "./client-money";
+import { dayOf } from "./day";
+import { giveLead } from "./lead-service";
+import { SELLING_ROLES, canAssign } from "./leads";
+import { sendNote } from "./note-service";
+import { addDays, dayText, moneyShort, plural, today } from "./procurement";
+import { actorOf } from "./procurement-data";
+import { decideInvoice, decidePo, fail, type Actor } from "./procurement-service";
+import { can } from "./roles";
+import { workload } from "./studio-data";
+import { notify, reviewQuote, startPlan } from "./studio-service";
+
+/**
+ * Work that is ready and only waits for a yes. Each idea names everything it would do.
+ * Its key holds the facts it was shown with, so a yes to one amount is never a yes to another.
+ */
+export type Idea = { key: string; say: string; why: string; yes: string; href: string; /** Money and approvals can't be waved away, only looked at. */ must: boolean; /** The line on today's list that this answers. */ covers?: string; run: (actor: Actor) => Promise<unknown> };
+
+const short = (name: string) => name.replace(/ \(sample\)$/, "").split(" ")[0];
+
+export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typeof dayOf>>): Promise<Idea[]> {
+  const { role } = ctx;
+  if (role === "partner") return [];
+  const me = ctx.user.id;
+  const day = given ?? (await dayOf(ctx));
+  const D = today();
+  const out: Idea[] = [];
+  const [people, off] = await Promise.all([
+    workload(ctx.studio.id, new Date(`${D}T00:00:00+04:00`)),
+    db.select({ key: habitsOff.key }).from(habitsOff).where(and(eq(habitsOff.studioId, ctx.studio.id), eq(habitsOff.userId, me), like(habitsOff.key, "idea:%"))),
+  ]);
+  const person = (roles: readonly string[]) => roles.flatMap((r) => people.filter((p) => p.role === r))[0];
+
+  if (can(role, "approve_spend")) {
+    for (const o of day.orders.filter((x) => x.status === "pending_approval"))
+      out.push({ key: `idea:po:${o.id}:${o.netFils}`, say: `Order from ${o.supplier} for ${moneyShort(o.netFils)}`, why: `${o.number} for ${o.job}, before VAT. It needs a manager's approval.`, yes: "Approve", href: `/procurement/orders/${o.id}`, must: true, covers: `approve-${o.id}`, run: (a) => decidePo(a, o.id, true, null) });
+    for (const b of day.bills.filter((x) => x.status === "pending" && !x.findings.some((f) => f.level === "high" || f.level === "medium")))
+      out.push({ key: `idea:bill:${b.id}:${b.netFils + b.vatFils}`, say: `Accept ${b.supplier}'s bill of ${moneyShort(b.netFils + b.vatFils)}`, why: `${b.invoiceNo} matches the order and what arrived.`, yes: "Accept", href: `/procurement/orders/${b.poId}#invoices`, must: true, covers: `bill-${b.id}`, run: (a) => decideInvoice(a, b.id, true, null) });
+    const review = day.quotes.filter((q) => q.status === "review");
+    const lines = review.length ? await db.select({ id: quotationLines.quotationId, cost: quotationLines.costFils }).from(quotationLines).where(inArray(quotationLines.quotationId, review.map((q) => q.id))) : [];
+    for (const q of review) {
+      const pct = q.totals.netFils ? Math.round((q.totals.profitFils / q.totals.netFils) * 1000) / 10 : 0;
+      const open = lines.filter((l) => l.id === q.id && !l.cost).length;
+      out.push({ key: `idea:quote:${q.id}:${q.totals.netFils}:${q.totals.profitFils}`, say: `Offer ${q.client} ${moneyShort(q.totals.netFils)}`, why: `${q.number} leaves you ${pct}%, or ${moneyShort(q.totals.profitFils)}. That is below your minimum.${open ? ` ${plural(open, "line has", "lines have")} no cost yet.` : ""}`, yes: "Approve", href: `/quotes/${q.id}`, must: true, covers: `quote-${q.id}`, run: (a) => reviewQuote(a, q.id, true, null) });
+    }
+  }
+  if (can(role, "manage_money"))
+    for (const p of (day.collect?.rows ?? []).filter((x) => !x.invoiceNo && x.dueOn <= addDays(D, 5)))
+      out.push({ key: `idea:invoice:${p.id}:${p.grossFils}`, say: `Invoice ${p.client} for ${moneyShort(p.grossFils)}`, why: `${p.name}, ${p.dueOn < D ? "was due" : "due"} ${dayText(p.dueOn)}. The amount can't be changed afterwards.`, yes: "Make the invoice", href: `/projects/${p.leadId}#payments`, must: true, covers: `invoice-${p.id}`, run: (a) => invoicePayment(a, p.id) });
+  if (canAssign(role)) {
+    const sales = people.filter((p) => p.role === "salesperson").sort((a, b) => a.leads - b.leads);
+    if (sales.length) for (const l of day.open.filter((x) => !x.ownerId))
+      out.push({ key: `idea:give:${l.id}:${sales[0].id}`, say: `Give ${l.clientName} to ${short(sales[0].name)}`, why: `Nobody looks after this lead. ${short(sales[0].name)} has the fewest open leads, ${sales[0].leads}.`, yes: "Yes", href: `/leads/${l.id}`, must: false, covers: `assign-${l.id}`, run: (a) => giveLead(a, l.id, sales[0].id) });
+  }
+  if (can(role, "manage_procurement"))
+    for (const j of day.jobs.filter((x) => !x.over && !x.health))
+      out.push({ key: `idea:plan:${j.id}`, say: `Make the site programme for ${j.title}`, why: "The job is won, but no dates are set. You can change every step afterwards.", yes: "Make it", href: `/projects/${j.id}`, must: false, run: (a) => startPlan(a, j.id) });
+
+  // Someone has more late work than they can finish, and a colleague in the same role has room.
+  if (can(role, "manage_team"))
+    for (const p of people.filter((x) => x.late >= 3 && !SELLING_ROLES.includes(x.role))) {
+      const helper = people.filter((x) => x.role === p.role && x.id !== p.id && !x.late && x.tasks + 2 < p.tasks).sort((a, b) => a.tasks - b.tasks)[0];
+      if (!helper) continue;
+      const move = await db.select({ id: tasks.id, title: tasks.title }).from(tasks).where(and(eq(tasks.studioId, ctx.studio.id), eq(tasks.assigneeId, p.id), isNull(tasks.doneAt), lt(tasks.dueOn, D))).orderBy(tasks.dueOn, tasks.id).limit(2);
+      out.push({ key: `idea:share:${move.map((t) => t.id).join("+")}:${helper.id}`, say: `Move ${plural(move.length, "late task")} from ${short(p.name)} to ${short(helper.name)}`, why: `${move.map((t) => `“${t.title}”`).join(" and ")}. ${short(p.name)} has ${p.late} late, ${short(helper.name)} none.`, yes: "Move them", href: "/tasks", must: false, run: (a) => share(a, move.map((t) => t.id), p.id, helper.id) });
+    }
+
+  // Asking the person who knows, instead of finding out too late.
+  const asks: { key: string; to: string; leadId: string; say: string; why: string; body: string; href: string }[] = [];
+  const pm = person(DOES.run);
+  if (pm && pm.id !== me && (can(role, "manage_team") || role === "salesperson" || role === "sales_coordinator"))
+    for (const j of day.jobs.filter((x) => !x.over && (x.health?.state === "late" || x.health?.blocked.length))) {
+      const what = j.health!.blocked[0];
+      const held = what?.blocker?.replace(/[.\s]+$/, "");
+      asks.push({ key: `job:${j.id}:${(what ?? j.health!.now)?.name}`, to: pm.id, leadId: j.id, href: `/projects/${j.id}`, say: `Ask ${short(pm.name)} about ${j.title}`, why: what ? `It is held up: ${held}.` : `It is ${plural(j.health!.daysLate, "day")} late, at ${j.health!.now?.name}.`, body: what ? `${j.title} is held up: ${held}. What do you need from me to clear it?` : `${j.title} is ${plural(j.health!.daysLate, "day")} late at ${j.health!.now?.name}. When will it be done?` });
+    }
+  for (const q of day.quotes.filter((x) => (x.status === "requested" || x.status === "pricing") && x.estimatorId && x.estimatorId !== me && x.neededOn && x.neededOn <= D && (x.leadOwnerId === me || role === "sales_coordinator" || role === "sales_manager")))
+    asks.push({ key: `price:${q.id}`, to: q.estimatorId!, leadId: q.leadId, href: `/quotes/${q.id}`, say: `Ask ${short(q.estimator ?? "the estimator")} for ${q.number}`, why: `${q.client} ${q.neededOn === D ? "needs the price today" : `has been waiting since ${dayText(q.neededOn!)}`}.`, body: `${q.client} is waiting for ${q.number}. Can it be ready today?` });
+  if (asks.length) {
+    // Asked in the last days already: give them time to answer.
+    const sent = await db.select({ toId: notes.toId, leadId: notes.leadId }).from(notes).where(and(eq(notes.studioId, ctx.studio.id), eq(notes.fromId, me), gte(notes.createdAt, new Date(Date.now() - 3 * 86_400_000))));
+    for (const a of asks) if (!sent.some((s) => s.toId === a.to && s.leadId === a.leadId)) out.push({ key: `idea:ask:${a.key}`, say: a.say, why: `${a.why} The message: “${a.body}”`, yes: "Send it", href: a.href, must: false, run: (actor) => sendNote(actor, { to: a.to, body: a.body, leadId: a.leadId }) });
+  }
+  const no = new Set(off.map((x) => x.key));
+  return out.filter((i) => i.must || !no.has(i.key));
+}
+
+async function share(actor: Actor, ids: string[], from: string, to: string) {
+  await db.transaction(async (tx) => {
+    const moved = await tx.update(tasks).set({ assigneeId: to }).where(and(eq(tasks.studioId, actor.studioId), inArray(tasks.id, ids), eq(tasks.assigneeId, from), isNull(tasks.doneAt))).returning({ title: tasks.title });
+    if (moved.length !== ids.length) fail("These tasks have changed. Reload the page.");
+    await notify(tx, actor.studioId, [to], actor.userId, { title: `${plural(moved.length, "task")} for you`, detail: moved.map((t) => t.title).join(", ").slice(0, 160), href: "/tasks" });
+    await notify(tx, actor.studioId, [from], actor.userId, { title: `Taken off your list: ${plural(moved.length, "task")}`, detail: `By ${actor.name}`, href: "/tasks" });
+  });
+}
+
+/** A yes. Worked out again first: if anything about it changed since it was shown, nothing happens. */
+export async function doIdea(ctx: StudioContext, key: string) {
+  const idea = (await ideasOf(ctx)).find((i) => i.key === key);
+  if (!idea) fail("This has changed since you saw it. Reload the page.");
+  await idea.run(actorOf(ctx));
+}
+export type IdeaCard = Omit<Idea, "run">;
+export const cardOf = (i: Idea): IdeaCard => ({ key: i.key, say: i.say, why: i.why, yes: i.yes, href: i.href, must: i.must, covers: i.covers });

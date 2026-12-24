@@ -1854,3 +1854,19 @@ export const repeats = pgTable(
 );
 /** Habits someone doesn't want taken over. */
 export const habitsOff = pgTable("habits_off", { studioId: studioRef(), userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }), key: text("key").notNull(), createdAt: createdAt() }, (t) => [primaryKey({ columns: [t.studioId, t.userId, t.key] })]);
+
+/** What people in a studio write to each other. */
+export const notes = pgTable(
+  "team_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    fromId: uuid("from_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    toId: uuid("to_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("team_messages_to").on(t.toId, t.studioId, t.createdAt), index("team_messages_from").on(t.fromId, t.studioId, t.createdAt)],
+);

@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { and, eq, inArray, isNull, like } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, leads, memberships, notifications, ownRules, repeats, studioSettings, studios, tasks, users, type LeadStage, type Role } from "@/db/schema";
+import { activities, clientPayments, leads, memberships, notifications, ownRules, repeats, studioSettings, studios, tasks, users, type LeadStage, type Role } from "@/db/schema";
 import { cashWeeks } from "@/lib/cash";
 import { findLeads, understand, type Who } from "@/lib/ask";
 import { answer, carryOut } from "@/lib/ask-service";
@@ -11,7 +11,9 @@ import type { StudioContext } from "@/lib/auth";
 import * as auto from "@/lib/automation-service";
 import { addRepeat, habitsOf, leaveHabit, myHelpers, notNeeded, switchHelper, takeBack, takeOver } from "@/lib/habit-service";
 import { after as next, findHabits, habitText, pattern, type Handmade, type Reached } from "@/lib/habits";
+import { doIdea, ideasOf } from "@/lib/idea-service";
 import { addLead } from "@/lib/lead-service";
+import { sendNote, talkWith, talks, taskFromNote } from "@/lib/note-service";
 import { listOwnRules } from "@/lib/own-rule-service";
 import { addDays, today } from "@/lib/procurement";
 import type { Actor } from "@/lib/procurement-service";
@@ -54,6 +56,21 @@ it("understands what people type, and does nothing when unsure", () => {
   is("Noor Haddad", { do: "open", lead: noor });
   for (const [s, what] of [["What is late?", "late"], ["who hasn't paid?", "unpaid"], ["This month", "month"], ["Open quotations", "quotes"], ["New leads", "new"], ["What's next?", "today"], ["today", "today"], ["Jobs", "jobs"]]) is(s, { do: "show", what });
   is("Hi, villa in Dubai Hills, 6000 sq ft, budget 1.5 million, 050 777 1234", { do: "lead" });
+  is("Tell Omar the client wants oak", { do: "tell", to: { id: "omar", name: "Omar Aziz" }, body: "The client wants oak", lead: null });
+  is("tell omar aziz that Noor Haddad wants oak", { do: "tell", body: "Noor Haddad wants oak", lead: noor });
+  is("Ask Lina when the plan for Palm Apartment is ready", { do: "tell", to: { id: "lina", name: "Lina" }, body: "When the plan for Palm Apartment is ready?", lead: noor });
+  is("Message everyone: office closed on Friday", { do: "tell", to: null, body: "Office closed on Friday" });
+  is("tell Omar to order the oak tomorrow", { do: "task", to: { id: "omar", name: "Omar Aziz" } });
+  is("Tell Omarion hello there", { do: "task", to: null });
+  is("How is Palm Apartment going?", { do: "how", lead: noor });
+  const near = (s: string, want: object) => { const r = understand(s, T, who, undefined, "1") as never; assert.deepEqual(Object.fromEntries(Object.keys(want).map((k) => [k, r[k]])), want, s); };
+  near("call them tomorrow", { do: "task", lead: noor, call: true });
+  near("move to design", { do: "move", lead: noor, stage: "design" });
+  near("no answer", { do: "said", lead: noor, talked: false });
+  near("how is this going?", { do: "how", lead: noor });
+  near("order handles tomorrow", { do: "task", lead: null });
+  near("move the sofa to the new design", { do: "none" });
+  near("Call Design House", { do: "task", lead: { leadId: "2", name: "Design House" } });
   for (const s of ["", "x", "hello", "asdf qwer", "delete everything", "every Monday"]) is(s, { do: "none" });
   is("move Palm Apartment to design", { do: "open" }, { sells: false });
   is("Hi, villa in Dubai Hills, 6000 sq ft, budget 1.5 million, 050 777 1234", { do: "none" }, { sells: false });
@@ -214,6 +231,56 @@ it("answers within a person's rights and does only what was agreed", async () =>
   await addRepeat(A.owner, { title: "Look at the numbers", every: "week", from: D });
   await assert.rejects(addRepeat(A.owner, { title: "look at the numbers", every: "week", from: D }), /already/);
   assert.equal((await db.select().from(tasks).where(and(eq(tasks.assigneeId, A.owner.userId), eq(tasks.title, "Look at the numbers"), isNull(tasks.doneAt)))).length, 1, "starts today");
+});
+
+it("lets people write to each other, and shows it to nobody else", async () => {
+  await sendNote(A.owner, { to: A.designer.userId, body: "Is the plan ready?", leadId: null });
+  const [y] = await db.select().from(leads).where(eq(leads.title, "Yara job"));
+  await sendNote(sales2, { to: A.salesperson.userId, body: "Can you help here?", leadId: y.id });
+  assert.equal((await talks(ctx(A.designer))).find((p) => p.id === A.owner.userId)?.unread, 1);
+  assert.equal((await talkWith(ctx(A.designer), A.owner.userId)).length, 1);
+  assert.equal((await talks(ctx(A.designer))).find((p) => p.id === A.owner.userId)?.unread, 0, "reading marks it read");
+  assert.equal((await db.select().from(notifications).where(and(eq(notifications.userId, A.designer.userId), like(notifications.href, "/messages%"), isNull(notifications.readAt)))).length, 0, "and settles the bell");
+  assert.equal((await talkWith(ctx(A.surveyor), A.owner.userId)).length, 0);
+  const [m] = await talkWith(ctx(A.salesperson), sales2.userId);
+  assert.ok(m.body === "Can you help here?" && !m.lead, "a client they may not see stays unnamed");
+  await assert.rejects(taskFromNote(A.surveyor, m.id), /not found/);
+  await taskFromNote(A.salesperson, m.id);
+  for (const to of [other.userId, A.partner.userId, A.owner.userId]) await assert.rejects(sendNote(A.owner, { to, body: "x", leadId: null }), /team/);
+  await assert.rejects(sendNote(A.partner, { to: "all", body: "x", leadId: null }), /role/);
+  await sendNote(A.owner, { to: "all", body: "Office closed", leadId: null });
+  assert.ok((await talkWith(ctx(A.accountant), A.owner.userId)).some((x) => x.body === "Office closed"));
+});
+
+it("prepares work, and does exactly what got the yes", async () => {
+  const l = await add("Rami");
+  await db.update(leads).set({ ownerId: null }).where(eq(leads.id, l.id));
+  const give = (await ideasOf(ctx(A.owner))).find((i) => i.key.startsWith(`idea:give:${l.id}`))!;
+  assert.match(give.say, /^Give Rami to /);
+  assert.ok(!(await ideasOf(ctx(A.salesperson))).some((i) => i.key.startsWith("idea:give")), "not theirs to decide");
+  await assert.rejects(doIdea(ctx(A.salesperson), give.key), /has changed/);
+  await doIdea(ctx(A.owner), give.key);
+  assert.ok((await db.select().from(leads).where(eq(leads.id, l.id)))[0].ownerId);
+  await assert.rejects(doIdea(ctx(A.owner), give.key), /has changed/, "once");
+
+  const l2 = await add("Salma");
+  await db.update(leads).set({ ownerId: null }).where(eq(leads.id, l2.id));
+  const again = (await ideasOf(ctx(A.owner))).find((i) => i.key.startsWith(`idea:give:${l2.id}`))!;
+  await leaveHabit(A.owner, again.key);
+  assert.ok(!(await ideasOf(ctx(A.owner))).some((i) => i.key === again.key), "no means no");
+
+  // A payment whose amount changed after it was shown isn't invoiced by an old yes.
+  const [won] = await db.update(leads).set({ stage: "won", closedAt: new Date(), wonValueAed: 1000 }).where(eq(leads.id, l.id)).returning();
+  const [pay] = await db.insert(clientPayments).values({ studioId: S.id, leadId: won.id, name: "Advance", netFils: 100_000, vatFils: 5_000, dueOn: D, token: `${tag}-pay` }).returning();
+  const bill = (await ideasOf(ctx(A.accountant))).find((i) => i.key.startsWith(`idea:invoice:${pay.id}`))!;
+  assert.ok(bill.must && bill.say.includes("1,050"), bill.say);
+  await db.update(clientPayments).set({ netFils: 200_000 }).where(eq(clientPayments.id, pay.id));
+  await assert.rejects(doIdea(ctx(A.accountant), bill.key), /has changed/);
+  await leaveHabit(A.accountant, bill.key);
+  const fresh = (await ideasOf(ctx(A.accountant))).find((i) => i.key.startsWith(`idea:invoice:${pay.id}`))!;
+  await doIdea(ctx(A.accountant), fresh.key);
+  assert.ok((await db.select().from(clientPayments).where(eq(clientPayments.id, pay.id)))[0].invoiceNo);
+  assert.equal((await ideasOf(ctx(A.partner))).length, 0);
 });
 
 it("a studio automation that isn't needed twice stops too, and the managers hear it", async () => {

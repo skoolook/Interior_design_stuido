@@ -1,10 +1,12 @@
 import { logout, selectStudio } from "@/app/actions/auth";
 import { requireStudio } from "@/lib/auth";
+import { CHIPS } from "@/lib/ask";
 import { isDemo } from "@/lib/demo-account";
 import { SALES_DESK, SELLING_ROLES } from "@/lib/leads";
 import { ROLE_LABELS, can } from "@/lib/roles";
 import { team } from "@/lib/studio-data";
 import { Logo } from "@/components/ui";
+import { AskAnywhere } from "./ask-anywhere";
 import { Live } from "./live";
 import { Nav, SearchButton, TabBar, type NavItem } from "./nav";
 import { Search } from "./search";
@@ -24,6 +26,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           ...(can(role, "approve_spend") ? [{ href: "/overview", label: "Owner view" }] : []),
           { href: "/board", label: "Live board" },
           { href: "/tasks", label: "Tasks" },
+          { href: "/messages", label: "Messages" },
           ...(role === "surveyor" ? [] : [{ href: "/leads", label: "Leads", group: "Sales" }]),
           ...(SALES_DESK.includes(role) ? [{ href: "/customers", label: "Customers", group: "Sales" }] : []),
           ...(can(role, "view_catalogue") ? [{ href: "/quotes", label: "Quotations", group: "Sales" }, { href: "/experience", label: "Experience centre", group: "Sales" }] : []),
@@ -109,7 +112,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-black/5 bg-white/80 px-4 py-2.5 backdrop-blur-xl md:hidden">
           <Logo />
-          <span className="mr-12 max-w-[40%] truncate text-sm text-neutral-600">{studio.name}</span>
+          <span className="mr-24 max-w-[35%] truncate text-sm text-neutral-600">{studio.name}</span>
         </header>
         <main id="main" className="mx-auto max-w-6xl has-[.room-stage]:max-w-[110rem] px-4 pb-32 pt-8 md:px-10 md:py-12">
           {viewers.length > 1 && <ViewAs people={viewers} me={user.id} />}
@@ -120,6 +123,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       {role !== "partner" && (
         <>
           <Search pages={pages} adds={SALES_DESK.includes(role)} />
+          <AskAnywhere chips={CHIPS[role] ?? []} />
           <Live />
         </>
       )}

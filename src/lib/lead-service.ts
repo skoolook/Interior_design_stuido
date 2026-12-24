@@ -6,7 +6,7 @@ import { onContact, onVisit } from "./automation-service";
 import { fire } from "./own-rule-service";
 import { phoneKey } from "./contacts";
 import { pickAssignee, sameClient } from "./lead-data";
-import { SELLING_ROLES, canEditLead, scoreLead } from "./leads";
+import { SELLING_ROLES, canAssign, canEditLead, scoreLead } from "./leads";
 import { isId } from "./procurement";
 import { MESSAGE_KEYS, type Lang, type MessageKey } from "./messages";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
@@ -151,5 +151,18 @@ export async function saveLeadAnswers(actor: Actor, leadId: string, answers: Rec
   await db.transaction(async (tx) => {
     await mine(tx, actor, leadId);
     await tx.update(leads).set({ answers, updatedAt: new Date() }).where(eq(leads.id, leadId));
+  });
+}
+
+/** Gives a lead to someone who sells. */
+export async function giveLead(actor: Actor, leadId: string, ownerId: string) {
+  if (!canAssign(actor.role)) fail("Your role can't do that");
+  return db.transaction(async (tx) => {
+    const [m] = await tx.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, actor.studioId), eq(memberships.userId, ownerId)));
+    if (!m || !SELLING_ROLES.includes(m.role)) return false;
+    const [lead] = await tx.update(leads).set({ ownerId, assignedAt: new Date(), updatedAt: new Date() }).where(and(eq(leads.id, leadId), eq(leads.studioId, actor.studioId))).returning();
+    if (!lead) return false;
+    await tx.insert(activities).values({ studioId: actor.studioId, leadId, userId: actor.userId, type: "assignment", body: "Lead reassigned" });
+    return true;
   });
 }

@@ -7,6 +7,8 @@ import { requireStudio } from "@/lib/auth";
 import type { Intent } from "@/lib/ask";
 import { answer, carryOut, type Reply } from "@/lib/ask-service";
 import * as habits from "@/lib/habit-service";
+import { doIdea } from "@/lib/idea-service";
+import { sendNote, taskFromNote } from "@/lib/note-service";
 import { afterCall, putOff } from "@/lib/day";
 import { sameClient } from "@/lib/lead-data";
 import { SALES_DESK, STAGE_LABEL } from "@/lib/leads";
@@ -91,11 +93,12 @@ const planShape = z.discriminatedUnion("do", [
   z.object({ do: z.literal("repeat"), title: short.max(200), every: z.enum(["day", "week", "month"]), from: z.iso.date() }),
   z.object({ do: z.literal("said"), lead, talked: z.boolean(), note: short.nullable(), again: later.nullable() }),
   z.object({ do: z.literal("note"), lead, note: short }),
+  z.object({ do: z.literal("tell"), to: z.object({ id, name: z.string().max(200) }).nullable(), body: short.max(1000), lead: lead.nullable() }),
   z.object({ do: z.literal("move"), lead, from: z.enum(leadStageEnum.enumValues), stage: z.enum(leadStageEnum.enumValues) }),
 ]);
-export async function ask(text: string, chosen?: string): Promise<Reply> {
+export async function ask(text: string, chosen?: string, near?: string): Promise<Reply> {
   try {
-    return await answer(await requireStudio(), String(text).slice(0, 4000), chosen ? id.parse(chosen) : undefined);
+    return await answer(await requireStudio(), String(text).slice(0, 4000), chosen ? id.parse(chosen) : undefined, near ? id.parse(near) : undefined);
   } catch (e) {
     if (e instanceof ProcurementError) return { say: e.message };
     throw e;
@@ -121,6 +124,23 @@ export async function doPlan(plan: Intent): Promise<Did> {
 export async function undoTask(taskId: string): Promise<{ error?: string }> {
   const r = await save("ok", (actor) => habits.takeBack(actor, id.parse(taskId)));
   return { error: r?.error };
+}
+
+// Ideas and messages ------------------------------------------------------------------
+
+export async function ideaAction(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireStudio();
+  const key = z.string().min(1).max(400).parse(fd.get("key"));
+  if (fd.get("intent") === "no") return save("Fine.", (actor) => habits.leaveHabit(actor, key));
+  return save("Done", () => doIdea(ctx, key));
+}
+export async function writeNote(_: FormState, fd: FormData): Promise<FormState> {
+  const p = z.object({ to: z.union([id, z.literal("all")]), body: z.string().trim().min(1, "Write something first").max(1000, "Keep it under 1,000 letters") }).safeParse(Object.fromEntries(fd));
+  if (!p.success) return { error: p.error.issues[0].message };
+  return save("Sent", (actor) => sendNote(actor, { ...p.data, leadId: null }));
+}
+export async function noteToTask(_: FormState, fd: FormData): Promise<FormState> {
+  return save("It is on your list", (actor) => taskFromNote(actor, id.parse(fd.get("id"))));
 }
 
 // Habits ------------------------------------------------------------------------------

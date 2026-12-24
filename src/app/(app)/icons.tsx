@@ -7,6 +7,7 @@ const ICONS = {
   "/automations": "M13 3L5 14h6l-1 7 8-11h-6z",
   "/overview": "M4 20V10M10 20V4M16 20v-8M22 20H2",
   "/quotes": "M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6",
+  "/messages": "M4 5h16v11H10l-4.500 4v-4H4zM8 9.500h8M8 12.500h5",
   "/tasks": "M5 12.500l4.500 4.500L19 7.500",
   "/site": "M4 17h16M6 17v-3a6 6 0 0112 0v3M10 8.500V6h4v2.500M3 20h18",
   "/projects": "M3 7h11v3H3zM7 12h12v3H7zM11 17h10v3H11z",

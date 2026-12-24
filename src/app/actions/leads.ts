@@ -21,7 +21,8 @@ import { requirePermission, requireStudio } from "@/lib/auth";
 import * as auto from "@/lib/automation-service";
 import { hasOpenOrders } from "@/lib/procurement-service";
 import { getLeadForUser } from "@/lib/lead-data";
-import { addLead } from "@/lib/lead-service";
+import { actorOf } from "@/lib/procurement-data";
+import { addLead, giveLead } from "@/lib/lead-service";
 import { CONTACT_ACTIVITIES, SALES_DESK, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead } from "@/lib/leads";
 import { SEGMENT_KEYS } from "@/lib/segments";
 import type { FormState } from "./auth";
@@ -235,21 +236,7 @@ export async function assignLead(formData: FormData) {
   const lead = await getLeadForUser(ctx, String(formData.get("leadId")));
   const ownerId = String(formData.get("ownerId"));
   if (!lead || lead.ownerId === ownerId) return;
-  const [m] = await db
-    .select({ role: memberships.role })
-    .from(memberships)
-    .where(and(eq(memberships.studioId, ctx.studio.id), eq(memberships.userId, ownerId)));
-  if (!m || !SELLING_ROLES.includes(m.role)) return;
-  await db.transaction(async (tx) => {
-    await tx.update(leads).set({ ownerId, assignedAt: new Date(), updatedAt: new Date() }).where(eq(leads.id, lead.id));
-    await tx.insert(activities).values({
-      studioId: ctx.studio.id,
-      leadId: lead.id,
-      userId: ctx.user.id,
-      type: "assignment",
-      body: "Lead reassigned",
-    });
-  });
+  if (!(await giveLead(actorOf(ctx), lead.id, ownerId))) return;
   revalidatePath(`/leads/${lead.id}`);
   revalidatePath("/leads");
   revalidatePath("/dashboard");

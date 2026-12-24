@@ -17,6 +17,7 @@ import {
   clientPayments,
   materials,
   memberships,
+  notes,
   milestones,
   siteChanges,
   snags,
@@ -304,6 +305,13 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
   // Written by hand every week: the kind of thing the app offers to take over.
   for (const [who, title] of [[p.owner, "Look through the week's numbers"], [p.sales, "Refill the sample boxes"], [p.designer, "Put new samples on the shelf"]] as const)
     await db.insert(tasks).values([22, 15, 8].map((d) => ({ studioId, title, assigneeId: who.userId, createdById: who.userId, dueOn: addDays(D, -d), doneAt: new Date(Date.now() - d * 86_400_000), createdAt: new Date(Date.now() - d * 86_400_000 - 3_600_000) })));
+  const [bistro] = await db.select({ id: leads.id }).from(leads).where(and(eq(leads.studioId, studioId), like(leads.title, "Cove Café%")));
+  await db.insert(notes).values(([
+    [p.designer, p.owner, "The three options for Cove Café are ready. The middle one fits their budget best.", 95],
+    [p.owner, p.designer, "Good. Show them the terrazzo too.", 80],
+    [p.sales, p.owner, "Hills Villa opened the quotation twice today. I'll call them this afternoon.", 30],
+    [p.designer, p.sales, "Samples for Cove Café are on your desk.", 50],
+  ] as const).map(([from, to, body, min]) => ({ studioId, fromId: from.userId, toId: to.userId, leadId: body.includes("Cove") ? (bistro?.id ?? null) : null, body, createdAt: new Date(Date.now() - min * 60_000), readAt: from === p.owner ? new Date() : null })));
   await auto.sweep(studioId);
 }
 

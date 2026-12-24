@@ -1,7 +1,7 @@
 import "server-only";
-import { and, desc, eq, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, leads } from "@/db/schema";
+import { activities, clients, leads } from "@/db/schema";
 import { stageName, understand, type Intent, type Show, type Who } from "./ask";
 import type { StudioContext } from "./auth";
 import { afterCall, dayOf } from "./day";
@@ -14,13 +14,14 @@ import { actorOf } from "./procurement-data";
 import { fail } from "./procurement-service";
 import { QUOTE_STATUS_LABEL } from "./quotes";
 import { can } from "./roles";
-import { team } from "./studio-data";
+import { sendNote } from "./note-service";
+import { listJobs, listQuotes, listTasks, team } from "./studio-data";
 import { createTask } from "./studio-service";
 import { sellers } from "./team-data";
 
 export type AnswerRow = { title: string; detail: string; href: string; hot?: boolean; /** Percent, drawn as a bar. */ part?: number };
 /** What the box says back. `plan` is only a proposal: nothing has happened yet. */
-export type Reply = { say: string; detail?: string; plan?: Intent; yes?: string; choices?: { leadId: string; name: string }[]; rows?: AnswerRow[]; go?: { href: string; label: string } };
+export type Reply = { say: string; detail?: string; plan?: Intent; yes?: string; choices?: { leadId: string; name: string }[]; rows?: AnswerRow[]; go?: { href: string; label: string }; /** What "them" means next. */ near?: string };
 
 const CAN = "I can put things on your list, remember what comes back, log a call, move a lead, add a lead from a message, and tell you what is late, unpaid or next.";
 const on = (day: string) => (day === today() ? "today" : dayText(day));
@@ -33,16 +34,23 @@ export async function whoIs(ctx: StudioContext): Promise<Who> {
   return { leads: rows, people: people.filter((p) => p.role !== "partner").map((p) => ({ id: p.id, name: p.name.replace(/ \(sample\)$/, "") })), me: ctx.user.id, sells: SALES_DESK.includes(ctx.role) };
 }
 
-export async function answer(ctx: StudioContext, text: string, chosen?: string): Promise<Reply> {
+export async function answer(ctx: StudioContext, text: string, chosen?: string, near?: string): Promise<Reply> {
   if (ctx.role === "partner") fail("Your role can't do that");
-  const i = understand(text, today(), await whoIs(ctx), chosen);
-  const about = (lead: { name: string } | null) => (lead ? `For ${lead.name}` : undefined);
+  const i = understand(text, today(), await whoIs(ctx), chosen, near);
+  const r = await reply(ctx, i, text);
+  return "lead" in i && i.lead ? { ...r, near: i.lead.leadId } : r;
+}
+
+async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply> {
+  const about = (lead: { name: string } | null) => (lead ? `about ${lead.name}` : null);
   switch (i.do) {
     case "lead": return { say: "Shall I fill in a new lead?", detail: "You check it before it is saved.", go: { href: `/leads/new?${new URLSearchParams({ text: text.slice(0, 1500) })}`, label: "Fill it in" } };
     case "open": return { say: i.lead.name, go: { href: `/leads/${i.lead.leadId}`, label: "Open the lead" } };
     case "which": return { say: "Which one do you mean?", choices: i.leads };
-    case "task": return { say: i.title, detail: [i.to ? `On ${i.to.name}'s list` : "On your list", `for ${on(i.dueOn)}`, about(i.lead)?.toLowerCase().replace(i.lead?.name.toLowerCase() ?? "", i.lead?.name ?? "")].filter(Boolean).join(", "), plan: i, yes: "Put it there" };
+    case "task": return { say: i.title, detail: [i.to ? `On ${i.to.name}'s list` : "On your list", `for ${on(i.dueOn)}`, i.lead && `for ${i.lead.name}`].filter(Boolean).join(", "), plan: i, yes: "Put it there" };
     case "repeat": return { say: i.title, detail: `On your list ${everyText(i.every, i.from)}, starting ${on(i.from)}`, plan: i, yes: "Yes, every time" };
+    case "tell": return { say: `“${i.body}”`, detail: [i.to ? `To ${i.to.name}` : "To everyone in the team", about(i.lead)].filter(Boolean).join(", "), plan: i, yes: "Send it" };
+    case "how": return how(ctx, i.lead);
     case "note": return { say: `“${i.note}”`, detail: `A note on ${i.lead.name}`, plan: i, yes: "Write it down" };
     case "said": return { say: i.talked ? `You talked to ${i.lead.name}` : `${i.lead.name} didn't answer`, detail: [i.note && `“${i.note}”`, i.again && `Call again in ${plural(i.again, "day")}`].filter(Boolean).join(". ") || "I'll log the call.", plan: i, yes: "Log it" };
     case "move":
@@ -86,8 +94,27 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
   return { say: jobs.length ? `${plural(jobs.length, "job")} running` : "No job is running.", rows: jobs.slice(0, 8).map((j) => ({ title: j.title, detail: j.health ? `${j.health.progress}% done` : "No site programme yet", href: `/projects/${j.id}`, part: j.health?.progress })) };
 }
 
+/** Where one client stands, in a few lines. */
+async function how(ctx: StudioContext, lead: { leadId: string; name: string }): Promise<Reply> {
+  const [l] = await db.select().from(leads).where(and(visibleLeads(ctx), eq(leads.id, lead.leadId)));
+  if (!l) return { say: "I can't show you that one." };
+  const [quotes, [job], open, [last]] = await Promise.all([
+    listQuotes(ctx, { leadId: l.id }), listJobs(ctx, l.id), listTasks(ctx, { leadId: l.id }),
+    db.select({ body: activities.body, at: activities.createdAt }).from(activities).where(and(eq(activities.leadId, l.id), inArray(activities.type, ["note", "call", "whatsapp", "email", "meeting", "site_visit"]))).orderBy(desc(activities.createdAt)).limit(1),
+  ]);
+  const next = open.filter((t) => !t.doneAt).sort((a, b) => (a.dueOn ?? "9").localeCompare(b.dueOn ?? "9"))[0];
+  const q = quotes.find((x) => x.status !== "superseded");
+  const page = l.stage === "won" ? `/projects/${l.id}` : `/leads/${l.id}`;
+  const rows: AnswerRow[] = [];
+  if (job?.health) rows.push({ title: job.health.blocked[0] ? `Held up: ${job.health.blocked[0].blocker}` : job.health.now ? `Now: ${job.health.now.name}` : "Every step is finished", detail: `${job.health.progress}% done`, href: page, part: job.health.progress, hot: job.health.state === "late" });
+  if (q) rows.push({ title: `Quotation ${q.number}`, detail: QUOTE_STATUS_LABEL[q.status], href: `/quotes/${q.id}` });
+  if (last) rows.push({ title: last.body.slice(0, 120), detail: timeAgo(last.at), href: page });
+  if (next) rows.push({ title: `Next: ${next.title}`, detail: next.dueOn ? on(next.dueOn) : "", href: page, hot: !!next.dueOn && next.dueOn < today() });
+  return { say: `${lead.name} is in ${stageName(l.stage)}`, detail: next || l.stage === "won" || l.stage === "lost" ? undefined : "Nothing is planned next. Tell me when to call.", rows, go: { href: page, label: "Open it" } };
+}
+
 /** Does what was agreed. Every service checks the rights again, whatever the page sent. */
-export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" }>): Promise<{ ok: string; taskId?: string }> {
+export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" | "tell" }>): Promise<{ ok: string; taskId?: string }> {
   const actor = actorOf(ctx);
   if (plan.do === "task") {
     const taskId = await createTask(actor, { title: plan.title, note: null, assigneeId: plan.to?.id ?? actor.userId, leadId: plan.lead?.leadId ?? null, dueOn: plan.dueOn, kind: plan.call && plan.lead ? "follow_up" : "task" });
@@ -96,6 +123,10 @@ export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "
   if (plan.do === "repeat") {
     await addRepeat(actor, plan);
     return { ok: `Done. It comes back ${everyText(plan.every, plan.from)}.` };
+  }
+  if (plan.do === "tell") {
+    await sendNote(actor, { to: plan.to?.id ?? "all", body: plan.body, leadId: plan.lead?.leadId ?? null });
+    return { ok: plan.to ? `Sent to ${plan.to.name}.` : "Sent to everyone." };
   }
   if (plan.do === "said") await afterCall(ctx, { leadId: plan.lead.leadId, taskId: null, talked: plan.talked, note: plan.note, again: plan.again });
   else await afterCall(ctx, { leadId: plan.lead.leadId, taskId: null, talked: true, note: plan.note, again: null, only: "note" });

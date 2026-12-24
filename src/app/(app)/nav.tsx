@@ -35,7 +35,7 @@ export function SearchButton() {
 /** What this person opens most, and everything else behind one word. */
 export function Nav({ items, first }: { items: NavItem[]; first: string[] }) {
   const pathname = usePathname();
-  const main = [...new Set([...first, "/tasks"])].flatMap((href) => items.filter((i) => i.href === href));
+  const main = [...new Set([...first, "/tasks", "/messages"])].flatMap((href) => items.filter((i) => i.href === href));
   const few = items.length > main.length + 2;
   const rest = few ? items.filter((i) => !main.includes(i)) : [];
   const inRest = rest.some((i) => isAt(pathname, i.href));
@@ -45,7 +45,7 @@ export function Nav({ items, first }: { items: NavItem[]; first: string[] }) {
       {few && (
         <details key={String(inRest)} open={inRest} className="group mt-1">
           <summary className="press flex cursor-pointer list-none items-center gap-3 rounded-2xl px-2 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200/70 [&::-webkit-details-marker]:hidden">
-            <span className="grid h-7 w-7 place-items-center"><Icon name="more" className="h-5 w-5" /></span>Everything else
+            <span className="grid h-7 w-7 place-items-center"><Icon name="more" className="h-5 w-5" /></span><span className="mr-auto">Everything else</span>
           </summary>
           <NavList items={rest} pathname={pathname} grouped />
         </details>

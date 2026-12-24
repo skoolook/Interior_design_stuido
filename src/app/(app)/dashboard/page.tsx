@@ -6,7 +6,6 @@ import { dayOf } from "@/lib/day";
 import { SALES_DESK, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
 import { plural, today } from "@/lib/procurement";
 import { workLog } from "@/lib/procurement-data";
-import type { Role } from "@/db/schema";
 import { can } from "@/lib/roles";
 import { board, sellers } from "@/lib/team-data";
 import { isDemo } from "@/lib/demo-account";
@@ -16,7 +15,10 @@ import { WindowScene } from "@/components/window-scene";
 import { habitsOf } from "@/lib/habit-service";
 import { habitText } from "@/lib/habits";
 import { actorOf } from "@/lib/procurement-data";
+import { cardOf, ideasOf } from "@/lib/idea-service";
+import { CHIPS } from "@/lib/ask";
 import { Ask } from "./ask";
+import { Ideas } from "./ideas";
 import { Doors } from "./doors";
 import { HabitCard } from "./habit-card";
 import { Rooms } from "./rooms";
@@ -26,19 +28,6 @@ import { ScoreBadge } from "../leads/badges";
 import { RolePanels } from "./panels";
 import { Setup } from "./setup";
 import { Today } from "./today";
-
-const CHIPS: Partial<Record<Role, string[]>> = {
-  owner: ["What is late?", "Who hasn't paid?", "This month", "Order fruit every Monday"],
-  sales_manager: ["New leads", "What is late?", "This month", "Open quotations"],
-  salesperson: ["What's next?", "New leads", "This month", "Call my best client tomorrow"],
-  sales_coordinator: ["New leads", "Open quotations", "What is late?"],
-  designer: ["What's next?", "Jobs", "Order samples tomorrow"],
-  estimator: ["Open quotations", "What's next?"],
-  buyer: ["What is late?", "Jobs", "Check deliveries every Monday"],
-  project_manager: ["Jobs", "What is late?", "Site meeting every Sunday"],
-  surveyor: ["What's next?", "Jobs"],
-  accountant: ["Who hasn't paid?", "What's next?", "Send the VAT papers every month"],
-};
 
 export const metadata: Metadata = { title: "My day" };
 
@@ -50,7 +39,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
   const desk = SALES_DESK.includes(role);
   const [day, habits, people, moves] = await Promise.all([dayOf(ctx), habitsOf(actorOf(ctx)), can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [], board(ctx)]);
-  const { settings, orders, quotes, jobs, collect, rows, open, tasks, later, now } = day;
+  const { settings, orders, quotes, jobs, collect, rows, open, later, now } = day;
+  const ideas = (await ideasOf(ctx, day)).map(cardOf);
+  // What a yes settles isn't listed a second time.
+  const tasks = day.tasks.filter((t) => !ideas.some((i) => i.covers === t.key));
   const days = weekOf(now);
 
   const overdue = open.filter((r) => isOverdue(r, settings.speedToLeadMinutes));
@@ -63,12 +55,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const mine = await workLog(studio.id, user.id, days[0]);
   const doneOn = (day: string) => mine.filter((at) => today(at) === day).length;
 
+  const panels = <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} orders={orders} people={people} collect={collect} today={now} />;
   return (
     <>
       <WindowScene hour={hourNow()}>
         <p className="font-medium text-[var(--soft)]">{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date())}</p>
         <h1 className="mt-2 text-balance text-4xl font-semibold leading-[1.02] tracking-[-0.035em] sm:text-6xl">{greeting()}, {user.name.split(" ")[0]}</h1>
-        <p className="mt-4 max-w-sm text-pretty text-lg text-[var(--soft)]">{tasks.length ? <>{plural(tasks.length, "thing")} for you today. First: {tasks[0].title.charAt(0).toLowerCase() + tasks[0].title.slice(1)}.</> : "Nothing is waiting for you."}</p>
+        <p className="mt-4 max-w-sm text-pretty text-lg text-[var(--soft)]">{tasks.length ? <>{plural(tasks.length, "thing")} for you today. First: {tasks[0].title.charAt(0).toLowerCase() + tasks[0].title.slice(1)}.</> : ideas.length ? "Only your yes is needed below." : "Nothing is waiting for you."}</p>
         {tasks[0] && <Link href="/focus" className="press mt-6 inline-flex rounded-full bg-[var(--ink)] px-6 py-3 text-sm font-medium text-[var(--wall)] hover:opacity-85">{tasks.length > 1 ? "Go through them one by one" : "Start with this"}</Link>}
       </WindowScene>
       <Ask chips={CHIPS[role] ?? CHIPS.salesperson!} />
@@ -79,9 +72,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       )}
 
       {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
+      <Ideas ideas={ideas} />
       {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
       <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
 
+      {role === "salesperson" && panels}
       {desk && open.length > 0 && <Street deals={open} />}
       {role !== "salesperson" && role !== "sales_coordinator" && role !== "accountant" && role !== "estimator" && <Rooms jobs={jobs} />}
 
@@ -89,7 +84,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <summary className="press mx-auto flex w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-black/10 bg-white px-6 py-3 font-medium shadow-card [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">Show everything</span><span className="hidden group-open:inline">Show less</span></summary>
         <div className="mt-8">
       <Doors role={role} />
-      <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} orders={orders} people={people} collect={collect} today={now} />
+      {role !== "salesperson" && panels}
 
       {desk && cashCows.length > 0 && (
         <section className="mb-8">

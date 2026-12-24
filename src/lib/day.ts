@@ -42,7 +42,7 @@ export async function dayOf(ctx: StudioContext) {
   const isLater = (t: { dueOn: string | null }) => !!t.dueOn && t.dueOn > addDays(now, 2);
   const todo = todos.filter((t) => !t.doneAt);
   const list = tasksFor({ me: { id: user.id, role }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, quotes, todos: todo.filter((t) => !isLater(t)).map((t) => ({ ...t, sees: open.some((l) => l.id === t.leadId) })), jobs, payments: collect?.rows, permits, today: now });
-  return { settings, orders, quotes, jobs, collect, rows, open, tasks: list, later: todo.filter(isLater), now };
+  return { settings, orders, bills, quotes, jobs, collect, rows, open, tasks: list, later: todo.filter(isLater), now };
 }
 
 export type FocusCard = Awaited<ReturnType<typeof focusOf>>[number];
