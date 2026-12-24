@@ -21,6 +21,7 @@ import {
   scoreLead,
   timeAgo,
 } from "@/lib/leads";
+import { can } from "@/lib/roles";
 import { Alert, Button, Card } from "@/components/ui";
 import { ScoreBadge, Tag } from "../badges";
 import { ActivityForm, StageForm } from "./lead-forms";
@@ -109,6 +110,11 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             {lead.source === "partner" && <Tag tone="violet">Partner referral</Tag>}
           </div>
         </div>
+        {lead.stage === "won" && can(ctx.role, "view_procurement") && (
+          <Link href={`/procurement/projects/${lead.id}`} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+            Procurement
+          </Link>
+        )}
       </div>
 
       {overdue && (

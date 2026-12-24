@@ -1,0 +1,296 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { z } from "zod";
+import { poProgressEnum, supplierStatusEnum, tradeEnum } from "@/db/schema";
+import { requirePermission } from "@/lib/auth";
+import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQuote } from "@/lib/form-values";
+import { parseSchedule, type ImportedItem } from "@/lib/procurement";
+import { actorOf } from "@/lib/procurement-data";
+import * as svc from "@/lib/procurement-service";
+import type { FormState } from "./auth";
+
+const id = z.string().uuid("Something went wrong. Reload the page and try again.");
+const required = (message: string) => z.string({ error: message }).trim().min(1, message);
+
+/**
+ * Runs a write for the signed-in user and turns problems they can fix into a
+ * message. The service functions check the exact permission each write needs.
+ */
+async function run<T>(work: (actor: svc.Actor) => Promise<T>): Promise<{ value: T } | { error: string }> {
+  const actor = actorOf(await requirePermission("view_procurement"));
+  try {
+    const value = await work(actor);
+    revalidatePath("/procurement", "layout");
+    return { value };
+  } catch (e) {
+    if (e instanceof svc.ProcurementError) return { error: e.message };
+    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    throw e;
+  }
+}
+
+async function save(ok: string, work: (actor: svc.Actor) => Promise<unknown>): Promise<FormState> {
+  const r = await run(work);
+  return "error" in r ? r : { ok };
+}
+
+// Suppliers -----------------------------------------------------------------
+
+const supplierSchema = z.object({
+  name: required("Enter the supplier's name").pipe(z.string().max(200)),
+  status: z.enum(supplierStatusEnum.enumValues),
+  contactName: formText,
+  email: z
+    .union([z.literal(""), z.string().trim().toLowerCase().email("Enter a valid email or leave it blank")])
+    .transform((v) => v || null),
+  phone: formText,
+  address: formText,
+  country: formText.transform((v) => v ?? "UAE"),
+  trn: formText.refine((v) => !v || /^\d{15}$/.test(v), "A UAE TRN has 15 digits"),
+  licenceNo: formText,
+  licenceExpiry: formDay("licence expiry"),
+  leadTimeDays: formInt("Lead time", 0, 730),
+  paymentTerms: formText,
+  advancePct: formInt("Advance", 0, 100).transform((v) => v ?? 0),
+  notes: formText,
+});
+
+export async function saveSupplier(_: FormState, fd: FormData): Promise<FormState> {
+  const existing = String(fd.get("id") ?? "") || null;
+  const r = await run((actor) =>
+    svc.saveSupplier(actor, existing ? id.parse(existing) : null, {
+      ...supplierSchema.parse(Object.fromEntries(fd)),
+      trades: z.array(z.enum(tradeEnum.enumValues)).parse(fd.getAll("trades")),
+    }),
+  );
+  if ("error" in r) return r;
+  if (!existing) redirect(`/procurement/suppliers/${r.value}`);
+  return { ok: "Supplier saved" };
+}
+
+// Project and schedule ------------------------------------------------------
+
+const projectSchema = z.object({
+  budgetFils: formAmount("Budget").transform((v) => v ?? 0),
+  siteAddress: formText,
+  siteContact: formText,
+  siteContactPhone: formText,
+  deliveryNotes: formText,
+  handoverDate: formDay("handover date"),
+});
+
+export async function saveProject(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Project saved", (actor) =>
+    svc.saveProject(actor, id.parse(fd.get("leadId")), projectSchema.parse(Object.fromEntries(fd))),
+  );
+}
+
+const itemSchema = z.object({
+  name: required("Enter the item"),
+  quantity: formQty("Quantity").refine((v) => v > 0, "Quantity must be above 0"),
+  unit: required("Enter the unit").pipe(z.string().max(20)),
+  trade: z.enum(tradeEnum.enumValues),
+  room: formText,
+  spec: formText,
+  budgetRateFils: formAmount("Budget rate"),
+  requiredOn: formDay("date needed on site"),
+  leadTimeDays: formInt("Lead time", 0, 730),
+  wastagePct: formInt("Wastage", 0, 100).transform((v) => v ?? 0),
+});
+
+export async function addItem(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Added to the schedule", (actor) =>
+    svc.addItems(actor, id.parse(fd.get("leadId")), [itemSchema.parse(Object.fromEntries(fd))]),
+  );
+}
+
+export async function importItems(_: FormState, fd: FormData): Promise<FormState> {
+  const { items, errors } = parseSchedule(String(fd.get("rows") ?? ""));
+  if (errors.length) {
+    const more = errors.length > 5 ? ` And ${errors.length - 5} more.` : "";
+    return { error: `Nothing was imported. ${errors.slice(0, 5).join(". ")}.${more}` };
+  }
+  return save(`Imported ${items.length} items`, (actor) =>
+    svc.addItems(actor, id.parse(fd.get("leadId")), items.map((i: ImportedItem) => ({ ...i, wastagePct: 0 }))),
+  );
+}
+
+export async function updateItem(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await run((actor) => svc.updateItem(actor, id.parse(fd.get("id")), itemSchema.parse(Object.fromEntries(fd))));
+  if ("error" in r) return r;
+  redirect(`/procurement/projects/${r.value}`);
+}
+
+export async function deleteItem(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await run((actor) => svc.deleteItem(actor, id.parse(fd.get("id"))));
+  if ("error" in r) return r;
+  redirect(`/procurement/projects/${r.value}`);
+}
+
+// Quote requests ------------------------------------------------------------
+
+export async function createRfq(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await run((actor) =>
+    svc.createRfq(actor, id.parse(fd.get("leadId")), {
+      title: required("Give the request a title").parse(fd.get("title")),
+      dueOn: formDay("quote deadline").refine((v): v is string => !!v, "Choose a quote deadline").parse(fd.get("dueOn"))!,
+      notes: formText.parse(fd.get("notes")),
+      itemIds: z.array(id).parse(fd.getAll("itemId")),
+      supplierIds: z.array(id).parse(fd.getAll("supplierId")),
+    }),
+  );
+  if ("error" in r) return r;
+  redirect(`/procurement/rfqs/${r.value}`);
+}
+
+export async function inviteToRfq(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Supplier added", (actor) => svc.inviteToRfq(actor, id.parse(fd.get("id")), id.parse(fd.get("supplierId"))));
+}
+
+export async function cancelRfq(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Request cancelled", (actor) => svc.cancelRfq(actor, id.parse(fd.get("id"))));
+}
+
+export async function enterQuote(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await run((actor) => svc.enterQuote(actor, id.parse(fd.get("id")), readQuote(fd)));
+  if ("error" in r) return r;
+  redirect(`/procurement/rfqs/${r.value}`);
+}
+
+export async function awardRfq(_: FormState, fd: FormData): Promise<FormState> {
+  const rfqId = String(fd.get("id"));
+  const picks = Object.fromEntries(
+    Object.entries(numberedFields(fd, "pick")).filter((e): e is [string, string] => !!e[1]),
+  );
+  const r = await run((actor) => svc.awardRfq(actor, id.parse(rfqId), picks, formText.parse(fd.get("reason"))));
+  if ("error" in r) return r;
+  redirect(r.value.length === 1 ? `/procurement/orders/${r.value[0]}` : `/procurement/rfqs/${rfqId}`);
+}
+
+// Orders --------------------------------------------------------------------
+
+export async function createDirectPo(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await run((actor) =>
+    svc.createDirectPo(
+      actor,
+      id.parse(fd.get("leadId")),
+      z.string().uuid("Choose a supplier").parse(fd.get("supplierId")),
+      z.array(id).parse(fd.getAll("itemId")),
+    ),
+  );
+  if ("error" in r) return r;
+  redirect(`/procurement/orders/${r.value}`);
+}
+
+const poSchema = z.object({
+  discountFils: formAmount("Discount").transform((v) => v ?? 0),
+  deliveryFils: formAmount("Delivery").transform((v) => v ?? 0),
+  advancePct: formInt("Advance", 0, 100).transform((v) => v ?? 0),
+  expectedOn: formDay("delivery date"),
+  paymentTerms: formText,
+  deliveryAddress: formText,
+  notes: formText,
+});
+
+/** Saves the draft and, from the second button, submits it too. */
+export async function saveDraftPo(_: FormState, fd: FormData): Promise<FormState> {
+  const submit = fd.get("intent") === "submit";
+  const r = await run(async (actor) => {
+    const poId = id.parse(fd.get("id"));
+    const rates = numberedFields(fd, "rate");
+    const lines: svc.PoDraftInput["lines"] = {};
+    for (const [lineId, q] of Object.entries(numberedFields(fd, "qty"))) {
+      const quantity = formQty("Quantity").parse(q || "0");
+      // A quantity of 0 takes the line off the order.
+      if (quantity > 0) lines[lineId] = { quantity, rateFils: formAmount("Rate").parse(rates[lineId]) ?? 0 };
+    }
+    await svc.updateDraftPo(actor, poId, { lines, ...poSchema.parse(Object.fromEntries(fd)) });
+    return submit ? svc.submitPo(actor, poId) : null;
+  });
+  if ("error" in r) return r;
+  return { ok: r.value === null ? "Draft saved" : r.value ? "Approved. It's ready to send." : "Sent for approval" };
+}
+
+export async function decidePo(_: FormState, fd: FormData): Promise<FormState> {
+  const approve = fd.get("intent") === "approve";
+  return save(approve ? "Approved" : "Sent back", (actor) =>
+    svc.decidePo(actor, id.parse(fd.get("id")), approve, formText.parse(fd.get("note"))),
+  );
+}
+
+export async function markPoSent(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Marked as sent", (actor) => svc.markPoSent(actor, id.parse(fd.get("id"))));
+}
+
+export async function endPo(_: FormState, fd: FormData): Promise<FormState> {
+  const cancel = fd.get("intent") === "cancel";
+  return save(cancel ? "Order cancelled" : "Order closed", (actor) => {
+    const reason = required("Give a reason").parse(fd.get("reason"));
+    return (cancel ? svc.cancelPo : svc.closePo)(actor, id.parse(fd.get("id")), reason);
+  });
+}
+
+export async function updateProgress(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Updated", (actor) =>
+    svc.updateProgress(actor, id.parse(fd.get("id")), {
+      progress: z.enum(poProgressEnum.enumValues).parse(fd.get("progress")),
+      promisedOn: formDay("promised date").parse(fd.get("promisedOn")),
+      note: formText.parse(fd.get("note")),
+    }),
+  );
+}
+
+export async function recordReceipt(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Delivery recorded", (actor) => {
+    const rejected = numberedFields(fd, "rejected");
+    const reasons = numberedFields(fd, "reason");
+    const lines: svc.ReceiptInput["lines"] = {};
+    for (const [lineId, q] of Object.entries(numberedFields(fd, "accepted")))
+      lines[lineId] = {
+        accepted: formQty("Accepted").parse(q || "0"),
+        rejected: formQty("Rejected").parse(rejected[lineId] || "0"),
+        rejectReason: formText.parse(reasons[lineId]),
+      };
+    return svc.recordReceipt(actor, id.parse(fd.get("id")), {
+      receivedOn: formDay("delivery date").refine((v): v is string => !!v, "Enter the delivery date").parse(fd.get("receivedOn"))!,
+      deliveryNoteNo: formText.parse(fd.get("deliveryNoteNo")),
+      note: formText.parse(fd.get("note")),
+      lines,
+    });
+  });
+}
+
+// Invoices ------------------------------------------------------------------
+
+const invoiceSchema = z.object({
+  invoiceNo: required("Enter the invoice number"),
+  invoicedOn: formDay("invoice date").refine((v): v is string => !!v, "Enter the invoice date"),
+  dueOn: formDay("due date"),
+  netFils: formAmount("Amount").refine((v): v is number => !!v, "Enter the amount before VAT"),
+  vatFils: formAmount("VAT").transform((v) => v ?? 0),
+});
+
+export async function addInvoice(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Invoice added", (actor) => {
+    const d = invoiceSchema.parse(Object.fromEntries(fd));
+    return svc.addInvoice(actor, id.parse(fd.get("id")), { ...d, invoicedOn: d.invoicedOn!, netFils: d.netFils! });
+  });
+}
+
+export async function decideInvoice(_: FormState, fd: FormData): Promise<FormState> {
+  const approve = fd.get("intent") === "approve";
+  return save(approve ? "Invoice approved" : "Invoice rejected", (actor) =>
+    svc.decideInvoice(actor, id.parse(fd.get("id")), approve, formText.parse(fd.get("reason"))),
+  );
+}
+
+export async function payInvoice(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Marked as paid", (actor) =>
+    svc.payInvoice(actor, id.parse(fd.get("id")), {
+      paidOn: formDay("payment date").refine((v): v is string => !!v, "Enter the payment date").parse(fd.get("paidOn"))!,
+      paymentRef: required("Enter the payment reference").parse(fd.get("paymentRef")),
+    }),
+  );
+}

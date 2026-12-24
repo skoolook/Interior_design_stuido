@@ -51,7 +51,7 @@ export default async function TeamPage() {
             <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wider text-stone-500">
               <th className="px-6 py-3 font-medium">Name</th>
               <th className="px-6 py-3 font-medium">Role</th>
-              {manage && <th className="px-6 py-3" />}
+              {manage && <th className="px-6 py-3"><span className="sr-only">Actions</span></th>}
             </tr>
           </thead>
           <tbody>
@@ -70,7 +70,7 @@ export default async function TeamPage() {
                     {editable ? (
                       <form action={changeRole} className="flex gap-2">
                         <input type="hidden" name="membershipId" value={m.id} />
-                        <select name="role" defaultValue={m.role} className="rounded border border-stone-300 px-2 py-1 text-sm">
+                        <select name="role" aria-label="Role" defaultValue={m.role} className="rounded border border-stone-300 px-2 py-1 text-sm">
                           {assignable.map((r) => (
                             <option key={r} value={r}>
                               {ROLE_LABELS[r]}

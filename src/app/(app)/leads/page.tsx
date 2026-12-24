@@ -131,7 +131,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           </table>
         </div>
       ) : (
-        <div className="flex gap-3 overflow-x-auto px-4 pb-4 md:px-10">
+        <div className="flex gap-3 overflow-x-auto px-4 pb-4 md:px-10" tabIndex={0} role="region" aria-label="Pipeline board">
           {stages.map((s) => {
             const col = decorated.filter((r) => r.stage === s.id);
             const value = col.reduce((sum, r) => sum + ((s.id === "won" ? r.wonValueAed : r.budgetMaxAed) ?? 0), 0);

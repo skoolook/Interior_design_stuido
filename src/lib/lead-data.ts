@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, eq, inArray, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, memberships, studioSettings, users } from "@/db/schema";
 import type { StudioContext } from "./auth";
@@ -63,13 +63,14 @@ export async function pickAssignee(tx: Tx, studioId: string): Promise<string | n
   for (const role of SELLING_ROLES) {
     const pool = members.filter((m) => m.role === role);
     if (pool.length === 0) continue;
-    const settings = await getStudioSettings(studioId, tx);
-    const pick = pool[settings.roundRobinCursor % pool.length];
-    await tx
+    await getStudioSettings(studioId, tx);
+    // One statement, so two leads arriving together never go to the same person.
+    const [{ next }] = await tx
       .update(studioSettings)
-      .set({ roundRobinCursor: settings.roundRobinCursor + 1 })
-      .where(eq(studioSettings.studioId, studioId));
-    return pick.id;
+      .set({ roundRobinCursor: sql`${studioSettings.roundRobinCursor} + 1` })
+      .where(eq(studioSettings.studioId, studioId))
+      .returning({ next: studioSettings.roundRobinCursor });
+    return pool[(next - 1) % pool.length].id;
   }
   return null;
 }

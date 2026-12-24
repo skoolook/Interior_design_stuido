@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { requirePermission } from "@/lib/auth";
 import { getStudioSettings } from "@/lib/lead-data";
 import { Card, PageHeader } from "@/components/ui";
-import { SettingsForm, SpeedToLeadForm } from "./settings-form";
+import { ProcurementSettingsForm, SettingsForm, SpeedToLeadForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Studio settings" };
 
@@ -15,6 +15,8 @@ export default async function SettingsPage() {
       <Card className="max-w-xl">
         <SettingsForm
           name={studio.name}
+          trn={studio.trn}
+          address={studio.address}
           brandColor={studio.brandColor}
           minMarginPct={studio.minMarginPct}
           paymentTerms={studio.paymentTerms}
@@ -23,6 +25,10 @@ export default async function SettingsPage() {
       <Card className="mt-6 max-w-xl">
         <h2 className="mb-4 font-semibold">Sales</h2>
         <SpeedToLeadForm minutes={settings.speedToLeadMinutes} />
+      </Card>
+      <Card className="mt-6 max-w-xl">
+        <h2 className="mb-4 font-semibold">Procurement</h2>
+        <ProcurementSettingsForm limit={settings.poApprovalLimitAed} minQuotes={settings.minQuotes} />
       </Card>
     </>
   );

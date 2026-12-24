@@ -15,6 +15,13 @@
       "when": 1798103310428,
       "tag": "0001_leads",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1798107898374,
+      "tag": "0002_procurement",
+      "breakpoints": true
     }
   ]
 }

@@ -16,6 +16,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           { href: "/surveys", label: "Site surveys", soon: "Wk 5" },
           { href: "/designs", label: "Designs", soon: "Wk 8" },
           { href: "/quotations", label: "Quotations", soon: "Wk 10" },
+          ...(can(role, "view_procurement") ? [{ href: "/procurement", label: "Procurement" }] : []),
           { href: "/team", label: "Team" },
         ];
   if (can(role, "manage_team")) items.push({ href: "/partners", label: "Partners" });
@@ -24,6 +25,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="flex min-h-screen">
+      <a href="#main" className="sr-only z-10 rounded-lg bg-white px-4 py-2 font-medium shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
+        Skip to content
+      </a>
       <aside className="hidden w-64 shrink-0 flex-col border-r border-stone-200 bg-white p-4 md:flex">
         <Logo className="px-2" />
         <div className="mt-6 rounded-lg border border-stone-200 p-3">
@@ -63,7 +67,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           </form>
         </div>
       </aside>
-      <div className="flex-1">
+      <div className="min-w-0 flex-1">
         <header className="flex items-center justify-between border-b border-stone-200 bg-white px-4 py-3 md:hidden">
           <Logo />
           <form action={logout}>
@@ -73,7 +77,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="border-b border-stone-200 bg-white px-4 py-2 md:hidden">
           <Nav items={items.filter((i) => !i.soon)} />
         </div>
-        <main className="mx-auto max-w-5xl px-4 py-8 md:px-10">{children}</main>
+        <main id="main" className="mx-auto max-w-6xl px-4 py-8 md:px-10">{children}</main>
       </div>
     </div>
   );

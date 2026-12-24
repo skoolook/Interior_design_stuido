@@ -13,11 +13,11 @@ export const ROLE_LABELS: Record<Role, string> = {
 
 export const ROLE_DESCRIPTIONS: Record<Role, string> = {
   owner: "Everything in the studio: team, branding, margins and discount approvals.",
-  sales_manager: "All leads and pipeline, assigns leads, approves quotations.",
+  sales_manager: "All leads and pipeline, assigns leads, approves quotations and purchase orders.",
   salesperson: "Own leads, qualification calls, site surveys, proposals and negotiation.",
-  surveyor: "Site surveys and re-measures on assigned jobs only.",
+  surveyor: "Site surveys and re-measures, and checks in deliveries on site.",
   designer: "Reviews and edits design options, layouts and materials.",
-  estimator: "Reviews bills of quantities, rates and quotations.",
+  estimator: "Reviews bills of quantities, rates and quotations; runs supplier quotes and orders.",
   project_manager: "Runs assigned jobs end to end; for freelance project managers working with the studio.",
   partner: "Submits leads and sees only their own leads and commission.",
 };
@@ -33,12 +33,26 @@ export const ASSIGNABLE_ROLES: Role[] = [
   "partner",
 ];
 
-export type Permission = "manage_team" | "manage_settings" | "view_all_leads";
+export type Permission =
+  | "manage_team"
+  | "manage_settings"
+  | "view_all_leads"
+  | "view_procurement"
+  | "view_costs"
+  | "manage_procurement"
+  | "receive_goods"
+  | "approve_spend";
 
 const PERMISSIONS: Record<Permission, Role[]> = {
   manage_team: ["owner", "sales_manager"],
   manage_settings: ["owner"],
   view_all_leads: ["owner", "sales_manager"],
+  view_procurement: ["owner", "sales_manager", "estimator", "project_manager", "designer", "surveyor"],
+  // Site staff receive goods but don't see what the studio paid.
+  view_costs: ["owner", "sales_manager", "estimator", "project_manager", "designer"],
+  manage_procurement: ["owner", "sales_manager", "estimator", "project_manager"],
+  receive_goods: ["owner", "sales_manager", "project_manager", "surveyor"],
+  approve_spend: ["owner", "sales_manager"],
 };
 
 export function can(role: Role, permission: Permission) {

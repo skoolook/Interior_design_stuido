@@ -6,9 +6,52 @@ Product plan: [Phase 1A build plan](https://claude.ai/artifact/CT2ndcABkz7ERgSWU
 
 ## Status
 
+**Procurement and supply chain (done, brought forward from Phase 2):** see [Procurement](#procurement) below.
+
 **Week 2–3 (done):** leads with a board and list view, transparent lead scoring with "cash cow" flags, round-robin assignment, speed-to-lead alerts, activity log with click-to-call and WhatsApp, won/lost capture with competitor and price, a partner portal for referrers with commission tracking, and sales numbers on the dashboard.
 
 **Week 1 (done):** sign-up for studios and freelance project managers, sign-in, studios with branding and commercial defaults, team invitations with eight roles, studio switching for people in several studios, and a platform admin page.
+
+## Procurement
+
+Buying starts when a lead is marked as won. The chain is:
+
+1. **Schedule:** what the job needs, typed in or pasted from Excel, with wastage, budget rate, site date and lead time. The app works out the last day to order each item.
+2. **Quote request (RFQ):** each supplier gets a private link and enters prices without an account. They never see the client, the job title or the budget. The studio can also type quotes in.
+3. **Award:** quotes are compared side by side, and each item can go to a different supplier. Each winner gets a draft purchase order.
+4. **Purchase order (PO):** approved automatically within limits, otherwise by a manager. The supplier confirms it and reports progress through a link, which also prints as a PDF.
+5. **Delivery:** site staff check goods in on a phone, accepting or rejecting quantities. They don't see prices.
+6. **Invoice:** compared with the order and the goods accepted (three-way match) before it can be approved and paid.
+
+Suppliers are scored on on-time deliveries, goods accepted and quote requests answered. The price book lists what was really paid per item.
+
+### Controls
+
+| Rule | Where it is set |
+| --- | --- |
+| Orders above a set value need approval (default AED 10,000) | Studio settings |
+| So do orders that take a job over budget, or go to a supplier with an expired trade licence | Job and supplier pages |
+| Nobody approves an order they submitted or an invoice they entered, unless they are the only approver | Always on |
+| Awarding with too few quotes (default 3), above the lowest rate, or on an expired quote needs a reason | Studio settings |
+| An item can't be ordered twice or over-received, and an invoice number can't be entered twice for a supplier | Always on |
+| Every step is kept in the job's history | Always on |
+
+| | Owner, sales manager | Estimator | Project manager | Designer | Surveyor |
+| --- | --- | --- | --- | --- | --- |
+| See schedule and orders | Yes | Yes | Yes | Yes | Yes, no prices |
+| Buy | Yes | Yes | Yes | | |
+| Check in deliveries | Yes | | Yes | | Yes |
+| Approve spend, pay invoices | Yes | | | | |
+
+Salespeople and partners don't have access.
+
+### Not covered yet
+
+Everything is in AED (enter foreign quotes converted, with freight and customs in the delivery field). The app doesn't send email or WhatsApp by itself, store file attachments, or track warehouse stock.
+
+### Code
+
+Rules without a database are in `src/lib/procurement.ts`. All writes go through `src/lib/procurement-service.ts`, which checks role and studio and locks the job while it works. Money is stored as whole fils.
 
 ## Stack
 
@@ -33,6 +76,16 @@ npm run db:migrate
 ```bash
 npm run dev
 ```
+
+## Checks
+
+```bash
+npm run lint && npm run typecheck && npm test
+```
+
+`npm test` runs the buying chain against the database in `DATABASE_URL`, so point it at a local, migrated one. It creates its own studios and deletes them. GitHub Actions runs the same checks and a build on every push.
+
+`/api/health` returns 200 when the app can reach its database, for uptime checks.
 
 ## Database changes
 

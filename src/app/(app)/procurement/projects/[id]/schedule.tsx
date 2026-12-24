@@ -1,0 +1,180 @@
+"use client";
+
+import Link from "next/link";
+import { useState } from "react";
+import { createDirectPo, createRfq } from "@/app/actions/procurement";
+import type { Trade } from "@/db/schema";
+import { ITEM_STAGE_LABEL, TRADE_LABEL, dayText, lineTotal, moneyShort, qtyText } from "@/lib/procurement";
+import type { ScheduleRow } from "@/lib/procurement-data";
+import { ActionForm } from "@/components/action-form";
+import { Field, Input, Select, Textarea } from "@/components/ui";
+import { Tag } from "../../../leads/badges";
+
+type SupplierOption = { id: string; name: string; trades: Trade[] };
+const STAGE_TONE = {
+  to_buy: "stone",
+  quoting: "violet",
+  preparing: "amber",
+  part_ordered: "amber",
+  ordered: "teal",
+  part_delivered: "amber",
+  delivered: "teal",
+} as const;
+
+export function Schedule({
+  leadId,
+  rows,
+  suppliers,
+  manage,
+  costs,
+  defaultDue,
+}: {
+  leadId: string;
+  rows: ScheduleRow[];
+  suppliers: SupplierOption[];
+  manage: boolean;
+  costs: boolean;
+  defaultDue: string;
+}) {
+  const [picked, setPicked] = useState<string[]>([]);
+  const [mode, setMode] = useState<"rfq" | "po">("rfq");
+  const open = rows.filter((r) => r.toOrder > 0);
+  // A row that was picked and then ordered elsewhere drops out on its own.
+  const chosen = open.filter((r) => picked.includes(r.id));
+  const trades = new Set(chosen.map((r) => r.trade));
+  // Suppliers for the picked trades first.
+  const sorted = [...suppliers].sort(
+    (a, b) => Number(b.trades.some((t) => trades.has(t))) - Number(a.trades.some((t) => trades.has(t))),
+  );
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const allPicked = open.length > 0 && chosen.length === open.length;
+
+  return (
+    <>
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Material schedule">
+        <table className="w-full text-left text-sm">
+          <thead>
+            <tr className="border-b border-stone-200 text-xs text-stone-500">
+              {manage && (
+                <th scope="col" className="py-2.5 pl-5">
+                  <input
+                    type="checkbox"
+                    aria-label="Select everything still to order"
+                    checked={allPicked}
+                    disabled={open.length === 0}
+                    onChange={() => setPicked(allPicked ? [] : open.map((r) => r.id))}
+                    className="accent-teal-700"
+                  />
+                </th>
+              )}
+              <th scope="col" className="px-4 py-2.5 font-medium">Item</th>
+              <th scope="col" className="px-4 py-2.5 text-right font-medium">Needed</th>
+              <th scope="col" className="px-4 py-2.5 text-right font-medium">Ordered</th>
+              <th scope="col" className="px-4 py-2.5 text-right font-medium">On site</th>
+              <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
+              <th scope="col" className="px-4 py-2.5 font-medium">Order by</th>
+              {costs && <th scope="col" className="px-4 py-2.5 text-right font-medium">Budget</th>}
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-stone-100">
+            {rows.map((r) => (
+              <tr key={r.id} className={picked.includes(r.id) && r.toOrder > 0 ? "bg-teal-50/50" : undefined}>
+                {manage && (
+                  <td className="py-3 pl-5 align-top">
+                    <input
+                      type="checkbox"
+                      aria-label={`Select ${r.name}`}
+                      checked={picked.includes(r.id) && r.toOrder > 0}
+                      disabled={r.toOrder <= 0}
+                      onChange={() => toggle(r.id)}
+                      className="accent-teal-700"
+                    />
+                  </td>
+                )}
+                <td className="min-w-52 px-4 py-3 align-top">
+                  {manage ? (
+                    <Link href={`/procurement/items/${r.id}`} className="font-medium text-teal-700 hover:underline">{r.name}</Link>
+                  ) : (
+                    <span className="font-medium">{r.name}</span>
+                  )}
+                  <p className="text-xs text-stone-500">{[TRADE_LABEL[r.trade], r.room, r.spec].filter(Boolean).join(" · ")}</p>
+                </td>
+                <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">{qtyText(r.needed, r.unit)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">{qtyText(r.placed)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">{qtyText(r.delivered)}</td>
+                <td className="whitespace-nowrap px-4 py-3 align-top"><Tag tone={STAGE_TONE[r.stage]}>{ITEM_STAGE_LABEL[r.stage]}</Tag></td>
+                <td className="whitespace-nowrap px-4 py-3 align-top">
+                  {r.unplaced > 0 ? dayText(r.orderByDay) : "—"}{" "}
+                  {r.urgency === "late" && <Tag tone="red">Late</Tag>}
+                  {r.urgency === "soon" && <Tag tone="amber">This week</Tag>}
+                </td>
+                {costs && (
+                  <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">
+                    {r.budgetRateFils != null ? moneyShort(lineTotal(r.needed, r.budgetRateFils)) : "—"}
+                  </td>
+                )}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {manage && (
+        <div className="border-t border-stone-200 p-5">
+          {chosen.length === 0 ? (
+            <p className="text-sm text-stone-600">Tick the items you want to buy, then ask suppliers for quotes or order directly.</p>
+          ) : suppliers.length === 0 ? (
+            <p className="text-sm">
+              <Link href="/procurement/suppliers/new" className="font-medium text-teal-700 hover:underline">Add a supplier</Link> before you buy.
+            </p>
+          ) : (
+            <>
+              <div className="mb-4 flex flex-wrap items-center gap-4">
+                <p className="font-medium">{chosen.length} {chosen.length === 1 ? "item" : "items"} selected</p>
+                <div role="radiogroup" aria-label="How to buy" className="flex gap-2 text-sm">
+                  {(["rfq", "po"] as const).map((m) => (
+                    <label key={m} className="flex cursor-pointer items-center gap-2 rounded-full border border-stone-300 px-3 py-1 has-checked:border-teal-700 has-checked:bg-teal-50">
+                      <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} className="accent-teal-700" />
+                      {m === "rfq" ? "Ask for quotes" : "Order directly"}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              {mode === "rfq" ? (
+                <ActionForm action={createRfq} hidden={{ leadId }} buttons={[{ label: "Create quote request" }]}>
+                  {chosen.map((r) => <input key={r.id} type="hidden" name="itemId" value={r.id} />)}
+                  <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
+                    <Field label="Title"><Input name="title" required maxLength={200} defaultValue={[...trades].map((t) => TRADE_LABEL[t]).join(", ")} /></Field>
+                    <Field label="Quotes due by"><Input name="dueOn" type="date" required defaultValue={defaultDue} /></Field>
+                  </div>
+                  <fieldset>
+                    <legend className="mb-2 text-sm font-medium">Suppliers to ask</legend>
+                    <div className="flex flex-wrap gap-2">
+                      {sorted.map((s) => (
+                        <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded-full border border-stone-300 px-3 py-1 text-sm has-checked:border-teal-700 has-checked:bg-teal-50">
+                          <input type="checkbox" name="supplierId" value={s.id} className="accent-teal-700" />
+                          {s.name}
+                        </label>
+                      ))}
+                    </div>
+                  </fieldset>
+                  <Field label="Message to suppliers"><Textarea name="notes" rows={2} /></Field>
+                </ActionForm>
+              ) : (
+                <ActionForm action={createDirectPo} hidden={{ leadId }} buttons={[{ label: "Create draft order" }]}>
+                  {chosen.map((r) => <input key={r.id} type="hidden" name="itemId" value={r.id} />)}
+                  <Field label="Supplier" hint="The draft starts with your budget rates. You can change them before submitting.">
+                    <Select name="supplierId" required defaultValue="" className="max-w-sm">
+                      <option value="" disabled>Choose a supplier</option>
+                      {sorted.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                    </Select>
+                  </Field>
+                </ActionForm>
+              )}
+            </>
+          )}
+        </div>
+      )}
+    </>
+  );
+}

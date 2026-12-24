@@ -1,0 +1,132 @@
+import Link from "next/link";
+import type { ReactNode } from "react";
+import { PO_STATUS_LABEL, PROGRESS_LABEL, dayText, moneyShort } from "@/lib/procurement";
+import type { PoStatus } from "@/db/schema";
+import type { OrderRow } from "@/lib/procurement-data";
+import { timeAgo } from "@/lib/leads";
+import { Card, cx } from "@/components/ui";
+import { Tag } from "../leads/badges";
+
+export function PoTag({ status }: { status: PoStatus }) {
+  const tone = (
+    {
+      draft: "stone",
+      pending_approval: "amber",
+      approved: "teal",
+      sent: "violet",
+      acknowledged: "teal",
+      closed: "stone",
+      cancelled: "red",
+    } as const
+  )[status];
+  return <Tag tone={tone}>{PO_STATUS_LABEL[status]}</Tag>;
+}
+
+/** A table that scrolls sideways on a phone instead of breaking the page. */
+export function Table({ head, children, label }: { head: (string | { label: string; right: true })[]; children: ReactNode; label: string }) {
+  return (
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
+      <table className="w-full text-left text-sm">
+        <thead>
+          <tr className="border-b border-stone-200 text-xs text-stone-500">
+            {head.map((h) => {
+              const right = typeof h !== "string";
+              const text = right ? h.label : h;
+              return (
+                <th key={text} scope="col" className={cx("whitespace-nowrap px-4 py-2.5 font-medium", right && "text-right")}>
+                  {text}
+                </th>
+              );
+            })}
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-stone-100">{children}</tbody>
+      </table>
+    </div>
+  );
+}
+export const td = "px-4 py-3 align-top";
+export const num = "px-4 py-3 align-top text-right tabular-nums whitespace-nowrap";
+
+export function Empty({ children }: { children: ReactNode }) {
+  return <p className="px-5 py-8 text-center text-sm text-stone-500">{children}</p>;
+}
+
+export function Section({ title, aside, children, id }: { title: string; aside?: ReactNode; children: ReactNode; id?: string }) {
+  return (
+    <Card className="mb-6 p-0" id={id}>
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-5 py-3">
+        <h2 className="font-semibold">{title}</h2>
+        {aside}
+      </div>
+      {children}
+    </Card>
+  );
+}
+
+export function Stat({ label, value, hint, alert }: { label: string; value: string; hint?: string; alert?: boolean }) {
+  return (
+    <Card className={cx("p-5", alert && "border-red-200 bg-red-50/40")}>
+      <p className="text-sm text-stone-600">{label}</p>
+      <p className={cx("mt-1 text-xl font-semibold tabular-nums", alert && "text-red-700")}>{value}</p>
+      {hint && <p className="mt-1 text-xs text-stone-500">{hint}</p>}
+    </Card>
+  );
+}
+
+export const linkClass = "font-medium text-teal-700 hover:underline";
+export const buttonLink = "inline-flex items-center rounded-lg px-4 py-2 text-sm font-medium";
+
+export function OrdersTable({ orders, costs, showJob = true }: { orders: OrderRow[]; costs: boolean; showJob?: boolean }) {
+  return (
+    <Table
+      label="Purchase orders"
+      head={["Order", "Supplier", ...(showJob ? ["Job"] : []), "Status", "Delivery", ...(costs ? [{ label: "Before VAT", right: true as const }] : [])]}
+    >
+      {orders.map((o) => (
+        <tr key={o.id}>
+          <td className={td}>
+            <Link href={`/procurement/orders/${o.id}`} className={linkClass}>{o.number}</Link>
+          </td>
+          <td className={td}>{o.supplier}</td>
+          {showJob && <td className={td}>{o.job}</td>}
+          <td className={td}><PoTag status={o.status} /></td>
+          <td className={td}><DeliveryText order={o} /></td>
+          {costs && <td className={num}>{moneyShort(o.netFils)}</td>}
+        </tr>
+      ))}
+    </Table>
+  );
+}
+
+export function DeliveryText({ order: o }: { order: OrderRow }) {
+  if (o.delivery === "full") return <Tag tone="teal">Delivered</Tag>;
+  if (o.status === "cancelled" || o.status === "closed") return <span className="text-stone-500">—</span>;
+  return (
+    <div className="space-y-1">
+      <p className="whitespace-nowrap">{o.due ? `Due ${dayText(o.due)}` : "No date set"}</p>
+      <p className="flex flex-wrap gap-1">
+        {o.daysLate > 0 && <Tag tone="red">{o.daysLate} days late</Tag>}
+        {o.daysLate === 0 && o.slipDays > 0 && <Tag tone="amber">{o.slipDays} days after your date</Tag>}
+        {o.delivery === "part" && <Tag>Part delivered</Tag>}
+        {o.open && o.progress !== "not_started" && <Tag>{PROGRESS_LABEL[o.progress]}</Tag>}
+      </p>
+    </div>
+  );
+}
+
+export function EventLog({ events }: { events: { id: string; actor: string; body: string; createdAt: Date }[] }) {
+  if (events.length === 0) return <Empty>Nothing yet.</Empty>;
+  return (
+    <ol className="space-y-4 p-5 text-sm">
+      {events.map((e) => (
+        <li key={e.id}>
+          <p className="text-xs text-stone-500">
+            <span className="font-medium text-stone-700">{e.actor}</span> · {timeAgo(e.createdAt)}
+          </p>
+          <p>{e.body}</p>
+        </li>
+      ))}
+    </ol>
+  );
+}

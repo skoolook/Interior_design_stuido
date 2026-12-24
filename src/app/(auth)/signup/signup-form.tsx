@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState, useState } from "react";
 import { signup } from "@/app/actions/auth";
+import { keepValues } from "@/components/action-form";
 import { Alert, Button, Card, Field, Input, cx } from "@/components/ui";
 
 const types = [
@@ -17,7 +18,7 @@ export function SignupForm() {
     <Card>
       <h1 className="text-xl font-semibold">Create your Fitwise account</h1>
       <p className="mt-1 text-sm text-stone-600">Free during the pilot.</p>
-      <form action={action} className="mt-6 space-y-4">
+      <form action={action} onSubmit={keepValues(action)} className="mt-6 space-y-4">
         <fieldset className="grid grid-cols-2 gap-3">
           <legend className="sr-only">Account type</legend>
           {types.map((t) => (

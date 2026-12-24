@@ -7,6 +7,7 @@ import { clients, leads } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { getStudioSettings, visibleLeads } from "@/lib/lead-data";
 import { OPEN_STAGES, aed, isCashCow, isOverdue, timeAgo } from "@/lib/leads";
+import { listOrders } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { Alert, Card, PageHeader } from "@/components/ui";
 import { ScoreBadge } from "../leads/badges";
@@ -28,6 +29,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const { denied } = await searchParams;
 
   const settings = await getStudioSettings(studio.id);
+  const orders = can(role, "view_procurement") ? await listOrders(studio.id) : [];
+  const lateOrders = orders.filter((o) => o.daysLate > 0).length;
+  const toApprove = can(role, "approve_spend") ? orders.filter((o) => o.status === "pending_approval").length : 0;
   const rows = await db
     .select({
       id: leads.id,
@@ -71,6 +75,21 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <Stat label="Won this month" value={aed(wonThisMonth.reduce((s, r) => s + (r.wonValueAed ?? 0), 0))} hint={`${wonThisMonth.length} jobs`} />
         <Stat label="Win rate" value={winRate == null ? "—" : `${winRate}%`} hint={`${closed.length} closed leads`} />
       </div>
+
+      {(lateOrders > 0 || toApprove > 0) && (
+        <Card className="mb-8 flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50/60 p-5 text-sm">
+          <p>
+            <span className="font-semibold">Procurement: </span>
+            {[
+              toApprove > 0 && `${toApprove} ${toApprove === 1 ? "order needs" : "orders need"} your approval`,
+              lateOrders > 0 && `${lateOrders} ${lateOrders === 1 ? "delivery is" : "deliveries are"} late`,
+            ]
+              .filter(Boolean)
+              .join(", ")}
+          </p>
+          <Link href="/procurement" className="font-medium text-teal-700 hover:underline">Open procurement</Link>
+        </Card>
+      )}
 
       {(overdue.length > 0 || cashCows.length > 0) && (
         <div className="mb-8 grid gap-6 lg:grid-cols-2">

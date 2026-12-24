@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { createLead } from "@/app/actions/leads";
 import { CHANNEL_LABEL, PROJECT_TYPE_LABEL, SCOPE_LABEL } from "@/lib/leads";
+import { keepValues } from "@/components/action-form";
 import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 
 type Person = { id: string; name: string };
@@ -23,7 +24,7 @@ export function LeadForm({
   const staff = mode === "staff";
 
   return (
-    <form action={action} className="space-y-8">
+    <form action={action} onSubmit={keepValues(action)} className="space-y-8">
       <section className="space-y-4">
         <h2 className="font-semibold">Client</h2>
         <div className="grid gap-4 sm:grid-cols-2">

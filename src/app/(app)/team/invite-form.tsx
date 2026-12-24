@@ -4,6 +4,7 @@ import { useActionState, useState } from "react";
 import { inviteMember } from "@/app/actions/team";
 import type { Role } from "@/db/schema";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles";
+import { keepValues } from "@/components/action-form";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
 
 export function InviteForm({ roles }: { roles: Role[] }) {
@@ -13,7 +14,7 @@ export function InviteForm({ roles }: { roles: Role[] }) {
   const link = state?.link ? `${typeof window === "undefined" ? "" : window.location.origin}${state.link}` : null;
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={action} onSubmit={keepValues(action)} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Email">
           <Input name="email" type="email" placeholder="name@studio.ae" required />

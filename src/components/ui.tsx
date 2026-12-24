@@ -37,8 +37,9 @@ export function Field({ label, hint, children }: { label: string; hint?: string;
   );
 }
 
+// Defaults written as [:where(&)] carry no specificity, so a className can override them.
 const inputClass =
-  "block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm text-stone-900 shadow-sm outline-none placeholder:text-stone-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20";
+  "block [:where(&)]:w-full rounded-lg border border-stone-300 bg-white [:where(&)]:px-3 [:where(&)]:py-2 [:where(&)]:text-sm text-stone-900 shadow-sm outline-none placeholder:text-stone-400 focus:border-teal-600 focus:ring-2 focus:ring-teal-600/20";
 
 export function Input(props: ComponentProps<"input">) {
   return <input {...props} className={cx(inputClass, props.className)} />;
@@ -53,7 +54,7 @@ export function Textarea(props: ComponentProps<"textarea">) {
 }
 
 export function Card({ className, ...props }: ComponentProps<"div">) {
-  return <div className={cx("rounded-xl border border-stone-200 bg-white p-6 shadow-sm", className)} {...props} />;
+  return <div className={cx("rounded-xl border border-stone-200 bg-white [:where(&)]:p-6 shadow-sm", className)} {...props} />;
 }
 
 export function Alert({ kind, children }: { kind: "error" | "ok"; children: ReactNode }) {

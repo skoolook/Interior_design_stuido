@@ -1,0 +1,303 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import {
+  addInvoice,
+  decideInvoice,
+  decidePo,
+  endPo,
+  markPoSent,
+  payInvoice,
+  recordReceipt,
+  updateProgress,
+} from "@/app/actions/procurement";
+import { timeAgo } from "@/lib/leads";
+import { LIVE, PROGRESS_LABEL, PROGRESS_STEPS, billableNet, dayText, lineTotal, money, qtyText, today } from "@/lib/procurement";
+import { getOrder, procurementContext } from "@/lib/procurement-data";
+import { ActionForm } from "@/components/action-form";
+import { ShareLink } from "@/components/share-link";
+import { Alert, Card, Field, Input, PageHeader, Select, Textarea, cx } from "@/components/ui";
+import { Tag } from "../../../leads/badges";
+import { Empty, EventLog, PoTag, Section, Table, buttonLink, num, td } from "../../parts";
+import { DraftForm } from "./draft-form";
+
+export const metadata: Metadata = { title: "Purchase order" };
+
+export default async function OrderPage({ params }: PageProps<"/procurement/orders/[id]">) {
+  const { ctx, studioId, costs, manage, approve, receive } = await procurementContext();
+  const data = await getOrder(studioId, (await params).id);
+  if (!data) notFound();
+  const { po, supplier, job, lines, receipts, invoices, events, rfqNumber } = data;
+  const now = today();
+  const live = LIVE.includes(po.status);
+  const complete = lines.every((l) => l.due <= 0);
+  const due = po.promisedOn ?? po.expectedOn;
+  const late = live && !complete && due && due < now;
+  const slipped = live && !complete && po.promisedOn && po.expectedOn && po.promisedOn > po.expectedOn;
+  const draft = po.status === "draft";
+
+  return (
+    <>
+      <Link href={`/procurement/projects/${po.leadId}`} className="text-sm text-stone-600 hover:text-stone-900">← {job}</Link>
+      <div className="mt-2" />
+      <PageHeader
+        title={`${po.number}: ${supplier.name}`}
+        description={rfqNumber ? `From ${rfqNumber}` : "Ordered without a quote request"}
+        actions={
+          <div className="flex items-center gap-3">
+            <PoTag status={po.status} />
+            {live && complete && <Tag tone="teal">Fully delivered</Tag>}
+            {costs && !draft && (
+              <a href={`/po/${po.token}`} target="_blank" rel="noreferrer" className={cx(buttonLink, "border border-stone-300 bg-white hover:bg-stone-50")}>View and print</a>
+            )}
+          </div>
+        }
+      />
+
+      <div className="mb-6 space-y-3 empty:hidden">
+        {late && <Alert kind="error">Delivery was due on {dayText(due)} and is late.</Alert>}
+        {!late && slipped && <Alert kind="error">The supplier promises {dayText(po.promisedOn)}, later than the {dayText(po.expectedOn)} you ordered for.</Alert>}
+        {po.closeReason && <Alert kind="ok">{po.status === "cancelled" ? "Cancelled" : "Closed"}: {po.closeReason}</Alert>}
+      </div>
+
+      {costs && po.status === "pending_approval" && (
+        <Section title="Needs approval">
+          <div className="space-y-4 p-5">
+            <ul className="list-disc space-y-1 pl-5 text-sm">
+              {po.approvalReasons.map((r) => <li key={r}>{r}</li>)}
+              {!rfqNumber && <li>No other suppliers were asked to quote</li>}
+            </ul>
+            {approve ? (
+              <ActionForm action={decidePo} hidden={{ id: po.id }} buttons={[{ label: "Approve", intent: "approve" }, { label: "Send back", intent: "reject", variant: "danger" }]}>
+                <Field label="Note" hint="Needed if you send it back."><Textarea name="note" rows={2} /></Field>
+              </ActionForm>
+            ) : (
+              <p className="text-sm text-stone-600">An owner or sales manager has to approve it.</p>
+            )}
+          </div>
+        </Section>
+      )}
+
+      {manage && (po.status === "approved" || live) && (
+        <Section title={po.status === "approved" ? "Send it to the supplier" : "Supplier's link"}>
+          <div className="space-y-4 p-5">
+            {po.status === "approved" ? (
+              <>
+                <p className="text-sm text-stone-600">Mark it as sent to switch on the supplier&apos;s link, then share it. They can confirm the order and update delivery there without signing in.</p>
+                <ActionForm action={markPoSent} hidden={{ id: po.id }} buttons={[{ label: "Mark as sent" }]} />
+              </>
+            ) : (
+              <>
+                <ShareLink
+                  path={`/po/${po.token}`}
+                  subject={`Purchase order ${po.number} from ${ctx.studio.name}`}
+                  message={`Hello, please confirm purchase order ${po.number} from ${ctx.studio.name} here:`}
+                  phone={supplier.phone}
+                  email={supplier.email}
+                />
+                <p className="text-sm text-stone-600">
+                  {po.acknowledgedAt ? `Confirmed by ${po.acknowledgedBy} ${timeAgo(po.acknowledgedAt)}.` : "Not confirmed by the supplier yet."}
+                </p>
+              </>
+            )}
+          </div>
+        </Section>
+      )}
+
+      {draft && manage ? (
+        <Section title="Draft order"><div className="p-5"><DraftForm po={po} lines={lines} /></div></Section>
+      ) : (
+        <Section title="Items">
+          <Table
+            label="Order lines"
+            head={["Item", { label: "Ordered", right: true }, { label: "Accepted", right: true }, { label: "Still due", right: true }, ...(costs ? [{ label: "Rate", right: true as const }, { label: "Amount", right: true as const }] : [])]}
+          >
+            {lines.map((l) => (
+              <tr key={l.id}>
+                <td className={td}><span className="font-medium">{l.name}</span>{l.spec && <span className="block text-xs text-stone-500">{l.spec}</span>}</td>
+                <td className={num}>{qtyText(l.quantity, l.unit)}</td>
+                <td className={num}>{qtyText(l.accepted)}</td>
+                <td className={num}>{qtyText(l.due)}</td>
+                {costs && <><td className={num}>{money(l.rateFils)}</td><td className={num}>{money(lineTotal(l.quantity, l.rateFils))}</td></>}
+              </tr>
+            ))}
+          </Table>
+          <dl className="grid gap-x-6 gap-y-3 border-t border-stone-200 p-5 text-sm sm:grid-cols-3">
+            {(
+              [
+                ["Deliver by", dayText(po.expectedOn)],
+                ["Supplier promises", dayText(po.promisedOn)],
+                ["Progress", PROGRESS_LABEL[po.progress]],
+                ["Deliver to", po.deliveryAddress ?? "—"],
+                ...(costs
+                  ? [
+                      ["Payment terms", po.paymentTerms ?? "—"],
+                      ["Advance", `${po.advancePct}%`],
+                      ["Discount", money(po.discountFils)],
+                      ["Delivery charge", money(po.deliveryFils)],
+                      ["Total", `${money(po.netFils)} + ${money(po.vatFils)} VAT = ${money(po.totalFils)}`],
+                    ]
+                  : []),
+              ] as [string, string][]
+            ).map(([k, v]) => (
+              <div key={k}><dt className="text-stone-500">{k}</dt><dd className="font-medium">{v}</dd></div>
+            ))}
+          </dl>
+        </Section>
+      )}
+
+      {live && !complete && receive && (
+        <Section title="Check in a delivery">
+          <div className="p-5">
+            {/* A new key after each delivery resets the quantities to what is still due. */}
+            <ActionForm key={receipts.length} action={recordReceipt} hidden={{ id: po.id }} buttons={[{ label: "Record delivery" }]}>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Delivered on"><Input name="receivedOn" type="date" max={now} defaultValue={now} required /></Field>
+                <Field label="Delivery note no."><Input name="deliveryNoteNo" /></Field>
+              </div>
+              <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200">
+                {lines.filter((l) => l.due > 0).map((l) => (
+                  <li key={l.id} className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[1fr_7rem_7rem_12rem] sm:items-end">
+                    <div className="col-span-2 text-sm sm:col-span-1">
+                      <p className="font-medium">{l.name}</p>
+                      <p className="text-stone-500">{qtyText(l.due, l.unit)} due</p>
+                    </div>
+                    <Field label="Accepted"><Input name={`accepted:${l.id}`} inputMode="decimal" placeholder="0" aria-label={`Accepted quantity of ${l.name}`} /></Field>
+                    <Field label="Rejected"><Input name={`rejected:${l.id}`} inputMode="decimal" placeholder="0" aria-label={`Rejected quantity of ${l.name}`} /></Field>
+                    <div className="col-span-2 sm:col-span-1">
+                      <Field label="Why rejected">
+                        <Select name={`reason:${l.id}`} defaultValue="" aria-label={`Why ${l.name} was rejected`}>
+                          <option value="">—</option>
+                          {["Damaged", "Wrong item", "Wrong colour or finish", "Wrong size", "Poor quality", "More than ordered"].map((r) => <option key={r}>{r}</option>)}
+                        </Select>
+                      </Field>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              <Field label="Notes"><Textarea name="note" rows={2} /></Field>
+            </ActionForm>
+          </div>
+        </Section>
+      )}
+
+      {receipts.length > 0 && (
+        <Section title="Deliveries received">
+          <ul className="divide-y divide-stone-100">
+            {receipts.map((r) => (
+              <li key={r.id} className="px-5 py-3 text-sm">
+                <p className="font-medium">{r.number} · {dayText(r.receivedOn)}{r.deliveryNoteNo && ` · delivery note ${r.deliveryNoteNo}`}</p>
+                <ul className="mt-1 text-stone-600">
+                  {r.lines.map((l) => {
+                    const line = lines.find((x) => x.id === l.poLineId);
+                    return (
+                      <li key={l.poLineId}>
+                        {line?.name}: {qtyText(l.accepted, line?.unit)} accepted
+                        {l.rejected > 0 && <span className="text-red-700">, {qtyText(l.rejected, line?.unit)} rejected ({l.rejectReason})</span>}
+                      </li>
+                    );
+                  })}
+                </ul>
+                {r.note && <p className="mt-1">{r.note}</p>}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+
+      {costs && (live || po.status === "closed") && (
+        <Section
+          id="invoices"
+          title="Invoices"
+          aside={<span className="text-sm text-stone-600">{money(data.billedFils)} approved of {money(billableNet(po, data.acceptedFils))} billable so far</span>}
+        >
+          {invoices.length === 0 && <Empty>No invoices yet.</Empty>}
+          <ul className="divide-y divide-stone-100">
+            {invoices.map((i) => (
+              <li key={i.id} className="space-y-3 p-5 text-sm">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p>
+                    <span className="font-medium">{i.invoiceNo}</span> · {dayText(i.invoicedOn)}{i.dueOn && ` · due ${dayText(i.dueOn)}`}{" "}
+                    <Tag tone={{ pending: "amber", approved: "teal", paid: "teal", rejected: "red" }[i.status] as "amber" | "teal" | "red"}>
+                      {{ pending: "To check", approved: "Approved", paid: "Paid", rejected: "Rejected" }[i.status]}
+                    </Tag>
+                  </p>
+                  <p className="tabular-nums">{money(i.netFils)} + {money(i.vatFils)} VAT</p>
+                </div>
+                {i.issues.length > 0 && <Alert kind="error">Doesn&apos;t match: {i.issues.join("; ")}</Alert>}
+                {i.status === "pending" && i.issues.length === 0 && <p className="text-teal-800">Matches the order and the goods accepted.</p>}
+                {i.decisionReason && <p className="text-stone-600">Reason: {i.decisionReason}</p>}
+                {i.paidOn && <p className="text-stone-600">Paid {dayText(i.paidOn)}, ref {i.paymentRef}</p>}
+                {approve && i.status === "pending" && (
+                  <ActionForm action={decideInvoice} hidden={{ id: i.id }} buttons={[{ label: "Approve", intent: "approve" }, { label: "Reject", intent: "reject", variant: "danger" }]}>
+                    <Field label="Reason" hint={i.issues.length ? "Needed either way, because it doesn't match." : "Needed if you reject it."}><Input name="reason" /></Field>
+                  </ActionForm>
+                )}
+                {approve && i.status === "approved" && (
+                  <ActionForm action={payInvoice} hidden={{ id: i.id }} buttons={[{ label: "Mark as paid" }]}>
+                    <div className="grid gap-4 sm:grid-cols-2">
+                      <Field label="Paid on"><Input name="paidOn" type="date" max={now} defaultValue={now} required /></Field>
+                      <Field label="Transfer or cheque no."><Input name="paymentRef" required /></Field>
+                    </div>
+                  </ActionForm>
+                )}
+              </li>
+            ))}
+          </ul>
+          {manage && (
+            <details className="border-t border-stone-200 p-5">
+              <summary className="cursor-pointer text-sm font-semibold">Add an invoice</summary>
+              <ActionForm action={addInvoice} hidden={{ id: po.id }} buttons={[{ label: "Add invoice" }]} className="mt-4" resetOnOk>
+                <div className="grid gap-4 sm:grid-cols-3">
+                  <Field label="Invoice no."><Input name="invoiceNo" required maxLength={100} /></Field>
+                  <Field label="Invoice date"><Input name="invoicedOn" type="date" max={now} required /></Field>
+                  <Field label="Payment due"><Input name="dueOn" type="date" /></Field>
+                  <Field label="Amount before VAT (AED)"><Input name="netFils" inputMode="decimal" required /></Field>
+                  <Field label="VAT (AED)" hint={`${po.vatPct}% on this order`}><Input name="vatFils" inputMode="decimal" /></Field>
+                </div>
+              </ActionForm>
+            </details>
+          )}
+        </Section>
+      )}
+
+      {manage && live && !complete && (
+        <Card className="mb-6">
+          <details>
+            <summary className="cursor-pointer font-semibold">Update delivery progress</summary>
+            <ActionForm action={updateProgress} hidden={{ id: po.id }} buttons={[{ label: "Save update" }]} className="mt-4">
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="Progress">
+                  <Select name="progress" defaultValue={po.progress}>{PROGRESS_STEPS.map((p) => <option key={p} value={p}>{PROGRESS_LABEL[p]}</option>)}</Select>
+                </Field>
+                <Field label="Supplier now promises"><Input name="promisedOn" type="date" defaultValue={po.promisedOn ?? ""} /></Field>
+              </div>
+              <Field label="Note"><Input name="note" /></Field>
+            </ActionForm>
+          </details>
+        </Card>
+      )}
+
+      {manage && po.status !== "cancelled" && po.status !== "closed" && (
+        <Card className="mb-6">
+          <details>
+            <summary className="cursor-pointer font-semibold">Cancel or close this order</summary>
+            <ActionForm
+              action={endPo}
+              hidden={{ id: po.id }}
+              className="mt-4"
+              buttons={[
+                ...(receipts.length === 0 ? [{ label: "Cancel order", intent: "cancel", variant: "danger" as const, confirm: `Cancel ${po.number}?` }] : []),
+                ...(live ? [{ label: "Close order", intent: "close", variant: "secondary" as const, confirm: `Close ${po.number}? Anything not delivered goes back on the schedule.` }] : []),
+              ]}
+            >
+              <Field label="Reason" hint="Items that haven't arrived go back on the schedule to buy elsewhere."><Input name="reason" required /></Field>
+            </ActionForm>
+          </details>
+        </Card>
+      )}
+
+      {costs && <Section title="History"><EventLog events={events} /></Section>}
+    </>
+  );
+}

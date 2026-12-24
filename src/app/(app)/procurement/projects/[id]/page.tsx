@@ -1,0 +1,175 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { addItem, importItems, saveProject } from "@/app/actions/procurement";
+import { IMPORT_COLUMNS, addDays, dayText, lineTotal, moneyShort, today } from "@/lib/procurement";
+import { activeSuppliers, getEvents, getProject, getSchedule, getSpend, listOrders, listRfqs, procurementContext } from "@/lib/procurement-data";
+import { ActionForm } from "@/components/action-form";
+import { Card, Field, Input, PageHeader, Textarea, cx } from "@/components/ui";
+import { Tag } from "../../../leads/badges";
+import { ItemFields } from "../../item-fields";
+import { Empty, EventLog, OrdersTable, Section, Stat, Table, buttonLink, linkClass, td } from "../../parts";
+import { Schedule } from "./schedule";
+
+export const metadata: Metadata = { title: "Job procurement" };
+
+export default async function ProjectPage({ params }: PageProps<"/procurement/projects/[id]">) {
+  const { ctx, studioId, costs, manage, approve } = await procurementContext();
+  const project = await getProject(studioId, (await params).id);
+  if (!project) notFound();
+  const { setup, leadId } = project;
+
+  // Until a quotation module supplies the figure, start from the contract less the studio's minimum margin.
+  const suggested = Math.round(((project.wonValueAed ?? 0) * (100 - ctx.studio.minMarginPct)) / 100);
+  const form = (
+    <ActionForm action={saveProject} hidden={{ leadId }} buttons={[{ label: setup ? "Save details" : "Start procurement" }]}>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label="Procurement budget (AED, before VAT)"
+          hint={
+            setup
+              ? approve ? "Orders that go over it need approval." : "Only an owner or sales manager can change this."
+              : `Suggested: contract value less your ${ctx.studio.minMarginPct}% minimum margin. Take off labour and other costs.`
+          }
+        >
+          <Input name="budgetFils" inputMode="decimal" readOnly={!!setup && !approve} defaultValue={setup ? setup.budgetFils / 100 : suggested || ""} />
+        </Field>
+        <Field label="Handover date"><Input name="handoverDate" type="date" defaultValue={setup?.handoverDate ?? ""} /></Field>
+        <Field label="Site contact"><Input name="siteContact" defaultValue={setup?.siteContact ?? ""} /></Field>
+        <Field label="Site contact phone"><Input name="siteContactPhone" type="tel" defaultValue={setup?.siteContactPhone ?? ""} /></Field>
+      </div>
+      <Field label="Site address">
+        <Input name="siteAddress" defaultValue={setup ? (setup.siteAddress ?? "") : [project.building, project.community].filter(Boolean).join(", ")} />
+      </Field>
+      <Field label="Delivery instructions" hint="Printed on orders: lift bookings, delivery hours, gate passes.">
+        <Textarea name="deliveryNotes" rows={2} defaultValue={setup?.deliveryNotes ?? ""} />
+      </Field>
+    </ActionForm>
+  );
+  const heading = (
+    <>
+      <Link href="/procurement" className="text-sm text-stone-600 hover:text-stone-900">← Procurement</Link>
+      <div className="mt-2" />
+      <PageHeader
+        title={project.title}
+        description={[project.client, setup?.siteAddress, setup?.handoverDate && `Handover ${dayText(setup.handoverDate)}`].filter(Boolean).join(" · ")}
+        actions={
+          setup && costs && (
+            <a href={`/procurement/projects/${leadId}/export`} className={cx(buttonLink, "border border-stone-300 bg-white hover:bg-stone-50")}>
+              Download schedule (CSV)
+            </a>
+          )
+        }
+      />
+    </>
+  );
+
+  if (!setup)
+    return (
+      <>
+        {heading}
+        {manage ? (
+          <Card><h2 className="mb-4 font-semibold">Set up buying for this job</h2>{form}</Card>
+        ) : (
+          <Card><Empty>Buying hasn&apos;t started on this job.</Empty></Card>
+        )}
+      </>
+    );
+
+  const [rows, orders, requests, suppliers, spend, events] = await Promise.all([
+    getSchedule(leadId),
+    listOrders(studioId, { leadId }),
+    costs ? listRfqs(studioId, { leadId }) : [],
+    manage ? activeSuppliers(studioId) : [],
+    getSpend(leadId),
+    getEvents(leadId),
+  ]);
+  const scheduled = rows.reduce((s, r) => s + (r.budgetRateFils != null ? lineTotal(r.needed, r.budgetRateFils) : 0), 0);
+  const left = setup.budgetFils - spend.committed;
+
+  return (
+    <>
+      {heading}
+      {costs && (
+        <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <Stat label="Budget" value={setup.budgetFils ? moneyShort(setup.budgetFils) : "Not set"} hint={`Schedule adds up to ${moneyShort(scheduled)}`} />
+          <Stat
+            label="Ordered"
+            value={moneyShort(spend.committed)}
+            hint={setup.budgetFils ? (left >= 0 ? `${moneyShort(left)} left` : `${moneyShort(-left)} over budget`) : undefined}
+            alert={setup.budgetFils > 0 && left < 0}
+          />
+          <Stat label="Accepted on site" value={moneyShort(spend.delivered)} hint="At order rates" />
+          <Stat label="Paid" value={moneyShort(spend.paid)} hint="Before VAT" />
+        </div>
+      )}
+
+      <Section title="Material schedule" aside={<span className="text-sm text-stone-500">{rows.length} items</span>}>
+        {rows.length === 0 ? (
+          <Empty>{manage ? "Add what this job needs below, or paste it from Excel." : "Nothing on the schedule yet."}</Empty>
+        ) : (
+          <Schedule
+            leadId={leadId}
+            // Site staff don't get budget rates, not even in the page data.
+            rows={costs ? rows : rows.map((r) => ({ ...r, budgetRateFils: null }))}
+            suppliers={suppliers}
+            manage={manage}
+            costs={costs}
+            defaultDue={addDays(today(), 7)}
+          />
+        )}
+      </Section>
+
+      {manage && (
+        <Card className="mb-6 space-y-2">
+          <details open={rows.length === 0}>
+            <summary className="cursor-pointer font-semibold">Add an item</summary>
+            <div className="mt-4">
+              <ActionForm action={addItem} hidden={{ leadId }} buttons={[{ label: "Add item" }]} resetOnOk><ItemFields /></ActionForm>
+            </div>
+          </details>
+          <details>
+            <summary className="cursor-pointer font-semibold">Paste from Excel</summary>
+            <div className="mt-4">
+              <ActionForm action={importItems} hidden={{ leadId }} buttons={[{ label: "Import rows" }]} resetOnOk>
+                <Field label="Rows" hint={`Columns in this order: ${IMPORT_COLUMNS.join(", ")}. Only the first three are required.`}>
+                  <Textarea name="rows" rows={6} required className="font-mono text-xs" />
+                </Field>
+              </ActionForm>
+            </div>
+          </details>
+        </Card>
+      )}
+
+      {requests.length > 0 && (
+        <Section title="Quote requests">
+          <Table label="Quote requests" head={["Request", "Title", "Quotes in", "Deadline", "Status"]}>
+            {requests.map((r) => (
+              <tr key={r.id}>
+                <td className={td}><Link className={linkClass} href={`/procurement/rfqs/${r.id}`}>{r.number}</Link></td>
+                <td className={td}>{r.title}</td>
+                <td className={td}>{r.quoted} of {r.invited}</td>
+                <td className={`${td} whitespace-nowrap`}>{dayText(r.dueOn)}</td>
+                <td className={td}><Tag tone={r.status === "awarded" ? "teal" : r.status === "open" ? "violet" : "stone"}>{{ open: "Open", awarded: "Awarded", cancelled: "Cancelled" }[r.status]}</Tag></td>
+              </tr>
+            ))}
+          </Table>
+        </Section>
+      )}
+
+      <Section title="Purchase orders">
+        {orders.length ? <OrdersTable orders={orders} costs={costs} showJob={false} /> : <Empty>No orders yet.</Empty>}
+      </Section>
+
+      {manage && (
+        <Card className="mb-6">
+          <details>
+            <summary className="cursor-pointer font-semibold">Site and budget details</summary>
+            <div className="mt-4">{form}</div>
+          </details>
+        </Card>
+      )}
+      {costs && <Section title="Recent activity"><EventLog events={events} /></Section>}
+    </>
+  );
+}

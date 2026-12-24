@@ -1,0 +1,90 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { asc, eq } from "drizzle-orm";
+import { db } from "@/db";
+import { rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studios, suppliers } from "@/db/schema";
+import { declineQuote, submitQuote } from "@/app/actions/supplier-portal";
+import { dayText, today } from "@/lib/procurement";
+import { ActionForm } from "@/components/action-form";
+import { QuoteFields } from "@/components/quote-fields";
+import { Alert, Card } from "@/components/ui";
+import { MarkViewed } from "./mark-viewed";
+
+export const metadata: Metadata = { title: "Quote request", robots: { index: false, follow: false } };
+
+export default async function SupplierQuotePage({ params }: PageProps<"/rfq/[token]">) {
+  const { token } = await params;
+  const [row] = await db
+    .select({
+      quote: rfqQuotes,
+      supplier: suppliers.name,
+      studio: { name: studios.name, brandColor: studios.brandColor },
+      // Only what a supplier may see: no job title, client or budget.
+      rfq: { id: rfqs.id, number: rfqs.number, title: rfqs.title, dueOn: rfqs.dueOn, notes: rfqs.notes, status: rfqs.status },
+    })
+    .from(rfqQuotes)
+    .innerJoin(rfqs, eq(rfqs.id, rfqQuotes.rfqId))
+    .innerJoin(suppliers, eq(suppliers.id, rfqQuotes.supplierId))
+    .innerJoin(studios, eq(studios.id, rfqs.studioId))
+    .where(eq(rfqQuotes.token, token));
+  if (!row) notFound();
+  const { quote, rfq, studio, supplier } = row;
+  const open = rfq.status === "open" && rfq.dueOn >= today();
+  const [items, lines] = await Promise.all([
+    db
+      .select({ id: rfqItems.id, name: rfqItems.name, spec: rfqItems.spec, unit: rfqItems.unit, quantity: rfqItems.quantity })
+      .from(rfqItems)
+      .where(eq(rfqItems.rfqId, rfq.id))
+      .orderBy(asc(rfqItems.name)),
+    db.select().from(rfqQuoteLines).where(eq(rfqQuoteLines.quoteId, quote.id)),
+  ]);
+  return (
+    <main className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
+      <MarkViewed token={token} />
+      <header className="mb-6 border-t-4 pt-6" style={{ borderColor: studio.brandColor }}>
+        <p className="font-semibold">{studio.name}</p>
+        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Quote request {rfq.number}: {rfq.title}</h1>
+        <p className="mt-1 text-stone-600">For {supplier}. Please answer by {dayText(rfq.dueOn)}.</p>
+        {rfq.notes && <p className="mt-4 whitespace-pre-wrap">{rfq.notes}</p>}
+      </header>
+      {!open ? (
+        <Alert kind="ok">This quote request has closed. Contact {studio.name} if you have a question.</Alert>
+      ) : (
+        <>
+          {quote.status !== "invited" && (
+            <div className="mb-4">
+              <Alert kind="ok">
+                {quote.status === "quoted"
+                  ? "Your quote has been received. You can change it until the deadline."
+                  : "You declined this request. You can still send a quote until the deadline."}
+              </Alert>
+            </div>
+          )}
+          <Card>
+            <ActionForm action={submitQuote} hidden={{ token }} buttons={[{ label: quote.status === "quoted" ? "Update quote" : "Send quote" }]}>
+              <QuoteFields
+                items={items}
+                value={{
+                  lines: lines.map(({ rfqItemId, rateFils, note }) => ({ rfqItemId, rateFils, note })),
+                  deliveryFils: quote.deliveryFils,
+                  leadTimeDays: quote.leadTimeDays,
+                  validUntil: quote.validUntil,
+                  paymentTerms: quote.paymentTerms,
+                  note: quote.note,
+                }}
+              />
+            </ActionForm>
+          </Card>
+          {quote.status !== "declined" && (
+            <ActionForm
+              action={declineQuote}
+              hidden={{ token }}
+              className="mt-6"
+              buttons={[{ label: "I can't quote for this", variant: "ghost", confirm: "Tell the studio you can't quote?" }]}
+            />
+          )}
+        </>
+      )}
+    </main>
+  );
+}

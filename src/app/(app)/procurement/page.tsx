@@ -1,0 +1,156 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { dayText, daysBetween, moneyShort, qtyText, today } from "@/lib/procurement";
+import { getOverview, procurementContext } from "@/lib/procurement-data";
+import { PageHeader } from "@/components/ui";
+import { Tag } from "../leads/badges";
+import { DeliveryText, Empty, OrdersTable, Section, Stat, Table, linkClass, num, td } from "./parts";
+
+export const metadata: Metadata = { title: "Procurement" };
+
+export default async function ProcurementPage() {
+  const { studioId, costs, approve, manage } = await procurementContext();
+  const { projects, orders, items, invoices, openRfqs, committed } = await getOverview(studioId);
+  const now = today();
+
+  const waiting = orders.filter((o) => o.status === "pending_approval");
+  const unfinished = orders.filter((o) => o.status === "draft" || o.status === "approved");
+  const deliveries = orders.filter((o) => o.open).sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
+  const late = deliveries.filter((o) => o.daysLate > 0);
+  const urgent = items
+    .filter((i) => i.urgency !== "ok")
+    .sort((a, b) => a.orderByDay!.localeCompare(b.orderByDay!));
+  const toPay = invoices.filter((i) => i.status === "approved");
+  const pending = invoices.filter((i) => i.status === "pending");
+  const jobOf = (leadId: string) => projects.find((p) => p.leadId === leadId)?.title ?? "";
+
+  return (
+    <>
+      <PageHeader title="Procurement" description="Everything your jobs need to buy, from the first quote request to the paid invoice." />
+
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Items to order now" value={String(urgent.length)} hint={`${urgent.filter((i) => i.urgency === "late").length} already past the order date`} alert={urgent.some((i) => i.urgency === "late")} />
+        <Stat label="Late deliveries" value={String(late.length)} hint={`${deliveries.length} ${deliveries.length === 1 ? "order" : "orders"} on the way`} alert={late.length > 0} />
+        {costs && (
+          <>
+            <Stat label="Orders to approve" value={String(waiting.length)} hint={moneyShort(waiting.reduce((s, o) => s + o.netFils, 0))} />
+            <Stat
+              label="Invoices to pay"
+              value={moneyShort(toPay.reduce((s, i) => s + i.netFils + i.vatFils, 0))}
+              hint={`${toPay.length} approved, ${pending.length} to check`}
+            />
+          </>
+        )}
+      </div>
+
+      {costs && waiting.length > 0 && (
+        <Section title={approve ? "Waiting for your approval" : "Waiting for approval"}>
+          <Table label="Orders waiting for approval" head={["Order", "Supplier", "Job", { label: "Before VAT", right: true }]}>
+            {waiting.map((o) => (
+              <tr key={o.id}>
+                <td className={td}><Link className={linkClass} href={`/procurement/orders/${o.id}`}>{o.number}</Link></td>
+                <td className={td}>{o.supplier}</td>
+                <td className={td}>{o.job}</td>
+                <td className={num}>{moneyShort(o.netFils)}</td>
+              </tr>
+            ))}
+          </Table>
+        </Section>
+      )}
+
+      {manage && unfinished.length > 0 && (
+        <Section title="Finish these orders" aside={<span className="text-sm text-stone-500">Drafts, and approved orders not sent yet</span>}>
+          <OrdersTable orders={unfinished} costs={costs} />
+        </Section>
+      )}
+
+      {urgent.length > 0 && (
+        <Section title="Order these now">
+          <Table label="Items to order now" head={["Item", "Job", { label: "To order", right: true }, "Order by", "Needed on site"]}>
+            {urgent.slice(0, 15).map((i) => (
+              <tr key={i.id}>
+                <td className={td}><Link className={linkClass} href={`/procurement/projects/${i.leadId}`}>{i.name}</Link>{i.stage === "preparing" && <> <Tag tone="amber">Order not sent yet</Tag></>}</td>
+                <td className={td}>{jobOf(i.leadId)}</td>
+                <td className={num}>{qtyText(i.unplaced, i.unit)}</td>
+                <td className={td}>
+                  <span className="mr-2 whitespace-nowrap">{dayText(i.orderByDay)}</span>
+                  {i.urgency === "late" && <Tag tone="red">{daysBetween(i.orderByDay!, now)} days late</Tag>}
+                </td>
+                <td className={`${td} whitespace-nowrap`}>{dayText(i.requiredOn)}</td>
+              </tr>
+            ))}
+          </Table>
+          {urgent.length > 15 && <p className="px-5 py-3 text-sm text-stone-500">And {urgent.length - 15} more on the job pages.</p>}
+        </Section>
+      )}
+
+      <Section title="Deliveries on the way" aside={<Link className={`text-sm ${linkClass}`} href="/procurement/orders">All orders</Link>}>
+        {deliveries.length === 0 ? (
+          <Empty>No orders are with suppliers right now.</Empty>
+        ) : (
+          <Table label="Deliveries" head={["Order", "Supplier", "Job", "Delivery"]}>
+            {deliveries.slice(0, 10).map((o) => (
+              <tr key={o.id}>
+                <td className={td}><Link className={linkClass} href={`/procurement/orders/${o.id}`}>{o.number}</Link></td>
+                <td className={td}>{o.supplier}</td>
+                <td className={td}>{o.job}</td>
+                <td className={td}><DeliveryText order={o} /></td>
+              </tr>
+            ))}
+          </Table>
+        )}
+      </Section>
+
+      {costs && openRfqs.length > 0 && (
+        <Section title="Open quote requests">
+          <Table label="Open quote requests" head={["Request", "Job", "Quotes in", "Deadline"]}>
+            {openRfqs.map((r) => (
+              <tr key={r.id}>
+                <td className={td}><Link className={linkClass} href={`/procurement/rfqs/${r.id}`}>{r.number}</Link> {r.title}</td>
+                <td className={td}>{r.job}</td>
+                <td className={td}>{r.quoted} of {r.invited}</td>
+                <td className={td}>
+                  <span className="mr-2 whitespace-nowrap">{dayText(r.dueOn)}</span>
+                  {r.dueOn < now ? <Tag tone="amber">Ready to award</Tag> : r.answered === r.invited ? <Tag tone="teal">All answered</Tag> : null}
+                </td>
+              </tr>
+            ))}
+          </Table>
+        </Section>
+      )}
+
+      <Section title="Jobs">
+        {projects.length === 0 ? (
+          <Empty>Jobs show up here once a lead is marked as won.</Empty>
+        ) : (
+          <Table
+            label="Jobs"
+            head={["Job", "Client", "Handover", ...(costs ? [{ label: "Budget", right: true as const }, { label: "Ordered", right: true as const }] : [])]}
+          >
+            {projects.map((p) => {
+              const spent = committed.get(p.leadId) ?? 0;
+              return (
+                <tr key={p.leadId}>
+                  <td className={td}>
+                    <Link className={linkClass} href={`/procurement/projects/${p.leadId}`}>{p.title}</Link>{" "}
+                    {!p.started && <Tag>Not started</Tag>}
+                  </td>
+                  <td className={td}>{p.client}</td>
+                  <td className={`${td} whitespace-nowrap`}>{dayText(p.handoverDate)}</td>
+                  {costs && (
+                    <>
+                      <td className={num}>{p.budgetFils ? moneyShort(p.budgetFils) : "—"}</td>
+                      <td className={num}>
+                        {moneyShort(spent)} {!!p.budgetFils && spent > p.budgetFils && <Tag tone="red">Over</Tag>}
+                      </td>
+                    </>
+                  )}
+                </tr>
+              );
+            })}
+          </Table>
+        )}
+      </Section>
+    </>
+  );
+}

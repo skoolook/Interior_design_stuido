@@ -1,0 +1,73 @@
+"use client";
+
+import { startTransition, useActionState, useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import type { FormState } from "@/app/actions/auth";
+import { Alert, Button, cx } from "@/components/ui";
+
+/**
+ * React clears a form's fields after its action runs, even when the action
+ * returns an error. Submitting through this handler keeps what was typed. Set it
+ * as onSubmit next to `action`, which still works before JavaScript loads.
+ */
+export function keepValues(action: (fd: FormData) => void) {
+  return (e: FormEvent<HTMLFormElement>) => {
+    e.preventDefault();
+    const submitter = (e.nativeEvent as SubmitEvent).submitter;
+    const fd = new FormData(e.currentTarget, submitter);
+    startTransition(() => action(fd));
+  };
+}
+
+type Variant = "primary" | "secondary" | "danger" | "ghost";
+export type SubmitButton = { label: string; intent?: string; variant?: Variant; confirm?: string };
+
+/** A form bound to a server action, with its messages and submit buttons. */
+export function ActionForm({
+  action,
+  hidden = {},
+  buttons,
+  children,
+  className,
+  resetOnOk = false,
+}: {
+  action: (state: FormState, fd: FormData) => Promise<FormState>;
+  hidden?: Record<string, string>;
+  buttons: SubmitButton[];
+  children?: ReactNode;
+  className?: string;
+  /** Clears the fields after a successful save, for forms that add records. */
+  resetOnOk?: boolean;
+}) {
+  const [state, dispatch, pending] = useActionState(action, undefined);
+  const ref = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (resetOnOk && state?.ok) ref.current?.reset();
+  }, [state, resetOnOk]);
+  return (
+    <form ref={ref} action={dispatch} onSubmit={keepValues(dispatch)} className={cx("space-y-4", className)}>
+      {Object.entries(hidden).map(([k, v]) => (
+        <input key={k} type="hidden" name={k} value={v} />
+      ))}
+      {children}
+      {state?.error && <Alert kind="error">{state.error}</Alert>}
+      {state?.ok && !pending && <Alert kind="ok">{state.ok}</Alert>}
+      <div className="flex flex-wrap gap-2">
+        {buttons.map((b, i) => (
+          <Button
+            key={b.label}
+            type="submit"
+            name={b.intent ? "intent" : undefined}
+            value={b.intent}
+            variant={b.variant ?? (i === 0 ? "primary" : "secondary")}
+            disabled={pending}
+            onClick={(e) => {
+              if (b.confirm && !window.confirm(b.confirm)) e.preventDefault();
+            }}
+          >
+            {pending && buttons.length === 1 ? "Saving…" : b.label}
+          </Button>
+        ))}
+      </div>
+    </form>
+  );
+}

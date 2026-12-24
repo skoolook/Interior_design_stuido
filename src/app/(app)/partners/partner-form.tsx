@@ -2,6 +2,7 @@
 
 import { useActionState } from "react";
 import { savePartnerProfile } from "@/app/actions/leads";
+import { keepValues } from "@/components/action-form";
 import { Alert, Button } from "@/components/ui";
 
 export function PartnerForm({
@@ -18,7 +19,7 @@ export function PartnerForm({
   const [state, action, pending] = useActionState(savePartnerProfile, undefined);
   const input = "rounded-lg border border-stone-300 px-2 py-1.5 text-sm";
   return (
-    <form action={action} className="flex flex-wrap items-center gap-2">
+    <form action={action} onSubmit={keepValues(action)} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="userId" value={userId} />
       <input name="company" defaultValue={company} placeholder="Company" aria-label="Company" className={`${input} w-36`} />
       <select name="commissionType" defaultValue={commissionType} aria-label="Commission type" className={input}>

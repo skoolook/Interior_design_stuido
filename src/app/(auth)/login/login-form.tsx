@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useActionState } from "react";
 import { login } from "@/app/actions/auth";
+import { keepValues } from "@/components/action-form";
 import { Alert, Button, Card, Field, Input } from "@/components/ui";
 
 export function LoginForm({ next }: { next?: string }) {
@@ -10,7 +11,7 @@ export function LoginForm({ next }: { next?: string }) {
   return (
     <Card>
       <h1 className="text-xl font-semibold">Sign in</h1>
-      <form action={action} className="mt-6 space-y-4">
+      <form action={action} onSubmit={keepValues(action)} className="mt-6 space-y-4">
         {next && <input type="hidden" name="next" value={next} />}
         <Field label="Email">
           <Input name="email" type="email" autoComplete="email" required />

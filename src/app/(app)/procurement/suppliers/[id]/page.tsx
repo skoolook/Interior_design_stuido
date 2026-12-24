@@ -1,0 +1,40 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { TRADE_LABEL, dayText, moneyShort } from "@/lib/procurement";
+import { getSupplier, listOrders, procurementContext } from "@/lib/procurement-data";
+import { Alert, Card, PageHeader } from "@/components/ui";
+import { Empty, OrdersTable, Section, Stat } from "../../parts";
+import { SupplierForm } from "../supplier-form";
+
+export const metadata: Metadata = { title: "Supplier" };
+
+export default async function SupplierPage({ params }: PageProps<"/procurement/suppliers/[id]">) {
+  const { studioId, manage } = await procurementContext("view_costs");
+  const s = await getSupplier(studioId, (await params).id);
+  if (!s) notFound();
+  const orders = await listOrders(studioId, { supplierId: s.id });
+  const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
+  return (
+    <>
+      <Link href="/procurement/suppliers" className="text-sm text-stone-600 hover:text-stone-900">← Suppliers</Link>
+      <div className="mt-2" />
+      <PageHeader title={s.name} description={s.trades.map((t) => TRADE_LABEL[t]).join(", ")} />
+      {s.licenceExpired && (
+        <div className="mb-6">
+          <Alert kind="error">Trade licence expired on {dayText(s.licenceExpiry)}. Ask for the renewed copy; orders need approval until then.</Alert>
+        </div>
+      )}
+      <div className="mb-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <Stat label="Score" value={s.score.overall == null ? "—" : `${s.score.overall} / 100`} hint={s.score.overall == null ? "Needs a finished delivery" : `${moneyShort(s.spendFils)} over ${s.orders} orders`} />
+        <Stat label="Delivered on time" value={pct(s.score.onTime)} hint="In full, by the date you ordered for" />
+        <Stat label="Goods accepted" value={pct(s.score.quality)} hint="Of all quantity delivered" />
+        <Stat label="Answers quote requests" value={pct(s.score.response)} />
+      </div>
+      <Section title="Orders">
+        {orders.length ? <OrdersTable orders={orders} costs /> : <Empty>No orders yet.</Empty>}
+      </Section>
+      {manage && <Card><h2 className="mb-4 font-semibold">Details</h2><SupplierForm supplier={s} /></Card>}
+    </>
+  );
+}
