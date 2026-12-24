@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { and, asc, eq, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  listings,
   activities,
   approvals,
   clients,
@@ -439,6 +440,8 @@ async function prepare(rebuild: boolean): Promise<string> {
   await removeSamplePeople();
   await removeSampleShops();
   await seedMarket(await seed(user.id), user.id);
+  // Replacing the whole library every time leaves the old one's space in the indexes, several times their real size.
+  for (const table of [products, listings]) await db.execute(sql`reindex table concurrently ${table}`).catch((err) => console.error("Indexes were not packed:", err));
   return user.id;
 }
 

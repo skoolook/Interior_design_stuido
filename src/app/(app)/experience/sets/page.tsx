@@ -31,6 +31,10 @@ export default async function SetsPage({ searchParams }: PageProps<"/experience/
           <nav aria-label="Kind of space" className="mb-8 flex flex-wrap gap-2">
             {[null, ...SPACE_KEYS].map((k) => <Link key={k ?? "all"} href={`/experience/sets${to(k ? { for: k } : {})}`} scroll={false} aria-current={(k ?? undefined) === space || undefined} className={cx("press rounded-full border px-4 py-2 text-sm font-medium", (k ?? undefined) === space ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white hover:bg-neutral-100")}>{k ? spaceInfo(k).label : "All spaces"}</Link>)}
           </nav>
+          {!row && <Link href={`/experience/sets/space${to(space ? { for: space } : {})}`} className="lift mb-10 flex flex-wrap items-center justify-between gap-4 rounded-3xl bg-neutral-900 p-6 text-white shadow-card">
+            <span><span className="block text-xl font-semibold tracking-tight">Join sets into a space</span><span className="mt-1 block text-neutral-300">Three cabins, a meeting room and a reception: get the floor area, a layout and one price.</span></span>
+            <span className="rounded-full bg-white px-5 py-2.5 text-sm font-medium text-neutral-900">Start a list</span>
+          </Link>}
           {PARTS.map((part) => {
             const list = shown.filter((s) => setInfo(s.key).part === part);
             return list.length > 0 && (

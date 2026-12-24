@@ -2,9 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
-import { search, type SearchHit } from "@/app/actions/search";
 import { cx } from "@/components/ui";
 import { Icon } from "./icons";
+
+export type SearchHit = { kind: string; title: string; detail: string; href: string };
 
 const OPEN = "fitwise:search";
 export const openSearch = () => window.dispatchEvent(new Event(OPEN));
@@ -52,7 +53,9 @@ export function Search({ pages }: { pages: { href: string; label: string }[] }) 
     setState("busy");
     timer.current = setTimeout(async () => {
       try {
-        const found = await search(value);
+        const res = await fetch(`/api/search?${new URLSearchParams({ q: value })}`, { signal: AbortSignal.timeout(15_000) });
+        if (!res.ok) throw new Error(String(res.status));
+        const found: SearchHit[] = await res.json();
         if (run !== latest.current) return;
         setHits(found);
         setState("idle");

@@ -16,8 +16,9 @@ import { segmentInfo, type Segment } from "./segments";
 import { PART_FROM, partLook, type Part, type PartKind, type Parts } from "./parts";
 import { SET_CODES, SET_KEYS, addToRoom, choice, setInfo, setRoom, type Choice } from "./sets";
 import { NOT_PLACED, SHAPES } from "./shapes";
+import { SPACE_CODES, freeName, joinSets, type SpaceRow } from "./space";
 import { goesWith } from "./suggest";
-import { leadFor, log, notify, onHand, ownLead, quoteFromRoom, type QuoteLineInput } from "./studio-service";
+import { leadFor, log, notify, onHand, ownLead, quoteFromRoom, quotedRooms, type QuoteLineInput } from "./studio-service";
 
 /** The materials library and the 3D rooms of the experience centre. */
 
@@ -351,6 +352,8 @@ export const plannerKit = (studioId: string) => kitOf(studioId, PLANNER_CODES);
 export type Kit = Awaited<ReturnType<typeof kitOf>>;
 /** The same for the ready sets. */
 export const setKit = (studioId: string) => kitOf(studioId, SET_CODES);
+/** And for sets joined into one space, with the walls between them. */
+export const spaceKit = (studioId: string) => kitOf(studioId, SPACE_CODES);
 /** Every ready set as people usually buy it, with its price. A studio that sells none of the pieces doesn't see it. */
 export function usualSets(kit: Kit) {
   const byId: Mats = Object.fromEntries(kit.mats.map((m) => [m.id, m]));
@@ -415,7 +418,7 @@ function afterLast(d: RoomData, u: RoomData["units"][number]) {
   return row.length ? Math.max(...row.map((o) => o.x + o.w)) : freeX(d, u);
 }
 
-export async function createRoom(actor: Actor, input: { name: string; leadId: string | null; scene: SceneKey; brief?: Brief | null; set?: Chosen | null; productId?: string | null; finish?: string | null; extras?: RoomData["items"][number]["extras"]; look?: LookKey | null; level?: Level | null }) {
+export async function createRoom(actor: Actor, input: { name: string; leadId: string | null; scene: SceneKey; brief?: Brief | null; set?: Chosen | null; space?: ChosenSpace | null; productId?: string | null; finish?: string | null; extras?: RoomData["items"][number]["extras"]; look?: LookKey | null; level?: Level | null }) {
   if (!canDesign(actor)) fail("Your role can't do that");
   const codes = [...new Set(SCENE_DATA[input.scene].items.map(([c]) => c))];
   const [mats, items, [last]] = await Promise.all([
@@ -423,8 +426,8 @@ export async function createRoom(actor: Actor, input: { name: string; leadId: st
     codes.length ? db.select().from(products).where(and(eq(products.studioId, actor.studioId), inArray(products.code, codes))) : [],
     db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, actor.studioId)).orderBy(desc(rooms.createdAt)).limit(1),
   ]);
-  const plain = input.set ? await dressed(actor.studioId, input.set, mats) : input.brief ? planSpace(input.brief, await plannerPieces(actor.studioId)).data : buildScene(input.scene, mats, items);
-  const data = input.look && !input.set ? applyLook(plain, LOOKS[input.look], input.level ?? "mid", finisher(mats)) : plain;
+  const plain = input.space ? await spaceData(actor.studioId, input.space, mats) : input.set ? await dressed(actor.studioId, input.set, mats) : input.brief ? planSpace(input.brief, await plannerPieces(actor.studioId)).data : buildScene(input.scene, mats, items);
+  const data = input.look && !input.set && !input.space ? applyLook(plain, LOOKS[input.look], input.level ?? "mid", finisher(mats)) : plain;
   if (input.productId) {
     const { rows: [p] } = await browseProducts(actor.studioId, { id: input.productId });
     const own = (id: string | null | undefined) => (id && mats.some((m) => m.id === id) ? id : null);
@@ -468,8 +471,43 @@ export async function quoteSet(actor: Actor, leadId: string, c: Chosen, name: st
   return db.transaction(async (tx) => {
     const lead = await mine(tx, actor, leadId);
     if (lead.stage === "lost") fail("This lead is marked as lost. Reopen it first.");
-    const lines = (await roomLines(tx, { studioId: actor.studioId, data, rates, name })).map((l) => ({ ...l, quantity: l.quantity * copies }));
-    const q = await quoteFromRoom(tx, lead, actor.userId, name, lines, "ready set");
+    const room = freeName(name, await quotedRooms(tx, leadId));
+    const lines = (await roomLines(tx, { studioId: actor.studioId, data, rates, name: room })).map((l) => ({ ...l, quantity: l.quantity * copies }));
+    const q = await quoteFromRoom(tx, lead, actor.userId, room, lines, "ready set");
+    if (!q.added) fail("This lead's quotation is already finished. Start a new version of it first.");
+    return q.id;
+  });
+}
+
+/** Several sets that make up one space. */
+export type ChosenSpace = { rows: SpaceRow[]; level: Level; look: LookKey; size: { w: number; d: number } | null };
+async function spaceData(studioId: string, s: ChosenSpace, mats: Mat[]): Promise<RoomData> {
+  const { data, why } = joinSets(s.rows, s.level, await piecesOf(studioId, SPACE_CODES), s.size);
+  if (!data) fail(why ?? "These sets don't fit in one 3D room");
+  return mats.length ? applyLook(data, LOOKS[s.look], s.level, finisher(mats)) : data;
+}
+/** Every set as its own part of the client's quotation, and the walls between them as one more. */
+export async function quoteSpace(actor: Actor, leadId: string, s: ChosenSpace, name: string) {
+  if (!SALES_DESK.includes(actor.role) && !can(actor.role, "price_quotes")) fail("Your role can't do that");
+  const [mats, pieces, rates] = await Promise.all([listMaterials(actor.studioId), piecesOf(actor.studioId, SPACE_CODES), latestRates(actor.studioId)]);
+  const { walls } = joinSets(s.rows, s.level, pieces, s.size);
+  return db.transaction(async (tx) => {
+    const lead = await mine(tx, actor, leadId);
+    if (lead.stage === "lost") fail("This lead is marked as lost. Reopen it first.");
+    const taken = await quotedRooms(tx, leadId);
+    const lines: QuoteLineInput[] = [];
+    const add = async (label: string, data: RoomData, many: number) => {
+      const room = freeName(label, taken);
+      taken.push(room);
+      lines.push(...(await roomLines(tx, { studioId: actor.studioId, data, rates, name: room })).map((l) => ({ ...l, quantity: l.quantity * many })));
+    };
+    for (const r of s.rows) {
+      const { data } = setRoom(choice(r.key, { ...r, level: s.level }), pieces);
+      if (data.items.length) await add(r.name, mats.length ? applyLook(data, LOOKS[s.look], s.level, finisher(mats)) : data, r.many);
+    }
+    if (walls?.partitions?.length) await add("Partitions and doors", walls, 1);
+    if (!lines.length) fail("Your catalogue doesn't have the pieces of these sets");
+    const q = await quoteFromRoom(tx, lead, actor.userId, freeName(name, taken), lines, "space");
     if (!q.added) fail("This lead's quotation is already finished. Start a new version of it first.");
     return q.id;
   });

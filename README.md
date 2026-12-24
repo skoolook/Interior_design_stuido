@@ -45,6 +45,8 @@ Eleven roles, from the owner to a referral partner (`src/lib/roles.ts`). Each op
 
 **Experience centre, Ready sets** is the library in small pieces that every kind of space shares: 35 sets such as a manager's cabin, a meeting room, workstations, a reception, a TV wall, a room partition, booths and a kitchen. Each has its own types and numbers (people, desks, visitors, metres), three price levels and eight looks, and shows itself in 3D and on a plan with the floor it needs and a counted, priced list. It can open as a new room, join a room that exists where there is free floor, or go straight into a client's quotation, several times over. Inside a product category, the kinds at the top (corner desk, sit-stand desk) narrow the list.
 
+**Join sets into a space** (`src/lib/space.ts`) starts from one question, such as how many people work there, and lists the sets that usually answer it. Change how many of each; it works out the floor area, a first layout with walls and doors, whether it fits the client's space, and one price. It opens as a 3D room, or each set becomes its own part of the quotation. A set added to a quotation never replaces one with the same name.
+
 The sets are in `src/lib/sets.ts`. They are made of library products by code (`SET_CODES`), so a set shows only pieces the studio sells. The server builds the set again from the choices before it saves or prices anything.
 
 ## Marketplace

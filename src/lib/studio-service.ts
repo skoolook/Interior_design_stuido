@@ -152,6 +152,12 @@ export async function quoteFromRoom(tx: Tx, lead: typeof leads.$inferSelect, use
   return { id: live.id, added: true };
 }
 
+/** The rooms already in the lead's live quotation, so a new one doesn't take the place of an old one with its name. */
+export async function quotedRooms(tx: Tx, leadId: string): Promise<string[]> {
+  const live = await liveQuote(tx, leadId);
+  return live ? (await tx.selectDistinct({ room: quotationLines.room }).from(quotationLines).where(eq(quotationLines.quotationId, live.id))).flatMap((r) => r.room ?? []) : [];
+}
+
 export type QuoteLineInput = {
   productId: string | null;
   room: string | null;

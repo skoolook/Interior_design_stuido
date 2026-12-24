@@ -1,5 +1,3 @@
-"use server";
-
 import { and, desc, eq, ilike, or } from "drizzle-orm";
 import { db } from "@/db";
 import { clients, leads, purchaseOrders, suppliers } from "@/db/schema";
@@ -12,13 +10,19 @@ import { findProducts, listQuotes } from "@/lib/studio-data";
 import { actorOf } from "@/lib/procurement-data";
 import { listRooms } from "@/lib/room-service";
 import { can } from "@/lib/roles";
+import type { SearchHit } from "@/app/(app)/search";
 
-export type SearchHit = { kind: string; title: string; detail: string; href: string };
-
-/** Finds leads, orders and suppliers the signed-in person is allowed to see. */
-export async function search(query: string): Promise<SearchHit[]> {
+/**
+ * Finds leads, orders and suppliers the signed-in person is allowed to see. A
+ * plain request and not a server action: actions wait for each other, so a slow
+ * save would hold the search up.
+ */
+export async function GET(req: Request) {
   const ctx = await requireStudio();
-  const text = typeof query === "string" ? query.trim().slice(0, 80) : "";
+  return Response.json(await find(ctx, (new URL(req.url).searchParams.get("q") ?? "").trim().slice(0, 80)), { headers: { "Cache-Control": "private, no-store" } });
+}
+
+async function find(ctx: Awaited<ReturnType<typeof requireStudio>>, text: string): Promise<SearchHit[]> {
   if (text.length < 2 || ctx.role === "partner") return [];
   const like = `%${text.replace(/[\\%_]/g, "\\$&")}%`;
   const studioId = ctx.studio.id;

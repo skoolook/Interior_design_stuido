@@ -11,6 +11,7 @@ import { moneyShort } from "@/lib/procurement";
 import type { Kit } from "@/lib/room-service";
 import { choice, counted, setInfo, setRoom, type SetKey } from "@/lib/sets";
 import { ActionForm } from "@/components/action-form";
+import { Stepper } from "@/components/stepper";
 import { Plan } from "@/components/room/plan";
 import { RoomView } from "@/components/room/room-view";
 import { Card, Field, Input, Select, cx } from "@/components/ui";
@@ -104,23 +105,10 @@ export function SetBuilder({ set, kit, leads, leadId, rooms, roomId, quotes }: {
                 {quotes && <div className="self-end"><Stepper label="How many in the quotation" value={copies} min={1} max={50} onChange={setCopies} /></div>}
               </div>
             </ActionForm>
+            <p className="mt-4 text-sm"><Link href={`/experience/sets/space?add=${set}`} className="font-medium underline underline-offset-4">Join it with other sets</Link></p>
           </Card>
         </div>
       </div>
     </>
-  );
-}
-
-function Stepper({ label, value, min, max, onChange }: { label: string; value: number; min: number; max: number; onChange: (v: number) => void }) {
-  const button = "press grid h-10 w-10 place-items-center rounded-full bg-neutral-200 text-lg hover:bg-neutral-300 disabled:opacity-35";
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <span>{label}</span>
-      <span className="flex items-center gap-1">
-        <button type="button" disabled={value <= min} onClick={() => onChange(value - 1)} aria-label={`Fewer: ${label.toLowerCase()}`} className={button}>−</button>
-        <span aria-live="polite" aria-label={`${value}, ${label.toLowerCase()}`} className="w-9 text-center font-semibold tabular-nums">{value}</span>
-        <button type="button" disabled={value >= max} onClick={() => onChange(value + 1)} aria-label={`More: ${label.toLowerCase()}`} className={button}>+</button>
-      </span>
-    </div>
   );
 }

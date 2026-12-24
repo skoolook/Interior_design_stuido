@@ -16,7 +16,7 @@ import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { briefSchema, ratesSchema, roomSchema } from "@/lib/room-schema";
 import { spaceInfo, type Brief } from "@/lib/planner";
 import * as svc from "@/lib/room-service";
-import { choice, isSet, setInfo } from "@/lib/sets";
+import { choice, isSet, setInfo, type SetKey } from "@/lib/sets";
 import { PART_KINDS, type Part } from "@/lib/parts";
 import { can } from "@/lib/roles";
 import { askSuppliers } from "@/lib/supplier-link";
@@ -87,6 +87,25 @@ export async function placeSet(_: FormState, fd: FormData): Promise<FormState> {
       return `/experience/rooms/${roomId}`;
     }
     return `/experience/rooms/${await svc.createRoom(actor, { name, leadId: maybeId.parse(fd.get("leadId")), scene: "empty", set })}`;
+  });
+  if ("error" in r) return r;
+  redirect(r.value);
+}
+
+const chosenSpace = z.object({
+  rows: z.array(z.object({ key: z.string().refine(isSet, "Choose a set again"), type: z.string().max(20), n: z.record(z.string().max(20), z.number().finite()), name: z.string().trim().min(1, "Give every set a name").max(80), many: z.number().int().min(1).max(50), walls: z.boolean() })).min(1, "Add a set first").max(24, "Use up to 24 different sets"),
+  level: z.enum(LEVELS), look: z.enum(LOOK_KEYS), size: z.object({ w: z.number().int().min(2_400).max(30_000), d: z.number().int().min(2_400).max(30_000) }, "Each side of the space needs to be 2.4 to 30 m").nullable(),
+});
+/** Several sets as one space: a new room, or the client's quotation. */
+export async function placeSpace(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await run(async (actor) => {
+    let raw: unknown = null;
+    try { raw = JSON.parse(String(fd.get("space")).slice(0, 20_000)); } catch { throw new ProcurementError("Choose the sets again"); }
+    const v = chosenSpace.parse(raw);
+    const space = { ...v, rows: v.rows.map((x) => { const key = x.key as SetKey; const { type, n } = choice(key, x); return { ...x, key, type, n }; }) };
+    const name = text("a name", 120).parse(String(fd.get("name") ?? "").trim() || "New space");
+    if (fd.get("intent") === "quote") return `/quotes/${await svc.quoteSpace(actor, z.string().uuid("Choose the client first").parse(fd.get("leadId")), space, name)}`;
+    return `/experience/rooms/${await svc.createRoom(actor, { name, leadId: maybeId.parse(fd.get("leadId")), scene: "empty", space })}`;
   });
   if ("error" in r) return r;
   redirect(r.value);
