@@ -7,14 +7,18 @@ import { Nav, type NavItem } from "./nav";
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { user, studio, role, studios } = await requireStudio();
 
-  const items: NavItem[] = [
-    { href: "/dashboard", label: "Dashboard" },
-    { href: "/leads", label: "Leads", soon: "Wk 2" },
-    { href: "/surveys", label: "Site surveys", soon: "Wk 5" },
-    { href: "/designs", label: "Designs", soon: "Wk 8" },
-    { href: "/quotations", label: "Quotations", soon: "Wk 10" },
-    { href: "/team", label: "Team" },
-  ];
+  const items: NavItem[] =
+    role === "partner"
+      ? [{ href: "/referrals", label: "My referrals" }]
+      : [
+          { href: "/dashboard", label: "Dashboard" },
+          { href: "/leads", label: "Leads" },
+          { href: "/surveys", label: "Site surveys", soon: "Wk 5" },
+          { href: "/designs", label: "Designs", soon: "Wk 8" },
+          { href: "/quotations", label: "Quotations", soon: "Wk 10" },
+          { href: "/team", label: "Team" },
+        ];
+  if (can(role, "manage_team")) items.push({ href: "/partners", label: "Partners" });
   if (can(role, "manage_settings")) items.push({ href: "/settings", label: "Studio settings" });
   if (user.isPlatformAdmin) items.push({ href: "/admin", label: "Platform admin" });
 

@@ -157,5 +157,5 @@ export async function acceptInvite(_: FormState, formData: FormData): Promise<Fo
   });
 
   await setSession({ userId, studioId: invite.studioId });
-  redirect("/dashboard");
+  redirect(invite.role === "partner" ? "/referrals" : "/dashboard");
 }

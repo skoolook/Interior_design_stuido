@@ -1,0 +1,43 @@
+"use client";
+
+import { useActionState } from "react";
+import { savePartnerProfile } from "@/app/actions/leads";
+import { Alert, Button } from "@/components/ui";
+
+export function PartnerForm({
+  userId,
+  company,
+  commissionType,
+  commissionValue,
+}: {
+  userId: string;
+  company: string;
+  commissionType: "percent" | "fixed";
+  commissionValue: number;
+}) {
+  const [state, action, pending] = useActionState(savePartnerProfile, undefined);
+  const input = "rounded-lg border border-stone-300 px-2 py-1.5 text-sm";
+  return (
+    <form action={action} className="flex flex-wrap items-center gap-2">
+      <input type="hidden" name="userId" value={userId} />
+      <input name="company" defaultValue={company} placeholder="Company" aria-label="Company" className={`${input} w-36`} />
+      <select name="commissionType" defaultValue={commissionType} aria-label="Commission type" className={input}>
+        <option value="percent">% of contract</option>
+        <option value="fixed">Fixed AED</option>
+      </select>
+      <input
+        name="commissionValue"
+        type="number"
+        min={0}
+        defaultValue={commissionValue}
+        aria-label="Commission value"
+        className={`${input} w-24`}
+      />
+      <Button type="submit" variant="secondary" className="px-3 py-1.5" disabled={pending}>
+        Save
+      </Button>
+      {state?.error && <Alert kind="error">{state.error}</Alert>}
+      {state?.ok && <span className="text-xs text-teal-800">Saved</span>}
+    </form>
+  );
+}

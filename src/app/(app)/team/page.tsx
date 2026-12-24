@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db";
 import { invitations, memberships, users } from "@/db/schema";
@@ -12,6 +13,7 @@ export const metadata: Metadata = { title: "Team" };
 
 export default async function TeamPage() {
   const { studio, role, user } = await requireStudio();
+  if (role === "partner") redirect("/referrals");
   const manage = can(role, "manage_team");
 
   const members = await db

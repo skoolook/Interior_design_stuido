@@ -1,0 +1,235 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound, redirect } from "next/navigation";
+import { desc, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { activities, clients, users } from "@/db/schema";
+import { assignLead } from "@/app/actions/leads";
+import { requireStudio } from "@/lib/auth";
+import { getLeadForUser, getStudioSettings, sellingMembers } from "@/lib/lead-data";
+import {
+  ACTIVITY_LABEL,
+  CHANNEL_LABEL,
+  PROJECT_TYPE_LABEL,
+  SCOPE_LABEL,
+  STAGE_LABEL,
+  aed,
+  canAssign,
+  canEditLead,
+  isCashCow,
+  isOverdue,
+  scoreLead,
+  timeAgo,
+} from "@/lib/leads";
+import { Alert, Button, Card } from "@/components/ui";
+import { ScoreBadge, Tag } from "../badges";
+import { ActivityForm, StageForm } from "./lead-forms";
+
+export const metadata: Metadata = { title: "Lead" };
+
+export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
+  const ctx = await requireStudio();
+  if (ctx.role === "partner") redirect("/referrals");
+  const { id } = await params;
+  if (!/^[0-9a-f-]{36}$/.test(id)) notFound();
+  const lead = await getLeadForUser(ctx, id);
+  if (!lead) notFound();
+
+  const [client] = await db.select().from(clients).where(eq(clients.id, lead.clientId));
+  const log = await db
+    .select()
+    .from(activities)
+    .where(eq(activities.leadId, lead.id))
+    .orderBy(desc(activities.createdAt));
+  const ids = [lead.ownerId, lead.partnerUserId, lead.createdById, ...log.map((a) => a.userId)].filter(
+    (v): v is string => !!v,
+  );
+  const people = ids.length
+    ? await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, [...new Set(ids)]))
+    : [];
+  const nameOf = (uid: string | null) => people.find((p) => p.id === uid)?.name ?? null;
+  const settings = await getStudioSettings(ctx.studio.id);
+  const members = canAssign(ctx.role) ? await sellingMembers(ctx.studio.id) : [];
+  const editable = canEditLead(ctx.role, ctx.user.id, lead);
+
+  const { parts } = scoreLead({
+    budgetMaxAed: lead.budgetMaxAed,
+    areaSqft: lead.areaSqft,
+    projectType: lead.projectType,
+    scope: lead.scope,
+    source: lead.source,
+    channel: lead.channel,
+    timelineWeeks: lead.timelineWeeks,
+    hasPhone: !!client.phone,
+    hasEmail: !!client.email,
+  });
+  const overdue = isOverdue(lead, settings.speedToLeadMinutes);
+  const whatsapp = client.phone ? `https://wa.me/${client.phone.replace(/[^0-9]/g, "")}` : null;
+
+  const details: [string, React.ReactNode][] = [
+    ["Project type", PROJECT_TYPE_LABEL[lead.projectType]],
+    ["Scope", SCOPE_LABEL[lead.scope]],
+    ["Location", [lead.building, lead.community].filter(Boolean).join(", ") || "—"],
+    ["Size", lead.areaSqft ? `${lead.areaSqft.toLocaleString("en-US")} sq ft` : "—"],
+    [
+      "Budget",
+      lead.budgetMinAed && lead.budgetMaxAed
+        ? `${aed(lead.budgetMinAed)} – ${aed(lead.budgetMaxAed)}`
+        : lead.budgetMaxAed
+          ? `Up to ${aed(lead.budgetMaxAed)}`
+          : lead.budgetMinAed
+            ? `From ${aed(lead.budgetMinAed)}`
+            : "—",
+    ],
+    ["Wanted in", lead.timelineWeeks != null ? `${lead.timelineWeeks} weeks` : "—"],
+    ["Source", lead.source === "partner" ? `Partner: ${nameOf(lead.partnerUserId) ?? "removed"}` : "Self-generated"],
+    ["Channel", CHANNEL_LABEL[lead.channel]],
+    ["Owner", nameOf(lead.ownerId) ?? "Unassigned"],
+    ["Created", `${timeAgo(lead.createdAt)} by ${nameOf(lead.createdById) ?? "—"}`],
+  ];
+  if (lead.stage === "won") details.push(["Contract value", aed(lead.wonValueAed)]);
+  if (lead.stage === "lost")
+    details.push([
+      "Lost",
+      `${lead.lostReason ?? "—"}${lead.lostCompetitor ? ` · ${lead.lostCompetitor}` : ""}${
+        lead.lostCompetitorPriceAed ? ` at ${aed(lead.lostCompetitorPriceAed)}` : ""
+      }`,
+    ]);
+
+  return (
+    <>
+      <Link href="/leads" className="text-sm text-stone-500 hover:text-stone-800">← Leads</Link>
+      <div className="mb-6 mt-2 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-semibold tracking-tight">{lead.title}</h1>
+          <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
+            <ScoreBadge score={lead.score} />
+            <Tag tone="teal">{STAGE_LABEL[lead.stage]}</Tag>
+            {isCashCow(lead.score, lead.budgetMaxAed) && <Tag tone="amber">Cash cow</Tag>}
+            {lead.source === "partner" && <Tag tone="violet">Partner referral</Tag>}
+          </div>
+        </div>
+      </div>
+
+      {overdue && (
+        <div className="mb-6">
+          <Alert kind="error">
+            Not contacted yet — assigned {timeAgo(lead.assignedAt ?? lead.createdAt)}. Your studio aims to reach new leads
+            within {settings.speedToLeadMinutes} minutes. Log a call, WhatsApp or email once you&apos;ve reached them.
+          </Alert>
+        </div>
+      )}
+
+      <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
+        <div className="space-y-6">
+          <Card>
+            <h2 className="font-semibold">{client.name}</h2>
+            {client.company && <p className="text-sm text-stone-600">{client.company}</p>}
+            <div className="mt-3 flex flex-wrap gap-2 text-sm">
+              {client.phone && (
+                <a href={`tel:${client.phone}`} className="rounded-lg border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                  Call {client.phone}
+                </a>
+              )}
+              {whatsapp && (
+                <a href={whatsapp} target="_blank" rel="noreferrer" className="rounded-lg border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                  WhatsApp
+                </a>
+              )}
+              {client.email && (
+                <a href={`mailto:${client.email}`} className="rounded-lg border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                  {client.email}
+                </a>
+              )}
+            </div>
+            <dl className="mt-6 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
+              {details.map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-stone-500">{k}</dt>
+                  <dd className="font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+            {lead.notes && (
+              <div className="mt-6 rounded-lg bg-stone-50 p-3 text-sm">
+                <p className="mb-1 text-xs font-medium uppercase tracking-wider text-stone-500">Notes</p>
+                <p className="whitespace-pre-wrap">{lead.notes}</p>
+              </div>
+            )}
+          </Card>
+
+          <Card>
+            <h2 className="mb-4 font-semibold">Activity</h2>
+            {editable && (
+              <div className="mb-6">
+                <ActivityForm leadId={lead.id} />
+              </div>
+            )}
+            <ol className="space-y-4">
+              {log.map((a) => (
+                <li key={a.id} className="flex gap-3 text-sm">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-stone-300" />
+                  <div className="min-w-0">
+                    <p className="text-xs text-stone-500">
+                      <span className="font-medium text-stone-700">{ACTIVITY_LABEL[a.type]}</span> · {nameOf(a.userId) ?? "System"} ·{" "}
+                      {timeAgo(a.createdAt)}
+                    </p>
+                    <p className="whitespace-pre-wrap">{a.body}</p>
+                  </div>
+                </li>
+              ))}
+            </ol>
+          </Card>
+        </div>
+
+        <div className="space-y-6">
+          {editable && (
+            <Card className="p-5">
+              <StageForm leadId={lead.id} stage={lead.stage} />
+            </Card>
+          )}
+          {canAssign(ctx.role) && members.length > 0 && (
+            <Card className="p-5">
+              <form action={assignLead} className="space-y-3">
+                <input type="hidden" name="leadId" value={lead.id} />
+                <label className="block space-y-1.5">
+                  <span className="text-sm font-medium">Owner</span>
+                  <select
+                    name="ownerId"
+                    defaultValue={lead.ownerId ?? ""}
+                    className="block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm"
+                  >
+                    <option value="" disabled>Unassigned</option>
+                    {members.map((m) => (
+                      <option key={m.id} value={m.id}>{m.name}</option>
+                    ))}
+                  </select>
+                </label>
+                <Button type="submit" variant="secondary">Reassign</Button>
+              </form>
+            </Card>
+          )}
+          <Card className="p-5">
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold">Score</h2>
+              <ScoreBadge score={lead.score} />
+            </div>
+            <ul className="mt-4 space-y-2.5 text-sm">
+              {parts.map((p) => (
+                <li key={p.label}>
+                  <div className="flex justify-between">
+                    <span>{p.label}</span>
+                    <span className="tabular-nums text-stone-500">{p.points}/{p.max}</span>
+                  </div>
+                  <div className="mt-1 h-1.5 rounded-full bg-stone-100">
+                    <div className="h-1.5 rounded-full bg-teal-600" style={{ width: `${(p.points / p.max) * 100}%` }} />
+                  </div>
+                </li>
+              ))}
+            </ul>
+          </Card>
+        </div>
+      </div>
+    </>
+  );
+}
