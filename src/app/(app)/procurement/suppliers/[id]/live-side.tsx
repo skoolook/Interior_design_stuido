@@ -13,10 +13,11 @@ export function LiveSide({ s, side, edit }: Props) {
   const message = `Please confirm your stock and add your products here: `;
   return (
     <>
-      {side.fresh.length > 0 && (
+      {(side.fresh.length > 0 || s.token) && (
         <div id="new" className="scroll-mt-20"><Section title="New from this supplier">
           <Card>
-            <ActionForm action={supplierLinkAction} hidden={{ id: s.id }} buttons={edit ? [{ label: "Add to the catalogue", intent: "accept" }, { label: "Turn down", intent: "refuse", variant: "ghost", confirm: "Turn down the ticked products? They are removed." }] : []}>
+            <ActionForm action={supplierLinkAction} hidden={{ id: s.id }} buttons={edit && side.fresh.length ? [{ label: "Add to the catalogue", intent: "accept" }, { label: "Turn down", intent: "refuse", variant: "ghost", confirm: "Turn down the ticked products? They are removed." }] : []}>
+              {side.fresh.length === 0 && <p className="text-sm text-neutral-600">Nothing waiting for you. What they add shows here first.</p>}
               <ul className="max-h-96 divide-y divide-neutral-200 overflow-y-auto" tabIndex={0} aria-label="New products">
                 {side.fresh.map((x) => (
                   <li key={x.id}><label className="flex items-center gap-3 py-2.5">
@@ -28,7 +29,7 @@ export function LiveSide({ s, side, edit }: Props) {
                   </label></li>
                 ))}
               </ul>
-              {edit && <div className="max-w-56"><Field label="Your addition on their price, %"><Input name="markup" inputMode="numeric" defaultValue="45" /></Field></div>}
+              {edit && side.fresh.length > 0 && <div className="max-w-56"><Field label="Your addition on their price, %"><Input name="markup" inputMode="numeric" defaultValue="45" /></Field></div>}
             </ActionForm>
           </Card>
         </Section></div>

@@ -19,7 +19,7 @@ async function studio() {
   const [s] = await db.insert(studios).values({ name: tag }).returning();
   made.studios.push(s.id);
   await db.insert(studioSettings).values({ studioId: s.id });
-  const actor = async (role: "owner" | "salesperson" | "site_supervisor"): Promise<Actor> => {
+  const actor = async (role: "owner" | "salesperson"): Promise<Actor> => {
     const [u] = await db.insert(users).values({ email: `${tag}-${s.id}-${role}@example.test`, name: role, passwordHash: "x" }).returning();
     made.users.push(u.id);
     await db.insert(memberships).values({ userId: u.id, studioId: s.id, role });
@@ -38,6 +38,7 @@ before(async () => {
 after(async () => {
   await db.delete(studios).where(inArray(studios.id, made.studios));
   await db.delete(users).where(inArray(users.id, made.users));
+  await db.$client.end();
 });
 
 it("buys grout for the joints, by tile size and gap", () => {
@@ -80,7 +81,7 @@ it("gives a sofa its own fabric for cushions, accents and legs", () => {
   const d = { ...empty, items: [i] };
   const [line] = priceRoom(d, mats, DEFAULT_RATES, { [uid(5)]: { costFils: 100_000, priceFils: 200_000 } }).lines;
   assert.equal(line.priceFils, 256_000);
-  assert.match(line.spec, /Cushions: M2.*Legs: M3/);
+  assert.match(line.spec, /Cushions: .*M2, Legs: .*M3$/);
   assert.ok(usedMaterials(d).has(cushion.id));
   assert.equal(swapMaterial(d, cushion.id, body.id).items[0].extras?.cushion, body.id);
   assert.deepEqual(roomSchema.parse({ ...d, parts: { handle: uid(7) }, tiling: { floor: { l: 600, w: 600, gap: 2, lay: "brick", grout: uid(8) } } }).items[0].extras, i.extras);

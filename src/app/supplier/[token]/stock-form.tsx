@@ -18,14 +18,14 @@ export function KeepFresh() {
   return null;
 }
 
-const SAY: Record<Availability, string> = { available: "In stock", order: "Can order it", unavailable: "Don't have it" };
+const SAY: Record<Availability, string> = { available: "In stock", order: "Can order it", unavailable: "Not available" };
 function Say({ unit, first, quantity, days }: { unit: string; first: Availability | null; quantity?: number | null; days?: number | null }) {
   const [status, setStatus] = useState<Availability>(first ?? "available");
   return (
     <div className="flex flex-wrap items-end gap-3">
-      <div role="radiogroup" aria-label="Do you have it?" className="grid grid-cols-3 rounded-xl bg-neutral-100 p-1 text-sm font-medium">
+      <div role="radiogroup" aria-label="Do you have it?" className="grid grid-cols-[auto_auto_auto] rounded-xl bg-neutral-100 p-1 text-sm font-medium">
         {(Object.keys(SAY) as Availability[]).map((s) => (
-          <label key={s} className={cx("press cursor-pointer rounded-lg px-3 py-2 text-center has-focus-visible:outline-2", s === status && "bg-white shadow-card")}><input type="radio" name="status" value={s} checked={s === status} onChange={() => setStatus(s)} className="sr-only" />{SAY[s]}</label>
+          <label key={s} className={cx("press cursor-pointer whitespace-nowrap rounded-lg px-2 py-2 text-center has-focus-visible:outline-2", s === status && "bg-white shadow-card")}><input type="radio" name="status" value={s} checked={s === status} onChange={() => setStatus(s)} className="sr-only" />{SAY[s]}</label>
         ))}
       </div>
       {status === "available" && <label className="text-sm">How many ({unit}) <Input name="quantity" inputMode="decimal" defaultValue={quantity ?? ""} className="w-28" /></label>}

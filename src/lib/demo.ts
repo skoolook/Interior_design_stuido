@@ -295,7 +295,8 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
     return { id: sid, token: (await db.select({ token: suppliersTable.token }).from(suppliersTable).where(eq(suppliersTable.id, sid)))[0].token! };
   };
   const textiles = await supplier("Sample Textiles", ["furniture"], ["Upholstery fabrics", "Curtain fabrics"], ["Sample Textiles", "Sample Leathers"]);
-  await supplier("Sample Tiles Co", ["stone_tile"], ["Tile fixing and grout"], ["Sample Tiles"]);
+  await supplier("Sample Tiles Co", ["stone_tile"], ["Tile fixing and grout"], ["Sample Tiles", "Sample Floors", "Sample Stone"]);
+  await supplier("Sample Interior Finishes", ["painting", "ceilings"], ["Rugs"], ["Sample Paints", "Sample Wall Panels", "Sample Ceilings", "Sample Metals", "Sample Acrylics"]);
   await supplier("Sample Joinery", ["joinery"], ["Handles and knobs", "Skirting and mouldings"], ["Sample Boards", "Sample Laminates", "Sample Veneers"]);
   await supplier("Sample Furniture House", ["furniture"], ["Sofas", "Armchairs and poufs", "Coffee and side tables", "TV units and walls", "Dining chairs", "Majlis seating"], []);
   const fabrics = await db.select({ id: materials.id }).from(materials).where(and(eq(materials.supplierId, textiles.id), eq(materials.kind, "fabric"))).orderBy(asc(materials.name)).limit(40);

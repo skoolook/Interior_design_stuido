@@ -396,7 +396,7 @@ export function MaterialPicker({ label, surface, mats, value, onPick, locked, ex
       )}
       {all.length > 40 && <input type="search" aria-label={`${label}: search`} placeholder="Search name or code" value={q} onChange={(e) => setQ(e.target.value)} className={cx(input, "mb-2")} />}
       <div className="grid grid-cols-6 gap-2">
-        {found.slice(0, 120).map((m) => (
+        {found.slice(0, 240).map((m) => (
           <button
             key={m.id}
             type="button"
@@ -412,7 +412,7 @@ export function MaterialPicker({ label, surface, mats, value, onPick, locked, ex
           </button>
         ))}
       </div>
-      {found.length > 120 && <p className="mt-2 text-xs text-neutral-600">Showing 120 of {found.length}. Narrow it down above.</p>}
+      {found.length > 240 && <p className="mt-2 text-xs text-neutral-600">Showing 240 of {found.length}. Narrow it down above.</p>}
       {found.some((m) => m.status !== "available") && <p className="mt-2 text-xs text-neutral-600">Orange dot: made to order. Faded: not available.</p>}
       {extra && value && <button type="button" onClick={() => onPick(null)} className="mt-2 underline">{extra}</button>}
     </fieldset>
@@ -486,7 +486,7 @@ function ItemPanel({ i, mats, uplift, set, price, locked, swaps = [], onSwap, al
       {takes && i.finish && !locked && <button type="button" onClick={all} className="text-sm font-medium underline underline-offset-4">Use on all {takes === "soft" ? "upholstery" : takes === "metal" ? "metal" : "wood"} in the room</button>}
       {extrasOf(i.shape).map((k) => (
         <details key={k} className="rounded-2xl bg-neutral-50 p-3">
-          <summary className="text-sm font-medium">{EXTRA[k][0]}{i.extras?.[k] && <span className="font-normal text-neutral-600">: {mats.find((m) => m.id === i.extras?.[k])?.name}</span>}</summary>
+          <summary className="text-sm font-medium"><span>{EXTRA[k][0]}{i.extras?.[k] && <span className="block font-normal text-neutral-600">{mats.find((m) => m.id === i.extras?.[k])?.name}</span>}</span></summary>
           <div className="mt-3"><MaterialPicker label={EXTRA[k][0]} surface={EXTRA[k][1]} mats={mats} value={i.extras?.[k] ?? null} onPick={(id) => set({ extras: { ...i.extras, [k]: id } })} locked={locked} extra={k === "legs" ? "As it comes" : "Same as the rest"} /></div>
         </details>
       ))}

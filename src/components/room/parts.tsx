@@ -28,7 +28,8 @@ export function PartPicker({ kind, value, onPick, tools, match, label = PART_LAB
   const have = useMemo(() => (now ? nameParts(now.name) : []), [now]);
   const same = useMemo(() => (list ?? []).filter((p) => nameParts(p.name)[0] === have[0]), [list, have]);
   const families = [...new Set((list ?? []).map((p) => nameParts(p.name)[0]))];
-  const places = have.length > 2 ? have.slice(1, -1).map((_, n) => n + 1) : [];
+  const choices = (n: number) => [...new Set(same.map((p) => nameParts(p.name)[n]))];
+  const places = have.length > 2 ? have.slice(1, -1).map((_, n) => n + 1).filter((n) => choices(n).length > 1) : [];
   const last = have.length - 1;
   const colours = have.length > 1 ? same.filter((p) => nameParts(p.name).slice(0, -1).join() === have.slice(0, -1).join()) : [];
   const pick = (p: Part | undefined) => p && onPick(p.id);
@@ -51,7 +52,7 @@ export function PartPicker({ kind, value, onPick, tools, match, label = PART_LAB
             <div className="grid grid-cols-2 gap-2">
               {places.map((n) => (
                 <select key={n} aria-label={`${label}: choice ${n}`} value={have[n]} onChange={(e) => pick(pickPart(list!, now, n, e.target.value))} className={cx(select, places.length === 1 && "col-span-2")}>
-                  {[...new Set(same.map((p) => nameParts(p.name)[n]))].map((v) => <option key={v}>{v}</option>)}
+                  {choices(n).map((v) => <option key={v}>{v}</option>)}
                 </select>
               ))}
             </div>
