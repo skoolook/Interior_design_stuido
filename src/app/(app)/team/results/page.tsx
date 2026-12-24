@@ -6,6 +6,7 @@ import { getStudioSettings } from "@/lib/lead-data";
 import { SELLING_ROLES, aed } from "@/lib/leads";
 import { moneyShort } from "@/lib/procurement";
 import { ROLE_LABELS, can } from "@/lib/roles";
+import { segmentInfo } from "@/lib/segments";
 import { sellers } from "@/lib/team-data";
 import { ActionForm } from "@/components/action-form";
 import { Card, Field, Input, PageHeader, cx } from "@/components/ui";
@@ -39,17 +40,18 @@ export default async function ResultsPage() {
               <div className="mt-5"><TargetBar wonAed={p.wonAed} targetAed={p.targetAed} /></div>
               <dl className="mt-6 grid grid-cols-2 gap-x-6 gap-y-4 text-sm sm:grid-cols-3 [&_dd]:mt-0.5 [&_dd]:text-lg [&_dd]:font-semibold [&_dd]:tracking-tight [&_dd]:tabular-nums [&_dt]:text-neutral-600">
                 <div><dt>First call, typical</dt><dd className={cx(slow && "text-red-700")}>{wait(p.firstCallMin)}</dd></div>
-                <div><dt>Calls and visits</dt><dd>{p.talks}</dd></div>
+                <div><dt>Calls and visits</dt><dd>{p.talks}{p.goal.total?.talks ? <span className="text-sm font-normal text-neutral-600"> of {p.goal.total.talks}</span> : null}</dd></div>
                 <div><dt>Win rate</dt><dd>{p.winRate == null ? "—" : `${p.winRate}%`}</dd></div>
-                <div><dt>Quotations sent</dt><dd>{p.quotes}{p.quotes > 0 && <span className="block text-xs font-normal text-neutral-600">{moneyShort(p.quotedFils)}</span>}</dd></div>
+                <div><dt>Quotations sent</dt><dd>{p.quotes}{p.goal.total?.quotes ? <span className="text-sm font-normal text-neutral-600"> of {p.goal.total.quotes}</span> : null}{p.quotes > 0 && <span className="block text-xs font-normal text-neutral-600">{moneyShort(p.quotedFils)}</span>}</dd></div>
                 <div><dt>Jobs won</dt><dd>{p.wonCount}</dd></div>
                 <div><dt>Open leads</dt><dd>{p.open}{p.openAed > 0 && <span className="block text-xs font-normal text-neutral-600">{aed(p.openAed)} in budgets</span>}</dd></div>
               </dl>
+              {p.goal.parts.length > 0 && <ul className="mt-6 space-y-3 border-t border-neutral-200 pt-5 text-sm" aria-label="By kind of customer">{p.goal.parts.map((s) => <li key={s.segment}><span className="flex justify-between gap-4"><span>{segmentInfo(s.segment).label}</span><span className="tabular-nums text-neutral-600">{aed(s.doneAed)} of {aed(s.wonAed)}</span></span><span className="mt-1.5 block h-1.5 rounded-full bg-neutral-200"><span className="block h-1.5 rounded-full bg-neutral-900" style={{ width: `${Math.min(100, (s.doneAed / s.wonAed) * 100)}%` }} /></span></li>)}</ul>}
               {manage && (
                 <details className="mt-5 border-t border-neutral-200 pt-4">
-                  <summary className="text-sm font-medium">{p.targetAed ? "Change the monthly target" : "Set a monthly target"}</summary>
+                  <summary className="text-sm font-medium">{p.targetAed ? "Change the usual target" : "Set a usual target"}</summary>
                   <ActionForm action={saveTarget} hidden={{ id: p.membershipId }} buttons={[{ label: "Save target" }]} className="mt-4">
-                    <Field label="Sales to win each month, in AED" hint="Before VAT. Leave empty for no target."><Input name="target" inputMode="numeric" defaultValue={p.targetAed ?? ""} /></Field>
+                    <Field label="Sales to win each month, in AED" hint="Before VAT. Used in months without a target of their own. Leave empty for none."><Input name="target" inputMode="numeric" defaultValue={p.targetAed ?? ""} /></Field>
                   </ActionForm>
                 </details>
               )}

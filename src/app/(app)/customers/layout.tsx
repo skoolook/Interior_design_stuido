@@ -1,0 +1,16 @@
+import { requireStudio } from "@/lib/auth";
+import { SALES_DESK, SELLING_ROLES } from "@/lib/leads";
+import { can } from "@/lib/roles";
+import { redirect } from "next/navigation";
+import { Tabs } from "../tabs";
+
+export default async function CustomersLayout({ children }: LayoutProps<"/customers">) {
+  const { role } = await requireStudio();
+  if (!SALES_DESK.includes(role)) redirect("/dashboard?denied=1");
+  return (
+    <>
+      <Tabs label="Customers" tabs={[{ href: "/customers", label: "Database" }, ...(SELLING_ROLES.includes(role) ? [{ href: "/customers/calls", label: "My call list" }] : []), { href: "/customers/funnel", label: "Sales funnel" }, ...(can(role, "manage_team") ? [{ href: "/customers/campaigns", label: "Campaigns" }, { href: "/customers/plans", label: "Follow-up plans" }] : [])]} />
+      {children}
+    </>
+  );
+}

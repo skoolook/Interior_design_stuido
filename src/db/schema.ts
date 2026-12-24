@@ -1,5 +1,6 @@
 import type { DesignKind } from "@/lib/approvals";
 import type { DesignOption } from "@/lib/design-options";
+import type { PlanStep } from "@/lib/funnel";
 import type { Level } from "@/lib/levels";
 import type { ListingStatus, OrderStatus, PayBy, ShopStatus } from "@/lib/marketplace";
 import type { Segment } from "@/lib/segments";
@@ -257,6 +258,12 @@ export const leads = pgTable("leads", {
   jobToken: uuid("job_token").notNull().unique().defaultRandom(),
   handedOverAt: timestamp("handed_over_at", { withTimezone: true }),
   handedOverBy: text("handed_over_by"),
+  /** Where it stood when it was lost. */
+  lostStage: leadStageEnum("lost_stage"),
+  /** What brought them in, when it was one of the studio's campaigns. */
+  campaignId: uuid("campaign_id").references((): AnyPgColumn => campaigns.id, { onDelete: "set null" }),
+  /** Answers to the questions for this kind of customer. */
+  answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
   createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1623,3 +1630,93 @@ export const commissionPayments = pgTable(
 export type Shop = typeof shops.$inferSelect;
 export type Listing = typeof listings.$inferSelect;
 export type MarketOrder = typeof marketOrders.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Finding customers
+// ---------------------------------------------------------------------------
+
+/** Something that brings in customers, with a page of its own for one kind of customer. */
+export const campaigns = pgTable(
+  "campaigns",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    name: text("name").notNull(),
+    segment: text("segment").$type<Segment>().notNull(),
+    channel: leadChannelEnum("channel").notNull(),
+    costAed: integer("cost_aed").notNull().default(0),
+    token: text("token").notNull().unique(),
+    active: boolean("active").notNull().default(true),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("campaigns_studio").on(t.studioId), check("campaigns_cost", sql`${t.costAed} >= 0`)],
+);
+
+/** People who may become customers. Once they ask for something, they are a lead. */
+export const contacts = pgTable(
+  "contacts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    name: text("name").notNull(),
+    company: text("company"),
+    phone: text("phone"),
+    /** The last nine digits, so one person isn't kept twice however the number is written. */
+    phoneKey: text("phone_key"),
+    email: text("email"),
+    segment: text("segment").$type<Segment>(),
+    community: text("community"),
+    source: text("source").notNull(),
+    /** They said the studio may contact them. */
+    agreed: boolean("agreed").notNull().default(false),
+    /** 'lead' = asked for something, 'no' = never contact again. */
+    status: text("status").$type<"new" | "tried" | "later" | "lead" | "no">().notNull().default("new"),
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    /** Not before this day. */
+    nextOn: date("next_on"),
+    lastAt: timestamp("last_at", { withTimezone: true }),
+    tries: integer("tries").notNull().default(0),
+    note: text("note"),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("contacts_phone").on(t.studioId, t.phoneKey), uniqueIndex("contacts_email").on(t.studioId, t.email), index("contacts_owner").on(t.studioId, t.ownerId, t.status, t.nextOn), index("contacts_lead").on(t.leadId), check("contacts_status", sql`${t.status} in ('new', 'tried', 'later', 'lead', 'no')`)],
+);
+/** Every try to reach someone, and what they said. */
+export const contactCalls = pgTable(
+  "contact_calls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    contactId: uuid("contact_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    result: text("result").notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("contact_calls_contact").on(t.contactId), index("contact_calls_user").on(t.studioId, t.userId, t.createdAt)],
+);
+
+/** What a salesperson should reach in a month. An empty segment is everything together. */
+export const salesTargets = pgTable(
+  "sales_targets",
+  {
+    studioId: studioRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** YYYY-MM */
+    month: text("month").notNull(),
+    segment: text("segment").notNull().default(""),
+    wonAed: integer("won_aed"),
+    talks: integer("talks"),
+    quotes: integer("quotes"),
+  },
+  (t) => [primaryKey({ columns: [t.studioId, t.userId, t.month, t.segment] }), check("sales_targets_month", sql`${t.month} ~ '^[0-9]{4}-[0-9]{2}$'`)],
+);
+
+/** The studio's own follow-up plan for a kind of customer. Without a row, the usual one is used. */
+export const followPlans = pgTable("follow_plans", { studioId: studioRef(), segment: text("segment").$type<Segment>().notNull(), steps: jsonb("steps").$type<PlanStep[]>().notNull() }, (t) => [primaryKey({ columns: [t.studioId, t.segment] })]);
+
+export type Contact = typeof contacts.$inferSelect;
+export type Campaign = typeof campaigns.$inferSelect;

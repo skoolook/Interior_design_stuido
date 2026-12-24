@@ -56,6 +56,7 @@ export function RolePanels({ role, userId, moves, quotes, jobs, orders, people, 
           <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold tracking-tight">Your month</h2>{more("/team/results", "My results")}</div>
           <TargetBar wonAed={me.wonAed} targetAed={me.targetAed} />
           <p className="mt-4 text-sm text-neutral-600">{plural(me.quotes, "quotation")} sent, {plural(me.talks, "call or visit", "calls and visits")} logged, {plural(me.wonCount, "job")} won.</p>
+          {me.goal.toCall > 0 && <p className="mt-4"><Link href="/customers/calls" className="press inline-block rounded-full bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white">Call {me.goal.toCall} {me.goal.toCall === 1 ? "person" : "people"} on your list</Link></p>}
         </Card>
       )}
 

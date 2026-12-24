@@ -1,12 +1,15 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, approvals, automations, clientPayments, clients, leads, memberships, milestones, notifications, quotations, siteChanges, snags, studioSettings, studios, tasks, type LeadStage, type Role } from "@/db/schema";
+import { activities, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, siteChanges, snags, studioSettings, studios, tasks, type LeadStage, type Role } from "@/db/schema";
 import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
+import { HOW, planOf } from "./funnel";
 import { pickAssignee } from "./lead-data";
+import { messageInfo } from "./messages";
 import { addDays, dayText, money, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
+import { segmentOf } from "./segments";
 import { notify } from "./studio-service";
 import { timeText, visitText } from "./visits";
 
@@ -61,6 +64,7 @@ export async function onStage(tx: Tx, lead: Lead, to: LeadStage) {
   const D = today();
   const client = await clientOf(tx, lead);
   await finish(tx, studioId, `stage:${id}:%`, `quiet:${id}:%`, ...(to === "won" || to === "lost" ? [`opened:${id}:%`, `chase:${id}:%`, `visit:${id}`, `confirm:${id}:%`] : []));
+  if (to !== "new" && to !== "qualified") await finish(tx, studioId, `plan:${id}:%`);
   const stage = { key: `stage:${id}:${to}`, leadId: id, again: true };
   const sales = lead.ownerId ?? (await pick(tx, studioId, DOES.coordinate));
   if (to === "qualified" && r.book_visit.on) await make(tx, studioId, { ...stage, to: sales, title: `Book the site visit with ${client.name}`, due: addDays(D, r.book_visit.days), call: true });
@@ -72,7 +76,7 @@ export async function onStage(tx: Tx, lead: Lead, to: LeadStage) {
 
 /** A visit is in the diary. It takes the place of the task to book one. */
 export async function onVisit(tx: Tx, lead: Lead, at: Date) {
-  await finish(tx, lead.studioId, `stage:${lead.id}:qualified`, `quiet:${lead.id}:%`);
+  await finish(tx, lead.studioId, `stage:${lead.id}:qualified`, `quiet:${lead.id}:%`, `plan:${lead.id}:%`);
   const client = await clientOf(tx, lead);
   await make(tx, lead.studioId, { key: `visit:${lead.id}`, again: true, to: lead.ownerId ?? (await pick(tx, lead.studioId, DOES.coordinate)), title: `Site visit with ${client.name}, ${timeText(at)}`, note: [[lead.building, lead.community].filter(Boolean).join(", "), client.phone].filter(Boolean).join(" · ") || null, due: today(at), leadId: lead.id });
 }
@@ -151,6 +155,12 @@ export const onAnswered = (tx: Tx, studioId: string, quoteId: string) => finish(
 
 /** A follow-up is done and there is still no answer: the next one, or a word to the manager after the third. */
 export async function onTaskDone(tx: Tx, task: typeof tasks.$inferSelect) {
+  const [, planned, step] = task.autoKey?.match(/^plan:([^:]+):(\d+)$/) ?? [];
+  if (planned) {
+    const [lead] = await tx.select().from(leads).where(eq(leads.id, planned));
+    if (lead) await planStep(tx, lead, Number(step) + 1);
+    return;
+  }
   const [, leadId, quoteId, n] = task.autoKey?.match(/^chase:([^:]+):([^:]+):(\d)$/) ?? [];
   if (!leadId) return;
   const r = await rulesOf(tx, task.studioId);
@@ -160,6 +170,15 @@ export async function onTaskDone(tx: Tx, task: typeof tasks.$inferSelect) {
   if (next <= 3) await make(tx, task.studioId, { key: chaseKey(row.lead, quoteId, next), to: row.lead.ownerId ?? task.assigneeId, title: `Follow up on ${row.q.number} again`, note: row.lead.title, due: addDays(today(), r.chase.days + next), leadId, quotationId: quoteId, call: true });
   else await notify(tx, task.studioId, await managersOf(tx, task.studioId), null, { title: `No answer on ${row.q.number} after three follow-ups`, detail: row.lead.title, href: `/quotes/${quoteId}` });
 }
+/** The next step of the plan for this kind of customer, counted from the step before it. */
+async function planStep(tx: Tx, lead: Lead, n: number) {
+  if ((lead.stage !== "new" && lead.stage !== "qualified") || (lead.visitAt && lead.visitAt > new Date()) || !(await rulesOf(tx, lead.studioId)).plan.on) return;
+  const steps = planOf(segmentOf(lead), await tx.select({ segment: followPlans.segment, steps: followPlans.steps }).from(followPlans).where(eq(followPlans.studioId, lead.studioId)));
+  const step = steps[n];
+  if (!step) return;
+  const wait = step.day - (steps[n - 1]?.day ?? 0);
+  await make(tx, lead.studioId, { key: `plan:${lead.id}:${n}`, to: lead.ownerId, title: `${HOW[step.how]} ${(await clientOf(tx, lead)).name}`, note: `${step.say}.${step.message ? ` The message "${messageInfo(step.message).label}" is ready on the lead.` : ""}`, due: addDays(today(), Math.max(1, wait)), leadId: lead.id, call: true });
+}
 /** Someone logged a call or a meeting: today's follow-ups on that lead are done with it. */
 export async function onContact(tx: Tx, lead: Lead, userId: string) {
   const open = await tx.select().from(tasks).where(and(eq(tasks.leadId, lead.id), eq(tasks.assigneeId, userId), eq(tasks.kind, "follow_up"), isNull(tasks.doneAt), lte(tasks.dueOn, today()), isNotNull(tasks.autoKey)));
@@ -167,6 +186,8 @@ export async function onContact(tx: Tx, lead: Lead, userId: string) {
     await tx.update(tasks).set({ doneAt: new Date() }).where(eq(tasks.id, t.id));
     await onTaskDone(tx, t);
   }
+  // The first talk starts the plan. Its key makes sure that happens once.
+  await planStep(tx, lead, 0);
   return open.length;
 }
 export async function onJobDone(tx: Tx, lead: Lead) {

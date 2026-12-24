@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { projectTypeEnum, scopeEnum } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
+import { cleanAnswers } from "@/lib/funnel";
 import * as svc from "@/lib/lead-service";
 import { PROJECT_TYPE_LABEL } from "@/lib/leads";
 import { LANGS, type Lang } from "@/lib/messages";
@@ -57,7 +58,8 @@ export async function sendEnquiry(_: FormState, fd: FormData): Promise<FormState
   const r = await attempt("Thank you", async () => {
     const { name, phone, email, ...d } = enquiry.parse(Object.fromEntries(fd));
     const what = PROJECT_TYPE_LABEL[d.projectType].toLowerCase();
-    next = await svc.enquire(String(fd.get("token")), { ...d, segment: null, title: `${name}, ${what}${d.community ? ` in ${d.community}` : ""}`, client: { name, phone, email, company: null } });
+    const ad = (await svc.enquiryStudio(String(fd.get("token"))))?.campaign;
+    next = await svc.enquire(String(fd.get("token")), { ...d, segment: ad?.segment ?? null, answers: ad ? cleanAnswers(ad.segment, Object.fromEntries([...fd].flatMap(([k, v]) => (k.startsWith("q-") ? [[k.slice(2), v]] : [])))) : {}, title: `${name}, ${what}${d.community ? ` in ${d.community}` : ""}`, client: { name, phone, email, company: null } });
   });
   if (next) redirect(`/visit/${next}?thanks=1`);
   return r;

@@ -187,6 +187,7 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
         closedAt: closing ? new Date() : null,
         wonValueAed: d.stage === "won" ? wonValue : lead.wonValueAed,
         lostReason: d.stage === "lost" ? d.lostReason : null,
+        lostStage: d.stage === "lost" ? lead.stage : null,
         lostCompetitor: d.stage === "lost" ? d.lostCompetitor || null : null,
         lostCompetitorPriceAed:
           d.stage === "lost" && d.lostCompetitorPriceAed !== "" ? (d.lostCompetitorPriceAed ?? null) : null,

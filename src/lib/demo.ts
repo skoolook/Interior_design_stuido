@@ -7,7 +7,9 @@ import {
   listings,
   activities,
   approvals,
+  campaigns,
   clients,
+  contacts,
   leads,
   clientPayments,
   materials,
@@ -46,6 +48,12 @@ import * as collect from "./client-money";
 import * as flow from "./studio-service";
 import { setEnquiryPage } from "./lead-service";
 import type { Crew, CrewKey } from "./site";
+import { addContacts, logCall, saveCampaign, saveTargets, shareOut } from "./contact-service";
+import type { ContactInput } from "./contacts";
+import { clientWrites } from "./negotiation-service";
+import { makeOptions, shareOptions } from "./options-service";
+import type { Segment } from "./segments";
+import { saveAnswers, saveSurveyRoom } from "./survey-service";
 import * as works from "./site-service";
 import * as svc from "./procurement-service";
 import { removeSampleShops, seedMarket } from "./demo-market";
@@ -239,6 +247,7 @@ async function seed(ownerId: string) {
     await db.update(supplierInvoices).set({ createdAt: ago(4) }).where(eq(supplierInvoices.poId, tileOrder.id));
     await seedFlow(owner, sales, pm, site, villa, office);
     await seedDay({ owner, sales, seller, coordinator, designer, buyer, accountant }, { villa, office, tower });
+    await seedSelling(owner, sales, seller, site, designer);
     return studio.id;
   } catch (err) {
     // Leave nothing half made, so the next try can start clean.
@@ -284,6 +293,59 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
   ]);
   await flow.createTask(p.owner, { title: "Compare two suppliers for the office chairs", note: null, assigneeId: p.buyer.userId, leadId: jobs.office, dueOn: addDays(D, 1), kind: "task" });
   await auto.sweep(studioId);
+}
+
+/** A year of leads for the funnel, a customer database, campaigns, targets, a half-done survey, design options and a client who bargains. */
+async function seedSelling(owner: svc.Actor, sales: svc.Actor, seller: svc.Actor, site: svc.Actor, designer: svc.Actor) {
+  const { studioId } = owner;
+  const D = today();
+  const month = D.slice(0, 7);
+  for (const c of [{ name: "Villa owners, Instagram", segment: "family_home", channel: "instagram", costAed: 9_000 }, { name: "New cafés and restaurants", segment: "restaurant", channel: "instagram", costAed: 6_500 }, { name: "Office stand, design week", segment: "small_office", channel: "walk_in", costAed: 14_000 }] as const) await saveCampaign(owner, null, c);
+  const ads = await db.select({ id: campaigns.id, segment: campaigns.segment }).from(campaigns).where(eq(campaigns.studioId, studioId));
+
+  type Old = [segment: Segment, type: ProjectType, place: string, budget: number, came: number, took: number, lostAt: LeadStage | null, why: string | null, ad?: true];
+  const past: Old[] = [
+    ["family_home", "villa", "Mirdif", 520_000, 330, 60, null, null, true], ["family_home", "villa", "Al Furjan", 310_000, 290, 35, "quoted", "Price too high", true], ["family_home", "villa", "Damac Hills", 460_000, 240, 20, "survey", "Timeline didn't suit"], ["family_home", "villa", "Mudon", 390_000, 200, 48, null, null], ["family_home", "villa", "Villanova", 280_000, 150, 9, "new", "No response from client", true], ["family_home", "villa", "Reem", 340_000, 120, 40, "quoted", "Chose a competitor", true],
+    ["restaurant", "f_and_b", "Al Quoz", 610_000, 310, 70, null, null, true], ["restaurant", "f_and_b", "Deira", 430_000, 260, 30, "quoted", "Budget not approved"], ["restaurant", "f_and_b", "Motor City", 380_000, 190, 25, "design", "Project cancelled or postponed", true], ["restaurant", "f_and_b", "Al Barsha", 520_000, 130, 44, "negotiation", "Price too high"],
+    ["small_office", "office", "JLT", 240_000, 300, 30, null, null, true], ["small_office", "office", "Barsha Heights", 180_000, 230, 21, "quoted", "Chose a competitor"], ["small_office", "office", "Media City", 260_000, 170, 38, null, null], ["small_office", "office", "Al Garhoud", 150_000, 110, 12, "qualified", "Timeline didn't suit", true],
+    ["apartment", "apartment", "Downtown", 160_000, 280, 15, "survey", "Out of our scope"], ["apartment", "apartment", "JVC", 120_000, 210, 28, "quoted", "Price too high"], ["corporate", "office", "Dubai Internet City", 1_200_000, 320, 95, "negotiation", "Chose a competitor"], ["shop", "retail", "Al Wasl", 330_000, 180, 33, null, null], ["shop", "retail", "Deira", 210_000, 100, 14, "new", "No response from client"],
+  ];
+  const people = await db.insert(clients).values(past.map((r, n) => ({ studioId, name: `Sample client ${n + 1}`, email: `past${n + 1}@example.com` }))).returning({ id: clients.id });
+  await db.insert(leads).values(past.map(([segment, projectType, community, budgetMaxAed, came, took, lostStage, lostReason, ad], n) => ({
+    studioId, clientId: people[n].id, title: `Sample client ${n + 1}, ${community}`, segment, projectType, community, budgetMaxAed, areaSqft: null, score: 60, stage: lostStage ? ("lost" as const) : ("won" as const), lostStage, lostReason, wonValueAed: lostStage ? null : Math.round(budgetMaxAed * 0.92),
+    channel: ad ? ads.find((a) => a.segment === segment)!.segment === "small_office" ? ("walk_in" as const) : ("instagram" as const) : ("referral" as const), campaignId: ad ? ads.find((a) => a.segment === segment)!.id : null, ownerId: n % 3 === 2 ? seller.userId : sales.userId, createdById: owner.userId,
+    createdAt: ago(came), assignedAt: ago(came), firstContactAt: lostStage === "new" ? null : ago(came - 0.02), stageAt: ago(came - took), closedAt: ago(came - took), handedOverAt: lostStage ? null : ago(Math.max(1, came - took - 70)), updatedAt: ago(came - took),
+  })));
+
+  const list = (segment: Segment, places: string[], agreed: number, companies = false): ContactInput[] => places.map((community, n) => ({ name: `Sample ${companies ? "business" : "owner"}, ${community}`, company: companies ? `Sample company, ${community}` : null, phone: `050 000 ${String(1000 + segment.length * 100 + n)}`, email: null, segment, community, agreed: n < agreed, note: null }));
+  await addContacts(owner, [...list("family_home", ["Mirdif", "Mudon", "Reem", "Al Furjan", "Villanova", "Town Square", "Arabian Ranches", "Damac Hills", "The Springs", "Jumeirah Park"], 5), ...list("restaurant", ["Al Quoz", "Deira", "JLT", "Al Barsha", "Motor City", "City Walk"], 3, true)], "exhibition", null);
+  await addContacts(owner, [...list("small_office", ["Business Bay", "Barsha Heights", "Media City", "DIFC", "Al Garhoud", "Dubai South", "JLT", "Deira"], 2, true), ...list("clinic", ["Jumeirah", "Al Wasl", "Healthcare City", "Umm Suqeim"], 1, true)], "list", null);
+  await shareOut(owner, { segment: "family_home", people: [sales.userId, seller.userId], each: 4 });
+  await shareOut(owner, { segment: "restaurant", people: [seller.userId], each: 4 });
+  await shareOut(owner, { segment: "small_office", people: [sales.userId], each: 5 });
+  const mine = await db.select({ id: contacts.id }).from(contacts).where(and(eq(contacts.studioId, studioId), eq(contacts.ownerId, sales.userId))).orderBy(asc(contacts.name)).limit(4);
+  await logCall(sales, mine[0].id, { result: "no_answer", note: null, nextOn: null });
+  await logCall(sales, mine[1].id, { result: "later", note: "Moves in after the summer. Wants the kitchen and two bathrooms done.", nextOn: addDays(D, 1) });
+  await db.update(contacts).set({ nextOn: D }).where(eq(contacts.id, mine[1].id));
+  await logCall(sales, mine[2].id, { result: "no", note: null, nextOn: null });
+  await saveTargets(owner, sales.userId, month, { wonAed: 1_500_000, quotes: 12, talks: 90 }, { family_home: 900_000, small_office: 400_000 });
+  await saveTargets(owner, seller.userId, month, { wonAed: 500_000, quotes: 6, talks: 60 }, { restaurant: 350_000 });
+
+  const leadOf = async (name: string) => (await db.select().from(leads).where(and(eq(leads.studioId, studioId), like(leads.title, `${name}%`))))[0].id;
+  // Measured, with one wall that has to be measured again, and the photos still to take.
+  const palm = await leadOf("Palm Apartment");
+  await saveAnswers(site, palm, { access: "goods", state: "lived", walls: "block", power: "spare" });
+  await saveSurveyRoom(site, palm, null, { name: "Living room", kind: "living", w: 6_200, w2: 6_210, d: 4_800, d2: 4_800, h: 2_900, h2: 2_900, doors: 1, windows: 2, note: null });
+  await saveSurveyRoom(site, palm, null, { name: "Main bedroom", kind: "bedroom", w: 4_400, w2: 4_480, d: 3_900, d2: 3_900, h: 2_900, h2: null, doors: 1, windows: 1, note: null });
+  for (const name of ["Cove Café", "Garden Majlis"]) await makeOptions(designer, await leadOf(name));
+  await shareOptions(sales, await leadOf("Cove Café"), true);
+  // A quotation in Arabic with extras, and a client who asks for a better price.
+  const retail = await leadOf("Studio Retail");
+  const [q] = await db.select().from(quotations).where(eq(quotations.leadId, retail));
+  await db.update(quotations).set({ lang: "ar", weeks: 10 }).where(eq(quotations.id, q.id));
+  if (q.status === "review") await flow.reviewQuote(owner, q.id, true, null);
+  await flow.sendQuote(owner, q.id);
+  await clientWrites(q.token, { name: "Sample client", body: "Can you do a better price if we sign this week?", about: null, offerFils: null });
 }
 
 /** Quotations at every stage, the catalogue, stock, programmes and tasks. */

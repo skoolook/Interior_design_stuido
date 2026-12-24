@@ -40,7 +40,7 @@ import { CopyLink } from "@/components/copy-link";
 import { listRooms, standards, suggestRooms } from "@/lib/room-service";
 import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
 import { EDITABLE } from "@/lib/quotes";
-import { SegmentCard } from "@/components/segment-card";
+import { Qualify, SegmentCard } from "@/components/segment-card";
 import { StandardPicks } from "@/components/standard-picks";
 import { DesignIdeas } from "@/components/room/design-ideas";
 import { QuoteTag } from "../../quotes/parts";
@@ -290,6 +290,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             </Card>
           )}
           {ctx.role !== "surveyor" && <SegmentCard leadId={lead.id} segment={segment} chosen={!!lead.segment} level={level} editable={editable} />}
+          {ctx.role !== "surveyor" && (open || Object.keys(lead.answers).length > 0) && <Qualify leadId={lead.id} segment={segment} answers={lead.answers} editable={editable} />}
           {ctx.role !== "surveyor" && (
             <Card className="p-5 text-sm">
               <h2 className="mb-3 font-semibold">Quotation</h2>

@@ -127,6 +127,13 @@
       "when": 1798141555303,
       "tag": "0017_survey_options_negotiation",
       "breakpoints": true
+    },
+    {
+      "idx": 18,
+      "version": "7",
+      "when": 1798142451811,
+      "tag": "0018_customers_campaigns_targets",
+      "breakpoints": true
     }
   ]
 }

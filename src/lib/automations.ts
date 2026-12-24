@@ -12,6 +12,7 @@ export const AUTOMATIONS = {
   layout: { group: "Winning the job", label: "Prepare the layout", what: "When a lead reaches Design, a designer is asked for the plan and the 3D room.", for: "Designer", on: true, days: { usual: 3, label: "Days to do it", max: 30 } },
   quote_late: { group: "Winning the job", label: "Warn about late prices", what: "The day before a quotation is needed, whoever is pricing it, sales and the coordinator are told if it isn't ready.", for: "Estimator, sales, coordinator", on: true },
   chase: { group: "Winning the job", label: "Follow up on quotations", what: "Three follow-ups after a quotation is sent, each a little later. They stop when the client answers. After the third, a manager is told.", for: "Salesperson", on: true, days: { usual: 3, label: "Days between them", max: 30 } },
+  plan: { group: "Winning the job", label: "Stay in touch", what: "After the first talk, the follow-up plan for that kind of customer starts: what to do, on which day. It stops when a visit is booked or the lead moves on.", for: "Salesperson", on: true },
   opened: { group: "Winning the job", label: "Call while it's fresh", what: "When a client opens a quotation or a 3D room, sales gets a call to make the same day.", for: "Salesperson", on: true },
   quiet: { group: "Winning the job", label: "Wake up quiet leads", what: "A lead nobody has touched for this long becomes a follow-up. After twice as long, a manager is told.", for: "Salesperson, then manager", on: true, days: { usual: 5, label: "Quiet days", max: 60 } },
   pass_on: { group: "Winning the job", label: "Pass on leads nobody calls", what: "A new lead without a call by the end of this many days goes to the next salesperson, once.", for: "Next salesperson", on: false, days: { usual: 1, label: "Days without a call", max: 14 } },
@@ -41,6 +42,8 @@ export function rulesFrom(rows: { key: string; on: boolean; days: number | null 
 /** Things that always happen, so nobody has to ask whether they do. */
 export const ALWAYS = [
   "New leads go to your salespeople in turn, scored by budget, size and timing.",
+  "Someone from your customer database who asks by themselves leaves the call lists at once.",
+  "A finished site survey tells the designer, and the design options use its measurements.",
   "Clients can book and move their own site visit, in your free hours.",
   "Quotation requests go to the estimator with the least on their desk.",
   "A price below your minimum margin goes to a manager before the client sees it.",

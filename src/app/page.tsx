@@ -6,7 +6,7 @@ import { DemoButton } from "@/components/demo-button";
 import { Room } from "@/components/room";
 import { Logo, cx } from "@/components/ui";
 
-const next = [
+const flow = [
   ["Site survey", "A mobile checklist that won't let a survey through with missing photos or unverified measurements."],
   ["Design", "Two to three options within budget, using materials you can actually buy in the UAE."],
   ["Quotation", "Itemised, negotiable quotes with optional lines, risk allowances and margin protection."],
@@ -76,15 +76,16 @@ export default async function Home() {
           <Tile className="bg-neutral-100 md:col-span-2" finish="clay" title="Suppliers, one link away." text="They quote and confirm orders from a private link. No account needed." />
           <Tile className="bg-neutral-100 md:col-span-2" finish="marble" title="Every bill, audited." text="Duplicates, wrong VAT and goods that never arrived are caught before you pay." />
           <Tile className="bg-neutral-100 md:col-span-2" finish="oak" title="Deliveries, checked in." text="Site staff accept or reject goods on their phone, without seeing prices." />
+          <Tile className="bg-neutral-100 md:col-span-6" title="Your customers, by kind." text="Bring in your own contacts, share them out to the team, and see for villas, restaurants or offices where leads are won and where they are lost. Each kind of customer has its own questions, follow-ups and targets." />
           <Tile className="bg-neutral-100 md:col-span-6" title="One marketplace for the whole fit-out." text="Shops from across the GCC sell furniture, finishes and services in one basket. Studios put any product straight into a quotation or a 3D room.">
             <div className="mt-6 flex flex-wrap gap-4 text-sm"><Link href="/market" className={dark}>Shop the marketplace</Link><Link href="/sell" className="press inline-block rounded-full border border-neutral-300 bg-white px-6 py-3 font-medium hover:bg-neutral-50">Sell on it</Link></div>
           </Tile>
         </section>
 
         <section className="py-24">
-          <h2 className="text-3xl font-semibold tracking-tight">Coming next</h2>
+          <h2 className="text-3xl font-semibold tracking-tight">From tape measure to signature</h2>
           <div className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
-            {next.map(([title, text]) => (
+            {flow.map(([title, text]) => (
               <div key={title} className="border-t border-neutral-300 pt-4">
                 <h3 className="font-semibold">{title}</h3>
                 <p className="mt-2 text-sm text-neutral-600">{text}</p>

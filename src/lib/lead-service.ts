@@ -1,8 +1,9 @@
 import "server-only";
-import { and, count, eq, gt, gte, isNull, ne, notInArray, sql } from "drizzle-orm";
+import { and, count, eq, gt, gte, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, clients, leads, memberships, messageTexts, studioSettings, studios, type Lead } from "@/db/schema";
+import { activities, campaigns, clients, contacts, leads, memberships, messageTexts, studioSettings, studios, type Lead } from "@/db/schema";
 import { onContact, onVisit } from "./automation-service";
+import { phoneKey } from "./contacts";
 import { pickAssignee, sameClient } from "./lead-data";
 import { SELLING_ROLES, canEditLead, scoreLead } from "./leads";
 import { MESSAGE_KEYS, type Lang, type MessageKey } from "./messages";
@@ -10,7 +11,7 @@ import { fail, need, newToken, type Actor, type Tx } from "./procurement-service
 import { notify } from "./studio-service";
 import { freeSlots, visitText } from "./visits";
 
-type NewLead = Pick<Lead, "projectType" | "segment" | "scope" | "community" | "building" | "areaSqft" | "budgetMinAed" | "budgetMaxAed" | "timelineWeeks" | "notes" | "source" | "channel" | "partnerUserId" | "title">;
+type NewLead = Pick<Lead, "projectType" | "segment" | "scope" | "community" | "building" | "areaSqft" | "budgetMinAed" | "budgetMaxAed" | "timelineWeeks" | "notes" | "source" | "channel" | "partnerUserId" | "title"> & Partial<Pick<Lead, "campaignId" | "answers">>;
 /** Adds a lead with its client, scored. `ownerId` null gives it to the next salesperson in turn. */
 export async function addLead(tx: Tx, studioId: string, d: NewLead & { client: { name: string; phone: string | null; email: string | null; company: string | null } }, by: { userId: string | null; ownerId: string | null; log: string }) {
   const { client: person, ...rest } = d;
@@ -19,6 +20,9 @@ export async function addLead(tx: Tx, studioId: string, d: NewLead & { client: {
   const [client] = await tx.insert(clients).values({ studioId, ...person }).returning({ id: clients.id });
   const [lead] = await tx.insert(leads).values({ ...rest, studioId, clientId: client.id, score, ownerId, assignedAt: ownerId ? new Date() : null, createdById: by.userId }).returning();
   await tx.insert(activities).values({ studioId, leadId: lead.id, userId: by.userId, type: "system", body: by.log, partnerVisible: true });
+  // Someone from the customer database asked by themselves: nobody should cold-call them now.
+  const same = [phoneKey(person.phone) ? eq(contacts.phoneKey, phoneKey(person.phone)!) : null, person.email ? eq(contacts.email, person.email.toLowerCase()) : null].filter((x) => x != null);
+  if (same.length) await tx.update(contacts).set({ status: "lead", leadId: lead.id, nextOn: null }).where(and(eq(contacts.studioId, studioId), or(...same)));
   return lead;
 }
 
@@ -27,7 +31,9 @@ export async function addLead(tx: Tx, studioId: string, d: NewLead & { client: {
 export async function enquiryStudio(token: string) {
   if (!/^[\w-]{20,60}$/.test(token)) return null;
   const [row] = await db.select({ studio: studios, settings: studioSettings }).from(studioSettings).innerJoin(studios, eq(studios.id, studioSettings.studioId)).where(eq(studioSettings.enquiryToken, token));
-  return row ?? null;
+  if (row) return { ...row, campaign: null };
+  const [ad] = await db.select({ studio: studios, settings: studioSettings, campaign: campaigns }).from(campaigns).innerJoin(studios, eq(studios.id, campaigns.studioId)).leftJoin(studioSettings, eq(studioSettings.studioId, campaigns.studioId)).where(and(eq(campaigns.token, token), eq(campaigns.active, true)));
+  return ad ?? null;
 }
 const PER_HOUR = 30;
 /** A client asked by themselves. Someone who asked before goes back to the person they know. */
@@ -41,7 +47,7 @@ export async function enquire(token: string, d: Omit<NewLead, "source" | "channe
     const [before] = await sameClient(tx, studioId, d.client);
     const [still] = before?.ownerId ? await tx.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, studioId), eq(memberships.userId, before.ownerId))) : [];
     const known = still && SELLING_ROLES.includes(still.role) ? still.id : null;
-    const lead = await addLead(tx, studioId, { ...d, building: null, budgetMinAed: null, source: "self", channel: before ? "repeat_client" : "website", partnerUserId: null }, { userId: null, ownerId: known, log: before ? `Asked through the enquiry page. They asked before: ${before.title}` : "Asked through the enquiry page" });
+    const lead = await addLead(tx, studioId, { ...d, building: null, budgetMinAed: null, source: "self", campaignId: found.campaign?.id ?? null, channel: found.campaign?.channel ?? (before ? "repeat_client" : "website"), partnerUserId: null }, { userId: null, ownerId: known, log: before ? `Asked through ${found.campaign ? `the campaign "${found.campaign.name}"` : "the enquiry page"}. They asked before: ${before.title}` : `Asked through ${found.campaign ? `the campaign "${found.campaign.name}"` : "the enquiry page"}` });
     if (lead.ownerId) await notify(tx, studioId, [lead.ownerId], null, { title: `New enquiry: ${lead.title}`, detail: "They just sent it. Call them now", href: `/leads/${lead.id}` });
     return lead.visitToken;
   });
@@ -124,5 +130,11 @@ export async function logMessage(actor: Actor, leadId: string, by: "whatsapp" | 
     await tx.insert(activities).values({ studioId: actor.studioId, leadId, userId: actor.userId, type: by, body });
     await tx.update(leads).set({ updatedAt: new Date(), ...(lead.firstContactAt ? {} : { firstContactAt: new Date() }) }).where(eq(leads.id, leadId));
     await onContact(tx, lead, actor.userId);
+  });
+}
+export async function saveLeadAnswers(actor: Actor, leadId: string, answers: Record<string, string>) {
+  await db.transaction(async (tx) => {
+    await mine(tx, actor, leadId);
+    await tx.update(leads).set({ answers, updatedAt: new Date() }).where(eq(leads.id, leadId));
   });
 }

@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { getStudioSettings } from "@/lib/lead-data";
 import { timeAgo } from "@/lib/leads";
+import { storageOf } from "@/lib/storage";
 import { removeStudio } from "@/app/actions/settings";
 import { ActionForm } from "@/components/action-form";
 import { Card, Field, Input, PageHeader } from "@/components/ui";
@@ -12,7 +13,9 @@ export const metadata: Metadata = { title: "Backup" };
 
 export default async function BackupPage() {
   const { studio, studios } = await requirePermission("manage_settings");
-  const { backedUpAt } = await getStudioSettings(studio.id);
+  const [{ backedUpAt }, store] = await Promise.all([getStudioSettings(studio.id), storageOf(studio.id)]);
+  const mb = (b: number) => (b < 1_048_576 ? `${Math.ceil(b / 1024)} KB` : `${(b / 1_048_576).toFixed(b < 10_485_760 ? 1 : 0)} MB`);
+  const full = Math.min(100, Math.round((store.used / store.limit) * 100));
   return (
     <>
       <Link href="/settings" className="text-sm text-neutral-600 hover:text-neutral-900">← Studio settings</Link>
@@ -32,6 +35,13 @@ export default async function BackupPage() {
           <h2 className="text-lg font-semibold tracking-tight">Put a copy back</h2>
           <p className="mb-4 mt-1 text-sm text-neutral-600">It opens as a new studio beside this one. Nothing you have now is changed.</p>
           <Restore />
+        </Card>
+        <Card className="p-6">
+          <h2 className="text-lg font-semibold tracking-tight">Photos and files</h2>
+          <p className="mt-1 text-sm text-neutral-600">{mb(store.used)} of {mb(store.limit)} used</p>
+          <span role="img" aria-label={`${full}% full`} className="mt-4 block h-2.5 rounded-full bg-neutral-200"><span className={`block h-2.5 rounded-full ${full >= 90 ? "bg-red-700" : "bg-neutral-900"}`} style={{ width: `${full}%` }} /></span>
+          {store.used > 0 && <ul className="mt-4 space-y-1.5 text-sm">{store.parts.filter((p) => p.bytes).sort((a, b) => b.bytes - a.bytes).map((p) => <li key={p.label} className="flex justify-between gap-4"><span>{p.label}</span><span className="tabular-nums text-neutral-600">{mb(p.bytes)}</span></li>)}</ul>}
+          <p className="mt-4 text-sm text-neutral-600">Photos are made smaller before they are kept. When it is full, new uploads stop and everything else goes on.</p>
         </Card>
         {studios.length > 1 && (
           <Card className="p-6 md:col-start-2">
