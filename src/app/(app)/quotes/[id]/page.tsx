@@ -1,19 +1,22 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { reviewQuote, reviseQuote, sendQuote } from "@/app/actions/studio";
+import { askForProduct, reviewQuote, reviseQuote, sendQuote } from "@/app/actions/studio";
 import { requireStudio } from "@/lib/auth";
 import { PROJECT_TYPE_LABEL, SCOPE_LABEL, SELLING_ROLES, aed, timeAgo } from "@/lib/leads";
 import { dayText, lineTotal, money, moneyShort, qtyText, today } from "@/lib/procurement";
 import { EDITABLE, byRoom } from "@/lib/quotes";
 import { can } from "@/lib/roles";
+import { suggest, suggestRooms } from "@/lib/room-service";
 import { getQuote } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
 import { CopyLink } from "@/components/copy-link";
 import { Material } from "@/components/material";
+import { DesignIdeas } from "@/components/room/design-ideas";
 import { Alert, Card, Field, Input } from "@/components/ui";
 import { Tag } from "../../leads/badges";
-import { linkClass } from "../../procurement/parts";
+import { LinePic, Picture } from "../../catalogue/picture";
+import { Section, linkClass } from "../../procurement/parts";
 import { QuoteTag, QuoteTrack } from "../parts";
 import { QuoteEditor } from "./editor";
 
@@ -28,6 +31,11 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const costs = can(ctx.role, "view_costs");
   const sells = SELLING_ROLES.includes(ctx.role);
   const editing = price && EDITABLE.includes(q.status);
+  const asks = !editing && sells && EDITABLE.includes(q.status);
+  const [ideas, rooms] = await Promise.all([
+    asks ? suggest(ctx.studio.id, lines.flatMap((l) => (l.productId ? [{ productId: l.productId, room: l.room ?? "", quantity: l.quantity }] : [])), false) : [],
+    lines.length === 0 && EDITABLE.includes(q.status) ? suggestRooms(ctx.studio.id, lead.projectType) : [],
+  ]);
   const phone = client.phone?.replace(/[^0-9]/g, "");
   const message = encodeURIComponent(`Hello ${client.name}, here is your quotation ${q.number} from ${ctx.studio.name}: `);
 
@@ -106,7 +114,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           today={today()}
           head={{ discountPct: q.discountPct, validUntil: q.validUntil ?? "", paymentTerms: q.paymentTerms ?? "", notes: q.notes ?? "" }}
           lines={lines.map((l) => ({
-            key: l.id, productId: l.productId, room: l.room ?? "", name: l.name, spec: l.spec ?? "", trade: l.trade, labour: l.labour, optional: l.optional,
+            key: l.id, picture: l.picture, productId: l.productId, room: l.room ?? "", name: l.name, spec: l.spec ?? "", trade: l.trade, labour: l.labour, optional: l.optional,
             unit: l.unit, quantity: String(l.quantity), cost: String(l.costFils / 100), price: String(l.priceFils / 100),
           }))}
         />
@@ -118,8 +126,9 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
               {room && <h2 className="mb-1 font-semibold">{room}</h2>}
               <ul className="divide-y divide-neutral-100">
                 {rows.map((l) => (
-                  <li key={l.id} className="flex justify-between gap-4 py-2.5">
-                    <span className="min-w-0">{l.name} {l.optional && <Tag>Optional</Tag>}<span className="block text-xs text-neutral-600">{qtyText(l.quantity, l.unit)} at {money(l.priceFils)}{costs && `, cost ${money(l.costFils)}`}</span></span>
+                  <li key={l.id} className="flex items-center justify-between gap-4 py-2.5">
+                    <LinePic p={l.picture} />
+                    <span className="min-w-0 flex-1">{l.name} {l.optional && <Tag>Optional</Tag>}<span className="block text-xs text-neutral-600">{qtyText(l.quantity, l.unit)} at {money(l.priceFils)}{costs && `, cost ${money(l.costFils)}`}</span></span>
                     <span className="shrink-0 font-medium tabular-nums">{money(lineTotal(l.quantity, l.priceFils))}</span>
                   </li>
                 ))}
@@ -136,6 +145,28 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           )}
         </Card>
       )}
+      {asks && ideas.length > 0 && (
+        <div className="mt-6"><Section title="Goes well with this">
+          <p className="px-5 pt-4 text-sm text-neutral-600">Show these to your client. One tap asks {data.estimator ?? "the estimator"} to add them.</p>
+          <ul className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+            {ideas.map((s) => {
+              const p = s.picks[0];
+              return (
+                <li key={`${s.room}${p.id}`} className="flex flex-col overflow-hidden rounded-2xl border border-black/5 bg-white shadow-card">
+                  <Picture p={{ name: p.name, imageUrl: p.image, shape: p.shape, widthMm: p.w, depthMm: p.d, heightMm: p.h }} className="h-32" />
+                  <div className="flex flex-1 flex-col p-4 text-sm">
+                    <p className="font-medium leading-snug">{p.name}</p>
+                    <p className="mt-1 flex-1 text-xs text-neutral-600">With: {s.because.split(",")[0]}{s.room && ` in ${s.room}`}</p>
+                    <p className="my-3 font-semibold tabular-nums">{s.quantity} × {moneyShort(p.priceFils)}</p>
+                    <ActionForm action={askForProduct} hidden={{ id: q.id, productId: p.id, quantity: String(s.quantity), room: s.room }} buttons={[{ label: "Ask for this", variant: "secondary" }]} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Section></div>
+      )}
+      {rooms.length > 0 && <DesignIdeas rooms={rooms} leadId={lead.id} budgetAed={lead.budgetMaxAed} />}
       {(sells || price) && ["ready", "sent", "declined"].includes(q.status) && (
         <details className="mt-6 rounded-2xl border border-black/5 bg-white p-5 shadow-card">
           <summary className="font-medium">Change something</summary>

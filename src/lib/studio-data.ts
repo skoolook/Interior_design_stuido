@@ -26,7 +26,7 @@ import { today } from "./procurement";
 import { SCENE_DATA } from "./library";
 import { visibleLeads } from "./lead-data";
 import { isId } from "./procurement-data";
-import { quoteTotals } from "./quotes";
+import { linePicture, quoteTotals } from "./quotes";
 import { can } from "./roles";
 import { onHand } from "./studio-service";
 
@@ -61,6 +61,17 @@ export async function listQuotes(ctx: StudioContext, filter: { leadId?: string }
 }
 export type QuoteRow = Awaited<ReturnType<typeof listQuotes>>[number];
 
+/** The lines of a quotation, each with what is needed to picture it. */
+export async function linesWithPictures(quotationId: string) {
+  const rows = await db
+    .select({ line: quotationLines, imageUrl: products.imageUrl, shape: products.shape, widthMm: products.widthMm, depthMm: products.depthMm, heightMm: products.heightMm })
+    .from(quotationLines)
+    .leftJoin(products, eq(products.id, quotationLines.productId))
+    .where(eq(quotationLines.quotationId, quotationId))
+    .orderBy(asc(quotationLines.position));
+  return rows.map(({ line, ...p }) => ({ ...line, picture: linePicture(line, p) }));
+}
+
 export async function getQuote(ctx: StudioContext, id: string) {
   if (!isId(id) || ctx.role === "partner" || ctx.role === "surveyor") return null;
   const [row] = await db
@@ -73,7 +84,7 @@ export async function getQuote(ctx: StudioContext, id: string) {
     .where(and(eq(quotations.id, id), eq(quotations.studioId, ctx.studio.id), can(ctx.role, "view_all_quotes") ? undefined : myLeads(ctx)));
   if (!row) return null;
   const [lines, versions] = await Promise.all([
-    db.select().from(quotationLines).where(eq(quotationLines.quotationId, id)).orderBy(asc(quotationLines.position)),
+    linesWithPictures(id),
     db
       .select({ id: quotations.id, version: quotations.version, status: quotations.status })
       .from(quotations)

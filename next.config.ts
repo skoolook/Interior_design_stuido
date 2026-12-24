@@ -10,6 +10,8 @@ const csp = [
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' blob: data: https:",
   "font-src 'self'",
+  // The 3D viewer reads textures out of the model it has just opened.
+  "connect-src 'self' blob:",
   "object-src 'none'",
   "base-uri 'self'",
   "form-action 'self'",
@@ -18,8 +20,8 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
-  // Room for one 5 MB attachment plus its form fields.
-  experimental: { serverActions: { bodySizeLimit: "5.5mb" } },
+  // Room for one 25 MB 3D model plus its form fields. Each action checks its own, smaller limit.
+  experimental: { serverActions: { bodySizeLimit: "26mb" } },
   async headers() {
     return [
       {

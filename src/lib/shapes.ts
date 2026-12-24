@@ -180,10 +180,25 @@ export const SHAPES: Record<string, Shape> = {
   slab: s("Wall sheet", "wood", "#e4e0d8", (w, h, d) => each(Math.max(1, Math.round(w / 1200)), (i) => box((w / Math.max(1, Math.round(w / 1200))) * i + 1, 0, 0, w / Math.max(1, Math.round(w / 1200)) - 2, h, d))),
   moss: s("Moss wall", null, "#56704a", (w, h, d) => [box(0, 0, 0, w, h, d * 0.4, "dark"), box(20, 20, d * 0.4, w - 40, h - 40, d * 0.3, "green"), ...each(24, (i) => ball(30 + ((i * 0.37) % 0.86) * w, 30 + ((i * 0.61) % 0.84) * h, d * 0.3, w * 0.1, h * 0.12, d * 1.4, "green"))]),
   blind: s("Blind", "soft", "#d9d4cb", (w, h, d) => [box(0, h - 70, 0, w, 70, d, "white", 10), box(15, 30, d / 2 - 2, w - 30, h - 100, 4), box(15, 10, d / 2 - 12, w - 30, 24, 24, "metal")]),
+  extinguisher: s("Fire extinguisher", null, "#b3261e", (w, h, d) => [cyl(0, 0, d * 0.1, w, h * 0.78, d * 0.9), cyl(w * 0.3, h * 0.78, d * 0.35, w * 0.4, h * 0.1, d * 0.4, "metal"), box(w * 0.1, h * 0.88, d * 0.35, w * 0.8, h * 0.12, 30, "dark"), box(w * 0.12, h * 0.3, d - 3, w * 0.76, h * 0.25, 4, "white")], "wall"),
+  hose_cabinet: s("Fire hose cabinet", null, "#b3261e", (w, h, d) => [box(0, 0, 0, w, h, d - 20), box(12, 12, d - 20, w - 24, h - 24, 18), box(w * 0.2, h * 0.35, d - 3, w * 0.6, h * 0.4, 4, "glass"), box(w - 60, h * 0.4, d - 2, 18, 120, 20, "metal")], "wall"),
+  exit_sign: s("Exit sign", null, "#2c7a4b", (w, h, d) => [box(w * 0.2, h * 0.6, d / 2 - 5, 8, h * 0.4, 10, "dark"), box(w * 0.8, h * 0.6, d / 2 - 5, 8, h * 0.4, 10, "dark"), box(0, 0, 0, w, h * 0.6, d), box(w * 0.42, h * 0.12, d, w * 0.46, h * 0.36, 3, "white"), box(w * 0.1, h * 0.24, d, w * 0.24, h * 0.12, 3, "white")], "ceiling"),
+  emergency_light: s("Emergency light", null, "#f1efeb", (w, h, d) => [box(0, h * 0.4, 0, w, h * 0.6, d, "white", 8), box(w * 0.05, 0, d * 0.1, w * 0.9, h * 0.4, d * 0.8, "light", 8)], "ceiling"),
+  smoke_detector: s("Smoke detector", null, "#f1efeb", (w, h, d) => [cyl(0, h * 0.55, 0, w, h * 0.45, d, "white"), cyl(w * 0.15, 0, d * 0.15, w * 0.7, h * 0.55, d * 0.7, "white")], "ceiling"),
+  sprinkler: s("Sprinkler head", null, "#b3935a", (w, h, d) => [cyl(0, h * 0.85, 0, w, h * 0.15, d, "white"), cyl(w * 0.36, h * 0.2, d * 0.36, w * 0.28, h * 0.65, d * 0.28, "metal"), cyl(w * 0.15, h * 0.1, d * 0.15, w * 0.7, h * 0.1, d * 0.7, "metal")], "ceiling"),
+  call_point: s("Alarm call point", null, "#b3261e", (w, h, d) => [box(0, 0, 0, w, h, d, "main", 8), box(w * 0.18, h * 0.2, d, w * 0.64, h * 0.6, 3, "white")], "wall"),
+  fire_blanket: s("Fire blanket", null, "#b3261e", (w, h, d) => [box(0, 0, 0, w, h, d, "main", 10), box(w * 0.15, h * 0.35, d, w * 0.7, h * 0.4, 3, "white"), box(w * 0.3, -40, d * 0.4, 20, 60, 6, "white"), box(w * 0.6, -40, d * 0.4, 20, 60, 6, "white")], "wall"),
   block: s("Simple block", "wood", "#c9b79c", (w, h, d) => [box(0, 0, 0, w, h, d)]),
 };
 
+/** Marks on the fire safety plan. */
+export const SAFETY: Record<string, { mark: string; label: string }> = {
+  extinguisher: { mark: "FE", label: "Fire extinguisher" }, hose_cabinet: { mark: "HR", label: "Hose reel cabinet" }, exit_sign: { mark: "EX", label: "Exit sign" }, emergency_light: { mark: "EL", label: "Emergency light" },
+  smoke_detector: { mark: "SD", label: "Smoke or heat detector" }, sprinkler: { mark: "SP", label: "Sprinkler head" }, call_point: { mark: "CP", label: "Alarm call point" }, fire_blanket: { mark: "FB", label: "Fire blanket" },
+};
+
 const GUESS: [RegExp, string][] = [
+  [/extinguisher/, "extinguisher"], [/hose (reel|cabinet)/, "hose_cabinet"], [/exit sign/, "exit_sign"], [/emergency light/, "emergency_light"], [/(smoke|heat) detector/, "smoke_detector"], [/sprinkler/, "sprinkler"], [/call point/, "call_point"], [/fire blanket/, "fire_blanket"],
   [/corner sofa|l-shape.*sofa|sectional/, "corner_sofa"], [/sofa|couch|settee/, "sofa"], [/majlis/, "majlis"], [/tub chair/, "tub_chair"], [/armchair|lounge chair/, "armchair"], [/bar stool|counter stool/, "stool"],
   [/office chair|task chair|executive chair|ergonomic/, "office_chair"], [/reception|front desk/, "reception"], [/workstation/, "workstation"], [/meeting|conference/, "meeting_table"], [/coffee table/, "coffee_table"], [/table/, "table"], [/desk/, "desk"],
   [/chair/, "chair"], [/bedside|drawer|chest/, "drawers"], [/\bbed\b/, "bed"], [/wall cabinet/, "wall_cabinet"], [/tv|media/, "tv_unit"], [/sideboard|credenza/, "sideboard"], [/bookcase|shel(f|ves|ving)/, "bookcase"], [/locker/, "lockers"], [/vanity/, "vanity"],

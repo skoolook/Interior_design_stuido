@@ -1,16 +1,18 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, leads, memberships, quotationLines, quotations, studios } from "@/db/schema";
+import { clients, leads, memberships, quotations, studios } from "@/db/schema";
 import { answerQuote } from "@/app/actions/studio";
 import { dayText, lineTotal, money, qtyText, today } from "@/lib/procurement";
 import { byRoom, quoteTotals } from "@/lib/quotes";
 import { roomOfQuote } from "@/lib/room-service";
+import { linesWithPictures } from "@/lib/studio-data";
 import { getSession } from "@/lib/session";
 import { ActionForm } from "@/components/action-form";
 import { Material } from "@/components/material";
 import { Alert, Card, Field, Input } from "@/components/ui";
+import { LinePic } from "@/app/(app)/catalogue/picture";
 import { PrintButton } from "../../po/[token]/print-button";
 import { MarkOpened } from "./mark-opened";
 
@@ -32,14 +34,15 @@ export default async function ClientQuotePage({ params }: PageProps<"/quote/[tok
     const [m] = userId ? await db.select({ id: memberships.id }).from(memberships).where(and(eq(memberships.userId, userId), eq(memberships.studioId, studio.id))) : [];
     if (!m) notFound();
   }
-  const lines = await db.select().from(quotationLines).where(eq(quotationLines.quotationId, q.id)).orderBy(asc(quotationLines.position));
+  const lines = await linesWithPictures(q.id);
   const room = await roomOfQuote(q.id);
   const t = quoteTotals(q, lines);
   const expired = q.status === "sent" && !!q.validUntil && q.validUntil < today();
   const extras = lines.filter((l) => l.optional);
   const row1 = (l: (typeof lines)[number]) => (
-    <li key={l.id} className="flex break-inside-avoid justify-between gap-6 py-4">
-      <span className="min-w-0">
+    <li key={l.id} className="flex break-inside-avoid items-center justify-between gap-4 py-4 sm:gap-6">
+      <LinePic p={l.picture} className="sm:h-20 sm:w-20" />
+      <span className="min-w-0 flex-1">
         <span className="font-medium">{l.name}</span>
         {l.spec && <span className="block text-sm text-neutral-600">{l.spec}</span>}
         <span className="block text-sm text-neutral-600">{qtyText(l.quantity, l.unit)} at {money(l.priceFils)}</span>

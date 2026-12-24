@@ -15,7 +15,7 @@ import { can } from "@/lib/roles";
 import { findProducts } from "@/lib/studio-data";
 import * as svc from "@/lib/studio-service";
 import { STARTER_MATERIALS } from "@/lib/materials";
-import { importMaterials } from "@/lib/room-service";
+import { importMaterials, suggest, type Suggestion } from "@/lib/room-service";
 import { SHAPES } from "@/lib/shapes";
 import { getSession } from "@/lib/session";
 import type { FormState } from "./auth";
@@ -224,10 +224,23 @@ export async function moveStock(_: FormState, fd: FormData): Promise<FormState> 
   );
 }
 
-export type ProductHit = { id: string; name: string; code: string; spec: string | null; trade: Trade; labour: boolean; unit: string; costFils: number; priceFils: number; onHand: number | null };
+export type ProductHit = { id: string; name: string; code: string; spec: string | null; trade: Trade; labour: boolean; unit: string; costFils: number; priceFils: number; onHand: number | null; imageUrl: string | null; shape: string | null; widthMm: number | null; depthMm: number | null; heightMm: number | null };
 export async function pickProducts(query: string): Promise<ProductHit[]> {
   const ctx = await requireStudio();
   if (!can(ctx.role, "price_quotes") || typeof query !== "string") return [];
   const { rows } = await findProducts(ctx.studio.id, { q: query.slice(0, 100), limit: 12 });
-  return rows.map(({ id, name, code, spec, trade, labour, unit, costFils, priceFils, onHand }) => ({ id, name, code, spec, trade, labour, unit, costFils, priceFils, onHand }));
+  return rows.map(({ id, name, code, spec, trade, labour, unit, costFils, priceFils, onHand, imageUrl, shape, widthMm, depthMm, heightMm }) => ({ id, name, code, spec, trade, labour, unit, costFils, priceFils, onHand, imageUrl, shape, widthMm, depthMm, heightMm }));
+}
+
+/** What goes with the lines on screen, for the person pricing them. */
+export async function goesInQuote(lines: { room: string; productId: string; quantity: number }[]): Promise<Suggestion[]> {
+  const ctx = await requireStudio();
+  const asked = z.array(z.object({ room: z.string().max(200), productId: z.string().uuid(), quantity: z.number().min(0).max(1e6) })).max(300).safeParse(lines);
+  if (!can(ctx.role, "price_quotes") || !asked.success) return [];
+  return suggest(ctx.studio.id, asked.data, true);
+}
+export async function askForProduct(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Asked. The estimator has been told.", (actor) =>
+    svc.askForProduct(actor, id.parse(fd.get("id")), { productId: id.parse(fd.get("productId")), quantity: formQty("Quantity").parse(fd.get("quantity")), room: formText.parse(fd.get("room")) }),
+  );
 }

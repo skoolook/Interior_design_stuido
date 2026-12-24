@@ -80,3 +80,9 @@ export function Picture({ p, className }: { p: P; className?: string }) {
     </span>
   );
 }
+
+/** A small picture beside a line of a quotation. Work has none, so its place stays empty. */
+export function LinePic({ p, className }: { p: P | null; className?: string }) {
+  const size = cx("h-14 w-14 shrink-0 overflow-hidden rounded-xl", className);
+  return p ? <span aria-hidden className={cx("block", size)}><Picture p={p} className="h-full" /></span> : <span aria-hidden className={size} />;
+}

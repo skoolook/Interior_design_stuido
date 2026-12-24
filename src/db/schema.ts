@@ -1,3 +1,4 @@
+import type { DesignKind } from "@/lib/approvals";
 import type { MakingRates, RoomData } from "@/lib/cabinet";
 import type { Availability, MaterialKind, Pattern } from "@/lib/materials";
 import { sql } from "drizzle-orm";
@@ -1000,3 +1001,62 @@ export const rooms = pgTable(
   },
   (t) => [index("rooms_studio").on(t.studioId, t.updatedAt), index("rooms_quotation").on(t.quotationId), index("rooms_lead").on(t.leadId)],
 );
+
+export const approvalStatusEnum = pgEnum("approval_status", ["todo", "preparing", "submitted", "changes", "approved", "not_needed"]);
+
+/** Permits a job needs: fire and life safety, municipality, landlord and so on. */
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    /** "start" is needed before work begins, "handover" before the client moves in. */
+    stage: text("stage").$type<"start" | "handover">().notNull(),
+    name: text("name").notNull(),
+    authority: text("authority").notNull(),
+    status: approvalStatusEnum("status").notNull().default("todo"),
+    /** The papers to gather. */
+    docs: jsonb("docs").$type<{ name: string; done: boolean }[]>().notNull().default([]),
+    reference: text("reference"),
+    submittedOn: day("submitted_on"),
+    approvedOn: day("approved_on"),
+    expiresOn: day("expires_on"),
+    note: text("note"),
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("approvals_lead").on(t.leadId, t.position), index("approvals_studio").on(t.studioId)],
+);
+
+/** 3D models, drawings and certificates of a job or a product. Never select `data` when listing. */
+export const designFiles = pgTable(
+  "design_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    approvalId: uuid("approval_id").references(() => approvals.id, { onDelete: "set null" }),
+    kind: text("kind").$type<DesignKind>().notNull(),
+    name: text("name").notNull(),
+    /** Uploading the same name again makes the next revision. */
+    revision: integer("revision").notNull().default(1),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    uploadedById: uuid("uploaded_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("design_files_lead").on(t.leadId, t.createdAt),
+    index("design_files_product").on(t.productId),
+    index("design_files_studio").on(t.studioId),
+    index("design_files_approval").on(t.approvalId),
+    check("design_files_owner", sql`(${t.leadId} is null) <> (${t.productId} is null)`),
+  ],
+);
+export type Approval = typeof approvals.$inferSelect;

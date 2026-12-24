@@ -343,6 +343,15 @@ export class RoomEngine {
     this.draw();
   }
 
+  /** The whole room as one 3D file that other design software opens. */
+  async model(): Promise<Blob> {
+    const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
+    const all = new THREE.Group();
+    for (const g of [this.shell, this.tops, ...[...this.things.values()].map((t) => t.group)]) all.add(g.clone(true));
+    const out = await new GLTFExporter().parseAsync(all, { binary: true, maxTextureSize: 1024 });
+    return new Blob([out as ArrayBuffer], { type: "model/gltf-binary" });
+  }
+
   private light() {
     const evening = this.options.evening;
     this.sun.intensity = evening ? 0.12 : 2.1;

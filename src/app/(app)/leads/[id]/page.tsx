@@ -29,7 +29,10 @@ import { listQuotes, listTasks, team } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
 import { Material } from "@/components/material";
 import { actorOf } from "@/lib/procurement-data";
-import { listRooms } from "@/lib/room-service";
+import { approvalHealth } from "@/lib/approvals";
+import { listApprovals } from "@/lib/design-service";
+import { listRooms, suggestRooms } from "@/lib/room-service";
+import { DesignIdeas } from "@/components/room/design-ideas";
 import { QuoteTag } from "../../quotes/parts";
 import { TaskForm } from "../../tasks/form";
 import { TaskList } from "../../tasks/list";
@@ -61,7 +64,8 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const nameOf = (uid: string | null) => people.find((p) => p.id === uid)?.name ?? null;
   const settings = await getStudioSettings(ctx.studio.id);
   const members = canAssign(ctx.role) ? await sellingMembers(ctx.studio.id) : [];
-  const [rooms, quotes, todo, staff] = await Promise.all([ctx.role === "surveyor" ? [] : listRooms(actorOf(ctx), lead.id), listQuotes(ctx, { leadId: lead.id }), listTasks(ctx, { leadId: lead.id }), team(ctx.studio.id)]);
+  const [ideas, permits, rooms, quotes, todo, staff] = await Promise.all([ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : suggestRooms(ctx.studio.id, lead.projectType), listApprovals(actorOf(ctx), lead.id), ctx.role === "surveyor" ? [] : listRooms(actorOf(ctx), lead.id), listQuotes(ctx, { leadId: lead.id }), listTasks(ctx, { leadId: lead.id }), team(ctx.studio.id)]);
+  const permit = approvalHealth(permits, today());
   const quote = quotes.find((q) => q.status !== "superseded");
   const editable = canEditLead(ctx.role, ctx.user.id, lead);
 
@@ -177,6 +181,8 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             )}
           </Card>
 
+          <DesignIdeas rooms={ideas} leadId={lead.id} budgetAed={lead.budgetMaxAed} />
+
           <Card>
             <h2 className="mb-4 font-semibold">Activity</h2>
             {editable && (
@@ -232,6 +238,11 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               <Link href={`/experience?lead=${lead.id}`} className="font-medium underline underline-offset-4">Design a room together</Link>
             </Card>
           )}
+          <Card className="p-5 text-sm">
+            <h2 className="mb-3 font-semibold">Approvals and design files</h2>
+            <p className="mb-3 text-neutral-600">{permit.total ? `${permit.done} of ${permit.total} approved${permit.changes ? `, ${permit.changes} need changes` : ""}` : "Fire safety, municipality and landlord approvals, 3D models and drawings."}</p>
+            <Link href={`/design/${lead.id}`} className="font-medium underline underline-offset-4">{permit.total ? "Open them" : "Start the list"}</Link>
+          </Card>
           <Card className="p-5 text-sm">
             <h2 className="font-semibold">Tasks</h2>
             <div className="-mx-5"><TaskList rows={todo} me={ctx.user.id} empty="No follow-ups yet." /></div>

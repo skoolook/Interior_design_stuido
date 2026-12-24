@@ -1,15 +1,17 @@
 "use client";
 
 import { useActionState, useEffect, useRef, useState } from "react";
-import { pickProducts, saveQuote, type ProductHit } from "@/app/actions/studio";
+import { goesInQuote, pickProducts, saveQuote, type ProductHit } from "@/app/actions/studio";
 import type { Trade } from "@/db/schema";
 import { TRADES, TRADE_LABEL, lineTotal, money, moneyShort, qtyText } from "@/lib/procurement";
-import { quoteTotals } from "@/lib/quotes";
+import { linePicture, quoteTotals, type LinePicture } from "@/lib/quotes";
+import type { Pick, Suggestion } from "@/lib/room-service";
 import { Alert, Button, Card, Field, Input, Textarea, cx } from "@/components/ui";
+import { LinePic, Picture } from "../../catalogue/picture";
 
 export type EditorLine = {
   key: string; productId: string | null; room: string; name: string; spec: string; trade: Trade; labour: boolean; optional: boolean;
-  unit: string; quantity: string; cost: string; price: string;
+  unit: string; quantity: string; cost: string; price: string; picture: LinePicture | null;
 };
 type Props = {
   id: string; seen: string; vatPct: number; minMarginPct: number; today: string;
@@ -54,11 +56,13 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, today, head, lines
     setDirty(true);
     setLines((all) => [
       ...all,
-      { key: newKey(), productId: null, room: lastRoom, name: "", spec: "", trade: "other", labour: false, optional: false, unit: "pcs", quantity: "1", cost: "", price: "", ...l },
+      { key: newKey(), productId: null, room: lastRoom, name: "", spec: "", trade: "other", labour: false, optional: false, unit: "pcs", quantity: "1", cost: "", price: "", picture: null, ...l },
     ]);
   };
   const addProduct = (p: ProductHit) =>
-    add({ productId: p.id, name: p.name, spec: p.spec ?? "", trade: p.trade, labour: p.labour, unit: p.unit, cost: String(p.costFils / 100), price: String(p.priceFils / 100) });
+    add({ productId: p.id, name: p.name, spec: p.spec ?? "", trade: p.trade, labour: p.labour, unit: p.unit, cost: String(p.costFils / 100), price: String(p.priceFils / 100), picture: linePicture(p, p) });
+  const addPick = (s: Suggestion, p: Pick, optional: boolean) =>
+    add({ productId: p.id, room: s.room, name: p.name, spec: p.spec ?? "", trade: p.trade, labour: p.labour, unit: p.unit, quantity: String(s.quantity), optional, cost: String(p.costFils / 100), price: String(p.priceFils / 100), picture: linePicture(p, { imageUrl: p.image, shape: p.shape, widthMm: p.w, depthMm: p.d, heightMm: p.h }) });
   const move = (n: number, by: number) => {
     setDirty(true);
     setLines((all) => {
@@ -91,7 +95,8 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, today, head, lines
           <ul className="mt-4 space-y-3">
             {lines.map((l, n) => (
               <li key={l.key} className={cx("rounded-xl border border-neutral-200 p-3", l.optional && "bg-neutral-50")}>
-                <div className="grid gap-2 sm:grid-cols-[8rem_1fr]">
+                <div className="grid grid-cols-[3.5rem_1fr] items-center gap-2 sm:grid-cols-[3.5rem_8rem_1fr]">
+                  <LinePic p={l.picture} className="row-span-2 sm:row-span-1" />
                   <input aria-label={`Room, line ${n + 1}`} placeholder="Room" value={l.room} onChange={(e) => change(l.key, { room: e.target.value })} className={cell} />
                   <input aria-label={`Item, line ${n + 1}`} placeholder="Item" value={l.name} onChange={(e) => change(l.key, { name: e.target.value })} className={cx(cell, "font-medium")} />
                 </div>
@@ -123,6 +128,7 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, today, head, lines
           </ul>
           <Button type="button" variant="secondary" className="mt-4" onClick={() => add({})}>Add a line by hand</Button>
         </Card>
+        <GoesWell lines={lines} onAdd={addPick} />
         <Card className="space-y-4 p-5">
           <h2 className="text-lg font-semibold tracking-tight">Terms</h2>
           <div className="grid gap-4 sm:grid-cols-2">
@@ -221,7 +227,8 @@ function Picker({ onPick }: { onPick: (p: ProductHit) => void }) {
       <ul id="products" role="listbox" aria-label="Products" className={cx("absolute inset-x-0 top-full z-10 mt-1 max-h-80 overflow-y-auto rounded-2xl border border-black/10 bg-white p-2 shadow-2xl", !hits?.length && "hidden")}>
         {hits?.map((p, n) => (
           <li key={p.id} id={`product-${n}`} role="option" aria-selected={n === at} onMouseMove={() => at !== n && setAt(n)} onClick={() => pick(p)} className={cx("flex cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-2 text-sm", n === at && "bg-neutral-900 text-white")}>
-            <span className="min-w-0">
+            <LinePic p={linePicture(p, p)} className="h-11 w-11" />
+            <span className="min-w-0 flex-1">
               <span className="block truncate font-medium">{p.name}</span>
               <span className={cx("block truncate text-xs", n === at ? "text-neutral-300" : "text-neutral-600")}>{p.code}{p.onHand != null && `, ${qtyText(p.onHand, p.unit)} in stock`}</span>
             </span>
@@ -231,5 +238,55 @@ function Picker({ onPick }: { onPick: (p: ProductHit) => void }) {
       </ul>
       {hits?.length === 0 && <p role="status" className="mt-2 text-sm text-neutral-600">Nothing in the catalogue matches. Add the line by hand below.</p>}
     </div>
+  );
+}
+
+/** The pieces that usually go with what is on the quotation, with pictures. */
+function GoesWell({ lines, onAdd }: { lines: EditorLine[]; onAdd: (s: Suggestion, p: Pick, optional: boolean) => void }) {
+  const [found, setFound] = useState<Suggestion[]>([]);
+  const [turn, setTurn] = useState<Record<string, number>>({});
+  const [hidden, setHidden] = useState<string[]>([]);
+  const key = JSON.stringify(lines.flatMap((l) => (l.productId ? [{ room: l.room.trim(), productId: l.productId, quantity: amount(l.quantity) || 1 }] : [])));
+  useEffect(() => {
+    let old = false;
+    const t = setTimeout(async () => {
+      const next = await goesInQuote(JSON.parse(key)).catch(() => null);
+      if (!old && next) setFound(next);
+    }, 400);
+    return () => {
+      old = true;
+      clearTimeout(t);
+    };
+  }, [key]);
+  const idOf = (s: Suggestion) => `${s.room}/${s.category}/${s.picks[0].id}`;
+  const shown = found.filter((s) => !hidden.includes(idOf(s)));
+  if (!shown.length) return null;
+  return (
+    <Card className="p-5">
+      <h2 className="text-lg font-semibold tracking-tight">Goes well with this</h2>
+      <p className="mb-4 text-sm text-neutral-600">Missing pieces, room by room. Add one, or offer it as an extra the client can choose.</p>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {shown.map((s) => {
+          const id = idOf(s);
+          const p = s.picks[(turn[id] ?? 0) % s.picks.length];
+          return (
+            <li key={id} className="flex flex-col overflow-hidden rounded-2xl border border-black/5 bg-white text-sm shadow-card">
+              <Picture p={{ name: p.name, imageUrl: p.image, shape: p.shape, widthMm: p.w, depthMm: p.d, heightMm: p.h }} className="h-32" />
+              <div className="flex flex-1 flex-col p-4">
+                <p className="font-medium leading-snug">{p.name}</p>
+                <p className="mt-1 flex-1 text-xs text-neutral-600">{p.often ? "You quote this often. " : ""}With: {s.because.split(",")[0]}{s.room && ` in ${s.room}`}</p>
+                <p className="my-3 font-semibold tabular-nums">{s.quantity} × {moneyShort(p.priceFils)}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button type="button" className="px-4 py-1.5" aria-label={`Add ${p.name}`} onClick={() => onAdd(s, p, false)}>Add</Button>
+                  <Button type="button" variant="secondary" className="px-3 py-1.5" aria-label={`Offer ${p.name} as an extra`} onClick={() => onAdd(s, p, true)}>As extra</Button>
+                  {s.picks.length > 1 && <Small label={`Another choice instead of ${p.name}`} onClick={() => setTurn({ ...turn, [id]: (turn[id] ?? 0) + 1 })}>Another</Small>}
+                  <Small label={`Hide ${p.name}`} onClick={() => setHidden([...hidden, id])}>Hide</Small>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
   );
 }

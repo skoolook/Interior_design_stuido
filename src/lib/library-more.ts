@@ -375,4 +375,18 @@ export const MORE: Range[] = [
     ["Waste bin, lobby", "UTL-BIN", "parcel", one(300, 300, 650, 190), "Steel body with a lift-out liner."],
     ["Recycling station", "UTL-RCY", "lockers", run([900, 1200], 450, 1100, 1190), "Marked openings for paper, plastic and general waste."],
   ]],
+  ["Fire safety", "mep", [
+    ["Dry powder extinguisher, 6 kg", "FIR-DCP-6", "extinguisher", one(160, 200, 520, 95), "For offices, shops and corridors. Hangs on a bracket or stands in a cabinet."],
+    ["CO₂ extinguisher, 5 kg", "FIR-CO2-5", "extinguisher", one(155, 220, 700, 210), "For electrical rooms, server racks and kitchens. Leaves no residue."],
+    ["Water mist extinguisher, 6 litre", "FIR-MST-6", "extinguisher", one(170, 200, 560, 260), "Gentle on furniture and safe around people. Suits homes and hotels."],
+    ["Wet chemical extinguisher, 6 litre", "FIR-WET-6", "extinguisher", one(170, 200, 560, 290), "Made for cooking oil in restaurant kitchens."],
+    ["Fire blanket", "FIR-BLK", "fire_blanket", one(300, 80, 350, 45), "A pull-down blanket for the wall beside the hob."],
+    ["Hose reel cabinet", "FIR-HRL", "hose_cabinet", tops([[750, 250], [900, 300]], 900, 890), "Steel cabinet with a glass panel, recessed or on the wall."],
+    ["Exit sign, hanging", "FIR-EXT", "exit_sign", one(350, 30, 260, 85), "Lit in green, with its own battery."],
+    ["Emergency light", "FIR-EML", "emergency_light", one(300, 110, 70, 75), "Comes on by itself when the power goes."],
+    ["Smoke detector, addressable", "FIR-SMK", "smoke_detector", one(100, 100, 55, 110), "Tells the panel exactly which room it is in."],
+    ["Heat detector, addressable", "FIR-HET", "smoke_detector", one(100, 100, 50, 105), "For kitchens and pantries, where steam would set off a smoke detector."],
+    ["Sprinkler head, concealed", "FIR-SPR", "sprinkler", one(80, 80, 60, 45), "Sits behind a flat cover that can match the ceiling."],
+    ["Alarm call point", "FIR-MCP", "call_point", one(90, 50, 90, 60), "Break-glass button beside every way out."],
+  ]],
 ];

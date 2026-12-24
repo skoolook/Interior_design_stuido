@@ -6,6 +6,9 @@ import { requireStudio } from "@/lib/auth";
 import { aed } from "@/lib/leads";
 import { dayText, today } from "@/lib/procurement";
 import { getEvents } from "@/lib/procurement-data";
+import { approvalHealth } from "@/lib/approvals";
+import { listApprovals } from "@/lib/design-service";
+import { actorOf } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { listJobs, listQuotes, listTasks, team } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
@@ -26,8 +29,9 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
   const plan = can(ctx.role, "manage_procurement");
   const report = can(ctx.role, "receive_goods");
   const costs = can(ctx.role, "view_costs");
-  const [events, tasks, people, quotes] = await Promise.all([getEvents(job.id, 20), listTasks(ctx, { leadId: job.id }), team(ctx.studio.id), listQuotes(ctx, { leadId: job.id })]);
+  const [permits, events, tasks, people, quotes] = await Promise.all([listApprovals(actorOf(ctx), job.id), getEvents(job.id, 20), listTasks(ctx, { leadId: job.id }), team(ctx.studio.id), listQuotes(ctx, { leadId: job.id })]);
   const now = today();
+  const permit = approvalHealth(permits, now);
   const { health, steps } = job;
   const accepted = quotes.filter((q) => q.status === "accepted");
 
@@ -51,10 +55,17 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
           </p>
         </div>
         <div className="flex flex-wrap gap-4 text-sm">
+          <Link className={linkClass} href={`/design/${job.id}`}>Approvals and files</Link>
           {can(ctx.role, "view_procurement") && <Link className={linkClass} href={`/procurement/projects/${job.id}`}>Purchasing</Link>}
           {accepted.map((q) => <Link key={q.id} className={linkClass} href={`/quotes/${q.id}`}>{q.number}</Link>)}
         </div>
       </div>
+
+      {(permit.toStart > 0 || permit.expired > 0) && (
+        <Link href={`/design/${job.id}`} className="press mb-6 block rounded-2xl bg-amber-50 px-5 py-4 text-sm text-amber-950">
+          <strong>{permit.expired ? `${permit.expired} approval${permit.expired === 1 ? " has" : "s have"} run out.` : `${permit.toStart} approval${permit.toStart === 1 ? " is" : "s are"} still open for starting work.`}</strong> {permits.filter((a) => a.stage === "start" && !["approved", "not_needed"].includes(a.status)).slice(0, 3).map((a) => a.name).join(", ")}
+        </Link>
+      )}
 
       {!health ? (
         <Card className="mb-6 text-center">

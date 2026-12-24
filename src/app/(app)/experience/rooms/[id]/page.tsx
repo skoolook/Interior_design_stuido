@@ -29,12 +29,12 @@ export default async function RoomPage({ params }: PageProps<"/experience/rooms/
       <Link href="/experience" className="text-sm text-neutral-600 hover:text-neutral-900">← Experience centre</Link>
       <div className="mt-3">
         {room.chosenAt && <div className="mb-4"><Alert kind="ok">{room.chosenBy} chose this room {timeAgo(room.chosenAt)}. It is kept as they saw it.</Alert></div>}
-        <RoomStudio key={room.chosenAt ? "chosen" : "open"} view={view} data={room.data} name={room.name} categories={cats} save={{ id: room.id, seen: room.updatedAt.toISOString(), locked: !!room.chosenAt, costs, rates: costs && can(ctx.role, "price_quotes") }} />
+        <RoomStudio key={room.chosenAt ? "chosen" : "open"} view={view} data={room.data} name={room.name} categories={cats} save={{ id: room.id, seen: room.updatedAt.toISOString(), locked: !!room.chosenAt, costs, rates: costs && can(ctx.role, "price_quotes"), leadId: room.leadId }} />
       </div>
       <div className="mt-6 grid gap-6 md:grid-cols-3">
         <Card className="p-5">
           <h2 className="mb-3 text-lg font-semibold tracking-tight">Client</h2>
-          {lead && <p className="mb-3 text-sm"><Link href={`/leads/${lead.id}`} className={linkClass}>{lead.title}</Link></p>}
+          {lead && <p className="mb-3 text-sm"><Link href={`/leads/${lead.id}`} className={linkClass}>{lead.title}</Link>, <Link href={`/design/${lead.id}`} className={linkClass}>approvals and files</Link></p>}
           <ActionForm action={roomAction} hidden={{ id: room.id }} buttons={[{ label: "Save", intent: "lead", variant: "secondary" }]}>
             <Field label="This room is for"><Select name="leadId" defaultValue={room.leadId ?? ""}><option value="">No client yet</option>{leads.map((l) => <option key={l.id} value={l.id}>{l.client}: {l.title}</option>)}</Select></Field>
           </ActionForm>

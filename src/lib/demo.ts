@@ -1,10 +1,11 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, asc, eq, inArray, like } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities,
+  approvals,
   clients,
   leads,
   memberships,
@@ -27,7 +28,10 @@ import { scoreLead, type Channel } from "./leads";
 import { addDays, today, type ImportedItem } from "./procurement";
 import { DEMO_EMAIL } from "./demo-account";
 import { defaultPlan } from "./execution";
+import type { ApprovalStatus, Place } from "./approvals";
+import * as files from "./design-service";
 import { starterProducts } from "./library";
+import { shapeObj } from "./obj";
 import { STARTER_MATERIALS } from "./materials";
 import * as design from "./room-service";
 import * as flow from "./studio-service";
@@ -265,6 +269,25 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
   await design.createRoom(sales, { name: "Living room", leadId: await leadOf("Hills Villa"), scene: "living" });
   await design.createRoom(sales, { name: "Family majlis", leadId: null, scene: "majlis" });
   await design.createRoom(sales, { name: "Show kitchen", leadId: null, scene: "kitchen" });
+
+  // The permits of three jobs, at different stages.
+  const permits = async (leadId: string, place: Place, states: ApprovalStatus[]) => {
+    await files.startApprovals(pm, leadId, place);
+    const rows = await db.select().from(approvals).where(eq(approvals.leadId, leadId)).orderBy(asc(approvals.position));
+    for (const [n, status] of states.entries()) {
+      const { name, authority, stage, docs, assigneeId } = rows[n];
+      const sent = status === "submitted" || status === "approved" || status === "changes";
+      await files.saveApproval(pm, rows[n].id, null, {
+        name, authority, stage, assigneeId: assigneeId ?? pm.userId, status, docs: docs.map((d, i) => ({ ...d, done: sent || (status === "preparing" && i % 2 === 0) })), reference: sent ? `SAMPLE-${1040 + n}` : null,
+        submittedOn: sent ? addDays(D, -20 + n) : null, approvedOn: status === "approved" ? addDays(D, -12 + n) : null, expiresOn: status === "approved" ? addDays(D, 170) : null, note: status === "changes" ? "Move the exit sign so it can be seen from the corridor." : null,
+      });
+    }
+  };
+  await permits(villa, "dubai", ["approved", "not_needed", "approved", "submitted"]);
+  await permits(office, "dubai_dda", ["approved", "changes", "preparing", "approved", "submitted"]);
+  await permits(await leadOf("Cove Café"), "dubai", ["preparing"]);
+  const counter = find("REC-CUR-2400");
+  await files.addDesignFile(pm, { leadId: office }, { kind: "model", name: "Reception counter.obj", data: Buffer.from(shapeObj(counter.name, counter.shape!, counter.widthMm!, counter.depthMm!, counter.heightMm!)) });
 
   const plan = async (leadId: string, from: number, weeks: number, done: number[], blocker?: string) => {
     const steps = defaultPlan(addDays(D, -from), weeks);

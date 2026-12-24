@@ -1,7 +1,8 @@
 "use client";
 
 import { useDeferredValue, useEffect, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
-import { browseProducts, saveRoom } from "@/app/actions/rooms";
+import { addDesignFile } from "@/app/actions/design";
+import { browseProducts, goesInRoom, saveRoom } from "@/app/actions/rooms";
 import {
   FRONTS, LIMITS, UNIT_KINDS, UNIT_LABEL, WALLS, WALL_LABEL, freeId, freeX, keepInside, newItem, newUnit, priceRoom, problems, swapMaterial, usedMaterials, wallLength, withFinish,
   type Item, type MakingRates, type Price, type RoomData, type Unit,
@@ -22,7 +23,7 @@ type Props = {
   name: string;
   categories: { name: string; count: number }[];
   /** Staff can save; a client's changes stay on their screen until they choose the room. */
-  save?: { id: string; seen: string; locked: boolean; costs: boolean; rates: boolean };
+  save?: { id: string; seen: string; locked: boolean; costs: boolean; rates: boolean; leadId: string | null };
   token?: string;
   footer?: (state: { data: RoomData; total: number; blocked: boolean }) => ReactNode;
   readOnly?: boolean;
@@ -119,6 +120,21 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
   const item = data.items.find((i) => i.id === selected);
   const camera = (v: ViewName) => engine.current?.view(v);
 
+  const [kept, setKept] = useState<string | null>(null);
+  async function keep() {
+    if (kept === "Keeping…" || !save?.leadId) return;
+    setKept("Keeping…");
+    const fd = new FormData();
+    fd.set("leadId", save.leadId);
+    fd.set("kind", "model");
+    const res = await engine.current!.model().then((blob) => {
+      fd.set("file", new File([blob], `${name}.glb`));
+      return addDesignFile(undefined, fd);
+    }).catch(() => ({ error: "Not kept. Try again." }) as const);
+    setKept(res && "error" in res && res.error ? res.error : "Kept with the job");
+    setTimeout(() => setKept(null), 5_000);
+  }
+
   function keys(e: React.KeyboardEvent) {
     const step = e.shiftKey ? 10 : 50;
     const by = ({ ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] } as Record<string, [number, number]>)[e.key];
@@ -154,6 +170,8 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
               {data.units.length > 0 && <Chip on={look.open} onClick={() => setLook({ ...look, open: !look.open })}>Open doors</Chip>}
               {data.units.length > 0 && !token && <Chip on={look.apart} onClick={() => setLook({ ...look, apart: !look.apart })}>Take apart</Chip>}
               <Chip onClick={() => download(engine.current?.picture(), `${name}.jpg`)}>Save picture</Chip>
+              {save && ready === "yes" && <Chip onClick={async () => { const blob = await engine.current!.model(); const url = URL.createObjectURL(blob); download(url, `${name}.glb`); setTimeout(() => URL.revokeObjectURL(url), 5_000); }}>3D file</Chip>}
+              {save?.leadId && ready === "yes" && <Chip onClick={keep}>{kept ?? "Keep with the job"}</Chip>}
               {!locked && past.length > 0 && <Chip onClick={undo}>Undo</Chip>}
               {save && <Chip onClick={() => (document.fullscreenElement ? document.exitFullscreen() : stage.current?.requestFullscreen())?.catch(() => {})}>Present</Chip>}
             </div>
@@ -187,6 +205,7 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
               <div className="min-h-0 flex-1 overflow-y-auto p-4" tabIndex={0} role="tabpanel" aria-label={tab}>
                 {tab === "add" && (locked ? <p className="text-sm text-neutral-600">This room has been chosen. Make a copy to change it.</p> : (
                   <Tray
+                    has={data.items.flatMap((i) => i.productId ?? [])}
                     categories={categories}
                     token={token}
                     onItem={(p) => {
@@ -455,9 +474,12 @@ function Surfaces({ data, mats, change, locked, client }: { data: RoomData; mats
   );
 }
 
-function Tray({ categories, token, onItem, onUnit }: { categories: Props["categories"]; token?: string; onItem: (p: Showcase) => void; onUnit: (k: Unit["kind"]) => void }) {
+const TOGETHER = "\0together";
+function Tray({ categories, token, has, onItem, onUnit }: { categories: Props["categories"]; has: string[]; token?: string; onItem: (p: Showcase) => void; onUnit: (k: Unit["kind"]) => void }) {
   const [q, setQ] = useState("");
-  const [category, setCategory] = useState(categories[0]?.name ?? "");
+  const [category, setCategory] = useState(has.length ? TOGETHER : (categories[0]?.name ?? ""));
+  const together = !q && category === TOGETHER;
+  const inRoom = together ? [...new Set(has)].join() : "";
   const [page, setPage] = useState(1);
   const [got, setGot] = useState<{ rows: Showcase[]; more: boolean }>({ rows: [], more: false });
   const [pending, start] = useTransition();
@@ -465,7 +487,7 @@ function Tray({ categories, token, onItem, onUnit }: { categories: Props["catego
     let old = false;
     const t = setTimeout(() => {
       start(async () => {
-        const r = await browseProducts({ q, category, page }, token).catch(() => ({ rows: [], more: false }));
+        const r = await (together ? goesInRoom(inRoom.split(",").filter(Boolean), token).then((rows) => ({ rows, more: false })) : browseProducts({ q, category: category === TOGETHER ? "" : category, page }, token)).catch(() => ({ rows: [], more: false }));
         if (!old) setGot((g) => ({ rows: page > 1 ? [...g.rows, ...r.rows] : r.rows, more: r.more }));
       });
     }, q ? 200 : 0);
@@ -473,13 +495,13 @@ function Tray({ categories, token, onItem, onUnit }: { categories: Props["catego
       old = true;
       clearTimeout(t);
     };
-  }, [q, category, page, token]);
+  }, [q, category, page, token, together, inRoom]);
   return (
     <div className="space-y-4 text-sm">
       <div className="grid gap-2">
         <input type="search" aria-label="Search furniture" placeholder="Search furniture" value={q} onChange={(e) => { setQ(e.target.value); setPage(1); }} className={cx(input, "py-2")} />
         <select aria-label="Category" value={category} onChange={(e) => { setCategory(e.target.value); setPage(1); }} className="chevron rounded-lg border border-neutral-300 bg-white py-2 pl-2.5">
-          <option value="">All categories</option>{categories.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.count})</option>)}
+          <option value={TOGETHER}>Goes with this room</option><option value="">All categories</option>{categories.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.count})</option>)}
         </select>
       </div>
       {!q && (
@@ -498,7 +520,7 @@ function Tray({ categories, token, onItem, onUnit }: { categories: Props["catego
           </li>
         ))}
       </ul>
-      {!pending && got.rows.length === 0 && <p className="py-4 text-center text-neutral-600">Nothing matches.</p>}
+      {!pending && got.rows.length === 0 && <p className="py-4 text-center text-neutral-600">{together ? "Add a piece and the matching ones show here." : "Nothing matches."}</p>}
       {got.more && <Button type="button" variant="secondary" disabled={pending} onClick={() => setPage(page + 1)} className="w-full justify-center">Show more</Button>}
     </div>
   );

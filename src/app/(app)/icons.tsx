@@ -9,6 +9,7 @@ const ICONS = {
   "/projects": "M3 7h11v3H3zM7 12h12v3H7zM11 17h10v3H11z",
   "/catalogue": "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM16.500 13v7M13 16.500h7",
   "/experience": "M12 3l8 4.500v9L12 21l-8-4.500v-9zM4 7.500l8 4.500 8-4.500M12 12v9",
+  "/design": "M12 3l8 3v6c0 5-4 8-8 9-4-1-8-4-8-9V6zM8.500 12l2.500 2.500 4.500-5",
   "/materials": "M4 5h10v6H4zM14 7h4v4H8v9h4v-6M4 14h2",
   "/leads": "M4 5h16l-6 8v6l-4-2v-4z",
   "/procurement": "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",

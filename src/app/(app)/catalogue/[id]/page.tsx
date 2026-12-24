@@ -8,12 +8,15 @@ import { TRADE_LABEL, money, qtyText } from "@/lib/procurement";
 import { activeSuppliers } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { MARKET_SEEN, marketCheck, standing } from "@/lib/market";
+import { productFiles } from "@/lib/design-service";
 import { categories, productPhotos } from "@/lib/room-service";
 import { removePhoto } from "@/app/actions/rooms";
 import { getProduct, wonJobs } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
 import { Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { Empty, Section, Stat, Table, num, td } from "../../procurement/parts";
+import { FileList } from "../../design/parts";
+import { DesignUpload } from "../../design/upload";
 import { PhotoForm } from "../../photo-form";
 import { ProductFields } from "../fields";
 import { Picture } from "../picture";
@@ -26,7 +29,7 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/[id]
   if (!data) notFound();
   const { product: p, onHand, moves } = data;
   const manage = can(role, "manage_catalogue");
-  const [photos, cats] = await Promise.all([productPhotos(p.id), categories(studio.id)]);
+  const [photos, cats, files] = await Promise.all([productPhotos(p.id), categories(studio.id), productFiles(studio.id, p.id)]);
   const market = marketCheck(p);
   const where = market && standing(p.priceFils, p.unit, market);
   const [suppliers, jobs] = manage ? await Promise.all([activeSuppliers(studio.id), wonJobs(studio.id)]) : [[], []];
@@ -50,7 +53,10 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/[id]
               <span className="block text-neutral-600">A rough guide from public UAE prices in {MARKET_SEEN}. Only your team sees this.</span>
             </p>
           )}
-          {p.showcase && p.active && <p className="mt-4 text-sm"><Link href={`/experience/products/${p.id}`} className="font-medium underline underline-offset-4">See it as a customer</Link></p>}
+          <p className="mt-4 flex flex-wrap gap-4 text-sm [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4">
+            {p.showcase && p.active && <Link href={`/experience/products/${p.id}`}>See it as a customer</Link>}
+            {p.shape && p.widthMm && p.depthMm && p.heightMm && <a href={`/catalogue/${p.id}/model`} download>Download 3D model (OBJ)</a>}
+          </p>
           {!p.active && <p className="mt-4 font-medium text-red-700">Retired: it no longer shows in search.</p>}
         </div>
       </div>
@@ -101,6 +107,12 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/[id]
               )}
               <PhotoForm target={{ productId: p.id }} />
             </div>
+          </Section>
+        )}
+        {(manage || files.length > 0) && !p.labour && (
+          <Section title="3D models, data sheets and certificates">
+            {files.length > 0 && <FileList files={files} />}
+            {manage && <div className="p-5"><DesignUpload target={{ productId: p.id }} kinds={["model", "data_sheet", "fire_certificate", "drawing", "other"]} /></div>}
           </Section>
         )}
         {manage && (

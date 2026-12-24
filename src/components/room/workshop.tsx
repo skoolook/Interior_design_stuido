@@ -1,14 +1,15 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { WALLS, WALL_LABEL, buildUnit, cutList, footprint, layOut, place, sheetsDxf, worktops, WORKTOP_THICKNESS, type MakingRates, type RoomData, type priceRoom } from "@/lib/cabinet";
+import { WALLS, WALL_LABEL, buildUnit, cutList, layOut, place, sheetsDxf, worktops, WORKTOP_THICKNESS, type MakingRates, type RoomData, type priceRoom } from "@/lib/cabinet";
 import type { Mats } from "@/lib/materials";
 import { toCsv, moneyShort } from "@/lib/procurement";
 import { Button, cx } from "@/components/ui";
+import { Dim, Plan, SafetyPlan } from "./plan";
 import { swatch } from "./swatch";
 
 type Props = { data: RoomData; mats: Mats; priced: ReturnType<typeof priceRoom>; rates: MakingRates; costs: boolean; name: string; setRates?: (r: MakingRates) => void; setData?: (d: RoomData) => void };
-const TABS = [["price", "Price"], ["drawings", "Drawings"], ["cuts", "Cut list"], ["sheets", "Sheet layout"]] as const;
+const TABS = [["price", "Price"], ["drawings", "Drawings"], ["safety", "Fire safety plan"], ["cuts", "Cut list"], ["sheets", "Sheet layout"]] as const;
 
 function save(text: string, file: string, type: string) {
   const a = document.createElement("a");
@@ -25,13 +26,14 @@ export function Workshop(p: Props) {
   return (
     <section aria-label="Workshop" className="mt-6 overflow-hidden rounded-3xl border border-black/5 bg-white shadow-card">
       <div role="tablist" aria-label="Workshop" className="flex gap-1 overflow-x-auto border-b border-neutral-200 p-2 text-sm font-medium">
-        {TABS.filter(([k]) => made || k === "price" || k === "drawings").map(([k, label]) => (
+        {TABS.filter(([k]) => made || k === "price" || k === "drawings" || k === "safety").map(([k, label]) => (
           <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)} className={cx("press whitespace-nowrap rounded-xl px-4 py-2", tab === k ? "bg-neutral-900 text-white" : "hover:bg-neutral-100")}>{label}</button>
         ))}
       </div>
       <div className="p-5 text-sm">
         {tab === "price" && <PriceTab {...p} />}
         {tab === "drawings" && <Drawings data={p.data} mats={p.mats} />}
+        {tab === "safety" && <SafetyPlan data={p.data} mats={p.mats} />}
         {tab === "cuts" && made && <CutTab {...p} />}
         {tab === "sheets" && made && <SheetTab {...p} />}
       </div>
@@ -91,20 +93,9 @@ function PriceTab({ priced, costs, rates, setRates }: Props) {
   );
 }
 
-const Dim = ({ x1, y1, x2, y2, text, size }: { x1: number; y1: number; x2: number; y2: number; text: string; size: number }) => {
-  const flat = y1 === y2;
-  const t = size * 0.35;
-  return (
-    <g stroke="currentColor" strokeWidth={size * 0.06} className="text-neutral-600">
-      <path d={`M${x1} ${y1}L${x2} ${y2}M${x1 - (flat ? 0 : t)} ${y1 - (flat ? t : 0)}L${x1 + (flat ? 0 : t)} ${y1 + (flat ? t : 0)}M${x2 - (flat ? 0 : t)} ${y2 - (flat ? t : 0)}L${x2 + (flat ? 0 : t)} ${y2 + (flat ? t : 0)}`} />
-      <text x={(x1 + x2) / 2} y={(y1 + y2) / 2} dy={flat ? -size * 0.35 : 0} fontSize={size} textAnchor="middle" fill="currentColor" stroke="none" transform={flat ? undefined : `rotate(-90 ${(x1 + x2) / 2} ${(y1 + y2) / 2}) translate(0 ${-size * 0.35})`}>{text}</text>
-    </g>
-  );
-};
 
 function Drawings({ data, mats }: { data: RoomData; mats: Mats }) {
   const { w, d, h } = data.room;
-  const size = Math.max(w, d) / 42;
   const colour = (id: string | null) => (id && mats[id]?.colour) || "#d9cfbf";
   const walls = WALLS.filter((x) => data.units.some((u) => u.wall === x));
   return (
@@ -112,13 +103,7 @@ function Drawings({ data, mats }: { data: RoomData; mats: Mats }) {
       <div className="flex justify-between print:hidden"><p className="text-neutral-600">All sizes in millimetres.</p><Button type="button" variant="secondary" onClick={() => window.print()}>Print or save as PDF</Button></div>
       <figure>
         <figcaption className="mb-2 font-semibold">Floor plan</figcaption>
-        <svg viewBox={`${-size * 4} ${-size * 4} ${w + size * 6} ${d + size * 6}`} className="max-h-[34rem] w-full" role="img" aria-label={`Floor plan, ${w} by ${d} mm`}>
-          <rect width={w} height={d} fill="none" stroke="currentColor" strokeWidth={size * 0.25} />
-          <Dim x1={0} y1={-size * 1.8} x2={w} y2={-size * 1.8} text={String(w)} size={size} />
-          <Dim x1={-size * 1.8} y1={d} x2={-size * 1.8} y2={0} text={String(d)} size={size} />
-          {data.items.map((i) => <g key={i.id} transform={`translate(${i.x} ${i.z}) rotate(${-i.turn})`}><rect x={-i.w / 2} y={-i.d / 2} width={i.w} height={i.d} rx={30} fill={colour(i.finish)} fillOpacity={0.35} stroke="currentColor" strokeWidth={size * 0.08} strokeDasharray={i.y > 0 ? `${size * 0.4}` : undefined} /></g>)}
-          {data.units.map((u) => { const f = footprint(u, data.room); return <g key={u.id}><rect x={f.x[0]} y={f.z[0]} width={f.x[1] - f.x[0]} height={f.z[1] - f.z[0]} fill={colour(u.finish)} fillOpacity={0.75} stroke="currentColor" strokeWidth={size * 0.1} strokeDasharray={u.kind === "wall" ? `${size * 0.4}` : undefined} /></g>; })}
-        </svg>
+        <Plan data={data} mats={mats} className="max-h-[34rem]" />
       </figure>
       {walls.map((wall) => {
         const units = data.units.filter((u) => u.wall === wall).sort((a, b) => a.x - b.x);

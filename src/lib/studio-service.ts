@@ -165,6 +165,24 @@ export type QuoteLineInput = {
 };
 export type QuoteInput = { discountPct: number; validUntil: string | null; paymentTerms: string | null; notes: string | null; lines: QuoteLineInput[] };
 
+/** Sales asks the estimator for one more item. It joins the brief, so a colleague's open editor isn't disturbed. */
+export async function askForProduct(actor: Actor, id: string, input: { productId: string; quantity: number; room: string | null }) {
+  if (!SELLING_ROLES.includes(actor.role)) fail("Your role can't do that");
+  await db.transaction(async (tx) => {
+    const { quote, lead } = await lockQuote(tx, actor, id);
+    if (!EDITABLE.includes(quote.status)) fail("This quotation is finished. Start a new version first.");
+    const [p] = await tx.select({ name: products.name, unit: products.unit }).from(products).where(and(eq(products.id, input.productId), eq(products.studioId, actor.studioId), products.active, products.showcase));
+    if (!p) fail("Product not found");
+    const wish = `Add ${qtyText(input.quantity, p.unit)} ${p.name}${input.room ? ` in ${input.room}` : ""}`;
+    if (quote.brief?.split("\n").includes(wish)) fail("You already asked for this");
+    const brief = [quote.brief, wish].filter(Boolean).join("\n");
+    if (brief.length > 4_000) fail("The brief is full. Speak to the estimator.");
+    await tx.update(quotations).set({ brief }).where(eq(quotations.id, id));
+    await log(tx, actor.studioId, lead.id, actor.userId, `${quote.number}: ${wish.toLowerCase()}`);
+    await notify(tx, actor.studioId, [quote.estimatorId], actor.userId, { title: `${quote.number}: ${wish}`, detail: lead.title, href: `/quotes/${id}` });
+  });
+}
+
 /** Saves the whole quotation. `seen` is when the editor's copy was last saved, so nobody overwrites a colleague. */
 export async function saveQuote(actor: Actor, id: string, seen: string, input: QuoteInput) {
   need(actor, "price_quotes");

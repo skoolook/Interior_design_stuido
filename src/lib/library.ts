@@ -209,6 +209,10 @@ export const SCENES = {
   bedroom: { label: "Bedroom", hint: "Bed and a fitted wardrobe wall" },
   kitchen: { label: "Kitchen", hint: "L-shaped units with a dining table" },
   cafe: { label: "Café", hint: "Banquette, tables, service counter" },
+  meeting: { label: "Boardroom", hint: "Table for ten, screen, credenza" },
+  shop: { label: "Shop", hint: "Wall display, centre tables, cash desk" },
+  hotel: { label: "Hotel room", hint: "Bed wall, desk, minibar and wardrobe" },
+  clinic: { label: "Clinic room", hint: "Desk, visitors and treatment couch" },
   empty: { label: "Empty room", hint: "Set the size and start fresh" },
 } as const;
 export type SceneKey = keyof typeof SCENES;
@@ -218,12 +222,12 @@ type UnitRow = [kind: "base" | "wall" | "tall" | "wardrobe" | "shelves", w: numb
 export const SCENE_DATA: Record<SceneKey, { room: [w: number, d: number, h: number]; floor: string; walls: string; worktop?: string; items: Put[]; units?: UnitRow[] }> = {
   reception: {
     room: [6400, 5200, 3000], floor: "P-1260", walls: "9010",
-    items: [["REC-STR-2400", 3200, 1500, 0, "L-02"], ["CHR-TSK", 3000, 900, 0], ["ARM-TUB", 900, 3500, 90, "T-RST"], ["ARM-TUB", 900, 4400, 90, "T-RST"], ["COF-RND-800", 1950, 3950, 0, "Q-02"], ["SOF-2", 5850, 3900, -90, "T-LIN"], ["PLN-TRE-700", 5900, 700], ["LGT-DOM-400", 2600, 1700, 0, "X-BRS"], ["LGT-DOM-400", 3200, 1700, 0, "X-BRS"], ["LGT-DOM-400", 3800, 1700, 0, "X-BRS"], ["DEC-RUG-2000", 1900, 3950, 90, "T-LIN"]],
+    items: [["REC-STR-2400", 3200, 1500, 0, "L-02"], ["CHR-TSK", 3000, 900, 0], ["ARM-TUB", 900, 3500, 90, "T-RST"], ["ARM-TUB", 900, 4400, 90, "T-RST"], ["COF-RND-800", 1950, 3950, 0, "Q-02"], ["SOF-2", 5850, 3900, -90, "T-LIN"], ["PLN-TRE-700", 5900, 700], ["LGT-DOM-400", 2600, 1700, 0, "X-BRS"], ["LGT-DOM-400", 3200, 1700, 0, "X-BRS"], ["LGT-DOM-400", 3800, 1700, 0, "X-BRS"], ["DEC-RUG-2000", 1900, 3950, 90, "T-LIN"], ["FIR-EXT", 3200, 4900, 180], ["FIR-DCP-6", 5000, 100], ["FIR-SMK", 3200, 2800], ["FIR-SPR", 1700, 2600], ["FIR-SPR", 4700, 2600]],
     units: [["wardrobe", 900, "back", "L-02", { x: 700, h: 2500, d: 350, shelves: 4 }], ["shelves", 1200, "back", "L-01", { h: 2500, d: 350, shelves: 6 }]],
   },
   office: {
     room: [8000, 6000, 3000], floor: "F-05", walls: "9010",
-    items: [["WKS-4-2800", 2700, 1900, 0, "B200"], ["WKS-4-2800", 2700, 4200, 0, "B200"], ...[1300, 2000, 3400, 4100].flatMap((x): Put[] => [["CHR-TSK", x, 900], ["CHR-TSK", x, 2900, 180], ["CHR-TSK", x, 3200], ["CHR-TSK", x, 5200, 180]]), ["MTG-RND-1200", 6700, 1500, 0, "L-01"], ["CHR-MTG", 6700, 600, 0, "T-GRY"], ["CHR-MTG", 6700, 2400, 180, "T-GRY"], ["PLN-BOX-1500", 5300, 3000, 90], ["PLN-TRE-700", 7500, 5500], ["ACO-SOF-1600", 7500, 3900, -90, "T-EMR"], ["LGT-LIN-1800", 2700, 1900], ["LGT-LIN-1800", 2700, 4200]],
+    items: [["WKS-4-2800", 2700, 1900, 0, "B200"], ["WKS-4-2800", 2700, 4200, 0, "B200"], ...[1300, 2000, 3400, 4100].flatMap((x): Put[] => [["CHR-TSK", x, 900], ["CHR-TSK", x, 2900, 180], ["CHR-TSK", x, 3200], ["CHR-TSK", x, 5200, 180]]), ["MTG-RND-1200", 6700, 1500, 0, "L-01"], ["CHR-MTG", 6700, 600, 0, "T-GRY"], ["CHR-MTG", 6700, 2400, 180, "T-GRY"], ["PLN-BOX-1500", 5300, 3000, 90], ["PLN-TRE-700", 7500, 5500], ["ACO-SOF-1600", 7500, 3900, -90, "T-EMR"], ["LGT-LIN-1800", 2700, 1900], ["LGT-LIN-1800", 2700, 4200], ["FIR-EXT", 6600, 5800, 180], ["FIR-DCP-6", 5000, 100], ["FIR-SMK", 4000, 3000], ["FIR-SPR", 2700, 3000], ["FIR-SPR", 5800, 3000]],
   },
   living: {
     room: [6000, 5000, 2900], floor: "F-01", walls: "7044",
@@ -248,8 +252,24 @@ export const SCENE_DATA: Record<SceneKey, { room: [w: number, d: number, h: numb
   },
   cafe: {
     room: [7000, 5600, 3100], floor: "T-01", walls: "3012",
-    items: [["CAF-CNT-3000", 4900, 1500, 0, "V-WAL"], ["CAF-BNQ-3000", 340, 3000, 90, "T-EMR"], ...[1900, 3000, 4100].flatMap((z): Put[] => [["CAF-SQ", 1150, z, 0, "L-03"], ["DCH-UPH", 1850, z, -90, "H-COG"]]), ["CAF-RND-900", 3700, 4300, 0, "L-03"], ["DCH-ARM", 3700, 3450, 0, "T-RST"], ["DCH-ARM", 3700, 5100, 180, "T-RST"], ["CAF-RND-900", 5700, 4300, 0, "L-03"], ["DCH-ARM", 5700, 3450, 0, "T-RST"], ["DCH-ARM", 5700, 5100, 180, "T-RST"], ...[3900, 4900, 5900].map((x): Put => ["LGT-DOM-400", x, 1500, 0, "X-BRS"]), ["PLN-TRE-900", 500, 700]],
+    items: [["CAF-CNT-3000", 4900, 1500, 0, "V-WAL"], ["CAF-BNQ-3000", 340, 3000, 90, "T-EMR"], ...[1900, 3000, 4100].flatMap((z): Put[] => [["CAF-SQ", 1150, z, 0, "L-03"], ["DCH-UPH", 1850, z, -90, "H-COG"]]), ["CAF-RND-900", 3700, 4300, 0, "L-03"], ["DCH-ARM", 3700, 3450, 0, "T-RST"], ["DCH-ARM", 3700, 5100, 180, "T-RST"], ["CAF-RND-900", 5700, 4300, 0, "L-03"], ["DCH-ARM", 5700, 3450, 0, "T-RST"], ["DCH-ARM", 5700, 5100, 180, "T-RST"], ...[3900, 4900, 5900].map((x): Put => ["LGT-DOM-400", x, 1500, 0, "X-BRS"]), ["PLN-TRE-900", 500, 700], ["FIR-EXT", 3500, 5400, 180], ["FIR-WET-6", 6800, 100], ["FIR-BLK", 6400, 50], ["FIR-SMK", 2600, 2800], ["FIR-SPR", 1700, 2800], ["FIR-SPR", 5300, 2800]],
     units: [["shelves", 1800, "back", "L-02", { x: 3900, h: 2200, d: 320, shelves: 4 }]],
+  },
+  meeting: {
+    room: [6200, 4800, 2900], floor: "F-05", walls: "7044",
+    items: [["MTG-BOT-3600", 3100, 2500, 0, "V-WAL"], ...[1900, 2700, 3500, 4300].flatMap((x): Put[] => [["CHR-CNF", x, 1450, 0, "H-COG"], ["CHR-CNF", x, 3550, 180, "H-COG"]]), ["CHR-CNF", 900, 2500, 90, "H-COG"], ["CHR-CNF", 5300, 2500, -90, "H-COG"], ["EXE-CRD-2000", 3100, 225, 0, "V-WAL"], ["APL-TVS-1900", 3100, 30], ["LGT-LIN-1800", 3100, 2500], ["PLN-TRE-700", 500, 500], ["FIR-EXT", 5400, 4600, 180], ["FIR-SMK", 1500, 2500], ["FIR-SPR", 4700, 2500]],
+  },
+  shop: {
+    room: [7000, 6000, 3100], floor: "T-01", walls: "9010",
+    items: [["RET-WAL-2400", 1300, 200, 0, "L-01"], ["RET-WAL-2400", 3800, 200, 0, "L-01"], ["RET-WAL-1800", 200, 2200, 90, "L-01"], ["RET-WAL-1800", 200, 4100, 90, "L-01"], ["RET-TBL-1800", 2700, 2500, 0, "V-WAL"], ["RET-TBL-1400", 2700, 4300, 0, "V-WAL"], ["RET-RAL-1500", 6700, 2000, -90, "X-BRS"], ["RET-RAL-1500", 6700, 3700, -90, "X-BRS"], ["RET-CSH", 5300, 5000, 180, "V-WAL"], ["DEC-MIR", 5800, 20], ["LGT-DOM-400", 2300, 2500, 0, "X-BRS"], ["LGT-DOM-400", 3100, 2500, 0, "X-BRS"], ["PLN-TRE-700", 6500, 5500], ["FIR-EXT", 3500, 5800, 180], ["FIR-DCP-6", 5000, 100], ["FIR-SMK", 3500, 3200], ["FIR-SPR", 1800, 3200], ["FIR-SPR", 5200, 3200]],
+  },
+  hotel: {
+    room: [4200, 6800, 2800], floor: "F-02", walls: "1015",
+    items: [["BED-KG-1900", 1100, 2600, 90, "T-LIN"], ["BDR-SID", 230, 1300, 90, "V-WAL"], ["BDR-SID", 230, 3900, 90, "V-WAL"], ["LGT-WBD", 100, 1300, 90, "X-BRS"], ["LGT-WBD", 100, 3900, 90, "X-BRS"], ["HTL-DSK-1200", 3920, 1500, -90, "V-WAL"], ["HTL-CHR", 3200, 1500, 90, "T-EMR"], ["APL-TVS-1450", 4170, 2900, -90], ["HTL-MIN-1000x900", 3920, 2900, -90, "V-WAL"], ["HTL-LUG-1000", 3950, 4000, -90, "H-COG"], ["HTL-WRD-1500x2400", 3900, 5400, -90, "V-WAL"], ["DEC-RUG-3000", 1900, 2600, 90, "T-BOU"], ["DEC-MIR", 1500, 20], ["FIR-SMK", 2200, 3000], ["FIR-SPR", 2200, 4600]],
+  },
+  clinic: {
+    room: [5000, 4200, 2800], floor: "F-05", walls: "6021",
+    items: [["CLN-DOC-1600", 1500, 1500, 0, "V-OAK"], ["CHR-ERG", 1600, 500, 0], ["CHR-VIS", 1000, 2900, 180], ["CHR-VIS", 1900, 2900, 180], ["CLN-CCH-650", 4600, 2200], ["CLN-MED-1200", 3500, 300, 0, "L-01"], ["PLN-TRE-700", 450, 3750], ["DEC-ART-700", 1500, 20], ["FIR-SMK", 2500, 2100], ["FIR-SPR", 3600, 2100], ["FIR-DCP-6", 2550, 100]],
   },
   empty: { room: [4000, 3500, 2800], floor: "F-01", walls: "9010", worktop: "Q-01", items: [] },
 };

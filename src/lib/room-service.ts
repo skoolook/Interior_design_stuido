@@ -1,15 +1,16 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { leads, materials, photos, products, rooms } from "@/db/schema";
+import { leads, materials, photos, products, quotationLines, quotations, rooms, type ProjectType, type Trade } from "@/db/schema";
 import { DEFAULT_RATES, freeX, newItem, newUnit, priceRoom, sellingRates, usedMaterials, type MakingRates, type Price, type RoomData } from "./cabinet";
 import { sniffType } from "./files";
 import { SELLING_ROLES } from "./leads";
-import { COVERS, SCENE_DATA, categoryRank, type SceneKey } from "./library";
+import { COVERS, SCENES, SCENE_DATA, categoryRank, type SceneKey } from "./library";
 import type { Mat, MaterialInput, Mats } from "./materials";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { SHAPES } from "./shapes";
+import { ROOMS_FOR, goesWith } from "./suggest";
 import { leadFor, log, notify, onHand, ownLead, quoteFromRoom, type QuoteLineInput } from "./studio-service";
 
 /** The materials library and the 3D rooms of the experience centre. */
@@ -134,10 +135,16 @@ export const SHOW_PAGE = 24;
 export async function browseProducts(studioId: string, f: { q?: string; category?: string; page?: number; id?: string }): Promise<{ rows: Showcase[]; more: boolean }> {
   const page = Math.max(1, Math.min(200, f.page ?? 1));
   const words = (f.q ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 6);
+  const where = and(
+    eq(products.studioId, studioId), products.active, products.showcase, f.id ? eq(products.id, f.id) : undefined, f.category ? eq(products.category, f.category) : undefined,
+    ...words.map((w) => sql`${products.search} like ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`),
+  );
+  // As in findProducts: a search sorts the first few thousand matches, not all of them.
+  const some = db.select({ id: products.id }).from(products).where(where).limit(3_000);
   const rows = await db
     .select()
     .from(products)
-    .where(and(eq(products.studioId, studioId), products.active, products.showcase, f.id ? eq(products.id, f.id) : undefined, f.category ? eq(products.category, f.category) : undefined, ...words.map((w) => sql`${products.search} like ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`)))
+    .where(words.length ? inArray(products.id, some) : where)
     .orderBy(asc(products.category), asc(products.name), asc(products.id))
     .limit(SHOW_PAGE + 1)
     .offset((page - 1) * SHOW_PAGE);
@@ -152,17 +159,90 @@ export async function browseProducts(studioId: string, f: { q?: string; category
   };
 }
 export async function categories(studioId: string) {
-  const rows = await db
-    .select({ category: products.category, n: count(), shape: sql<string>`(array_agg(${products.shape} order by ${products.name}))[1]`, image: sql<string | null>`(array_agg(${products.imageUrl}) filter (where ${products.imageUrl} is not null))[1]`, size: sql<string>`(array_agg(concat_ws(',', ${products.widthMm}, ${products.depthMm}, ${products.heightMm}) order by ${products.name}))[1]`, from: sql<string>`min(${products.priceFils})` })
+  const shown = and(eq(products.studioId, studioId), products.active, products.showcase, isNotNull(products.category));
+  const groups = db.$with("groups").as(db.select({ category: products.category, n: count().as("n"), from: sql<string>`min(${products.priceFils})`.as("lowest"), image: sql<string | null>`min(${products.imageUrl})`.as("image") }).from(products).where(shown).groupBy(products.category));
+  // The first product of each category stands for it.
+  const first = db
+    .select({ shape: products.shape, size: sql<string>`concat_ws(',', ${products.widthMm}, ${products.depthMm}, ${products.heightMm})`.as("size") })
     .from(products)
-    .where(and(eq(products.studioId, studioId), products.active, products.showcase, isNotNull(products.category)))
-    .groupBy(products.category)
-    .orderBy(desc(count()), asc(products.category));
+    .where(and(shown, eq(products.category, groups.category)))
+    .orderBy(asc(products.name))
+    .limit(1)
+    .as("first");
+  const rows = await db.with(groups).select({ category: groups.category, n: groups.n, from: groups.from, image: groups.image, shape: first.shape, size: first.size }).from(groups).crossJoinLateral(first);
   return rows.map((r) => {
     const cover = COVERS[r.category!];
     const [w, d, h] = cover ? [cover.w, cover.d, cover.h] : (r.size || "").split(",").map((x) => Number(x) || 600);
-    return { name: r.category!, count: r.n, shape: cover?.shape ?? (r.shape in SHAPES ? r.shape : "block"), image: r.image, w, d, h, fromFils: Number(r.from) };
+    return { name: r.category!, count: r.n, shape: cover?.shape ?? (r.shape && r.shape in SHAPES ? r.shape : "block"), image: r.image, w, d, h, fromFils: Number(r.from) };
   }).sort((a, b) => categoryRank(a.name) - categoryRank(b.name));
+}
+
+// Suggestions ------------------------------------------------------------------
+
+export type Pick = { id: string; name: string; image: string | null; shape: string; w: number; d: number; h: number; spec: string | null; trade: Trade; labour: boolean; unit: string; priceFils: number; costFils: number; often: boolean };
+export type Suggestion = { room: string; category: string; quantity: number; because: string; picks: Pick[] };
+/** What goes with what is already there. The studio's own favourites come first. Costs are 0 unless asked for. */
+export async function suggest(studioId: string, bought: { room: string; productId: string; quantity: number }[], costs: boolean, limit = 8): Promise<Suggestion[]> {
+  const ids = [...new Set(bought.map((b) => b.productId))].slice(0, 200);
+  if (!ids.length) return [];
+  const known = new Map((await db.select({ id: products.id, category: products.category, name: products.name }).from(products).where(and(eq(products.studioId, studioId), inArray(products.id, ids)))).map((p) => [p.id, p]));
+  const wants = goesWith(bought.flatMap((b) => (known.has(b.productId) ? [{ ...b, category: known.get(b.productId)!.category, name: known.get(b.productId)!.name }] : [])), limit);
+  if (!wants.length) return [];
+  const show = and(eq(products.studioId, studioId), products.active, products.showcase);
+  const favourites = await db
+    .select({ p: products, n: count() })
+    .from(quotationLines)
+    .innerJoin(quotations, eq(quotations.id, quotationLines.quotationId))
+    .innerJoin(products, eq(products.id, quotationLines.productId))
+    .where(and(eq(quotations.studioId, studioId), show, inArray(products.category, [...new Set(wants.map((w) => w.category))])))
+    .groupBy(products.id)
+    .having(sql`count(distinct ${quotations.leadId}) > 1`)
+    .orderBy(desc(count()))
+    .limit(60);
+  const found = await Promise.all(
+    wants.map(async (w): Promise<Suggestion> => {
+      const words = w.words.split(" ").filter(Boolean);
+      const fits = (p: { search: string | null }) => words.every((x) => p.search?.includes(x));
+      const rows = await db
+        .select()
+        .from(products)
+        .where(and(show, eq(products.category, w.category), ...words.map((x) => sql`${products.search} like ${`%${x}%`}`)))
+        .orderBy(asc(products.name))
+        .limit(60);
+      const liked = favourites.filter((f) => f.p.category === w.category && fits(f.p)).slice(0, 2).map((f) => f.p);
+      // One size of each model, from the middle of its range.
+      const models = [...Map.groupBy(rows, (p) => p.description ?? p.name).values()].map((g) => g[Math.floor((g.length - 1) / 2)]);
+      const picks = [...liked, ...models.filter((m) => !liked.some((l) => l.id === m.id || (l.description && l.description === m.description)))].filter((p) => !ids.includes(p.id)).slice(0, 4);
+      return {
+        room: w.room, category: w.category, quantity: w.quantity, because: w.because,
+        picks: picks.map((p) => ({
+          id: p.id, name: p.name, image: p.imageUrl, shape: p.shape && p.shape in SHAPES ? p.shape : "block", w: p.widthMm ?? 600, d: p.depthMm ?? 600, h: p.heightMm ?? 600,
+          spec: p.spec, trade: p.trade, labour: p.labour, unit: p.unit, priceFils: p.priceFils, costFils: costs ? p.costFils : 0, often: liked.includes(p),
+        })),
+      };
+    }),
+  );
+  return found.filter((f) => f.picks.length);
+}
+
+/** Ready rooms for a kind of job, made from the studio's own products and priced at its rates. */
+export async function suggestRooms(studioId: string, type: ProjectType, limit = 3) {
+  const keys = ROOMS_FOR[type].slice(0, limit);
+  const codes = [...new Set(keys.flatMap((k) => SCENE_DATA[k].items.map(([c]) => c)))];
+  const [mats, items, [last]] = await Promise.all([
+    listMaterials(studioId),
+    db.select().from(products).where(and(eq(products.studioId, studioId), products.active, inArray(products.code, codes))),
+    db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, studioId)).orderBy(desc(rooms.createdAt)).limit(1),
+  ]);
+  const byId: Mats = Object.fromEntries(mats.map((m) => [m.id, m]));
+  const prices = Object.fromEntries(items.map((p) => [p.id, { costFils: 0, priceFils: p.priceFils }]));
+  return keys.flatMap((key) => {
+    const data = buildScene(key, mats, items);
+    // A studio with its own catalogue and none of the library has nothing to show here.
+    if (data.items.length < SCENE_DATA[key].items.length / 2) return [];
+    const used = usedMaterials(data);
+    return [{ key, label: SCENES[key].label, hint: SCENES[key].hint, data, mats: mats.filter((m) => used.has(m.id)), priceFils: priceRoom(data, byId, last?.rates ?? DEFAULT_RATES, prices).priceFils }];
+  });
 }
 
 // Rooms ------------------------------------------------------------------------

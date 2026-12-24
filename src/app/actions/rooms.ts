@@ -13,6 +13,7 @@ import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { ratesSchema, roomSchema } from "@/lib/room-schema";
 import * as svc from "@/lib/room-service";
+import type { Showcase } from "@/lib/room-service";
 import type { FormState } from "./auth";
 
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
@@ -79,6 +80,14 @@ export async function browseProducts(f: { q?: string; category?: string; page?: 
   const studioId = token ? (await svc.roomByToken(String(token)))?.studioId : (await requireStudio()).studio.id;
   if (!studioId) return { rows: [], more: false };
   return svc.browseProducts(studioId, { q: String(f.q ?? "").slice(0, 100), category: f.category ? String(f.category).slice(0, 100) : undefined, page: Number(f.page) || 1 });
+}
+/** Pieces that complete the room on screen. */
+export async function goesInRoom(productIds: string[], token?: string): Promise<Showcase[]> {
+  const studioId = token ? (await svc.roomByToken(String(token)))?.studioId : (await requireStudio()).studio.id;
+  if (!studioId) return [];
+  const ids = z.array(z.string().uuid()).max(300).catch([]).parse(productIds);
+  const found = await svc.suggest(studioId, ids.map((productId) => ({ productId, room: "", quantity: 1 })), false, 14);
+  return found.flatMap((f) => f.picks.slice(0, 2).map((p) => ({ id: p.id, name: p.name, category: f.category, description: null, image: p.image, shape: p.shape, w: p.w, d: p.d, h: p.h, priceFils: p.priceFils, unit: p.unit, inStock: false, spec: p.spec, brand: null })));
 }
 export async function openedRoom(token: string) {
   await svc.roomOpened(String(token));
