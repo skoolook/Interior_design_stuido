@@ -21,7 +21,7 @@ export const ICON: Record<Task["kind"], string> = {
   assign: "M10 11a3.500 3.500 0 100-7 3.500 3.500 0 000 7zM3 20c0-4 3-6 7-6 1.500 0 3 .3 4 1M18 13v6M15 16h6",
   pay: "M3 7h18v11H3zM3 11h18M7 15h3",
 };
-const SHOWN = 6;
+const SHOWN = 3;
 
 export const Icon = ({ d, className = "h-5 w-5" }: { d: string; className?: string }) => (
   <svg viewBox="0 0 24 24" aria-hidden className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">

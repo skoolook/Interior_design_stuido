@@ -8,6 +8,7 @@ import { pickAssignee } from "./lead-data";
 import { rewardFor } from "./allies";
 import { CARE } from "./lifecycle";
 import { messageInfo } from "./messages";
+import { sweepRepeats, useful } from "./habit-service";
 import { fire, sweepOwn } from "./own-rule-service";
 import { addDays, dayText, money, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
@@ -179,6 +180,7 @@ export const onAnswered = (tx: Tx, studioId: string, quoteId: string) => finish(
 
 /** A follow-up is done and there is still no answer: the next one, or a word to the manager after the third. */
 export async function onTaskDone(tx: Tx, task: typeof tasks.$inferSelect) {
+  await useful(tx, task);
   const [, planned, step] = task.autoKey?.match(/^plan:([^:]+):(\d+)$/) ?? [];
   if (planned) {
     const [lead] = await tx.select().from(leads).where(eq(leads.id, planned));
@@ -374,6 +376,7 @@ export async function sweep(studioId: string) {
     }
 
     await sweepOwn(tx, studioId);
+    await sweepRepeats(tx, studioId);
   });
 }
 const PASSED = "Passed to the next salesperson: nobody had called";

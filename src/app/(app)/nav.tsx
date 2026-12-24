@@ -32,31 +32,48 @@ export function SearchButton() {
   );
 }
 
-export function Nav({ items }: { items: NavItem[] }) {
+/** What this person opens most, and everything else behind one word. */
+export function Nav({ items, first }: { items: NavItem[]; first: string[] }) {
   const pathname = usePathname();
+  const main = [...new Set([...first, "/tasks"])].flatMap((href) => items.filter((i) => i.href === href));
+  const few = items.length > main.length + 2;
+  const rest = few ? items.filter((i) => !main.includes(i)) : [];
+  const inRest = rest.some((i) => isAt(pathname, i.href));
   return (
-    <nav aria-label="Main" className="space-y-0.5">
+    <nav aria-label="Main">
+      <NavList items={few ? main : items} pathname={pathname} />
+      {few && (
+        <details key={String(inRest)} open={inRest} className="group mt-1">
+          <summary className="press flex cursor-pointer list-none items-center gap-3 rounded-2xl px-2 py-1.5 text-sm font-medium text-neutral-700 hover:bg-neutral-200/70 [&::-webkit-details-marker]:hidden">
+            <span className="grid h-7 w-7 place-items-center"><Icon name="more" className="h-5 w-5" /></span>Everything else
+          </summary>
+          <NavList items={rest} pathname={pathname} grouped />
+        </details>
+      )}
+    </nav>
+  );
+}
+function NavList({ items, pathname, grouped = false }: { items: NavItem[]; pathname: string; grouped?: boolean }) {
+  return (
+    <div className="space-y-0.5">
       {items.map((item, n) => {
         const active = isAt(pathname, item.href);
         return (
           <Fragment key={item.href}>
-          {item.group && item.group !== items[n - 1]?.group && <p className="px-3 pb-1 pt-4 text-xs font-medium text-neutral-600">{item.group}</p>}
-          <Link
-            href={item.href}
-            aria-current={active ? "page" : undefined}
-            className={cx(
-              "group press flex items-center gap-3 rounded-2xl px-2 py-1.5 text-sm font-medium",
-              active ? "bg-neutral-900 text-white shadow-card" : "text-neutral-700 hover:bg-neutral-200/70",
-            )}
-          >
-            <IconTile name={item.href} group={item.group} className="h-7 w-7 transition-[scale] duration-300 group-hover:scale-110" />
-            {item.label}
-            <Pending />
-          </Link>
+            {grouped && item.group && item.group !== items[n - 1]?.group && <p className="px-3 pb-1 pt-4 text-xs font-medium text-neutral-600">{item.group}</p>}
+            <Link
+              href={item.href}
+              aria-current={active ? "page" : undefined}
+              className={cx("group/item press flex items-center gap-3 rounded-2xl px-2 py-1.5 text-sm font-medium", active ? "bg-neutral-900 text-white shadow-card" : "text-neutral-700 hover:bg-neutral-200/70")}
+            >
+              <IconTile name={item.href} group={item.group} className="h-7 w-7 transition-[scale] duration-300 group-hover/item:scale-110" />
+              {item.label}
+              <Pending />
+            </Link>
           </Fragment>
         );
       })}
-    </nav>
+    </div>
   );
 }
 

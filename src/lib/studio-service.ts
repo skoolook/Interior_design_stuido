@@ -500,7 +500,7 @@ export type TaskInput = { title: string; note: string | null; assigneeId: string
 
 export async function createTask(actor: Actor, input: TaskInput) {
   if (actor.role === "partner") fail("Your role can't do that");
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const [m] = await tx
       .select({ role: memberships.role })
       .from(memberships)
@@ -510,8 +510,9 @@ export async function createTask(actor: Actor, input: TaskInput) {
       const [lead] = await tx.select().from(leads).where(and(eq(leads.id, input.leadId), eq(leads.studioId, actor.studioId)));
       if (!lead || (lead.stage !== "won" && !can(actor.role, "view_all_leads") && !ownLead(actor, lead))) fail("Lead not found");
     }
-    await tx.insert(tasks).values({ ...input, studioId: actor.studioId, createdById: actor.userId });
+    const [made] = await tx.insert(tasks).values({ ...input, studioId: actor.studioId, createdById: actor.userId }).returning({ id: tasks.id });
     await notify(tx, actor.studioId, [input.assigneeId], actor.userId, { title: input.title, detail: `From ${actor.name}`, href: "/tasks" });
+    return made.id;
   });
 }
 

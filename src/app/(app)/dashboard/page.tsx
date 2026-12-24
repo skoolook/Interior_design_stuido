@@ -3,21 +3,42 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireStudio } from "@/lib/auth";
 import { dayOf } from "@/lib/day";
-import { OPEN_STAGES, SALES_DESK, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
+import { SALES_DESK, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
 import { plural, today } from "@/lib/procurement";
 import { workLog } from "@/lib/procurement-data";
+import type { Role } from "@/db/schema";
 import { can } from "@/lib/roles";
 import { board, sellers } from "@/lib/team-data";
 import { isDemo } from "@/lib/demo-account";
 import { greeting, hourNow, weekOf } from "@/lib/today";
 import { Material } from "@/components/material";
 import { WindowScene } from "@/components/window-scene";
+import { habitsOf } from "@/lib/habit-service";
+import { habitText } from "@/lib/habits";
+import { actorOf } from "@/lib/procurement-data";
+import { Ask } from "./ask";
 import { Doors } from "./doors";
+import { HabitCard } from "./habit-card";
+import { Rooms } from "./rooms";
+import { Street } from "./street";
 import { Alert, Card } from "@/components/ui";
 import { ScoreBadge } from "../leads/badges";
 import { RolePanels } from "./panels";
 import { Setup } from "./setup";
 import { Today } from "./today";
+
+const CHIPS: Partial<Record<Role, string[]>> = {
+  owner: ["What is late?", "Who hasn't paid?", "This month", "Order fruit every Monday"],
+  sales_manager: ["New leads", "What is late?", "This month", "Open quotations"],
+  salesperson: ["What's next?", "New leads", "This month", "Call my best client tomorrow"],
+  sales_coordinator: ["New leads", "Open quotations", "What is late?"],
+  designer: ["What's next?", "Jobs", "Order samples tomorrow"],
+  estimator: ["Open quotations", "What's next?"],
+  buyer: ["What is late?", "Jobs", "Check deliveries every Monday"],
+  project_manager: ["Jobs", "What is late?", "Site meeting every Sunday"],
+  surveyor: ["What's next?", "Jobs"],
+  accountant: ["Who hasn't paid?", "What's next?", "Send the VAT papers every month"],
+};
 
 export const metadata: Metadata = { title: "My day" };
 
@@ -28,7 +49,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const { denied } = await searchParams;
 
   const desk = SALES_DESK.includes(role);
-  const [day, people, moves] = await Promise.all([dayOf(ctx), can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [], board(ctx)]);
+  const [day, habits, people, moves] = await Promise.all([dayOf(ctx), habitsOf(actorOf(ctx)), can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [], board(ctx)]);
   const { settings, orders, quotes, jobs, collect, rows, open, tasks, later, now } = day;
   const days = weekOf(now);
 
@@ -39,13 +60,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const closed = rows.filter((r) => r.stage === "won" || r.stage === "lost");
   const winRate = closed.length ? Math.round((rows.filter((r) => r.stage === "won").length / closed.length) * 100) : null;
 
-  const pipeline = OPEN_STAGES.map((stage) => {
-    const inStage = open.filter((r) => r.stage === stage);
-    return { stage, count: inStage.length, value: inStage.reduce((sum, r) => sum + (r.budgetMaxAed ?? 0), 0) };
-  });
   const mine = await workLog(studio.id, user.id, days[0]);
   const doneOn = (day: string) => mine.filter((at) => today(at) === day).length;
-  const biggest = Math.max(1, ...pipeline.map((s) => s.value));
 
   return (
     <>
@@ -55,6 +71,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <p className="mt-4 max-w-sm text-pretty text-lg text-[var(--soft)]">{tasks.length ? <>{plural(tasks.length, "thing")} for you today. First: {tasks[0].title.charAt(0).toLowerCase() + tasks[0].title.slice(1)}.</> : "Nothing is waiting for you."}</p>
         {tasks[0] && <Link href="/focus" className="press mt-6 inline-flex rounded-full bg-[var(--ink)] px-6 py-3 text-sm font-medium text-[var(--wall)] hover:opacity-85">{tasks.length > 1 ? "Go through them one by one" : "Start with this"}</Link>}
       </WindowScene>
+      <Ask chips={CHIPS[role] ?? CHIPS.salesperson!} />
       {denied && (
         <div className="mb-6">
           <Alert kind="error">Your role doesn&apos;t have access to that page.</Alert>
@@ -62,10 +79,17 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       )}
 
       {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
-      <Doors role={role} />
+      {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
       <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
 
-      <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} jobs={jobs} orders={orders} people={people} collect={collect} today={now} />
+      {desk && open.length > 0 && <Street deals={open} />}
+      {role !== "salesperson" && role !== "sales_coordinator" && role !== "accountant" && role !== "estimator" && <Rooms jobs={jobs} />}
+
+      <details className="group mb-8">
+        <summary className="press mx-auto flex w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-black/10 bg-white px-6 py-3 font-medium shadow-card [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">Show everything</span><span className="hidden group-open:inline">Show less</span></summary>
+        <div className="mt-8">
+      <Doors role={role} />
+      <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} orders={orders} people={people} collect={collect} today={now} />
 
       {desk && cashCows.length > 0 && (
         <section className="mb-8">
@@ -97,22 +121,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <Stat label="Win rate" value={winRate == null ? "—" : `${winRate}%`} hint={plural(closed.length, "closed lead")} />
       </div>}
 
-      {desk && open.length > 0 && (
-        <Card className="mb-8">
-          <h2 className="text-lg font-semibold tracking-tight">Pipeline</h2>
-          <ul className="mt-5 space-y-4">
-            {pipeline.map((s) => (
-              <li key={s.stage} className="grid grid-cols-[6.5rem_1fr_auto] items-center gap-4 text-sm">
-                <span>{STAGE_LABEL[s.stage]} <span className="text-neutral-500">{s.count}</span></span>
-                <span className="h-2 rounded-full bg-neutral-100">
-                  <span className="grow-x block h-2 rounded-full bg-neutral-900" style={{ width: `${(s.value / biggest) * 100}%` }} />
-                </span>
-                <span className="w-28 text-right tabular-nums text-neutral-600">{s.value ? aed(s.value) : "—"}</span>
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
+        </div>
+      </details>
     </>
   );
 }

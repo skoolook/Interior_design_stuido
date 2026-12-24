@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { and, asc, eq, ne } from "drizzle-orm";
 import { db } from "@/db";
@@ -32,7 +33,7 @@ export default async function TasksPage() {
   const late = [...mine, ...others].filter((t) => t.dueOn && t.dueOn < now);
   return (
     <>
-      <PageHeader title="Tasks" description="Who does what, and by when. Everyone is told the moment a task is theirs." />
+      <PageHeader title="Tasks" description="Who does what, and by when. Everyone is told the moment a task is theirs." actions={<Link href="/tasks/helpers" className="press rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-50">Done for you</Link>} />
       <div className="mb-6 grid grid-cols-3 gap-3 sm:gap-4">
         <Stat label="For me" value={String(mine.length)} hint={`${mine.filter((t) => t.dueOn === now).length} due today`} />
         <Stat label="With others" value={String(others.length)} />

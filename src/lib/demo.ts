@@ -35,8 +35,7 @@ import {
   users,
   type LeadStage,
   type ProjectType,
-  type Role,
-} from "@/db/schema";
+  type Role, tasks } from "@/db/schema";
 import { scoreLead, type Channel } from "./leads";
 import { addDays, today, type ImportedItem } from "./procurement";
 import { saveAlly, saveProgramme } from "./ally-service";
@@ -302,6 +301,9 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
     said(p.designer, "Garden Majlis", "note", "First layout is ready for the 3D room.", 0.5),
   ]);
   await flow.createTask(p.owner, { title: "Compare two suppliers for the office chairs", note: null, assigneeId: p.buyer.userId, leadId: jobs.office, dueOn: addDays(D, 1), kind: "task" });
+  // Written by hand every week: the kind of thing the app offers to take over.
+  for (const [who, title] of [[p.owner, "Look through the week's numbers"], [p.sales, "Refill the sample boxes"], [p.designer, "Put new samples on the shelf"]] as const)
+    await db.insert(tasks).values([22, 15, 8].map((d) => ({ studioId, title, assigneeId: who.userId, createdById: who.userId, dueOn: addDays(D, -d), doneAt: new Date(Date.now() - d * 86_400_000), createdAt: new Date(Date.now() - d * 86_400_000 - 3_600_000) })));
   await auto.sweep(studioId);
 }
 

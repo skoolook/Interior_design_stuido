@@ -1811,6 +1811,12 @@ export const ownRules = pgTable(
     trigger: jsonb("trigger").$type<Trigger>().notNull(),
     only: jsonb("only").$type<Only>().notNull(),
     steps: jsonb("steps").$type<OwnStep[]>().notNull(),
+    /** Learned from one person's habit: it works for them alone. Null is for the whole studio. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    /** The habit it came from, so that it isn't offered again. */
+    habit: text("habit"),
+    /** How often in a row its task wasn't needed. After the second it switches itself off. */
+    misses: integer("misses").notNull().default(0),
     on: boolean("is_on").notNull().default(true),
     createdAt: createdAt(),
   },
@@ -1828,3 +1834,23 @@ export const ownRuns = pgTable(
   },
   (t) => [primaryKey({ columns: [t.ruleId, t.leadId, t.occasion] }), index("own_runs_lead").on(t.leadId), index("own_runs_studio").on(t.studioId, t.at)],
 );
+
+/** A task that comes back every day, week or month, for one person. */
+export const repeats = pgTable(
+  "repeats",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    every: text("every").$type<"day" | "week" | "month">().notNull(),
+    nextOn: day("next_on").notNull(),
+    habit: text("habit"),
+    misses: integer("misses").notNull().default(0),
+    on: boolean("is_on").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("repeats_due").on(t.studioId, t.nextOn)],
+);
+/** Habits someone doesn't want taken over. */
+export const habitsOff = pgTable("habits_off", { studioId: studioRef(), userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }), key: text("key").notNull(), createdAt: createdAt() }, (t) => [primaryKey({ columns: [t.studioId, t.userId, t.key] })]);

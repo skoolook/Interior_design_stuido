@@ -1,5 +1,5 @@
 import "server-only";
-import { and, desc, eq, inArray, isNull, like } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, approvals, clients, leads, tasks } from "@/db/schema";
 import type { StudioContext } from "./auth";
@@ -52,6 +52,8 @@ export async function focusOf(ctx: StudioContext) {
   const ids = [...new Set(list.map((t) => t.leadId).filter((x): x is string => !!x))].filter((id) => rows.some((r) => r.id === id));
   // Nobody should have to open the lead to remember where they left it.
   const last = ids.length ? await db.selectDistinctOn([activities.leadId], { leadId: activities.leadId, body: activities.body, at: activities.createdAt }).from(activities).where(and(inArray(activities.leadId, ids), inArray(activities.type, ["note", "call", "whatsapp", "email", "meeting", "site_visit"]))).orderBy(activities.leadId, desc(activities.createdAt)) : [];
+  const taskIds = list.map((t) => t.taskId).filter((x): x is string => !!x);
+  const made = new Set(taskIds.length ? (await db.select({ id: tasks.id }).from(tasks).where(and(inArray(tasks.id, taskIds), or(like(tasks.autoKey, "own:%"), like(tasks.autoKey, "repeat:%"))))).map((t) => t.id) : []);
   return list.map((t) => {
     const lead = rows.find((r) => r.id === t.leadId);
     const l = last.find((x) => x.leadId === t.leadId);
@@ -59,15 +61,22 @@ export async function focusOf(ctx: StudioContext) {
       ...t,
       last: l ? { body: l.body.slice(0, 240), on: dayText(today(l.at)) } : null,
       // Talking to a client is only logged on leads this person may change.
+      /** Made by an automation or a habit, so it can be turned down. */
+      made: made.has(t.taskId ?? ""),
       talk: !!t.talk && !!lead && canEditLead(ctx.role, ctx.user.id, lead),
     };
   });
 }
 
 /** A call is over: what was said, and when to call again. */
-export async function afterCall(ctx: StudioContext, input: { leadId: string; taskId: string | null; talked: boolean; note: string | null; again: number | null }) {
+export async function afterCall(ctx: StudioContext, input: { leadId: string; taskId: string | null; talked: boolean; note: string | null; again: number | null; /** Just a note: nobody was called. */ only?: "note" }) {
   const lead = await getLeadForUser(ctx, input.leadId);
   if (!lead || !canEditLead(ctx.role, ctx.user.id, lead)) fail("You can't update this lead");
+  if (input.only) {
+    await db.insert(activities).values({ studioId: ctx.studio.id, leadId: lead.id, userId: ctx.user.id, type: "note", body: input.note! });
+    await db.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, lead.id));
+    return;
+  }
   const [client] = await db.select({ name: clients.name }).from(clients).where(eq(clients.id, lead.clientId));
   await db.transaction(async (tx) => {
     await tx.insert(activities).values({ studioId: ctx.studio.id, leadId: lead.id, userId: ctx.user.id, type: "call", body: input.note || (input.talked ? "We talked" : "No answer") });

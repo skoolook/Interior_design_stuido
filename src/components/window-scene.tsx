@@ -45,7 +45,7 @@ export function WindowScene({ hour, children }: { hour: number; children: React.
         <path d="M874 226v110M854 338h40" stroke="#2a2522" strokeWidth="4" strokeLinecap="round" /><path d="M850 228l10-34h28l10 34z" fill={night ? "#ffdfa6" : "#f1e6d4"} />
         <g><path d="M1040 340l-6-34h44l-6 34z" fill={night ? "#77706a" : "#efe9e0"} />{[[-34, -52], [-18, -74], [0, -86], [18, -74], [34, -52]].map(([x, y]) => <path key={x} d={`M1056 306q${x * 0.2} ${y * 0.7} ${x} ${y}q${x > 0 ? -2 : 6} ${-y * 0.5} ${-x} ${-y}z`} fill={night ? "#40563a" : "#6f8668"} />)}</g>
       </svg>
-      <div className="relative p-6 sm:min-h-72 sm:w-[56%] sm:p-10" style={{ ["--soft" as string]: h.soft, ["--ink" as string]: h.ink, ["--wall" as string]: h.wall }}>{children}</div>
+      <div className="relative p-6 pb-24 sm:min-h-72 sm:w-[56%] sm:p-10 sm:pb-28" style={{ ["--soft" as string]: h.soft, ["--ink" as string]: h.ink, ["--wall" as string]: h.wall }}>{children}</div>
     </div>
   );
 }

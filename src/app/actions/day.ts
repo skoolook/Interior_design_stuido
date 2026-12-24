@@ -4,6 +4,9 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { leadChannelEnum, leadStageEnum, projectTypeEnum } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
+import type { Intent } from "@/lib/ask";
+import { answer, carryOut, type Reply } from "@/lib/ask-service";
+import * as habits from "@/lib/habit-service";
 import { afterCall, putOff } from "@/lib/day";
 import { sameClient } from "@/lib/lead-data";
 import { SALES_DESK, STAGE_LABEL } from "@/lib/leads";
@@ -19,6 +22,7 @@ import { db } from "@/db";
 import { memberships, users } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import type { FormState } from "./auth";
+import { changeStage } from "./leads";
 
 /** Actions for the focus view, quick notes and the studio's own automations. The services check who may do what. */
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
@@ -76,6 +80,62 @@ export async function knownClient(phone: string, email: string): Promise<{ title
     const sees = can(ctx.role, "view_all_leads") || r.ownerId === ctx.user.id;
     return { title: sees ? r.title : "Someone your studio already talks to", stage: STAGE_LABEL[r.stage], by: r.ownerId === ctx.user.id ? null : (people.find((p) => p.id === r.ownerId)?.name ?? null), href: sees ? `/leads/${r.id}` : null };
   });
+}
+
+// The box on the first page ------------------------------------------------------------
+
+const short = z.string().trim().min(1).max(2000);
+const lead = z.object({ leadId: id, name: z.string().max(400) });
+const planShape = z.discriminatedUnion("do", [
+  z.object({ do: z.literal("task"), title: short.max(200), dueOn: z.iso.date(), lead: lead.nullable(), to: z.object({ id, name: z.string().max(200) }).nullable(), call: z.boolean() }),
+  z.object({ do: z.literal("repeat"), title: short.max(200), every: z.enum(["day", "week", "month"]), from: z.iso.date() }),
+  z.object({ do: z.literal("said"), lead, talked: z.boolean(), note: short.nullable(), again: later.nullable() }),
+  z.object({ do: z.literal("note"), lead, note: short }),
+  z.object({ do: z.literal("move"), lead, from: z.enum(leadStageEnum.enumValues), stage: z.enum(leadStageEnum.enumValues) }),
+]);
+export async function ask(text: string, chosen?: string): Promise<Reply> {
+  try {
+    return await answer(await requireStudio(), String(text).slice(0, 4000), chosen ? id.parse(chosen) : undefined);
+  } catch (e) {
+    if (e instanceof ProcurementError) return { say: e.message };
+    throw e;
+  }
+}
+export type Did = { ok?: string; error?: string; undo?: { task?: string; plan?: Intent } };
+export async function doPlan(plan: Intent): Promise<Did> {
+  const ctx = await requireStudio();
+  const p = planShape.safeParse(plan);
+  if (!p.success) return { error: "Something went wrong. Type it again." };
+  const d = p.data;
+  if (d.do === "move") {
+    const fd = new FormData();
+    fd.set("leadId", d.lead.leadId);
+    fd.set("stage", d.stage);
+    const r = await changeStage(undefined, fd);
+    return r?.error ? { error: r.error } : { ok: `${d.lead.name} is now in ${STAGE_LABEL[d.stage]}.`, undo: { plan: { ...d, from: d.stage, stage: d.from } } };
+  }
+  let out: { ok: string; taskId?: string } | undefined;
+  const r = await save("ok", async () => { out = await carryOut(ctx, d); });
+  return r?.error ? { error: r.error } : { ok: out!.ok, undo: out!.taskId ? { task: out!.taskId } : undefined };
+}
+export async function undoTask(taskId: string): Promise<{ error?: string }> {
+  const r = await save("ok", (actor) => habits.takeBack(actor, id.parse(taskId)));
+  return { error: r?.error };
+}
+
+// Habits ------------------------------------------------------------------------------
+
+export async function habitAction(_: FormState, fd: FormData): Promise<FormState> {
+  const yes = fd.get("intent") === "yes";
+  const key = z.string().min(1).max(400).parse(fd.get("key"));
+  return save(yes ? "Done. From now on it is on your list by itself." : "Fine, I won't ask again.", (actor) => (yes ? habits.takeOver(actor, key) : habits.leaveHabit(actor, key)));
+}
+export async function helperAction(_: FormState, fd: FormData): Promise<FormState> {
+  const to = z.enum(["on", "off", "delete"]).parse(fd.get("intent"));
+  return save(to === "delete" ? "Deleted" : to === "on" ? "On" : "Off", (actor) => habits.switchHelper(actor, z.enum(["rule", "repeat"]).parse(fd.get("kind")), id.parse(fd.get("id")), to));
+}
+export async function turnDown(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Taken off your list", (actor) => habits.notNeeded(actor, id.parse(fd.get("taskId"))));
 }
 
 // Own automations ---------------------------------------------------------------------

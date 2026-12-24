@@ -5,6 +5,7 @@ import { requireStudio } from "@/lib/auth";
 import { dayText, today } from "@/lib/procurement";
 import { listJobs } from "@/lib/studio-data";
 import { Material } from "@/components/material";
+import { RoomProgress } from "@/components/room-progress";
 import { Card, PageHeader } from "@/components/ui";
 import { Empty, Stat } from "../procurement/parts";
 import { HealthTag, ProgressBar } from "./parts";
@@ -32,7 +33,7 @@ export default async function ProjectsPage() {
         {jobs.map((j) => (
           <li key={j.id}>
             <Link href={`/projects/${j.id}`} className="lift block h-full overflow-hidden rounded-3xl border border-black/5 bg-white shadow-card">
-              <Material id={j.id} className="h-28" />
+              {j.health || j.over ? <RoomProgress id={j.id} progress={j.over ? 100 : j.health!.progress} className="h-40" /> : <Material id={j.id} className="h-40" />}
               <span className="block p-5">
                 <span className="flex items-start justify-between gap-3">
                   <span className="text-lg font-semibold tracking-tight">{j.title}</span>

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { readNotifications } from "@/app/actions/studio";
 import { timeAgo } from "@/lib/leads";
@@ -17,6 +17,8 @@ const EVERY = 10_000;
  */
 export function Live() {
   const router = useRouter();
+  // One thing at a time: there, news waits in the bell.
+  const quiet = usePathname() === "/focus";
   const [data, setData] = useState<Pulse | null>(null);
   const [toasts, setToasts] = useState<Pulse["items"]>([]);
   const panel = useRef<HTMLDivElement>(null);
@@ -111,7 +113,7 @@ export function Live() {
         </ul>
       </div>
       <div aria-live="polite" className="pointer-events-none fixed inset-x-3 top-14 z-30 flex flex-col items-end gap-2 md:right-6 md:top-[4.5rem]">
-        {toasts.map((t) => (
+        {!quiet && toasts.map((t) => (
           <Link
             key={t.id}
             href={t.href}

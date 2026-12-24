@@ -6,15 +6,14 @@ import { SELLING_ROLES } from "@/lib/leads";
 import { addDays, dayText, moneyShort, plural } from "@/lib/procurement";
 import type { OrderRow } from "@/lib/procurement-data";
 import { QUOTE_STATUS_LABEL } from "@/lib/quotes";
-import type { JobRow, QuoteRow } from "@/lib/studio-data";
+import type { QuoteRow } from "@/lib/studio-data";
 import type { BoardRow, Seller } from "@/lib/team-data";
 import { Card, cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
 import { Empty, Section, linkClass } from "../procurement/parts";
-import { HealthTag, ProgressBar } from "../projects/parts";
 import { TargetBar } from "../team/target";
 
-type Props = { role: Role; userId: string; moves: BoardRow[]; quotes: QuoteRow[]; jobs: JobRow[]; orders: OrderRow[]; people: Seller[]; collect: Awaited<ReturnType<typeof toCollect>> | null; today: string };
+type Props = { role: Role; userId: string; moves: BoardRow[]; quotes: QuoteRow[]; orders: OrderRow[]; people: Seller[]; collect: Awaited<ReturnType<typeof toCollect>> | null; today: string };
 const more = (href: string, label: string) => <Link className={`${linkClass} text-sm`} href={href}>{label}</Link>;
 const row = "flex items-center justify-between gap-4 px-5 py-3.5 transition-colors hover:bg-neutral-50";
 
@@ -35,7 +34,7 @@ function Rows({ items, empty }: { items: { key: string; href: string; title: str
 }
 
 /** What each role looks at after their list: the part of the studio they carry. */
-export function RolePanels({ role, userId, moves, quotes, jobs, orders, people, collect, today }: Props) {
+export function RolePanels({ role, userId, moves, quotes, orders, people, collect, today }: Props) {
   const manager = role === "owner" || role === "sales_manager";
   const me = people.find((p) => p.id === userId);
   const now = new Date();
@@ -45,7 +44,6 @@ export function RolePanels({ role, userId, moves, quotes, jobs, orders, people, 
       .map((r) => ({ key: r.id, href: r.href, title: r.title, detail: [r.move.what, r.move.who].filter(Boolean).join(" · "), tag: plural(daysHeld(r.move, now), "day"), hot: isStuck(r.move, now) }));
   const at = (desk: Desk) => moves.filter((r) => r.move.desk === desk);
   const stuck = moves.filter((r) => isStuck(r.move, now));
-  const live = jobs.filter((j) => j.health?.state !== "done");
   const toPrice = quotes.filter((q) => (q.status === "requested" || q.status === "pricing") && (!q.estimatorId || q.estimatorId === userId));
   const coming = orders.filter((o) => (o.status === "sent" || o.status === "approved") && o.delivery !== "full").sort((a, b) => (a.due ?? "9999").localeCompare(b.due ?? "9999"));
 
@@ -102,21 +100,6 @@ export function RolePanels({ role, userId, moves, quotes, jobs, orders, people, 
       {role === "buyer" && (
         <Section title="On its way" aside={more("/procurement/orders", "All orders")}>
           <Rows empty="No open orders." items={coming.map((o) => ({ key: o.id, href: `/procurement/orders/${o.id}`, title: `${o.number}, ${o.supplier}`, detail: o.job ?? "", tag: o.due ? `Due ${dayText(o.due)}` : "No date", hot: !!o.due && o.due < today }))} />
-        </Section>
-      )}
-
-      {["project_manager", "surveyor", "designer", "buyer"].includes(role) && live.length > 0 && (
-        <Section title="Jobs on site" aside={more("/projects", "All projects")}>
-          <ul className="divide-y divide-neutral-100 text-sm">
-            {live.slice(0, 6).map((j) => (
-              <li key={j.id}>
-                <Link href={`/projects/${j.id}`} className="block px-5 py-4 transition-colors hover:bg-neutral-50">
-                  <span className="mb-2 flex items-center justify-between gap-4"><span className="min-w-0 truncate font-medium">{j.title}</span><HealthTag health={j.health} /></span>
-                  {j.health && <ProgressBar health={j.health} />}
-                </Link>
-              </li>
-            ))}
-          </ul>
         </Section>
       )}
 

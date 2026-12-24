@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { finishTask, logCall, putTaskOff } from "@/app/actions/day";
+import { finishTask, logCall, putTaskOff, turnDown } from "@/app/actions/day";
 import type { FormState } from "@/app/actions/auth";
 import type { FocusCard } from "@/lib/day";
 import type { Task } from "@/lib/today";
@@ -137,6 +137,7 @@ export function Focus({ cards: first }: { cards: Card[] }) {
                 )}
                 <div className="flex flex-wrap items-center gap-x-1 gap-y-2 border-t border-neutral-200 pt-4 text-sm">
                   {card.taskId && <><Button variant="ghost" className="px-3" disabled={pending} onClick={() => send(putTaskOff, { taskId: card.taskId!, days: "1" }, false)}>Move to tomorrow</Button><Button variant="ghost" className="px-3" disabled={pending} onClick={() => send(putTaskOff, { taskId: card.taskId!, days: "7" }, false)}>Next week</Button></>}
+                  {card.made && card.taskId && <Button variant="ghost" className="px-3" disabled={pending} onClick={() => send(turnDown, { taskId: card.taskId! }, false)}>Not needed</Button>}
                   {card.talk && card.href !== "/tasks" && <Link href={card.href} className="rounded-full px-3 py-2 font-medium text-neutral-600 hover:bg-neutral-100">{card.leadId && card.href.startsWith("/leads") ? "Open the lead" : KIND[card.kind][2]}</Link>}
                   <Button variant="ghost" className="ml-auto px-3" onClick={() => go(at + 1)}>Skip for now</Button>
                 </div>

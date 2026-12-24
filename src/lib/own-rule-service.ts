@@ -22,6 +22,11 @@ const PER_LOOK = 25;
 
 async function run(tx: Tx, rule: Row, lead: Lead, occasion: string): Promise<string | null> {
   if (!fits(rule.only, lead)) return lead.ownerId;
+  if (rule.userId) {
+    // Someone's own habit stays with them: not on a colleague's lead, and not after they have left.
+    const [m] = await tx.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, lead.studioId), eq(memberships.userId, rule.userId)));
+    if (!m || (SELLING_ROLES.includes(m.role) && lead.ownerId !== rule.userId)) return lead.ownerId;
+  }
   const { studioId } = lead;
   const first = await tx.insert(ownRuns).values({ studioId, ruleId: rule.id, leadId: lead.id, occasion }).onConflictDoNothing().returning({ id: ownRuns.ruleId });
   if (!first.length) return lead.ownerId;
@@ -49,7 +54,7 @@ async function run(tx: Tx, rule: Row, lead: Lead, occasion: string): Promise<str
       const role = roleOf(to)!;
       const href = SALES_DESK.includes(role) && (role !== "salesperson" || to === ownerId) ? `/leads/${lead.id}` : lead.stage === "won" ? `/projects/${lead.id}` : "/dashboard";
       await notify(tx, studioId, [to], null, { title, detail: rule.name, href });
-    } else await make(tx, studioId, { key: `own:${rule.id}:${lead.id}:${occasion}:${s.n}`, to, title, note: rule.name, due: addDays(today(), s.days), leadId: lead.id, call: s.do === "call" });
+    } else await make(tx, studioId, { key: `own:${rule.id}:${lead.id}:${occasion}:${s.n}`, to, title, note: rule.userId ? "Put here for you, because you always do this" : rule.name, due: addDays(today(), s.days), leadId: lead.id, call: s.do === "call" });
   }
   return ownerId;
 }
@@ -102,22 +107,22 @@ export async function saveOwnRule(actor: Actor, id: string | null, input: OwnRul
   await db.transaction(async (tx) => {
     await checked(tx, actor, input);
     if (id) {
-      const done = await tx.update(ownRules).set(input).where(and(eq(ownRules.id, id), eq(ownRules.studioId, actor.studioId))).returning({ id: ownRules.id });
+      const done = await tx.update(ownRules).set(input).where(and(eq(ownRules.id, id), eq(ownRules.studioId, actor.studioId), isNull(ownRules.userId))).returning({ id: ownRules.id });
       if (!done.length) fail("This automation is gone. Make it again.");
       return;
     }
-    const [{ n }] = await tx.select({ n: count() }).from(ownRules).where(eq(ownRules.studioId, actor.studioId));
+    const [{ n }] = await tx.select({ n: count() }).from(ownRules).where(and(eq(ownRules.studioId, actor.studioId), isNull(ownRules.userId)));
     if (n >= MAX_RULES) fail(`You have ${MAX_RULES} automations of your own. Delete one first.`);
     await tx.insert(ownRules).values({ ...input, studioId: actor.studioId });
   });
 }
 export async function switchOwnRule(actor: Actor, id: string, on: boolean) {
   need(actor, "manage_team");
-  await db.update(ownRules).set({ on }).where(and(eq(ownRules.id, id), eq(ownRules.studioId, actor.studioId)));
+  await db.update(ownRules).set({ on, misses: 0 }).where(and(eq(ownRules.id, id), eq(ownRules.studioId, actor.studioId), isNull(ownRules.userId)));
 }
 export async function deleteOwnRule(actor: Actor, id: string) {
   need(actor, "manage_team");
-  await db.delete(ownRules).where(and(eq(ownRules.id, id), eq(ownRules.studioId, actor.studioId)));
+  await db.delete(ownRules).where(and(eq(ownRules.id, id), eq(ownRules.studioId, actor.studioId), isNull(ownRules.userId)));
 }
 
 /** What a rule would do with the leads as they are now. Changes nothing. */
@@ -134,10 +139,10 @@ export async function tryOwnRule(actor: Actor, input: OwnRule) {
 
 export async function listOwnRules(studioId: string) {
   const [rules, people, runs, recent] = await Promise.all([
-    db.select().from(ownRules).where(eq(ownRules.studioId, studioId)).orderBy(asc(ownRules.createdAt)),
+    db.select().from(ownRules).where(and(eq(ownRules.studioId, studioId), isNull(ownRules.userId))).orderBy(asc(ownRules.createdAt)),
     db.select({ id: users.id, name: users.name, role: memberships.role }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(eq(memberships.studioId, studioId)).orderBy(asc(users.name)),
     db.select({ ruleId: ownRuns.ruleId, n: count(), last: max(ownRuns.at) }).from(ownRuns).where(and(eq(ownRuns.studioId, studioId), gt(ownRuns.at, new Date(Date.now() - 30 * 86_400_000)))).groupBy(ownRuns.ruleId),
-    db.select({ ruleId: ownRuns.ruleId, name: ownRules.name, leadId: leads.id, title: leads.title, at: ownRuns.at }).from(ownRuns).innerJoin(ownRules, eq(ownRules.id, ownRuns.ruleId)).innerJoin(leads, eq(leads.id, ownRuns.leadId)).where(eq(ownRuns.studioId, studioId)).orderBy(desc(ownRuns.at)).limit(8),
+    db.select({ ruleId: ownRuns.ruleId, name: ownRules.name, leadId: leads.id, title: leads.title, at: ownRuns.at }).from(ownRuns).innerJoin(ownRules, eq(ownRules.id, ownRuns.ruleId)).innerJoin(leads, eq(leads.id, ownRuns.leadId)).where(and(eq(ownRuns.studioId, studioId), isNull(ownRules.userId))).orderBy(desc(ownRuns.at)).limit(8),
   ]);
   const team = people.filter((p) => p.role !== "partner");
   return { people: team, recent, rules: rules.map((r) => ({ ...r, text: sentence(r, team), runs: runs.find((x) => x.ruleId === r.id)?.n ?? 0, last: runs.find((x) => x.ruleId === r.id)?.last ?? null })) };
