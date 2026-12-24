@@ -554,6 +554,25 @@ export const rfqQuoteLines = pgTable(
   (t) => [primaryKey({ columns: [t.quoteId, t.rfqItemId] }), check("rfq_quote_lines_rate", sql`${t.rateFils} > 0`)],
 );
 
+/** A better price the studio asked for, one line of one quote at a time. */
+export const rfqAsks = pgTable(
+  "rfq_asks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    quoteId: uuid("quote_id").notNull().references(() => rfqQuotes.id, { onDelete: "cascade" }),
+    rfqItemId: uuid("rfq_item_id").notNull().references(() => rfqItems.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    /** Their price when it was asked, the one asked for, and what they answered. */
+    rateFils: fils("rate_fils").notNull(),
+    targetFils: fils("target_fils").notNull(),
+    answerFils: fils("answer_fils"),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    askedById: uuid("asked_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("rfq_asks_round").on(t.quoteId, t.rfqItemId, t.round), check("rfq_asks_target", sql`${t.targetFils} > 0 and ${t.targetFils} < ${t.rateFils}`)],
+);
+
 export const purchaseOrders = pgTable(
   "purchase_orders",
   {

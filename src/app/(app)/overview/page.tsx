@@ -8,6 +8,7 @@ import { forecastJobs, getOverview, procurementContext } from "@/lib/procurement
 import { auditBills } from "@/lib/procurement-service";
 import { ROLE_LABELS } from "@/lib/roles";
 import { feed, listJobs, listQuotes, stockSummary, workload } from "@/lib/studio-data";
+import { buyingWins } from "@/lib/bargain-service";
 import { cashWeeks } from "@/lib/cash";
 import { toCollect } from "@/lib/client-money";
 import { weekOf } from "@/lib/today";
@@ -23,7 +24,7 @@ export default async function OverviewPage() {
   const { ctx, studioId } = await procurementContext("approve_spend");
   const now = today();
   const monday = weekOf(now)[0];
-  const [buying, quotes, jobs, people, events, bills, stock, collect] = await Promise.all([
+  const [buying, quotes, jobs, people, events, bills, stock, collect, wins] = await Promise.all([
     getOverview(studioId),
     listQuotes(ctx),
     listJobs(ctx),
@@ -32,6 +33,7 @@ export default async function OverviewPage() {
     auditBills(db, studioId),
     stockSummary(studioId),
     toCollect(studioId),
+    buyingWins(studioId),
   ]);
   const forecast = forecastJobs(buying, ctx.studio.minMarginPct);
   const contract = forecast.reduce((s, j) => s + j.contractFils, 0);
@@ -60,6 +62,7 @@ export default async function OverviewPage() {
             <p className="text-neutral-300">Profit your jobs are heading for</p>
             <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-6xl">{moneyShort(profit)}</p>
             <p className="mt-2 text-neutral-300">{contract ? `${Math.round((profit / contract) * 1000) / 10}% of ${moneyShort(contract)} in contracts` : "No jobs yet"}</p>
+            {wins.askedFils > 0 && <p className="mt-1 text-neutral-300">{moneyShort(wins.askedFils)} of it came from asking suppliers for better prices.</p>}
           </div>
           <ul className="flex flex-wrap gap-2 text-sm font-medium [&_a]:block [&_a]:rounded-full [&_a]:bg-white [&_a]:px-4 [&_a]:py-2 [&_a]:text-neutral-900">
             {thin.length > 0 && <li><Link href="/procurement/profit">{thin.length} below your minimum margin</Link></li>}

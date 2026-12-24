@@ -10,6 +10,7 @@ import { MAX_FILE_BYTES, cleanFileName } from "@/lib/files";
 import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQuote } from "@/lib/form-values";
 import { parseSchedule, type ImportedItem } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
+import * as bargain from "@/lib/bargain-service";
 import * as svc from "@/lib/procurement-service";
 import * as link from "@/lib/supplier-link";
 import type { FormState } from "./auth";
@@ -180,6 +181,17 @@ export async function enterQuote(_: FormState, fd: FormData): Promise<FormState>
   const r = await run((actor) => svc.enterQuote(actor, id.parse(fd.get("id")), readQuote(fd)));
   if ("error" in r) return r;
   redirect(`/procurement/rfqs/${r.value}`);
+}
+
+export async function askSuppliers(_: FormState, fd: FormData): Promise<FormState> {
+  const r = await run((actor) => {
+    const wanted = fd.getAll("line").map((v) => {
+      const [quoteId, itemId] = String(v).split(":");
+      return { quoteId: id.parse(quoteId), itemId: id.parse(itemId), targetFils: formAmount("The price").parse(fd.get(`want:${v}`)) ?? 0 };
+    });
+    return bargain.askSuppliers(actor, id.parse(fd.get("id")), wanted);
+  });
+  return "error" in r ? r : { ok: "Asked. They see it on their link: send it to them below." };
 }
 
 export async function awardRfq(_: FormState, fd: FormData): Promise<FormState> {

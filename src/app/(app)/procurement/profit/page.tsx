@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
+import { buyingWins } from "@/lib/bargain-service";
 import { money, moneyShort, qtyText } from "@/lib/procurement";
 import { buyingSavings, forecastJobs, getOverview, getPriceAlerts, procurementContext } from "@/lib/procurement-data";
 import { combineItems } from "@/lib/profit";
@@ -12,10 +13,11 @@ export const metadata: Metadata = { title: "Profit" };
 export default async function ProfitPage() {
   const { ctx, studioId } = await procurementContext("approve_spend");
   const minimum = ctx.studio.minMarginPct;
-  const [overview, saved, alerts] = await Promise.all([
+  const [overview, saved, alerts, wins] = await Promise.all([
     getOverview(studioId),
     buyingSavings(studioId),
     getPriceAlerts(studioId),
+    buyingWins(studioId),
   ]);
   const { projects, items } = overview;
   const jobs = forecastJobs(overview, minimum).map((j) => ({ ...j, savedFils: saved.get(j.leadId) ?? 0 }));
@@ -38,6 +40,24 @@ export default async function ProfitPage() {
         <Stat label={bought >= 0 ? "Saved against budget rates" : "Paid above budget rates"} value={moneyShort(Math.abs(bought))} hint="On open and approved orders" alert={bought < 0} />
         <Stat label="Could still save" value={moneyShort(canSave)} hint="Orders not approved yet, at rates you've paid before" />
       </div>
+      <Section title="Saved by asking" aside={<Link className={`${linkClass} text-sm`} href="/procurement">Quote requests</Link>}>
+        <div className="grid gap-8 p-5 sm:grid-cols-[1fr_1.2fr] sm:items-end sm:p-6">
+          <div>
+            <p className="text-4xl font-semibold tracking-[-0.03em] tabular-nums sm:text-5xl">{moneyShort(wins.askedFils)}</p>
+            <p className="mt-2 text-sm text-neutral-600">{wins.askedFils ? "Suppliers lowered their quotes by this much on orders you placed. All of it is extra profit." : "Ask suppliers for a better price on a quote request. What you save shows up here."}</p>
+            {wins.lastFils !== 0 && <p className="mt-2 text-sm text-neutral-600">Compared with what you paid the time before: {moneyShort(Math.abs(wins.lastFils))} {wins.lastFils > 0 ? "less" : "more"}.</p>}
+          </div>
+          <ol className="grid grid-cols-6 gap-2 text-center text-xs" aria-label="Saved by asking, last six months">
+            {wins.months.map((m) => (
+              <li key={m.month}>
+                <span className="block h-4 font-medium tabular-nums">{m.fils ? moneyShort(m.fils).replace("AED ", "") : ""}</span>
+                <span className="mt-1 flex h-24 items-end justify-center"><span className={`tower block w-full max-w-10 rounded-t-[4px] ${m.fils ? "bg-[var(--cash-in)]" : "bg-neutral-200"}`} style={{ height: `${Math.max(3, (m.fils / Math.max(1, ...wins.months.map((x) => x.fils))) * 100)}%` }} /></span>
+                <span className="mt-2 block text-neutral-600">{new Date(`${m.month}-15T00:00:00Z`).toLocaleDateString("en-GB", { month: "short", timeZone: "UTC" })}</span>
+              </li>
+            ))}
+          </ol>
+        </div>
+      </Section>
       {noCosts > 0 && (
         <p className="mb-6 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
           {noCosts === 1 ? "1 job has" : `${noCosts} jobs have`} no labour or other costs entered, so the profit shown is too high. Add them under &ldquo;Site and budget details&rdquo; on the job.

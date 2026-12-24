@@ -57,6 +57,7 @@ import type { Crew, CrewKey } from "./site";
 import { addContacts, logCall, saveCampaign, saveTargets, shareOut } from "./contact-service";
 import type { ContactInput } from "./contacts";
 import { clientWrites } from "./negotiation-service";
+import { answerAsks, askSuppliers } from "./bargain-service";
 import { makeOptions, shareOptions } from "./options-service";
 import type { Segment } from "./segments";
 import { saveAnswers, saveSurveyRoom } from "./survey-service";
@@ -205,12 +206,20 @@ async function seed(ownerId: string) {
     };
     // Awarded: tiles and marble. The tile order goes all the way to an invoice.
     const tileItem = await idOf(villa, "Porcelain tile 60x60"), marbleItem = await idOf(villa, "Marble slab");
-    const first = await request("Tiles and marble", [tileItem, marbleItem], [[tiles, [88, 870]], [stone, [97, 810]], [suppliers["Sample Joinery"], [102, 905]]]);
+    const first = await request("Tiles and marble", [tileItem, marbleItem], [[tiles, [94, 870]], [stone, [97, 860]], [suppliers["Sample Joinery"], [102, 905]]]);
     const quoteOf = (s: string) => first.asked.find((q) => q.supplierId === s)!.id;
     const lineOf = (i: string) => first.lines.find((l) => l.itemId === i)!.id;
+    // Both came down when asked, line by line.
+    await askSuppliers(pm, first.rfqId, [{ quoteId: quoteOf(tiles), itemId: lineOf(tileItem), targetFils: 8_800 }, { quoteId: quoteOf(stone), itemId: lineOf(marbleItem), targetFils: 81_000 }]);
+    for (const s of [tiles, stone]) await answerAsks(first.asked.find((q) => q.supplierId === s)!.token, { all: true });
     await svc.awardRfq(pm, first.rfqId, { [lineOf(tileItem)]: quoteOf(tiles), [lineOf(marbleItem)]: quoteOf(stone) }, "Lowest rate for each item");
     // Open, with every answer in: ready for someone to award.
     await request("Pendant lights", [await idOf(villa, "Pendant light")], [[suppliers["Sample Lighting"], [1_150]], [tiles, [1_290]], [stone, [1_240]]]);
+
+    // More of what was bought above, at today's higher prices: worth a word with the suppliers.
+    await svc.addItems(pm, villa, [item("Porcelain tile 60x60", "stone_tile", 180, "sqm", 95, 45, "Bedrooms"), item("Marble slab", "stone_tile", 26, "sqm", 850, 55, "Bathrooms")]);
+    const later = async (room: string) => (await db.select({ id: procurementItems.id }).from(procurementItems).where(and(eq(procurementItems.leadId, villa), eq(procurementItems.room, room), eq(procurementItems.trade, "stone_tile"))))[0].id;
+    await request("Bedroom tiles and bath marble", [await later("Bedrooms"), await later("Bathrooms")], [[tiles, [96, 895]], [stone, [99, 880]], [suppliers["Sample Joinery"], [104, 930]]]);
 
     const orderFor = async (supplierId: string) =>
       (await db.select().from(purchaseOrders).where(and(eq(purchaseOrders.leadId, villa), eq(purchaseOrders.supplierId, supplierId))))[0];

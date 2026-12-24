@@ -14,6 +14,7 @@ import {
   purchaseOrders,
   receiptLines,
   receipts,
+  rfqAsks,
   rfqItems,
   rfqQuoteLines,
   rfqQuotes,
@@ -400,7 +401,7 @@ export async function createRfq(
   });
 }
 
-async function lockRfq(tx: Tx, studioId: string, rfqId: string) {
+export async function lockRfq(tx: Tx, studioId: string, rfqId: string) {
   const where = and(eq(rfqs.id, rfqId), eq(rfqs.studioId, studioId));
   const [ref] = await tx.select({ leadId: rfqs.leadId }).from(rfqs).where(where);
   if (!ref) fail("Quote request not found");
@@ -454,6 +455,9 @@ async function writeQuote(tx: Tx, quoteId: string, rfqId: string, input: QuoteIn
   if (lines.length === 0) fail("Enter a rate for at least one item");
   await tx.delete(rfqQuoteLines).where(eq(rfqQuoteLines.quoteId, quoteId));
   await tx.insert(rfqQuoteLines).values(lines);
+  // A new quote is also the answer to a price that was being talked about.
+  for (const a of await tx.select().from(rfqAsks).where(and(eq(rfqAsks.quoteId, quoteId), isNull(rfqAsks.answeredAt))))
+    await tx.update(rfqAsks).set({ answeredAt: new Date(), answerFils: lines.find((l) => l.rfqItemId === a.rfqItemId)?.rateFils ?? a.rateFils }).where(eq(rfqAsks.id, a.id));
   await tx
     .update(rfqQuotes)
     .set({

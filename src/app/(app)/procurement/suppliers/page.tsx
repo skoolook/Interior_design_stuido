@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { tradeEnum, type Trade } from "@/db/schema";
 import { TRADES, TRADE_LABEL, moneyShort } from "@/lib/procurement";
+import { gradeOf } from "@/lib/bargain";
+import { priceRecord } from "@/lib/bargain-service";
 import { listSuppliers, procurementContext } from "@/lib/procurement-data";
 import { Button, Card, Input, PageHeader, Select, cx } from "@/components/ui";
 import { Tag } from "../../leads/badges";
@@ -14,7 +16,8 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const trade = tradeEnum.enumValues.find((t) => t === params.trade) as Trade | undefined;
-  const all = await listSuppliers(studioId);
+  const [all, prices] = await Promise.all([listSuppliers(studioId), priceRecord(studioId)]);
+  const grade = (s: (typeof all)[number]) => gradeOf(s.score.overall, prices.get(s.id)?.above ?? null);
   const rows = all.filter((s) => s.name.toLowerCase().includes(q.toLowerCase()) && (!trade || s.trades.includes(trade)));
   const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
   return (
@@ -38,7 +41,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
         ) : (
           <Table
             label="Suppliers"
-            head={["Supplier", "Supplies", { label: "Score", right: true }, { label: "On time", right: true }, { label: "Accepted", right: true }, { label: "Answers RFQs", right: true }, { label: "Ordered", right: true }]}
+            head={["Supplier", "Supplies", { label: "Rating", right: true }, { label: "Score", right: true }, { label: "On time", right: true }, { label: "Accepted", right: true }, { label: "Above lowest price", right: true }, { label: "Answers RFQs", right: true }, { label: "Ordered", right: true }]}
           >
             {rows.map((s) => (
               <tr key={s.id}>
@@ -51,9 +54,11 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
                   </span>
                 </td>
                 <td className={`${td} text-neutral-600`}>{s.trades.map((t) => TRADE_LABEL[t]).join(", ") || "—"}</td>
-                <td className={`${num} font-semibold`}>{s.score.overall ?? "—"}</td>
+                <td className={`${num} font-semibold`} title={grade(s)?.says}>{grade(s)?.letter ?? "—"}</td>
+                <td className={num}>{s.score.overall ?? "—"}</td>
                 <td className={num}>{pct(s.score.onTime)}</td>
                 <td className={num}>{pct(s.score.quality)}</td>
+                <td className={num}>{(() => { const a = prices.get(s.id)?.above; return a == null ? "—" : a ? `+${a}%` : "Lowest"; })()}</td>
                 <td className={num}>{pct(s.score.response)}</td>
                 <td className={num}>{moneyShort(s.spendFils)}</td>
               </tr>

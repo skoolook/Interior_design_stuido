@@ -419,7 +419,7 @@ export async function getRfq(studioId: string, id: string) {
   if (!row) return null;
   const [items, quotes, lines, orders] = await Promise.all([
     db
-      .select({ line: rfqItems, budgetRateFils: procurementItems.budgetRateFils })
+      .select({ line: rfqItems, budgetRateFils: procurementItems.budgetRateFils, requiredOn: procurementItems.requiredOn })
       .from(rfqItems)
       .innerJoin(procurementItems, eq(procurementItems.id, rfqItems.itemId))
       .where(eq(rfqItems.rfqId, id))
@@ -443,7 +443,7 @@ export async function getRfq(studioId: string, id: string) {
   ]);
   return {
     ...row,
-    items: items.map((i) => ({ ...i.line, budgetRateFils: i.budgetRateFils })),
+    items: items.map((i) => ({ ...i.line, budgetRateFils: i.budgetRateFils, requiredOn: i.requiredOn })),
     quotes: quotes.map((q) => ({
       ...q.quote,
       supplier: q.supplier,

@@ -4,14 +4,15 @@ import { db } from "@/db";
 import { habitsOff, notes, quotationLines, tasks } from "@/db/schema";
 import type { StudioContext } from "./auth";
 import { DOES } from "./automations";
+import { analyse, askSuppliers } from "./bargain-service";
 import { invoicePayment } from "./client-money";
 import { dayOf } from "./day";
 import { giveLead } from "./lead-service";
 import { SELLING_ROLES, canAssign } from "./leads";
 import { sendNote } from "./note-service";
-import { addDays, dayText, moneyShort, plural, today } from "./procurement";
-import { actorOf } from "./procurement-data";
-import { decideInvoice, decidePo, fail, type Actor } from "./procurement-service";
+import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "./procurement";
+import { actorOf, listRfqs, listSuppliers, priceBook } from "./procurement-data";
+import { awardRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
 import { can } from "./roles";
 import { workload } from "./studio-data";
 import { notify, reviewQuote, startPlan } from "./studio-service";
@@ -61,6 +62,31 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
   if (can(role, "manage_procurement"))
     for (const j of day.jobs.filter((x) => !x.over && !x.health))
       out.push({ key: `idea:plan:${j.id}`, say: `Make the site programme for ${j.title}`, why: "The job is won, but no dates are set. You can change every step afterwards.", yes: "Make it", href: `/projects/${j.id}`, must: false, run: (a) => startPlan(a, j.id) });
+
+  if (can(role, "manage_procurement")) {
+    const requests = (await listRfqs(ctx.studio.id, { open: true })).filter((r) => r.quoted > 0);
+    const [book, scored] = requests.length ? await Promise.all([priceBook(ctx.studio.id), listSuppliers(ctx.studio.id)]) : [];
+    for (const r of requests) {
+      const a = await analyse(ctx.studio.id, r.id, { book, scored });
+      // Too early: someone may still send a better quote.
+      if (!a?.advice || (r.dueOn >= D && a.full.quotes.some((q) => q.status === "invited"))) continue;
+      const name = (quoteId: string) => a.bids.find((b) => b.id === quoteId)!.supplier;
+      const href = `/procurement/rfqs/${r.id}`;
+      const { advice, asks } = a;
+      if (r.dueOn >= D && asks.length && a.couldSaveFils && !a.asked.length) {
+        const first = asks[0], item = a.items.find((i) => i.id === first.itemId)!;
+        out.push({ key: `idea:bargain:${r.id}:${asks.map((x) => x.targetFils).join("+")}`, say: `Ask for better prices on ${r.title}, to save up to ${moneyShort(a.couldSaveFils)}`, why: `${plural(asks.length, "price")} above what you paid before, your budget or another quote. For example ${item.name}: ${money(first.rateFils)} from ${name(first.quoteId)}, ask ${money(first.targetFils)}. Then send each supplier their link.`, yes: "Ask them", href, must: false, run: (x) => askSuppliers(x, r.id, asks) });
+        continue;
+      }
+      // Still talking: give them until the deadline, or three days.
+      if (r.dueOn >= D && a.waiting.some((w) => Date.now() - w.createdAt.getTime() < 3 * 86_400_000)) continue;
+      const from = [...new Set(Object.values(advice.picks))].map(name);
+      const flags = awardFlags(advice.picks, a.bids, day.settings.minQuotes, D);
+      out.push({ key: `idea:award:${r.id}:${advice.totalFils}:${Object.values(advice.picks).join("+")}`, say: `Buy ${r.title} from ${from.join(" and ")} for ${moneyShort(advice.totalFils)}`, why: `${advice.reason}. ${a.loweredFils ? `Asking brought prices down by ${moneyShort(a.loweredFils)}. ` : ""}${flags.length ? `Good to know: ${flags.join("; ")}. ` : ""}This makes ${from.length === 1 ? "a draft order" : `${from.length} draft orders`}.`, yes: from.length === 1 ? "Make the order" : "Make the orders", href, must: true, run: (x) => awardRfq(x, r.id, advice.picks, advice.reason) });
+    }
+    for (const o of day.orders.filter((x) => x.status === "draft"))
+      out.push({ key: `idea:submit:${o.id}:${o.netFils}`, say: `Send ${o.number} on its way: ${o.supplier}, ${moneyShort(o.netFils)}`, why: `For ${o.job}. Within your limits it is approved at once. Above them a manager is asked first.`, yes: "Submit", href: `/procurement/orders/${o.id}`, must: false, run: (x) => submitPo(x, o.id) });
+  }
 
   // Someone has more late work than they can finish, and a colleague in the same role has room.
   if (can(role, "manage_team"))

@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { ask, doPlan, undoTask, type Did } from "@/app/actions/day";
 import type { Reply } from "@/lib/ask-service";
 import { cx } from "@/components/ui";
@@ -15,9 +15,15 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
   const [about, setAbout] = useState<string>();
   const [reply, setReply] = useState<Reply | null>(null);
   const [did, setDid] = useState<Did | null>(null);
+  const waiting = useRef(false);
   const [pending, begin] = useTransition();
   const box = useRef<HTMLTextAreaElement>(null);
   const yes = useRef<HTMLButtonElement>(null);
+
+  // Enter once more says yes. It can only be focused once the wait is over.
+  useEffect(() => { if (reply?.plan && !pending) yes.current?.focus(); }, [reply, pending]);
+
+  useEffect(() => { if (!pending && waiting.current) { waiting.current = false; box.current?.form?.requestSubmit(); } }, [pending]);
 
   const guard = (work: () => Promise<void>) =>
     begin(async () => {
@@ -32,7 +38,9 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
     if (panel && back) setSaid((x) => [...x.slice(-7), { you: asked, back }]);
   };
   const send = (words: string, chosen?: string) => {
-    if (!words.trim() || pending) return;
+    if (!words.trim()) return;
+    // Typed faster than the answer came: it goes as soon as the last one is done.
+    if (pending) { waiting.current = true; return; }
     remember();
     setDid(null);
     setAsked(words);
@@ -40,15 +48,13 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
       const r = await ask(words, chosen, about ?? near);
       setReply(r);
       if (r.near) setAbout(r.near);
-      if (panel) setText("");
-      // Enter once more says yes.
-      requestAnimationFrame(() => yes.current?.focus());
+      if (panel) setText((t) => (t === words ? "" : t));
     });
   };
   const carryOut = () => guard(async () => {
     const r = await doPlan(reply!.plan!);
     setDid(r);
-    if (r.ok) { setReply(null); setText(""); box.current?.focus(); }
+    if (r.ok) { setReply(null); setText((t) => (t === asked ? "" : t)); box.current?.focus(); }
   });
   const undo = () => guard(async () => {
     const u = did!.undo!;

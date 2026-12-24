@@ -5,6 +5,7 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { poProgressEnum, rfqQuotes } from "@/db/schema";
+import { answerAsks } from "@/lib/bargain-service";
 import { codeFrom, readProducts } from "@/lib/catalogue";
 import { formAmount, formDay, formInt, formQty, formText, readQuote } from "@/lib/form-values";
 import { AVAILABILITY, MATERIAL_KINDS, PATTERNS, readMaterials } from "@/lib/materials";
@@ -35,6 +36,15 @@ async function run(ok: string, path: string, fd: FormData, work: (token: string)
 
 export async function submitQuote(_: FormState, fd: FormData): Promise<FormState> {
   return run("Thank you. Your quote has been sent.", "/rfq", fd, (token) => svc.submitQuoteByToken(token, readQuote(fd)));
+}
+
+export async function answerBetterPrice(_: FormState, fd: FormData): Promise<FormState> {
+  return run("Thank you. The studio has your answer.", "/rfq", fd, async (token) => {
+    if (fd.get("intent") === "all") return answerAsks(token, { all: true });
+    const rates: Record<string, number> = {};
+    for (const [k, v] of fd) if (k.startsWith("rate:") && String(v).trim()) rates[z.string().uuid().parse(k.slice(5))] = formAmount("Your price").parse(v) ?? 0;
+    return answerAsks(token, { rates });
+  });
 }
 
 export async function declineQuote(_: FormState, fd: FormData): Promise<FormState> {

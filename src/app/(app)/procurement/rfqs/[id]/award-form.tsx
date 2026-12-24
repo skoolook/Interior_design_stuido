@@ -2,12 +2,13 @@
 
 import { useState } from "react";
 import { awardRfq } from "@/app/actions/procurement";
+import type { Advice, Paid } from "@/lib/bargain";
 import { awardFlags, dayText, lineTotal, lowestRates, money, qtyText, type AwardQuote } from "@/lib/procurement";
 import { ActionForm } from "@/components/action-form";
 import { Field, Textarea, cx } from "@/components/ui";
 import { Tag } from "../../../leads/badges";
 
-type Item = { id: string; name: string; spec: string | null; unit: string; quantity: number; budgetRateFils: number | null };
+type Item = { id: string; name: string; spec: string | null; unit: string; quantity: number; budgetRateFils: number | null; last: Paid | null };
 type Quote = AwardQuote & {
   supplier: string;
   score: number | null;
@@ -24,6 +25,8 @@ export function AwardForm({
   minQuotes,
   todayDay,
   editable,
+  advice,
+  firsts,
 }: {
   rfqId: string;
   items: Item[];
@@ -31,19 +34,18 @@ export function AwardForm({
   minQuotes: number;
   todayDay: string;
   editable: boolean;
+  /** The mix worked out from price, record, dates and delivery. */
+  advice: Advice | null;
+  /** Prices before the supplier lowered them, by quote and item. */
+  firsts: Record<string, number>;
 }) {
   const low = lowestRates(quotes);
-  const cheapest = Object.fromEntries(
-    items.flatMap((i) => {
-      const q = quotes.find((x) => x.rates[i.id] === low[i.id] && low[i.id] != null);
-      return q ? [[i.id, q.id]] : [];
-    }),
-  );
-  const [picks, setPicks] = useState<Record<string, string>>(cheapest);
+  const [picks, setPicks] = useState<Record<string, string>>(advice?.picks ?? {});
   const chosen = Object.fromEntries(Object.entries(picks).filter(([, q]) => q));
   const flags = awardFlags(chosen, quotes, minQuotes, todayDay);
   const goods = (q: Quote, only?: boolean) =>
     items.reduce((s, i) => (q.rates[i.id] && (!only || chosen[i.id] === q.id) ? s + lineTotal(i.quantity, q.rates[i.id]) : s), 0);
+  const asAdvised = !!advice && items.every((i) => (chosen[i.id] ?? "") === (advice.picks[i.id] ?? ""));
   const winners = quotes.filter((q) => Object.values(chosen).includes(q.id));
   const total = winners.reduce((s, q) => s + goods(q, true) + q.deliveryFils, 0);
   const cell = "px-4 py-3 align-top";
@@ -72,6 +74,7 @@ export function AwardForm({
                   {qtyText(i.quantity, i.unit)}
                   {i.budgetRateFils != null && ` · budget ${money(i.budgetRateFils)}`}
                 </span>
+                {i.last && <span className="block text-xs text-neutral-600">Last paid {money(i.last.rateFils)}, {i.last.supplier}, {dayText(i.last.on)}</span>}
               </th>
               {quotes.map((q) => {
                 const rate = q.rates[i.id];
@@ -91,7 +94,9 @@ export function AwardForm({
                         />
                       )}
                       <span className="tabular-nums">
-                        {money(rate)} {rate === low[i.id] && <Tag tone="solid">Lowest</Tag>}
+                        {money(rate)} {advice?.picks[i.id] === q.id && <Tag tone="solid">Best buy</Tag>} {rate === low[i.id] && <Tag tone="outline">Lowest</Tag>}
+                        {firsts[`${q.id}:${i.id}`] > rate && <span className="block text-xs text-neutral-600">was <s>{money(firsts[`${q.id}:${i.id}`])}</s></span>}
+                        {i.last && i.last.rateFils !== rate && <span className={cx("block text-xs", rate > i.last.rateFils ? "text-red-700" : "text-neutral-600")}>{Math.abs(Math.round((rate / i.last.rateFils - 1) * 1000) / 10)}% {rate > i.last.rateFils ? "more" : "less"} than last time</span>}
                         <span className="block text-xs text-neutral-500">{money(lineTotal(i.quantity, rate))} in total</span>
                         {q.notes[i.id] && <span className="block text-xs text-neutral-600">{q.notes[i.id]}</span>}
                       </span>
@@ -150,9 +155,10 @@ export function AwardForm({
           Your selection: {money(total)} before VAT
           {winners.length > 0 && <span className="font-normal text-neutral-600"> from {winners.map((w) => w.supplier).join(", ")}</span>}
         </p>
+        {!asAdvised && advice && <button type="button" onClick={() => setPicks(advice.picks)} className="link text-sm font-medium">Go back to the best buy</button>}
         {flags.length > 0 && (
           <Field label="Reason for this award" hint={`Needed because ${flags.join("; ")}. It's kept in the job's history.`}>
-            <Textarea name="reason" rows={2} required />
+            <Textarea key={String(asAdvised)} name="reason" rows={2} required defaultValue={asAdvised ? advice.reason : ""} />
           </Field>
         )}
       </div>

@@ -4,10 +4,12 @@ import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studios, suppliers } from "@/db/schema";
 import { declineQuote, submitQuote } from "@/app/actions/supplier-portal";
+import { openAsks } from "@/lib/bargain-service";
 import { dayText, today } from "@/lib/procurement";
 import { ActionForm } from "@/components/action-form";
 import { QuoteFields } from "@/components/quote-fields";
 import { Alert, Card } from "@/components/ui";
+import { BetterPrice } from "./better-price";
 import { MarkViewed } from "./mark-viewed";
 
 export const metadata: Metadata = { title: "Quote request", robots: { index: false, follow: false } };
@@ -30,13 +32,14 @@ export default async function SupplierQuotePage({ params }: PageProps<"/rfq/[tok
   if (!row) notFound();
   const { quote, rfq, studio, supplier } = row;
   const open = rfq.status === "open" && rfq.dueOn >= today();
-  const [items, lines] = await Promise.all([
+  const [items, lines, asked] = await Promise.all([
     db
       .select({ id: rfqItems.id, name: rfqItems.name, spec: rfqItems.spec, unit: rfqItems.unit, quantity: rfqItems.quantity })
       .from(rfqItems)
       .where(eq(rfqItems.rfqId, rfq.id))
       .orderBy(asc(rfqItems.name)),
     db.select().from(rfqQuoteLines).where(eq(rfqQuoteLines.quoteId, quote.id)),
+    openAsks(quote.id),
   ]);
   return (
     <main className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
@@ -51,6 +54,7 @@ export default async function SupplierQuotePage({ params }: PageProps<"/rfq/[tok
         <Alert kind="ok">This quote request has closed. Contact {studio.name} if you have a question.</Alert>
       ) : (
         <>
+          {quote.status === "quoted" && asked.length > 0 && <BetterPrice token={token} studio={studio.name} rows={asked} />}
           {quote.status !== "invited" && (
             <div className="mb-4">
               <Alert kind="ok">
@@ -61,7 +65,7 @@ export default async function SupplierQuotePage({ params }: PageProps<"/rfq/[tok
             </div>
           )}
           <Card>
-            <ActionForm action={submitQuote} hidden={{ token }} buttons={[{ label: quote.status === "quoted" ? "Update quote" : "Send quote" }]}>
+            <ActionForm key={quote.submittedAt?.getTime() ?? 0} action={submitQuote} hidden={{ token }} buttons={[{ label: quote.status === "quoted" ? "Update quote" : "Send quote" }]}>
               <QuoteFields
                 items={items}
                 value={{
