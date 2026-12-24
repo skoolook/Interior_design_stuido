@@ -9,6 +9,7 @@ import { AREAS, beforeVat, givesBack, isOpen, mayMove, orderNo, orderSum, quanti
 import { isId, parseDelimited as parse, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { guessShape } from "./shapes";
+import { roomFor } from "./storage";
 import { notify } from "./studio-service";
 
 /**
@@ -378,6 +379,7 @@ export async function addListingPhoto(shop: Shop, id: string, data: Buffer) {
     if (!l) fail("Product not found");
     const [{ n }] = await tx.select({ n: count() }).from(listingPhotos).where(eq(listingPhotos.listingId, id));
     if (n >= 6) fail("A product can have up to 6 photos");
+    await roomFor(tx, null, data.length);
     const [p] = await tx.insert(listingPhotos).values({ listingId: id, contentType, data }).returning({ id: listingPhotos.id });
     if (!l.imageUrl) await tx.update(listings).set({ imageUrl: `/market/photo/${p.id}` }).where(eq(listings.id, id));
   });

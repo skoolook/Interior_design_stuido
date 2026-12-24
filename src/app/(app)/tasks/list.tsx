@@ -27,7 +27,7 @@ export function TaskList({ rows, me, empty }: { rows: TaskRow[]; me: string; emp
           </form>
           <div className="min-w-0 flex-1">
             <p className={cx("font-medium", t.doneAt && "text-neutral-500 line-through")}>
-              {t.quotationId ? <Link href={`/quotes/${t.quotationId}`} className="hover:underline">{t.title}</Link> : t.title}
+              {t.quotationId ? <Link href={`/quotes/${t.quotationId}`} className="hover:underline">{t.title}</Link> : t.autoKey === `stage:${t.leadId}:survey` ? <Link href={`/survey/${t.leadId}`} className="hover:underline">{t.title}</Link> : t.title}
             </p>
             {t.note && t.note !== t.job && <p className="whitespace-pre-wrap text-neutral-600">{t.note}</p>}
             <p className="mt-0.5 text-xs text-neutral-600">

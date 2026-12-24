@@ -12,6 +12,7 @@ import {
   products,
   quotationLines,
   quotations,
+  quoteMessages,
   rooms,
   stockMoves,
   studios,
@@ -26,7 +27,7 @@ import { addDays, money, moneyShort, qtyText, roundQty, today } from "./procurem
 import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 import { defaultPlan } from "./execution";
 import * as auto from "./automation-service";
-import { EDITABLE, quoteTotals } from "./quotes";
+import { EDITABLE, quoteTotals, worstMargin } from "./quotes";
 import { can } from "./roles";
 
 /**
@@ -71,7 +72,7 @@ export async function leadFor(tx: Tx, actor: Actor, leadId: string) {
 }
 
 /** The lead is locked first, everywhere, so two people can't deadlock. */
-async function lockQuote(tx: Tx, actor: Actor, id: string) {
+export async function lockQuote(tx: Tx, actor: Actor, id: string) {
   const where = and(eq(quotations.id, id), eq(quotations.studioId, actor.studioId));
   const [ref] = await tx.select({ leadId: quotations.leadId }).from(quotations).where(where);
   if (!ref) fail("Quotation not found");
@@ -81,10 +82,10 @@ async function lockQuote(tx: Tx, actor: Actor, id: string) {
   return { lead, quote };
 }
 
-const linesOf = (tx: Tx, id: string) =>
+export const linesOf = (tx: Tx, id: string) =>
   tx.select().from(quotationLines).where(eq(quotationLines.quotationId, id)).orderBy(asc(quotationLines.position));
 
-const touch = (tx: Tx, id: string, set: Partial<typeof quotations.$inferInsert>) =>
+export const touch = (tx: Tx, id: string, set: Partial<typeof quotations.$inferInsert>) =>
   tx.update(quotations).set({ ...set, updatedAt: new Date() }).where(eq(quotations.id, id));
 
 /** The estimator with the least on their desk, or a manager in a studio that has none. */
@@ -171,7 +172,7 @@ export type QuoteLineInput = {
   costFils: number;
   priceFils: number;
 };
-export type QuoteInput = { discountPct: number; validUntil: string | null; paymentTerms: string | null; notes: string | null; lines: QuoteLineInput[] };
+export type QuoteInput = { discountPct: number; offFils?: number; riskPct?: number; lang?: "en" | "ar"; intro?: string | null; exclusions?: string | null; weeks?: number | null; validUntil: string | null; paymentTerms: string | null; notes: string | null; lines: QuoteLineInput[] };
 
 /** Sales asks the estimator for one more item. It joins the brief, so a colleague's open editor isn't disturbed. */
 export async function askForProduct(actor: Actor, id: string, input: { productId: string; quantity: number; room: string | null }) {
@@ -205,8 +206,9 @@ export async function saveQuote(actor: Actor, id: string, seen: string, input: Q
     }
     await tx.delete(quotationLines).where(eq(quotationLines.quotationId, id));
     if (input.lines.length) await tx.insert(quotationLines).values(input.lines.map((l, position) => ({ ...l, position, quotationId: id })));
-    const { discountPct, validUntil, paymentTerms, notes } = input;
-    await touch(tx, id, { discountPct, validUntil, paymentTerms, notes, status: "pricing", estimatorId: quote.estimatorId ?? actor.userId });
+    const { lines: _, ...head } = input;
+    void _;
+    await touch(tx, id, { ...head, status: "pricing", estimatorId: quote.estimatorId ?? actor.userId });
   });
 }
 
@@ -221,12 +223,13 @@ export async function submitQuote(actor: Actor, id: string): Promise<"ready" | "
     if (totals.netFils <= 0) fail("Add at least one priced line first");
     if (quote.validUntil && quote.validUntil < today()) fail("The valid-until date has passed");
     const [studio] = await tx.select().from(studios).where(eq(studios.id, actor.studioId));
-    const low = totals.marginPct! < studio.minMarginPct;
+    const margin = worstMargin(quote, lines, studio.minMarginPct);
+    const low = margin < studio.minMarginPct;
     if (low) {
       await touch(tx, id, { status: "review", submittedById: actor.userId, reason: null });
       const managers = await membersWith(tx, actor.studioId, ["owner", "sales_manager"]);
       await notify(tx, actor.studioId, managers.map((m) => m.id), actor.userId, {
-        title: `Approve ${quote.number}`, detail: `${totals.marginPct}% margin, below your ${studio.minMarginPct}% minimum`, href: `/quotes/${id}`,
+        title: `Approve ${quote.number}`, detail: `${margin}% margin${margin < totals.marginPct! ? " if the client takes the cheap extras" : ""}, below your ${studio.minMarginPct}% minimum`, href: `/quotes/${id}`,
       });
       return "review";
     }
@@ -300,12 +303,14 @@ export async function reviseQuote(actor: Actor, id: string) {
       .insert(quotations)
       .values({
         studioId: actor.studioId, leadId: lead.id, number: quote.number, version: Number(last) + 1, status: "pricing", brief: quote.brief,
-        discountPct: quote.discountPct, vatPct: quote.vatPct, paymentTerms: quote.paymentTerms, notes: quote.notes,
+        discountPct: quote.discountPct, offFils: quote.offFils, riskPct: quote.riskPct, vatPct: quote.vatPct, paymentTerms: quote.paymentTerms, notes: quote.notes,
+        lang: quote.lang, intro: quote.intro, exclusions: quote.exclusions, weeks: quote.weeks,
         estimatorId: quote.estimatorId, requestedById: actor.userId, token: newToken(), reason: quote.status === "declined" ? quote.reason : null,
       })
       .returning({ id: quotations.id });
     if (lines.length) await tx.insert(quotationLines).values(lines.map((l) => ({ ...l, id: undefined, quotationId: next.id })));
     await touch(tx, id, { status: "superseded" });
+    await tx.update(quoteMessages).set({ offer: "replaced" }).where(and(eq(quoteMessages.quotationId, id), inArray(quoteMessages.offer, ["open", "manager"])));
     await tx.update(rooms).set({ quotationId: next.id }).where(eq(rooms.quotationId, id));
     await closeFollowUps(tx, id);
     await log(tx, actor.studioId, lead.id, actor.userId, `Started version ${Number(last) + 1} of ${quote.number}`);
@@ -317,7 +322,7 @@ export async function reviseQuote(actor: Actor, id: string) {
 const closeFollowUps = (tx: Tx, quotationId: string) =>
   tx.update(tasks).set({ doneAt: new Date() }).where(and(eq(tasks.quotationId, quotationId), isNull(tasks.doneAt)));
 
-async function lockQuoteByToken(tx: Tx, token: string) {
+export async function lockQuoteByToken(tx: Tx, token: string) {
   const [ref] = await tx.select({ leadId: quotations.leadId }).from(quotations).where(eq(quotations.token, token));
   if (!ref) fail("This link isn't valid");
   const [lead] = await tx.select().from(leads).where(eq(leads.id, ref.leadId)).for("update");
@@ -342,11 +347,19 @@ export async function quoteViewed(token: string) {
 }
 
 /** The client's answer. A yes wins the job and sets it up: budget, items to buy and a site programme. */
-export async function answerQuote(token: string, answer: { accept: boolean; name: string; reason: string | null }) {
+export async function answerQuote(token: string, answer: { accept: boolean; name: string; reason: string | null; /** Extras the client added, and the total on their screen. */ extras?: string[]; seenFils?: number }) {
   await db.transaction(async (tx) => {
     const { quote, lead } = await lockQuoteByToken(tx, token);
     const { studioId } = quote;
     if (answer.accept && quote.validUntil && quote.validUntil < today()) fail("This quotation has expired. Please ask the studio for a new one.");
+    const all = await linesOf(tx, quote.id);
+    const extras = new Set(answer.accept ? answer.extras : []);
+    if ([...extras].some((x) => !all.some((l) => l.id === x && l.optional))) fail("The studio changed this quotation. Please reload the page.");
+    const lines = all.map((l) => ({ ...l, chosen: extras.has(l.id) }));
+    const totals = quoteTotals(quote, lines);
+    if (answer.accept && answer.seenFils != null && answer.seenFils !== totals.totalFils) fail("The price has changed since you opened this page. Please reload it and look again.");
+    if (extras.size) await tx.update(quotationLines).set({ chosen: true }).where(and(eq(quotationLines.quotationId, quote.id), inArray(quotationLines.id, [...extras])));
+    await tx.update(quoteMessages).set({ offer: "replaced" }).where(and(eq(quoteMessages.quotationId, quote.id), inArray(quoteMessages.offer, ["open", "manager"])));
     await touch(tx, quote.id, { status: answer.accept ? "accepted" : "declined", decidedAt: new Date(), decidedBy: answer.name, reason: answer.reason });
     await closeFollowUps(tx, quote.id);
     const managers = await membersWith(tx, studioId, ["owner", "sales_manager", "project_manager"]);
@@ -356,8 +369,6 @@ export async function answerQuote(token: string, answer: { accept: boolean; name
       await notify(tx, studioId, [lead.ownerId, ...bosses], null, { title: `${quote.number} was declined`, detail: answer.reason ?? lead.title, href: `/quotes/${quote.id}` });
       return;
     }
-    const lines = await linesOf(tx, quote.id);
-    const totals = quoteTotals(quote, lines);
     const wasWon = lead.stage === "won";
     await tx
       .update(leads)
@@ -367,7 +378,7 @@ export async function answerQuote(token: string, answer: { accept: boolean; name
         wonValueAed: (wasWon ? (lead.wonValueAed ?? 0) : 0) + Math.round(totals.netFils / 100),
       })
       .where(eq(leads.id, lead.id));
-    await tx.insert(activities).values({ studioId, leadId: lead.id, userId: null, type: "stage_change", body: `${answer.name} accepted ${quote.number} for ${money(totals.netFils)} before VAT` });
+    await tx.insert(activities).values({ studioId, leadId: lead.id, userId: null, type: "stage_change", body: `${answer.name} accepted ${quote.number} for ${money(totals.netFils)} before VAT${extras.size ? `, with ${extras.size} ${extras.size === 1 ? "extra" : "extras"}` : ""}` });
 
     await tx
       .insert(procurementProjects)
@@ -382,7 +393,7 @@ export async function answerQuote(token: string, answer: { accept: boolean; name
           otherCostsFils: sql`${procurementProjects.otherCostsFils} + ${totals.labourFils}`,
         },
       });
-    const toBuy = lines.filter((l) => !l.labour && !l.optional);
+    const toBuy = lines.filter((l) => !l.labour && (!l.optional || l.chosen));
     if (toBuy.length)
       await tx.insert(procurementItems).values(
         toBuy.map((l) => ({

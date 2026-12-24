@@ -5,7 +5,10 @@ import { askForProduct, reviewQuote, reviseQuote, sendQuote } from "@/app/action
 import { requireStudio } from "@/lib/auth";
 import { PROJECT_TYPE_LABEL, SCOPE_LABEL, SALES_DESK, aed, timeAgo } from "@/lib/leads";
 import { dayText, lineTotal, money, moneyShort, qtyText, today } from "@/lib/procurement";
-import { EDITABLE, byRoom } from "@/lib/quotes";
+import { talkOf } from "@/lib/negotiation-service";
+import { EDITABLE, byRoom, offFor, worstMargin } from "@/lib/quotes";
+import { suggestRisk } from "@/lib/survey";
+import { surveyOf } from "@/lib/survey-service";
 import { LEVEL_LABEL } from "@/lib/levels";
 import { can } from "@/lib/roles";
 import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
@@ -22,6 +25,7 @@ import { LinePic, Picture } from "../../catalogue/picture";
 import { Section, linkClass } from "../../procurement/parts";
 import { QuoteTag, QuoteTrack } from "../parts";
 import { QuoteEditor } from "./editor";
+import { Talk } from "./talk";
 
 export const metadata: Metadata = { title: "Quotation" };
 
@@ -37,12 +41,14 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const asks = !editing && sells && EDITABLE.includes(q.status);
   const segment = segmentOf(lead);
   const level = levelFor(lead);
+  const [talk, survey] = await Promise.all([talkOf(q), editing ? surveyOf(lead.id) : null]);
+  const marginAt = (net: number) => { const off = offFor(q, lines, net); return off == null ? null : worstMargin({ ...q, offFils: off }, lines, ctx.studio.minMarginPct); };
   const [ideas, rooms] = await Promise.all([
     asks ? suggest(ctx.studio.id, lines.flatMap((l) => (l.productId ? [{ productId: l.productId, room: l.room ?? "", quantity: l.quantity }] : [])), false, 8, level) : [],
     lines.length === 0 && EDITABLE.includes(q.status) ? suggestRooms(ctx.studio.id, segment, level, lead.areaSqft ? lead.areaSqft * 0.0929 : null) : [],
   ]);
   const phone = waNumber(client.phone);
-  const message = encodeURIComponent(`Hello ${client.name}, here is your quotation ${q.number} from ${ctx.studio.name}: `);
+  const message = encodeURIComponent(q.lang === "ar" ? `مرحباً ${client.name}، إليكم عرض السعر ${q.number} من ${ctx.studio.name}: ` : `Hello ${client.name}, here is your proposal ${q.number} from ${ctx.studio.name}: `);
 
   return (
     <>
@@ -74,7 +80,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
       {q.reason && editing && <div className="mb-6"><Alert kind="error">To change: {q.reason}</Alert></div>}
       {q.status === "review" && (
         <Card className="mb-6 border-amber-200">
-          <h2 className="text-lg font-semibold tracking-tight">{totals.marginPct}% margin, below your {ctx.studio.minMarginPct}% minimum</h2>
+          <h2 className="text-lg font-semibold tracking-tight">{worstMargin(q, lines, ctx.studio.minMarginPct)}% margin{worstMargin(q, lines, ctx.studio.minMarginPct) < (totals.marginPct ?? 0) && " with only the cheap extras"}, below your {ctx.studio.minMarginPct}% minimum</h2>
           {can(ctx.role, "approve_spend") ? (
             <ActionForm action={reviewQuote} hidden={{ id: q.id }} className="mt-4" buttons={[{ label: "Approve", intent: "approve" }, { label: "Send back", intent: "return" }]}>
               <Field label="What to change" hint="Needed if you send it back."><Input name="reason" /></Field>
@@ -118,7 +124,8 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           minMarginPct={ctx.studio.minMarginPct}
           level={level}
           today={today()}
-          head={{ discountPct: q.discountPct, validUntil: q.validUntil ?? "", paymentTerms: q.paymentTerms ?? "", notes: q.notes ?? "" }}
+          risk={suggestRisk(survey && { answers: survey.answers, done: !!survey.doneAt })}
+          head={{ discountPct: q.discountPct, offFils: q.offFils, riskPct: q.riskPct, lang: q.lang, weeks: q.weeks, intro: q.intro ?? "", exclusions: q.exclusions ?? "", validUntil: q.validUntil ?? "", paymentTerms: q.paymentTerms ?? "", notes: q.notes ?? "" }}
           lines={lines.map((l) => ({
             key: l.id, picture: l.picture, productId: l.productId, room: l.room ?? "", name: l.name, spec: l.spec ?? "", trade: l.trade, labour: l.labour, optional: l.optional,
             unit: l.unit, quantity: String(l.quantity), cost: String(l.costFils / 100), price: String(l.priceFils / 100),
@@ -134,7 +141,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
                 {rows.map((l) => (
                   <li key={l.id} className="flex items-center justify-between gap-4 py-2.5">
                     <LinePic p={l.picture} />
-                    <span className="min-w-0 flex-1">{l.name} {l.optional && <Tag>Optional</Tag>}<span className="block text-xs text-neutral-600">{qtyText(l.quantity, l.unit)} at {money(l.priceFils)}{costs && `, cost ${money(l.costFils)}`}</span></span>
+                    <span className="min-w-0 flex-1">{l.name} {l.optional && <Tag tone={l.chosen ? "solid" : undefined}>{l.chosen ? "Added by the client" : "Optional"}</Tag>}<span className="block text-xs text-neutral-600">{qtyText(l.quantity, l.unit)} at {money(l.priceFils)}{costs && `, cost ${money(l.costFils)}`}</span></span>
                     <span className="shrink-0 font-medium tabular-nums">{money(lineTotal(l.quantity, l.priceFils))}</span>
                   </li>
                 ))}
@@ -143,14 +150,16 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           ))}
           {lines.length > 0 && (
             <dl className="ml-auto max-w-xs space-y-1 border-t border-neutral-200 pt-3 tabular-nums [&>div]:flex [&>div]:justify-between">
-              {totals.discountFils > 0 && <div><dt>Discount {q.discountPct}%</dt><dd>−{money(totals.discountFils)}</dd></div>}
+              {totals.discountFils > 0 && <div><dt>Discount{q.offFils ? "" : ` ${q.discountPct}%`}</dt><dd>−{money(totals.discountFils)}</dd></div>}
               <div><dt>VAT {q.vatPct}%</dt><dd>{money(totals.vatFils)}</dd></div>
               <div className="font-semibold"><dt>Total</dt><dd>{money(totals.totalFils)}</dd></div>
+              {costs && totals.riskFils > 0 && <div className="text-neutral-600"><dt>Risk allowance {q.riskPct}%</dt><dd>{money(totals.riskFils)}</dd></div>}
               {costs && <div className="text-neutral-600"><dt>Margin</dt><dd>{totals.marginPct}%</dd></div>}
             </dl>
           )}
         </Card>
       )}
+      <Talk id={q.id} rows={talk.map((m) => ({ ...m, margin: costs && m.offerFils ? marginAt(m.offerFils) : null }))} open={q.status === "sent"} writes={sells || price} manager={can(ctx.role, "approve_spend")} minPct={ctx.studio.minMarginPct} nowFils={totals.netFils} />
       {asks && ideas.length > 0 && (
         <div className="mt-6"><Section title="Goes well with this">
           <p className="px-5 pt-4 text-sm text-neutral-600">{segmentInfo(segment).label}, {LEVEL_LABEL[level].toLowerCase()} prices first. One tap asks {data.estimator ?? "the estimator"} to add them.</p>
@@ -178,7 +187,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
         <details className="mt-6 rounded-2xl border border-black/5 bg-white p-5 shadow-card">
           <summary className="font-medium">Change something</summary>
           <ActionForm action={reviseQuote} hidden={{ id: q.id }} className="mt-4" buttons={[{ label: "Start a new version", variant: "secondary" }]}>
-            <p className="text-sm text-neutral-600">This copies everything into version {versions[0].version + 1}. The link to this version stops working.</p>
+            <p className="text-sm text-neutral-600">This copies everything into version {versions[0].version + 1}. Anyone who opens the old link is shown the way to the new one.</p>
           </ActionForm>
         </details>
       )}

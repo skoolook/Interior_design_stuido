@@ -1,4 +1,5 @@
 import type { DesignKind } from "@/lib/approvals";
+import type { DesignOption } from "@/lib/design-options";
 import type { Level } from "@/lib/levels";
 import type { ListingStatus, OrderStatus, PayBy, ShopStatus } from "@/lib/marketplace";
 import type { Segment } from "@/lib/segments";
@@ -260,7 +261,7 @@ export const leads = pgTable("leads", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   closedAt: timestamp("closed_at", { withTimezone: true }),
-}, (t) => [index("leads_studio_stage").on(t.studioId, t.stage)]);
+}, (t) => [index("leads_studio_stage").on(t.studioId, t.stage), index("leads_client").on(t.clientId)]);
 
 export const activities = pgTable("activities", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -824,7 +825,7 @@ export const stockMoves = pgTable(
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("stock_moves_product").on(t.productId), index("stock_moves_studio").on(t.studioId, t.createdAt)],
+  (t) => [index("stock_moves_product").on(t.productId), index("stock_moves_studio").on(t.studioId, t.createdAt), index("stock_moves_lead").on(t.leadId)],
 );
 
 // ---------------------------------------------------------------------------
@@ -858,8 +859,17 @@ export const quotations = pgTable(
     neededOn: day("needed_on"),
     validUntil: day("valid_until"),
     discountPct: integer("discount_pct").notNull().default(0),
+    /** A reduction agreed with the client, on top of the discount. */
+    offFils: fils("off_fils").notNull().default(0),
+    /** Kept back for surprises on site, as a share of the cost. Never shown to the client. */
+    riskPct: integer("risk_pct").notNull().default(0),
     vatPct: integer("vat_pct").notNull().default(5),
     paymentTerms: text("payment_terms"),
+    /** How the client's page reads: its language, opening words, what isn't included and how long the work takes. */
+    lang: text("lang").$type<"en" | "ar">().notNull().default("en"),
+    intro: text("intro"),
+    exclusions: text("exclusions"),
+    weeks: integer("weeks"),
     /** Shown to the client. */
     notes: text("notes"),
     estimatorId: uuid("estimator_id").references(() => users.id, { onDelete: "set null" }),
@@ -901,6 +911,8 @@ export const quotationLines = pgTable(
     labour: boolean("labour").notNull().default(false),
     /** Offered as an extra and left out of the total. */
     optional: boolean("optional").notNull().default(false),
+    /** An extra that the client added when they accepted. */
+    chosen: boolean("chosen").notNull().default(false),
     unit: text("unit").notNull(),
     quantity: qty("quantity").notNull(),
     costFils: fils("cost_fils").notNull(),
@@ -908,8 +920,130 @@ export const quotationLines = pgTable(
   },
   (t) => [
     index("quotation_lines_quotation").on(t.quotationId, t.position),
+    index("quotation_lines_product").on(t.productId),
     check("quotation_lines_amounts", sql`${t.quantity} > 0 and ${t.costFils} >= 0 and ${t.priceFils} >= 0`),
   ],
+);
+
+/** What the client and the studio say about a quotation, and the prices they propose to each other. */
+export const quoteMessages = pgTable(
+  "quote_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    quotationId: uuid("quotation_id")
+      .notNull()
+      .references(() => quotations.id, { onDelete: "cascade" }),
+    /** Null when the client wrote it. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    fromClient: boolean("from_client").notNull(),
+    name: text("name").notNull(),
+    /** The line it is about, in words, so it survives a new version. */
+    about: text("about"),
+    body: text("body"),
+    /** A proposed total before VAT. */
+    offerFils: fils("offer_fils"),
+    /** The total on the page when the offer was made. */
+    fromFils: fils("from_fils"),
+    /** open: waiting. manager: needs approval first. agreed, refused, replaced: settled. */
+    offer: text("offer").$type<"open" | "manager" | "agreed" | "refused" | "replaced">(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("quote_messages_quote").on(t.quotationId, t.createdAt), index("quote_messages_studio").on(t.studioId), check("quote_messages_offer", sql`(${t.offerFils} is null) = (${t.offer} is null) and (${t.offerFils} is null or ${t.offerFils} > 0)`)],
+);
+
+// ---------------------------------------------------------------------------
+// Site survey and design options
+// ---------------------------------------------------------------------------
+
+export const surveys = pgTable(
+  "surveys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .unique()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
+    note: text("note"),
+    surveyorId: uuid("surveyor_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneById: uuid("done_by_id").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [index("surveys_studio").on(t.studioId)],
+);
+
+/** One measured room. Every size is read twice, in mm. */
+export const surveyRooms = pgTable(
+  "survey_rooms",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    surveyId: uuid("survey_id")
+      .notNull()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind").notNull(),
+    w: integer("w"),
+    d: integer("d"),
+    h: integer("h"),
+    w2: integer("w2"),
+    d2: integer("d2"),
+    h2: integer("h2"),
+    doors: integer("doors"),
+    windows: integer("windows"),
+    note: text("note"),
+  },
+  (t) => [index("survey_rooms_survey").on(t.surveyId, t.position)],
+);
+
+export const surveyPhotos = pgTable(
+  "survey_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    surveyId: uuid("survey_id")
+      .notNull()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    roomId: uuid("room_id").references(() => surveyRooms.id, { onDelete: "cascade" }),
+    /** Which required picture this is. */
+    slot: text("slot").notNull(),
+    contentType: text("content_type").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("survey_photos_slot").on(t.surveyId, sql`coalesce(${t.roomId}, '00000000-0000-0000-0000-000000000000'::uuid)`, t.slot), index("survey_photos_room").on(t.roomId), index("survey_photos_studio").on(t.studioId)],
+);
+
+/** The two or three designs a client chooses between, one row a lead. */
+export const designSets = pgTable(
+  "design_sets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .unique()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    /** What furniture and finishes may cost. Null when the client's budget isn't known. */
+    targetFils: fils("target_fils"),
+    options: jsonb("options").$type<DesignOption[]>().notNull(),
+    note: text("note"),
+    sharedAt: timestamp("shared_at", { withTimezone: true }),
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    chosen: text("chosen"),
+    chosenAt: timestamp("chosen_at", { withTimezone: true }),
+    chosenBy: text("chosen_by"),
+    /** What the client wrote with their answer. */
+    comment: text("comment"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Kept to the millisecond, because it tells the client's page which version it shows. */
+    madeAt: timestamp("made_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [index("design_sets_studio").on(t.studioId)],
 );
 
 // ---------------------------------------------------------------------------
@@ -936,7 +1070,7 @@ export const tasks = pgTable(
     autoKey: text("auto_key"),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("tasks_auto").on(t.studioId, t.autoKey), index("tasks_assignee").on(t.studioId, t.assigneeId, t.doneAt), index("tasks_lead").on(t.leadId)],
+  (t) => [uniqueIndex("tasks_auto").on(t.studioId, t.autoKey), index("tasks_assignee").on(t.studioId, t.assigneeId, t.doneAt), index("tasks_lead").on(t.leadId), index("tasks_quotation").on(t.quotationId)],
 );
 
 /** What a studio changed about an automation. Those without a row run as they come. */
@@ -1057,7 +1191,7 @@ export const materials = pgTable(
     active: boolean("active").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("materials_code").on(t.studioId, t.vendor, t.code)],
+  (t) => [uniqueIndex("materials_code").on(t.studioId, t.vendor, t.code), index("materials_supplier").on(t.supplierId)],
 );
 
 /** "Do you have this?", asked of a supplier from a room. Their answer is kept on the product or material itself. */
@@ -1177,7 +1311,7 @@ export const siteChanges = pgTable(
   (t) => [
     uniqueIndex("site_changes_no").on(t.leadId, t.no),
     index("site_changes_studio").on(t.studioId, t.status),
-    check("site_changes_values", sql`${t.netFils} >= 0 and ${t.vatFils} >= 0 and ${t.costFils} >= 0 and ${t.extraDays} >= 0 and ${t.status} in ('draft', 'sent', 'approved', 'declined')`),
+    check("site_changes_values", sql`(${t.netFils} >= 0 and ${t.vatFils} >= 0 and ${t.costFils} >= 0 or ${t.netFils} < 0 and ${t.vatFils} <= 0 and ${t.costFils} <= 0) and ${t.extraDays} >= 0 and ${t.status} in ('draft', 'sent', 'approved', 'declined')`),
   ],
 );
 

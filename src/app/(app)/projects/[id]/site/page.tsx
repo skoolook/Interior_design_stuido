@@ -64,9 +64,10 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
     <>
       <Field label="What changes"><Input name="title" required maxLength={300} defaultValue={c?.title} placeholder="For example: two more sockets in the kitchen" /></Field>
       <Field label="Why" hint="The client reads this."><Textarea name="reason" rows={2} maxLength={2000} defaultValue={c?.reason ?? ""} /></Field>
-      <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Price before VAT, AED" hint="0 when it is free"><Input name="price" inputMode="numeric" required defaultValue={c ? c.netFils / 100 : ""} /></Field>
-        <Field label="What it costs you, AED" hint="The client never sees this"><Input name="cost" inputMode="numeric" defaultValue={c ? c.costFils / 100 : ""} /></Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="The price"><Select name="way" defaultValue={c && c.netFils < 0 ? "less" : "more"}><option value="more">Goes up</option><option value="less">Comes down</option></Select></Field>
+        <Field label="By how much before VAT, AED" hint="0 when it is free"><Input name="price" inputMode="numeric" required defaultValue={c ? Math.abs(c.netFils) / 100 : ""} /></Field>
+        <Field label="What it costs you, AED" hint="What you spend, or save. The client never sees it."><Input name="cost" inputMode="numeric" defaultValue={c ? Math.abs(c.costFils) / 100 : ""} /></Field>
         <Field label="Extra days"><Input name="extraDays" type="number" min={0} max={365} defaultValue={c?.extraDays ?? 0} /></Field>
       </div>
     </>
@@ -166,7 +167,7 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
         {changes.length === 0 && <Empty>No changes. When the client asks for something new, write it here before anyone starts.</Empty>}
         <ul className="divide-y divide-neutral-100">
           {changes.map((c) => {
-            const margin = changeMargin(c.netFils, c.costFils);
+            const margin = c.netFils < 0 ? null : changeMargin(c.netFils, c.costFils);
             return (
               <li key={c.id} className="p-5 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
@@ -175,7 +176,7 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
                     <p className="mt-0.5 text-neutral-600">{[c.reason, c.extraDays > 0 && `${c.extraDays} more ${c.extraDays === 1 ? "day" : "days"}`].filter(Boolean).join(" · ")}</p>
                     {c.decidedAt && <p className="mt-0.5 text-neutral-600">{c.decidedBy} on {dayText(today(c.decidedAt))}{c.note && `: ${c.note}`}</p>}
                   </div>
-                  {prices && <p className="text-right font-medium tabular-nums">{money(c.netFils)}{can(ctx.role, "view_costs") && <span className="block text-xs font-normal text-neutral-600">{margin === null ? `costs ${money(c.costFils)}` : `${margin}% margin`}</span>}</p>}
+                  {prices && <p className="text-right font-medium tabular-nums">{money(c.netFils)}{can(ctx.role, "view_costs") && <span className="block text-xs font-normal text-neutral-600">{margin === null ? `${c.costFils < 0 ? "saves" : "costs"} ${money(Math.abs(c.costFils))}` : `${margin}% margin`}</span>}</p>}
                 </div>
                 {run && c.status === "draft" && (
                   <div className="mt-3 space-y-3">

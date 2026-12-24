@@ -10,13 +10,13 @@ import { SALES_DESK } from "./leads";
 import { isId, today } from "./procurement";
 import { fail, need, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
+import { roomFor } from "./storage";
 import { log, notify, ownLead } from "./studio-service";
 
 /** Approvals and design files of a job. Each function checks the caller's role and studio. */
 
 const MAX_FILES = 200;
 /** Files sit in the database, so one studio can't fill it for the others. */
-const MAX_STUDIO_BYTES = 1024 * 1024 * 1024;
 
 const mine = (actor: Actor) => (can(actor.role, "view_all_quotes") ? undefined : or(eq(leads.ownerId, actor.userId), eq(leads.createdById, actor.userId), actor.role === "surveyor" ? eq(leads.stage, "won") : undefined));
 /** Site staff read the files of running jobs. Everyone else who sees the job can change them. */
@@ -162,8 +162,7 @@ export async function addDesignFile(actor: Actor, target: { leadId: string; appr
     const owner = "leadId" in target ? eq(designFiles.leadId, target.leadId) : eq(designFiles.productId, target.productId);
     const [{ n, last }] = await tx.select({ n: sql<number>`count(*)::int`, last: sql<number>`coalesce(max(${designFiles.revision}) filter (where lower(${designFiles.name}) = lower(${name})), 0)::int` }).from(designFiles).where(owner);
     if (n >= MAX_FILES) fail(`This already holds ${MAX_FILES} files. Remove one first.`);
-    const [{ used }] = await tx.select({ used: sql<string>`coalesce(sum(${designFiles.size}), 0)` }).from(designFiles).where(eq(designFiles.studioId, actor.studioId));
-    if (Number(used) + data.length > MAX_STUDIO_BYTES) fail("Your studio has used its 1 GB of design files. Remove old revisions first.");
+    await roomFor(tx, actor.studioId, data.length);
     const [row] = await tx
       .insert(designFiles)
       .values({ ...("leadId" in target ? { leadId: target.leadId } : { productId: target.productId }), studioId: actor.studioId, approvalId, kind, name, revision: last + 1, contentType: shown ?? "application/octet-stream", size: data.length, data, uploadedById: actor.userId })

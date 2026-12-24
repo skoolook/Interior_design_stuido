@@ -10,6 +10,7 @@ import { addDays, isId, money, today } from "./procurement";
 import { fail, need, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { MAX_SITE_PHOTOS, canWrite, changeMargin, type Crew, type CrewKey } from "./site";
+import { roomFor } from "./storage";
 import { leadFor, notify, ownLead } from "./studio-service";
 
 type Lead = typeof leads.$inferSelect;
@@ -32,6 +33,7 @@ async function addPhotos(tx: Tx, lead: Lead, files: Buffer[], to: { reportId: st
   if (files.length > MAX_SITE_PHOTOS) fail(`Add up to ${MAX_SITE_PHOTOS} photos at a time`);
   const [{ n }] = await tx.select({ n: count() }).from(sitePhotos).where(eq(sitePhotos.leadId, lead.id));
   if (n + files.length > MAX_JOB_PHOTOS) fail(`A job can hold ${MAX_JOB_PHOTOS} photos`);
+  await roomFor(tx, lead.studioId, files.reduce((s, f) => s + f.length, 0));
   for (const data of files) {
     if (data.length > MAX_FILE_BYTES) fail("Photos can be up to 5 MB");
     const contentType = sniffType(data);
@@ -152,6 +154,7 @@ export async function saveChange(actor: Actor, leadId: string, id: string | null
   need(actor, "manage_procurement");
   // Contract values are kept in whole dirhams.
   if (input.netFils % 100 || input.costFils % 100) fail("Use whole dirhams, without fils");
+  if (input.netFils < 0 ? input.costFils > 0 : input.costFils < 0) fail("A change either adds work or takes it off, not both");
   await db.transaction(async (tx) => {
     if (id) {
       const { change } = await lockChange(tx, actor, id);
@@ -181,7 +184,11 @@ export async function sendChange(actor: Actor, id: string) {
     const { lead, change } = await lockChange(tx, actor, id);
     if (change.status !== "draft") fail("This change is already with the client");
     const [studio] = await tx.select().from(studios).where(eq(studios.id, lead.studioId));
-    const margin = changeMargin(change.netFils, change.costFils);
+    if (change.netFils < 0) {
+      if (!can(actor.role, "approve_spend")) fail("Only a manager can send a change that lowers the price");
+      if (-change.netFils > (lead.wonValueAed ?? 0) * 100) fail("That is more than the whole contract");
+    }
+    const margin = change.netFils < 0 ? 100 : changeMargin(change.netFils, change.costFils);
     if ((margin === null ? change.costFils > 0 : margin < studio.minMarginPct) && !can(actor.role, "approve_spend")) fail(`This earns less than your ${studio.minMarginPct}% minimum margin. Ask a manager to send it.`);
     await tx.update(siteChanges).set({ status: "sent", sentAt: new Date(), vatFils: studio.trn ? Math.round(change.netFils * 0.05) : 0 }).where(eq(siteChanges.id, id));
     await record(tx, actor, { leadId: lead.id }, `Sent change ${change.no} to the client: ${change.title}`);
@@ -233,15 +240,17 @@ export async function answerChange(token: string, id: string, answer: { accept: 
     await auto.onChangeSettled(tx, lead.studioId, id);
     const by = { studioId: lead.studioId, name: answer.name };
     await record(tx, by, { leadId: lead.id }, `${answer.accept ? "Approved" : "Declined"} change ${c.no}: ${c.title}${answer.note ? `. ${answer.note}` : ""}`);
-    await tx.insert(activities).values({ studioId: lead.studioId, leadId: lead.id, type: "system", body: `${answer.name} ${answer.accept ? "approved" : "declined"} change ${c.no}, ${c.title}, for ${money(c.netFils)} before VAT` });
+    await tx.insert(activities).values({ studioId: lead.studioId, leadId: lead.id, type: "system", body: `${answer.name} ${answer.accept ? "approved" : "declined"} change ${c.no}, ${c.title}${c.netFils < 0 ? `, ${money(-c.netFils)} less` : ` for ${money(c.netFils)}`} before VAT` });
     if (answer.accept) {
+      if (c.netFils < 0 && -c.netFils > (lead.wonValueAed ?? 0) * 100) fail("The contract has changed since. Please ask the studio for a new version of this change.");
       if (c.netFils) await tx.update(leads).set({ wonValueAed: (lead.wonValueAed ?? 0) + c.netFils / 100, updatedAt: new Date() }).where(eq(leads.id, lead.id));
-      await tx.insert(procurementProjects).values({ leadId: lead.id, studioId: lead.studioId, budgetFils: c.costFils }).onConflictDoUpdate({ target: procurementProjects.leadId, set: { budgetFils: sql`${procurementProjects.budgetFils} + ${c.costFils}`, ...(c.extraDays && { handoverDate: sql`${procurementProjects.handoverDate} + ${c.extraDays}::int` }) } });
+      await tx.insert(procurementProjects).values({ leadId: lead.id, studioId: lead.studioId, budgetFils: Math.max(0, c.costFils) }).onConflictDoUpdate({ target: procurementProjects.leadId, set: { budgetFils: sql`greatest(0, ${procurementProjects.budgetFils} + ${c.costFils})`, ...(c.extraDays && { handoverDate: sql`${procurementProjects.handoverDate} + ${c.extraDays}::int` }) } });
       if (c.extraDays) {
         const [end] = await tx.select().from(milestones).where(eq(milestones.leadId, lead.id)).orderBy(desc(milestones.dueOn), desc(milestones.startOn)).limit(1);
         if (end && end.progress < 100) await tx.update(milestones).set({ dueOn: addDays(end.dueOn, c.extraDays), updatedAt: new Date() }).where(eq(milestones.id, end.id));
       }
-      await auto.onWon(tx, lead, { netFils: c.netFils, vatPct: c.vatFils ? 5 : 0, terms: null, extra: `change ${c.no}: ${c.title}` });
+      if (c.netFils < 0) await auto.onReduced(tx, lead, -c.netFils, `change ${c.no}: ${c.title}`);
+      else await auto.onWon(tx, lead, { netFils: c.netFils, vatPct: c.vatFils ? 5 : 0, terms: null, extra: `change ${c.no}: ${c.title}` });
     }
     await notify(tx, lead.studioId, [lead.ownerId, c.createdById, ...(await withRole(tx, lead.studioId, ["owner", "sales_manager", "project_manager", "accountant"]))], null, { title: `Change ${answer.accept ? "approved" : "declined"}: ${c.title}`, detail: answer.note ?? lead.title, href: sitePath(lead.id) });
   });

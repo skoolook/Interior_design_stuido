@@ -2,10 +2,10 @@
 
 import { Button } from "@/components/ui";
 
-export function PrintButton() {
+export function PrintButton({ label = "Print or save as PDF" }: { label?: string }) {
   return (
     <Button type="button" variant="secondary" onClick={() => window.print()} className="print:hidden">
-      Print or save as PDF
+      {label}
     </Button>
   );
 }

@@ -51,6 +51,7 @@ import {
 import { auditBill } from "./audit";
 import { FILE_KIND_LABEL, MAX_FILE_BYTES, SITE_FILE_KINDS, sniffType } from "./files";
 import { can, type Permission } from "./roles";
+import { roomFor } from "./storage";
 
 /**
  * Every write in the procurement module. Server actions and tests call these.
@@ -1207,6 +1208,7 @@ export async function addFile(actor: Actor, poId: string, input: { kind: FileKin
     const { po } = await lockPo(tx, actor.studioId, poId);
     const [{ n }] = await tx.select({ n: count() }).from(poFiles).where(eq(poFiles.poId, poId));
     if (n >= MAX_FILES_PER_ORDER) fail(`An order can hold ${MAX_FILES_PER_ORDER} files. Remove one first.`);
+    await roomFor(tx, actor.studioId, input.data.length);
     await tx.insert(poFiles).values({
       studioId: actor.studioId,
       poId,

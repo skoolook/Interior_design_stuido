@@ -14,6 +14,7 @@ import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { can } from "@/lib/roles";
 import { findProducts } from "@/lib/studio-data";
+import * as talk from "@/lib/negotiation-service";
 import * as svc from "@/lib/studio-service";
 import { importLibraryMaterials, suggest, type Suggestion } from "@/lib/room-service";
 import { SHAPES } from "@/lib/shapes";
@@ -57,6 +58,12 @@ const fils = z.number().int().min(0).max(1e11);
 const text = z.string().trim().max(2_000).transform((v) => v || null);
 const quoteSchema = z.object({
   discountPct: z.number({ error: "Enter the discount as a whole percentage" }).int("Enter the discount as a whole percentage").min(0).max(100),
+  offFils: fils.default(0),
+  riskPct: z.number({ error: "Enter the risk as a whole percentage" }).int("Enter the risk as a whole percentage").min(0, "Risk can't be below 0").max(50, "Risk can be up to 50%").default(0),
+  lang: z.enum(["en", "ar"]).default("en"),
+  weeks: z.number({ error: "Enter the weeks as a whole number" }).int("Enter the weeks as a whole number").min(1).max(208, "That is more than 4 years").nullable().default(null),
+  intro: text.default(null),
+  exclusions: text.default(null),
   validUntil: z.string().refine((v) => !v || isDay(v), "Enter a valid date").transform((v) => v || null),
   paymentTerms: text,
   notes: text,
@@ -104,6 +111,20 @@ export async function reviseQuote(_: FormState, fd: FormData): Promise<FormState
   redirect(`/quotes/${r.value}`);
 }
 
+/** The team's side of the conversation: an answer, a price, or yes and no to one that waits. */
+export async function answerClient(_: FormState, fd: FormData): Promise<FormState> {
+  const intent = String(fd.get("intent"));
+  const said: Record<string, string> = { agreed: "Agreed. The client sees the new price.", manager: "Below your minimum, so a manager has been asked. The client doesn't see it yet.", refused: "Answered with no" };
+  return save((v) => said[String(v)] ?? "Sent", async (actor) => {
+    const body = formText.parse(fd.get("body"))?.slice(0, 2_000) ?? null;
+    if (intent === "yes" || intent === "no") return talk.settleOffer(actor, id.parse(fd.get("offerId")), intent === "yes", body);
+    const price = formAmount("The price").parse(fd.get("price"));
+    if (price) return talk.offerPrice(actor, id.parse(fd.get("id")), price, body);
+    if (!body) throw new ProcurementError("Write an answer or a price");
+    return talk.teamWrites(actor, id.parse(fd.get("id")), body);
+  });
+}
+
 // The client's side. The token in the link is the only credential.
 const tokenOf = z.string().min(20).max(100);
 
@@ -111,9 +132,22 @@ export async function answerQuote(_: FormState, fd: FormData): Promise<FormState
   const accept = fd.get("intent") !== "decline";
   try {
     const token = tokenOf.parse(fd.get("token"));
-    await svc.answerQuote(token, { accept, name: required("Enter your name", 200).parse(fd.get("name")), reason: formText.parse(fd.get("reason")) });
+    await svc.answerQuote(token, { accept, name: required("Enter your name", 200).parse(fd.get("name")), reason: formText.parse(fd.get("reason")), extras: fd.getAll("extra").map((v) => id.parse(v)).slice(0, 200), ...(fd.get("seen") && { seenFils: Number(fd.get("seen")) }) });
     revalidatePath(`/quote/${token}`);
     return { ok: accept ? "Thank you. The studio will be in touch about next steps." : "Thank you for letting us know." };
+  } catch (e) {
+    if (e instanceof ProcurementError) return { error: e.message };
+    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    throw e;
+  }
+}
+/** A question, a comment or a price from the client. */
+export async function writeOnQuote(_: FormState, fd: FormData): Promise<FormState> {
+  try {
+    const token = tokenOf.parse(fd.get("token"));
+    await talk.clientWrites(token, { name: required("Enter your name", 200).parse(fd.get("name")), body: formText.parse(fd.get("body"))?.slice(0, 2_000) ?? null, about: formText.parse(fd.get("about")), offerFils: formAmount("The price").parse(fd.get("offer")) || null });
+    revalidatePath(`/quote/${token}`);
+    return { ok: "sent" };
   } catch (e) {
     if (e instanceof ProcurementError) return { error: e.message };
     if (e instanceof z.ZodError) return { error: e.issues[0].message };

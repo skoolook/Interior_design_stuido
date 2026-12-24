@@ -17,29 +17,48 @@ export const QUOTE_STATUS_LABEL: Record<QuotationStatus, string> = {
 export const QUOTE_FLOW: QuotationStatus[] = ["requested", "pricing", "review", "ready", "sent", "accepted"];
 export const EDITABLE: QuotationStatus[] = ["requested", "pricing"];
 
-type Line = { quantity: number; costFils: number; priceFils: number; optional: boolean; labour: boolean };
+type Line = { quantity: number; costFils: number; priceFils: number; optional: boolean; labour: boolean; /** An extra the client added. */ chosen?: boolean };
+type Terms = { discountPct: number; vatPct: number; offFils?: number; riskPct?: number };
 
-export function quoteTotals(q: { discountPct: number; vatPct: number }, lines: Line[]) {
-  const counted = lines.filter((l) => !l.optional);
+export function quoteTotals(q: Terms, lines: Line[]) {
+  const counted = lines.filter((l) => !l.optional || l.chosen);
   const subtotalFils = counted.reduce((s, l) => s + lineTotal(l.quantity, l.priceFils), 0);
-  const discountFils = Math.round((subtotalFils * q.discountPct) / 100);
+  const percentFils = Math.round((subtotalFils * q.discountPct) / 100);
+  const discountFils = Math.min(subtotalFils, percentFils + (q.offFils ?? 0));
   const netFils = subtotalFils - discountFils;
   const vatFils = Math.round((netFils * q.vatPct) / 100);
   const materialsFils = counted.filter((l) => !l.labour).reduce((s, l) => s + lineTotal(l.quantity, l.costFils), 0);
   const labourFils = counted.filter((l) => l.labour).reduce((s, l) => s + lineTotal(l.quantity, l.costFils), 0);
-  const profitFils = netFils - materialsFils - labourFils;
+  // Money kept back for surprises counts as spent, so it can't be given away as a discount.
+  const riskFils = Math.round(((materialsFils + labourFils) * (q.riskPct ?? 0)) / 100);
+  const profitFils = netFils - materialsFils - labourFils - riskFils;
   return {
     subtotalFils,
     discountFils,
+    percentFils,
     netFils,
     vatFils,
     totalFils: netFils + vatFils,
     materialsFils,
     labourFils,
+    riskFils,
     profitFils,
     /** Rounded down, so 19.96% never passes as 20%. */
     marginPct: netFils > 0 ? Math.floor((profitFils / netFils) * 1000) / 10 : null,
   };
+}
+
+/** The margin if the client picks exactly the extras that earn least. Extras must not open a way below the minimum. */
+export function worstMargin(q: Terms, lines: Line[], minPct: number) {
+  const keep = (1 - q.discountPct / 100) * (1 - minPct / 100);
+  const poor = lines.map((l) => ({ ...l, chosen: l.optional && l.priceFils * keep < l.costFils * (1 + (q.riskPct ?? 0) / 100) }));
+  return Math.min(quoteTotals(q, lines).marginPct ?? 0, quoteTotals(q, poor).marginPct ?? 0);
+}
+/** The reduction that brings the total, without extras, to this price before VAT. Null when it is above today's price or nothing is left. */
+export function offFor(q: Terms, lines: Line[], netFils: number) {
+  const t = quoteTotals({ ...q, offFils: 0 }, lines.map((l) => ({ ...l, chosen: false })));
+  const off = t.subtotalFils - t.percentFils - netFils;
+  return netFils > 0 && off >= 0 ? off : null;
 }
 
 /** Lines in the order they were entered, grouped by room. */

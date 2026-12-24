@@ -17,6 +17,7 @@ import { PART_FROM, partLook, type Part, type PartKind, type Parts } from "./par
 import { SET_CODES, SET_KEYS, addToRoom, choice, setInfo, setRoom, type Choice } from "./sets";
 import { NOT_PLACED, SHAPES } from "./shapes";
 import { SPACE_CODES, freeName, joinSets, type SpaceRow } from "./space";
+import { roomFor } from "./storage";
 import { goesWith } from "./suggest";
 import { leadFor, log, notify, onHand, ownLead, quoteFromRoom, quotedRooms, type QuoteLineInput } from "./studio-service";
 
@@ -37,7 +38,7 @@ async function finishStock(studioId: string) {
     return each ? [[r.code, Math.max(0, Math.round(Number(r.n) * each * 10) / 10)] as const] : [];
   }));
 }
-const canDesign = (actor: Actor) => SALES_DESK.includes(actor.role) || can(actor.role, "price_quotes") || actor.role === "designer" || actor.role === "project_manager";
+export const canDesign = (actor: Actor) => SALES_DESK.includes(actor.role) || can(actor.role, "price_quotes") || actor.role === "designer" || actor.role === "project_manager";
 
 // Materials ------------------------------------------------------------------
 
@@ -123,6 +124,7 @@ export async function addPhoto(actor: Actor, target: { productId: string } | { m
   const contentType = sniffType(data);
   if (!contentType?.startsWith("image/")) fail("Upload a JPG, PNG or WebP photo");
   await db.transaction(async (tx) => {
+    await roomFor(tx, actor.studioId, data.length);
     if ("productId" in target) {
       const [p] = await tx.select({ url: products.imageUrl }).from(products).where(and(eq(products.id, target.productId), eq(products.studioId, actor.studioId))).for("update");
       if (!p) fail("Product not found");
@@ -346,7 +348,7 @@ export const plannerPieces = (studioId: string) => piecesOf(studioId, PLANNER_CO
 const piecesOf = async (studioId: string, codes: string[]) =>
   (await db.select({ id: products.id, code: products.code, name: products.name, shape: products.shape, w: products.widthMm, d: products.depthMm, h: products.heightMm, priceFils: products.priceFils }).from(products).where(and(eq(products.studioId, studioId), products.active, inArray(products.code, codes))))
     .map((p) => ({ ...p, code: p.code!, shape: p.shape ?? "block", w: p.w ?? 600, d: p.d ?? 600, h: p.h ?? 600 }));
-const latestRates = async (studioId: string) => (await db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, studioId)).orderBy(desc(rooms.createdAt)).limit(1))[0]?.rates ?? DEFAULT_RATES;
+export const latestRates = async (studioId: string) => (await db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, studioId)).orderBy(desc(rooms.createdAt)).limit(1))[0]?.rates ?? DEFAULT_RATES;
 /** Everything the planner needs to plan, draw and price in the browser. Selling prices only. */
 export const plannerKit = (studioId: string) => kitOf(studioId, PLANNER_CODES);
 export type Kit = Awaited<ReturnType<typeof kitOf>>;
@@ -537,7 +539,7 @@ export async function getRoom(actor: Actor, id: string) {
 }
 
 /** Live prices of every product in the room. */
-async function productPrices(tx: Tx | typeof db, studioId: string, data: RoomData): Promise<Record<string, Goods>> {
+export async function productPrices(tx: Tx | typeof db, studioId: string, data: RoomData): Promise<Record<string, Goods>> {
   const ids = usedProducts(data);
   if (!ids.length) return {};
   const rows = await tx.select({ id: products.id, name: products.name, unit: products.unit, costFils: products.costFils, priceFils: products.priceFils }).from(products).where(and(eq(products.studioId, studioId), inArray(products.id, ids)));
@@ -637,7 +639,7 @@ export async function shareRoom(actor: Actor, id: string, on: boolean) {
 }
 
 /** Priced lines for the quotation, always from the studio's own rates. */
-async function roomLines(tx: Tx, room: { studioId: string; data: RoomData; rates: MakingRates; name: string }): Promise<QuoteLineInput[]> {
+export async function roomLines(tx: Tx, room: { studioId: string; data: RoomData; rates: MakingRates; name: string }): Promise<QuoteLineInput[]> {
   const mats: Mats = Object.fromEntries((await listMaterials(room.studioId, [...usedMaterials(room.data)])).map((m) => [m.id, m]));
   const { lines } = priceRoom(room.data, mats, room.rates, await productPrices(tx, room.studioId, room.data));
   const trades = new Map((await tx.select({ id: products.id, trade: products.trade }).from(products).where(inArray(products.id, lines.map((l) => l.productId).filter((x): x is string => !!x).concat("00000000-0000-0000-0000-000000000000")))).map((p) => [p.id, p.trade]));

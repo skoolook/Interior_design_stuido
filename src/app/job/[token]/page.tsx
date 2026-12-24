@@ -43,9 +43,9 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
           <p className="text-sm font-medium text-neutral-600">Your answer, please</p>
           <h2 className="mt-1 text-2xl font-semibold tracking-tight">{c.title}</h2>
           {c.reason && <p className="mt-2 whitespace-pre-wrap text-neutral-600">{c.reason}</p>}
-          <p className="mt-4 text-xl font-semibold tabular-nums">{c.netFils ? money(c.netFils + c.vatFils) : "No extra cost"}{c.vatFils > 0 && <span className="block text-sm font-normal text-neutral-600">with {money(c.vatFils)} VAT</span>}</p>
+          <p className="mt-4 text-xl font-semibold tabular-nums">{c.netFils < 0 ? `${money(-c.netFils - c.vatFils)} less to pay` : c.netFils ? money(c.netFils + c.vatFils) : "No extra cost"}{c.vatFils !== 0 && <span className="block text-sm font-normal text-neutral-600">with {money(Math.abs(c.vatFils))} VAT</span>}</p>
           <p className="mt-1 text-sm text-neutral-600">{c.extraDays ? `The work takes ${c.extraDays} more ${c.extraDays === 1 ? "day" : "days"}.` : "The finish date stays the same."}</p>
-          <ActionForm action={answerChange} hidden={{ token, id: c.id, sentAt: String(c.sentAt!.getTime()) }} className="mt-5" buttons={[{ label: "Approve", intent: "accept", confirm: c.netFils ? `Approve this for ${money(c.netFils + c.vatFils)}?` : "Approve this change?" }, { label: "No, thank you", intent: "decline" }]}>
+          <ActionForm action={answerChange} hidden={{ token, id: c.id, sentAt: String(c.sentAt!.getTime()) }} className="mt-5" buttons={[{ label: "Approve", intent: "accept", confirm: c.netFils > 0 ? `Approve this for ${money(c.netFils + c.vatFils)}?` : "Approve this change?" }, { label: "No, thank you", intent: "decline" }]}>
             {name}
             <Field label="Anything to add? (optional)"><Input name="note" maxLength={1000} /></Field>
           </ActionForm>

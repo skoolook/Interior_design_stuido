@@ -5,9 +5,10 @@ import type { Level } from "@/lib/levels";
 import { goesInQuote, pickProducts, saveQuote, type ProductHit } from "@/app/actions/studio";
 import type { Trade } from "@/db/schema";
 import { TRADES, TRADE_LABEL, lineTotal, money, moneyShort, qtyText } from "@/lib/procurement";
-import { linePicture, quoteTotals, type LinePicture } from "@/lib/quotes";
+import { USUAL_EXCLUSIONS, type Lang } from "@/lib/proposal";
+import { linePicture, quoteTotals, worstMargin, type LinePicture } from "@/lib/quotes";
 import type { Pick, Suggestion } from "@/lib/room-service";
-import { Alert, Button, Card, Field, Input, Textarea, cx } from "@/components/ui";
+import { Alert, Button, Card, Field, Input, Select, Textarea, cx } from "@/components/ui";
 import { LinePic, Picture } from "../../catalogue/picture";
 import { keepValues } from "@/components/action-form";
 import { useSaving } from "@/components/use-saving";
@@ -18,7 +19,8 @@ export type EditorLine = {
 };
 type Props = {
   id: string; seen: string; vatPct: number; minMarginPct: number; level: Level; today: string;
-  head: { discountPct: number; validUntil: string; paymentTerms: string; notes: string };
+  head: { discountPct: number; offFils: number; riskPct: number; lang: Lang; weeks: number | null; intro: string; exclusions: string; validUntil: string; paymentTerms: string; notes: string };
+  risk: { pct: number; why: string[] };
   lines: EditorLine[];
 };
 
@@ -28,9 +30,9 @@ const cell = "w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5
 let made = 0;
 const newKey = () => `n${++made}`;
 
-export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head, lines: initial }: Props) {
+export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head, risk, lines: initial }: Props) {
   const [state, action, pending, formAction] = useSaving(saveQuote);
-  const [h, setHead] = useState({ ...head, discountPct: String(head.discountPct) });
+  const [h, setHead] = useState({ ...head, discountPct: String(head.discountPct), off: head.offFils ? String(head.offFils / 100) : "", riskPct: String(head.riskPct), weeks: String(head.weeks ?? "") });
   const [lines, setLines] = useState(initial);
   const [dirty, setDirty] = useState(false);
   const [sent, setSent] = useState(seen);
@@ -77,11 +79,13 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
   };
 
   const parsed = lines.map((l) => ({ ...l, quantity: amount(l.quantity) || 0, costFils: inFils(l.cost), priceFils: inFils(l.price) }));
-  const t = quoteTotals({ discountPct: Number(h.discountPct) || 0, vatPct }, parsed);
-  const low = t.marginPct != null && t.marginPct < minMarginPct;
+  const terms = { discountPct: Number(h.discountPct) || 0, offFils: inFils(h.off), riskPct: Number(h.riskPct) || 0, vatPct };
+  const t = quoteTotals(terms, parsed);
+  const worst = worstMargin(terms, parsed, minMarginPct);
+  const low = t.marginPct != null && worst < minMarginPct;
   const data = JSON.stringify({
-    ...h,
-    discountPct: Number(h.discountPct || 0),
+    lang: h.lang, intro: h.intro, exclusions: h.exclusions, validUntil: h.validUntil, paymentTerms: h.paymentTerms, notes: h.notes,
+    discountPct: Number(h.discountPct || 0), offFils: terms.offFils, riskPct: Number(h.riskPct || 0), weeks: h.weeks ? Number(h.weeks) : null,
     lines: parsed.map(({ productId, room, name, spec, trade, labour, optional, unit, quantity, costFils, priceFils }) => ({ productId, room, name, spec, trade, labour, optional, unit, quantity, costFils, priceFils })),
   });
 
@@ -136,9 +140,19 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
           <h2 className="text-lg font-semibold tracking-tight">Terms</h2>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Valid until" hint="30 days if left blank."><Input type="date" min={today} value={h.validUntil} onChange={(e) => setTop({ validUntil: e.target.value })} /></Field>
+            <Field label="Weeks to finish" hint="Shows the client a programme."><Input type="number" min={1} max={208} value={h.weeks} onChange={(e) => setTop({ weeks: e.target.value })} /></Field>
             <Field label="Discount (%)"><Input type="number" min={0} max={100} value={h.discountPct} onChange={(e) => setTop({ discountPct: e.target.value })} /></Field>
+            <Field label="Extra reduction (AED)" hint="A price agreed with the client ends up here."><Input inputMode="decimal" value={h.off} onChange={(e) => setTop({ off: e.target.value })} /></Field>
           </div>
-          <Field label="Payment terms"><Input value={h.paymentTerms} onChange={(e) => setTop({ paymentTerms: e.target.value })} /></Field>
+          <div className="rounded-2xl bg-neutral-100 p-4">
+            <Field label="Risk allowance (% of cost)" hint="Money kept back for surprises. The client never sees it."><Input type="number" min={0} max={50} value={h.riskPct} onChange={(e) => setTop({ riskPct: e.target.value })} className="max-w-32" /></Field>
+            {Number(h.riskPct) !== risk.pct && <p className="mt-3 text-sm text-neutral-700">We suggest {risk.pct}%{risk.why.length ? `: ${risk.why.join(". ").replace(/\. ([A-Z])/g, (_, c: string) => `, ${c.toLowerCase()}`).replace(/^[A-Z]/, (c) => c.toLowerCase())}` : ""}. <button type="button" className="font-medium underline underline-offset-4" onClick={() => setTop({ riskPct: String(risk.pct) })}>Use {risk.pct}%</button></p>}
+          </div>
+          <Field label="Payment terms" hint="With shares that add up to 100%, the client sees each payment."><Input value={h.paymentTerms} onChange={(e) => setTop({ paymentTerms: e.target.value })} /></Field>
+          <Field label="Language of the proposal"><Select value={h.lang} onChange={(e) => setTop({ lang: e.target.value as Lang, ...(h.exclusions === USUAL_EXCLUSIONS[h.lang] && { exclusions: USUAL_EXCLUSIONS[e.target.value as Lang] }) })}><option value="en">English</option><option value="ar">Arabic</option></Select></Field>
+          <Field label="First words to the client" hint="Left empty, a short thank you is written for you."><Textarea rows={3} dir="auto" value={h.intro} onChange={(e) => setTop({ intro: e.target.value })} /></Field>
+          <Field label="Not included" hint="One on each line. This prevents arguments later."><Textarea rows={4} dir="auto" value={h.exclusions} onChange={(e) => setTop({ exclusions: e.target.value })} /></Field>
+          {!h.exclusions && <Button type="button" variant="secondary" onClick={() => setTop({ exclusions: USUAL_EXCLUSIONS[h.lang] })}>Use the usual list</Button>}
           <Field label="Notes for the client"><Textarea rows={3} value={h.notes} onChange={(e) => setTop({ notes: e.target.value })} /></Field>
         </Card>
       </div>
@@ -155,11 +169,12 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
               <div className={cx("h-2 rounded-full transition-[width] duration-300", low ? "bg-red-700" : "bg-neutral-900")} style={{ width: `${Math.max(0, Math.min(100, (t.marginPct ?? 0) * 2))}%` }} />
               <span aria-hidden className="absolute -top-1 h-4 w-0.5 rounded bg-neutral-500" style={{ left: `${Math.min(100, minMarginPct * 2)}%` }} />
             </div>
-            <p className="mt-2 text-xs text-neutral-600">{low ? `Below your ${minMarginPct}% minimum, so a manager has to approve it.` : `Your minimum is ${minMarginPct}%.`}</p>
+            <p className="mt-2 text-xs text-neutral-600">{low && worst < (t.marginPct ?? 0) && (t.marginPct ?? 0) >= minMarginPct ? `Falls to ${worst}% if the client adds only the cheap extras, so a manager has to approve it.` : low ? `Below your ${minMarginPct}% minimum, so a manager has to approve it.` : `Your minimum is ${minMarginPct}%.`}</p>
           </div>
           <dl className="space-y-1 border-t border-neutral-200 pt-3 tabular-nums [&>div]:flex [&>div]:justify-between">
             <div><dt>Materials</dt><dd>{moneyShort(t.materialsFils)}</dd></div>
             <div><dt>Labour</dt><dd>{moneyShort(t.labourFils)}</dd></div>
+            {t.riskFils > 0 && <div><dt>Risk allowance</dt><dd>{moneyShort(t.riskFils)}</dd></div>}
             {t.discountFils > 0 && <div><dt>Discount</dt><dd>−{moneyShort(t.discountFils)}</dd></div>}
             <div className="font-medium"><dt>Profit</dt><dd>{moneyShort(t.profitFils)}</dd></div>
           </dl>

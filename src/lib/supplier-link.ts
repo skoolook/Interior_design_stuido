@@ -9,6 +9,7 @@ import type { Availability, MaterialInput } from "./materials";
 import { isId } from "./procurement";
 import { fail, need, newToken, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
+import { roomFor } from "./storage";
 import { membersWith, notify, type ProductInput } from "./studio-service";
 import { warnRooms } from "./room-service";
 import { SALES_DESK } from "./leads";
@@ -253,6 +254,7 @@ async function addPhoto(tx: Tx, studioId: string, target: ItemKey, data: Buffer)
   // The demo is open to anyone, so nobody's pictures are kept there.
   const people = await tx.select({ email: users.email }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(eq(memberships.studioId, studioId));
   if (people.some((u) => isDemo(u.email))) fail("Photos are switched off in the shared demo. Send it without one.");
+  await roomFor(tx, studioId, data.length);
   const [row] = await tx.insert(photos).values({ ...target, studioId, contentType, data }).returning({ id: photos.id });
   if ("productId" in target) await tx.update(products).set({ imageUrl: `/photo/${row.id}` }).where(eq(products.id, target.productId));
   else await tx.update(materials).set({ photo: `/photo/${row.id}` }).where(eq(materials.id, target.materialId));

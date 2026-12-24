@@ -61,6 +61,8 @@ export const DOES: Record<"measure" | "design" | "coordinate" | "buy" | "run" | 
 
 const PART = /(\d{1,3})\s*%\s*([^,;.\n%]*)/g;
 /** Reads "40% advance, 40% on progress, 20% on handover". Anything that doesn't add up to 100 falls back to that. */
+/** Do these terms add up to stages, or are they only words? */
+export const statedTerms = (terms: string | null | undefined) => { const p = [...(terms ?? "").matchAll(PART)]; return p.length > 0 && p.length <= 12 && p.reduce((s, m) => s + Number(m[1]), 0) === 100 ? readTerms(terms) : null; };
 export function readTerms(terms: string | null | undefined): { name: string; pct: number }[] {
   const parts = [...(terms ?? "").matchAll(PART)].map((m) => ({ pct: Number(m[1]), name: m[2].trim().replace(/^(on|as|of|for|upon|at|before|after|and)\s+(the\s+)?/i, "") })).filter((p) => p.pct > 0);
   const good = parts.length > 0 && parts.length <= 12 && parts.reduce((s, p) => s + p.pct, 0) === 100;

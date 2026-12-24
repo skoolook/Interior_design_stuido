@@ -31,7 +31,7 @@ const TABLES = new Map((Object.values(schema) as unknown[]).filter((t): t is PgT
 /** Not part of a studio, or worth nothing in a copy. Every other table must be reachable from the studio: a test checks it. */
 const LEFT_OUT = new Set(["users", "login_attempts", "invitations", "notifications", "shops", "listings", "listing_photos", "market_orders", "market_order_lines", "market_events", "market_reviews", "commission_payments"]);
 /** Rows that can hold a whole file go one at a time. */
-const HEAVY = new Set(["design_files", "po_files", "photos", "site_photos"]);
+const HEAVY = new Set(["design_files", "po_files", "photos", "site_photos", "survey_photos"]);
 
 type Link = { column: string; to: string; required: boolean };
 const linksOf = (name: string): Link[] =>

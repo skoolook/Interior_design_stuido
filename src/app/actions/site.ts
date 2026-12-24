@@ -85,9 +85,10 @@ export async function changeAction(_: FormState, fd: FormData): Promise<FormStat
         await site.removeChange(actor, id.parse(change));
         return "Removed";
     }
+    const sign = fd.get("way") === "less" ? -1 : 1;
     await site.saveChange(actor, id.parse(fd.get("leadId")), change, {
       title: required("Say what changes").parse(fd.get("title")), reason: formText.parse(fd.get("reason")),
-      netFils: formAmount("The price").parse(fd.get("price")) ?? 0, costFils: formAmount("The cost").parse(fd.get("cost")) ?? 0, extraDays: formInt("Extra days", 0, 365).parse(fd.get("extraDays")) ?? 0,
+      netFils: sign * (formAmount("The price").parse(fd.get("price")) ?? 0) || 0, costFils: sign * (formAmount("The cost").parse(fd.get("cost")) ?? 0) || 0, extraDays: formInt("Extra days", 0, 365).parse(fd.get("extraDays")) ?? 0,
     });
     return "Saved";
   });

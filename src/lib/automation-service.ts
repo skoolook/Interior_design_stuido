@@ -117,6 +117,21 @@ export async function planPayments(tx: Tx, lead: Lead, deal: { netFils: number; 
   return rows.length;
 }
 
+/** The contract got smaller. It comes off what isn't invoiced yet, the last stage first; what is left over is credited by the accountant. */
+export async function onReduced(tx: Tx, lead: Lead, netFils: number, what: string) {
+  let left = netFils;
+  const stages = await tx.select().from(clientPayments).where(and(eq(clientPayments.leadId, lead.id), isNull(clientPayments.paidOn), isNull(clientPayments.invoicedOn))).orderBy(desc(clientPayments.position));
+  for (const p of stages) {
+    if (!left) break;
+    const off = Math.min(left, p.netFils);
+    left -= off;
+    if (off === p.netFils) await tx.delete(clientPayments).where(eq(clientPayments.id, p.id));
+    else await tx.update(clientPayments).set({ netFils: p.netFils - off, vatFils: Math.round((p.vatFils * (p.netFils - off)) / p.netFils) }).where(eq(clientPayments.id, p.id));
+  }
+  const any = left && (await tx.select({ id: clientPayments.id }).from(clientPayments).where(eq(clientPayments.leadId, lead.id)).limit(1)).length;
+  if (any) await make(tx, lead.studioId, { key: `credit:${lead.id}:${what}`.slice(0, 200), to: await pick(tx, lead.studioId, DOES.account), title: `Credit ${(await clientOf(tx, lead)).name} ${money(left)} before VAT`, note: `${lead.title}, ${what}. Everything else is already invoiced, so it needs a credit note.`.slice(0, 500), due: addDays(today(), 2), leadId: lead.id });
+}
+
 const chaseKey = (lead: Lead, quoteId: string, n: number) => `chase:${lead.id}:${quoteId}:${n}`;
 export async function onQuoteSent(tx: Tx, lead: Lead, quote: { id: string; number: string }, by: string) {
   const r = await rulesOf(tx, lead.studioId);
@@ -128,6 +143,12 @@ export async function onOpened(tx: Tx, lead: Lead, what: string, id: string, quo
   if (r.opened.on && lead.ownerId && lead.stage !== "won" && lead.stage !== "lost")
     await make(tx, lead.studioId, { key: `opened:${lead.id}:${id}`, to: lead.ownerId, title: `Call ${(await clientOf(tx, lead)).name}: they just opened ${what}`, due: today(), leadId: lead.id, quotationId, call: true });
 }
+/** The client wrote or made an offer. Someone answers the same day, and one answer settles all of it. */
+export async function onClientWrote(tx: Tx, lead: Lead, quote: { id: string; number: string }, offer: boolean) {
+  await make(tx, lead.studioId, { key: `answer:${quote.id}`, again: true, to: lead.ownerId ?? (await pick(tx, lead.studioId, DOES.coordinate)), title: `${offer ? "Answer the offer of" : "Answer"} ${(await clientOf(tx, lead)).name} on ${quote.number}`, note: lead.title, due: today(), leadId: lead.id, quotationId: quote.id, call: true });
+}
+export const onAnswered = (tx: Tx, studioId: string, quoteId: string) => finish(tx, studioId, `answer:${quoteId}`);
+
 /** A follow-up is done and there is still no answer: the next one, or a word to the manager after the third. */
 export async function onTaskDone(tx: Tx, task: typeof tasks.$inferSelect) {
   const [, leadId, quoteId, n] = task.autoKey?.match(/^chase:([^:]+):([^:]+):(\d)$/) ?? [];
@@ -163,6 +184,7 @@ async function tellOnce(tx: Tx, studioId: string, to: (string | null)[], n: { ti
 
 const settle = (tx: Tx, studioId: string, key: string) => tx.update(tasks).set({ doneAt: new Date() }).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), like(tasks.autoKey, `${key}:%`)));
 export const onReport = (tx: Tx, studioId: string, leadId: string) => settle(tx, studioId, `report:${leadId}`);
+export const onSurveyDone = (tx: Tx, studioId: string, leadId: string) => finish(tx, studioId, `stage:${leadId}:survey`);
 export const onSnagFixed = (tx: Tx, studioId: string, id: string) => settle(tx, studioId, `snag:${id}`);
 export const onChangeSettled = (tx: Tx, studioId: string, id: string) => settle(tx, studioId, `change:${id}`);
 

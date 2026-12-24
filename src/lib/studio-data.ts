@@ -179,7 +179,7 @@ export async function listTasks(ctx: StudioContext, filter: { mine?: boolean; le
   return db
     .select({
       id: tasks.id, title: tasks.title, note: tasks.note, kind: tasks.kind, dueOn: tasks.dueOn, doneAt: tasks.doneAt, leadId: tasks.leadId, quotationId: tasks.quotationId,
-      assigneeId: tasks.assigneeId, assignee: users.name, createdById: tasks.createdById, maker: makers.name, job: leads.title, stage: leads.stage, phone: clients.phone,
+      autoKey: tasks.autoKey, assigneeId: tasks.assigneeId, assignee: users.name, createdById: tasks.createdById, maker: makers.name, job: leads.title, stage: leads.stage, phone: clients.phone,
     })
     .from(tasks)
     .leftJoin(users, eq(users.id, tasks.assigneeId))

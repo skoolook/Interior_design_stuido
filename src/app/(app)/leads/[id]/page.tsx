@@ -47,6 +47,7 @@ import { QuoteTag } from "../../quotes/parts";
 import { TaskForm } from "../../tasks/form";
 import { TaskList } from "../../tasks/list";
 import { ScoreBadge, Tag } from "../badges";
+import { progressOf } from "@/lib/survey-service";
 import { ActivityForm, StageForm } from "./lead-forms";
 import { MessageCard } from "./message-card";
 
@@ -88,6 +89,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
     // A salesperson is told that someone else has them, not what the other job is.
     sameClient(db, ctx.studio.id, client, lead.id),
   ]);
+  const early = await progressOf(lead.id);
   const open = lead.stage !== "won" && lead.stage !== "lost";
   const now = new Date();
   const paths: Partial<Record<LinkKind, string>> = { ...(open && { visit: `/visit/${lead.visitToken}` }), ...(quote?.status === "sent" && { quote: `/quote/${quote.token}` }), ...(shared?.token && { room: `/room/${shared.token}` }) };
@@ -277,6 +279,14 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                   </details>
                 </>
               )}
+            </Card>
+          )}
+          {(open || early.survey) && (
+            <Card className="p-5 text-sm">
+              <h2 className="font-semibold">Survey and design</h2>
+              <p className="mt-2 text-neutral-600">{early.survey ? (early.survey.done ? `Survey finished, ${early.survey.rooms} ${early.survey.rooms === 1 ? "room" : "rooms"} measured.` : `Survey started, ${early.survey.rooms} ${early.survey.rooms === 1 ? "room" : "rooms"} so far.`) : "The space isn't measured yet."}</p>
+              {ctx.role !== "surveyor" && early.design && <p className="mt-1 text-neutral-600">{early.design.chosen ? `${early.design.by} chose ${early.design.chosen}.` : `${early.design.count} designs ${early.design.viewed ? "opened by the client" : early.design.shared ? "shared with the client" : "ready to share"}.`}</p>}
+              <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2 font-medium"><Link className="underline underline-offset-4" href={`/survey/${lead.id}`}>{early.survey ? "Open the survey" : "Start the survey"}</Link>{ctx.role !== "surveyor" && <Link className="underline underline-offset-4" href={`/leads/${lead.id}/design`}>Design options</Link>}</p>
             </Card>
           )}
           {ctx.role !== "surveyor" && <SegmentCard leadId={lead.id} segment={segment} chosen={!!lead.segment} level={level} editable={editable} />}
