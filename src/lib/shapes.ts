@@ -5,8 +5,8 @@
  */
 import type { Surface } from "./materials";
 
-/** main and second take the chosen finish; the rest have fixed colours. */
-export type Slot = "main" | "second" | "dark" | "metal" | "white" | "glass" | "green" | "light" | "screen" | "wood";
+/** main takes the chosen finish. Cushions, second (throws, accents) and legs follow it until they get their own. */
+export type Slot = "main" | "cushion" | "second" | "dark" | "metal" | "white" | "glass" | "green" | "light" | "screen" | "wood";
 export type Prim = { t: "box" | "cyl" | "ball"; at: [number, number, number]; size: [number, number, number]; slot: Slot; round?: number };
 export type Shape = { label: string; takes: Surface | null; colour: string; hang?: "ceiling" | "wall"; build: (w: number, h: number, d: number) => Prim[] };
 
@@ -35,11 +35,13 @@ const sofa = (w: number, h: number, d: number, seats: number): Prim[] => {
   const cw = (w - 2 * arm) / seats;
   return [
     ...legs(w, d, 70, 40, "dark", 50), box(0, 70, 0, w, seat - 180, d, "main", 40), box(0, 70, 0, w, h - 110, back, "main", 60), box(0, 70, 0, arm, h * 0.72 - 70, d, "main", 60), box(w - arm, 70, 0, arm, h * 0.72 - 70, d, "main", 60),
-    ...each(seats, (i) => [box(arm + cw * i + 4, seat - 110, back, cw - 8, 130, d - back + 10, "main", 45), box(arm + cw * i + 10, seat + 20, back - 40, cw - 20, h - seat - 20, 170, "main", 70)]),
+    ...each(seats, (i) => [box(arm + cw * i + 4, seat - 110, back, cw - 8, 130, d - back + 10, "cushion", 45), box(arm + cw * i + 10, seat + 20, back - 40, cw - 20, h - seat - 20, 170, "cushion", 70)]),
+    // Scatter cushions at the ends of anything wide enough for them.
+    ...(seats > 1 ? each(2, (i) => box(i ? w - arm - 400 : arm + 30, seat + 20, back + 95, 370, Math.min(330, h * 0.42), 120, "second", 55)) : []),
   ];
 };
 const chair = (w: number, h: number, d: number, seat = 460): Prim[] => [
-  ...legs(w, d, seat - 60, 34, "dark", 14), box(0, seat - 70, 0, w, 80, d, "main", 30), box(20, seat + 40, 0, w - 40, h - seat - 40, 60, "main", 28),
+  ...legs(w, d, seat - 60, 34, "dark", 14), box(0, seat - 70, 0, w, 80, d, "cushion", 30), box(20, seat + 40, 0, w - 40, h - seat - 40, 60, "main", 28),
 ];
 const table = (w: number, h: number, d: number): Prim[] => [...legs(w, d, h - 36, 70, "dark", 50), box(0, h - 36, 0, w, 36, d, "main", 6)];
 const round = (w: number, h: number, d: number): Prim[] => [cyl(w * 0.24, 0, d * 0.24, w * 0.52, 24, d * 0.52, "dark"), cyl(w / 2 - 50, 24, d / 2 - 50, 100, h - 60, 100, "dark"), cyl(0, h - 36, 0, w, 36, d)];
@@ -65,7 +67,7 @@ export const SHAPES: Record<string, Shape> = {
   tub_chair: s("Tub chair", "soft", "#a98f78", (w, h, d) => [cyl(w * 0.2, 0, d * 0.2, w * 0.6, 50, d * 0.6, "dark"), cyl(0, 50, 0, w, h * 0.5, d), box(0, h * 0.4, 0, w, h * 0.6, d * 0.28, "main", 60), box(0, h * 0.4, 0, w * 0.17, h * 0.38, d * 0.85, "main", 50), box(w * 0.83, h * 0.4, 0, w * 0.17, h * 0.38, d * 0.85, "main", 50)]),
   majlis: s("Majlis seating", "soft", "#7a2c36", (w, h, d) => {
     const n = Math.max(1, Math.round(w / 800));
-    return [box(0, 0, 0, w, 90, d, "wood"), box(0, 90, 0, w, h * 0.42 - 90, d, "main", 45), ...each(n, (i) => box((w / n) * i + 8, h * 0.42, 0, w / n - 16, h * 0.58, d * 0.28, "main", 50)), ...each(n + 1, (i) => box(Math.min(w - 170, Math.max(0, (w / n) * i - 85)), h * 0.42, d * 0.28, 170, h * 0.26, d * 0.62, "metal", 40))];
+    return [box(0, 0, 0, w, 90, d, "wood"), box(0, 90, 0, w, h * 0.42 - 90, d, "main", 45), ...each(n, (i) => box((w / n) * i + 8, h * 0.42, 0, w / n - 16, h * 0.58, d * 0.28, "cushion", 50)), ...each(n + 1, (i) => box(Math.min(w - 170, Math.max(0, (w / n) * i - 85)), h * 0.42, d * 0.28, 170, h * 0.26, d * 0.62, "metal", 40))];
   }),
   pouf: s("Pouf", "soft", "#b48f6e", (w, h, d) => [cyl(0, 20, 0, w, h - 20, d), cyl(w * 0.1, 0, d * 0.1, w * 0.8, 20, d * 0.8, "dark")]),
   bench: s("Bench", "soft", "#a89f90", (w, h, d) => [...legs(w, d, h - 100, 40, "dark", 40), box(0, h - 100, 0, w, 100, d, "main", 35)]),
@@ -139,7 +141,7 @@ export const SHAPES: Record<string, Shape> = {
   bathtub: s("Bathtub", null, "#f4f4f2", (w, h, d) => [box(0, 0, 0, w, h, d, "white", 160), box(90, h - 30, 90, w - 180, 40, d - 180, "glass", 20), box(w - 60, h, d / 2 - 14, 28, 220, 28, "metal")]),
   toilet: s("WC", null, "#f4f4f2", (w, h, d) => [box(0, 0, 0, w, h, 140, "white", 20), box(w * 0.08, 120, 140, w * 0.84, 280, d - 140, "white", 90), box(w * 0.08, 400, 140, w * 0.84, 30, d - 140, "white", 14)]),
   shower: s("Shower enclosure", "metal", "#29292b", (w, h, d) => [box(0, 0, 0, w, 40, d, "white"), box(0, 40, d - 10, w, h - 40, 10, "glass"), box(w - 10, 40, 0, 10, h - 40, d - 10, "glass"), box(0, h - 25, d - 25, w, 25, 25), box(w * 0.3, h - 150, d * 0.3, 260, 20, 260), box(w * 0.3 + 120, 900, 0, 24, h - 1000, 24)]),
-  outdoor_sofa: s("Outdoor sofa", "soft", "#cfc2ac", (w, h, d) => [...legs(w, d, h * 0.72, 50, "dark"), box(0, 200, 0, w, 60, d, "dark"), box(0, h * 0.66, 0, 60, 40, d, "wood"), box(w - 60, h * 0.66, 0, 60, 40, d, "wood"), box(60, 260, 120, w - 120, 160, d - 110, "main", 50), box(60, 400, 30, w - 120, h - 400, 170, "main", 60)]),
+  outdoor_sofa: s("Outdoor sofa", "soft", "#cfc2ac", (w, h, d) => [...legs(w, d, h * 0.72, 50, "dark"), box(0, 200, 0, w, 60, d, "dark"), box(0, h * 0.66, 0, 60, 40, d, "wood"), box(w - 60, h * 0.66, 0, 60, 40, d, "wood"), box(60, 260, 120, w - 120, 160, d - 110, "cushion", 50), box(60, 400, 30, w - 120, h - 400, 170, "main", 60)]),
   parasol: s("Parasol", "soft", "#e6d9bf", (w, h, d) => [box(w / 2 - 250, 0, d / 2 - 250, 500, 60, 500, "dark"), cyl(w / 2 - 24, 60, d / 2 - 24, 48, h - 200, 48, "wood"), cyl(0, h - 260, 0, w, 60, d), cyl(w * 0.2, h - 200, d * 0.2, w * 0.6, 80, d * 0.6), cyl(w * 0.4, h - 120, d * 0.4, w * 0.2, 80, d * 0.2)]),
   display: s("Display table", "wood", "#d6b88c", (w, h, d) => [...legs(w, d, h - 40, 40, "metal"), box(0, h - 40, 0, w, 40, d), box(20, h * 0.3, 20, w - 40, 24, d - 40), ...each(Math.round(w / 260), (i) => box(i * 260 + 50, h, d * 0.3, 150, 60 + (i % 3) * 60, 150, i % 2 ? "white" : "second", 8))]),
   gondola: s("Retail shelving", "wood", "#d6b88c", (w, h, d) => [box(0, 0, 0, w, h, 30), ...each(5, (i) => [box(0, 150 + ((h - 200) / 5) * i, 30, w, 24, d - 30), ...each(Math.round(w / 200), (k) => ((i + k) % 4 === 0 ? [] : box(k * 200 + 25, 174 + ((h - 200) / 5) * i, 60, 140, ((h - 200) / 5) * (0.45 + ((i * k) % 3) * 0.12), 140, (["white", "second", "dark", "green"] as const)[(i + 2 * k) % 4], 6)))]), box(0, 0, 0, 24, h, d), box(w - 24, 0, 0, 24, h, d)]),
@@ -243,3 +245,15 @@ const GUESS: [RegExp, string][] = [
 ];
 /** The best drawing for a product that doesn't say. */
 export const guessShape = (name: string) => GUESS.find(([re]) => re.test(name.toLowerCase()))?.[1] ?? null;
+
+/** Parts of a piece that can have their own finish. */
+export type Extra = "cushion" | "second" | "legs";
+/** Dark parts that are legs or a frame, not books or a screen. */
+const DARK_LEGS = new Set(["table", "coffee_table", "meeting_table", "desk", "round_table", "high_table", "corner_desk"]);
+export const legSlots = (shape: string): Slot[] => (SHAPES[shape]?.takes === "soft" || DARK_LEGS.has(shape) ? ["dark", "metal"] : ["metal"]);
+export function extrasOf(shape: string): Extra[] {
+  const s = SHAPES[shape];
+  if (!s?.takes || s.takes === "metal") return [];
+  const has = new Set(s.build(1_800, 800, 900).map((p) => p.slot));
+  return [...(has.has("cushion") ? ["cushion" as const] : []), ...(s.takes === "soft" && has.has("second") ? ["second" as const] : []), ...(legSlots(shape).some((l) => has.has(l)) ? ["legs" as const] : [])];
+}

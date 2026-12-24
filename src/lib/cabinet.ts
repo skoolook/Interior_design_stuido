@@ -4,7 +4,8 @@
  * and the price all come from that one list, so they can't disagree.
  * Sizes are millimetres. No database and no browser, so it can be unit-tested.
  */
-import { SHAPES } from "./shapes";
+import { bagKg, groutKg, tilingOf, type Tiling } from "./parts";
+import { SHAPES, type Extra } from "./shapes";
 import { needsCore, type Mat, type Mats } from "./materials";
 
 export const UNIT_KINDS = ["base", "wall", "tall", "wardrobe", "shelves", "desk"] as const;
@@ -54,6 +55,8 @@ export type Item = {
   /** Height of its underside above the floor, for lamps, mirrors and pictures. */
   y: number;
   finish: Finish | null;
+  /** Cushions, accents and legs with a finish of their own. */
+  extras?: Partial<Record<Extra, Finish | null>>;
 };
 export type RoomData = {
   room: { w: number; d: number; h: number };
@@ -61,6 +64,10 @@ export type RoomData = {
   walls: Finish | null;
   /** Rooms made before ceilings could be chosen don't have it. */
   ceiling?: Finish | null;
+  /** How tiles are laid, and the grout between them. */
+  tiling?: { floor?: Tiling; walls?: Tiling };
+  /** Products chosen for the whole room. */
+  parts?: { handle?: string | null; skirting?: string | null; cornice?: string | null };
   /** Count the floor and walls in the price. */
   priceFinishes: boolean;
   carcass: Finish | null;
@@ -404,15 +411,27 @@ export function layOut(d: RoomData, mats: Mats): Layout[] {
   });
 }
 
+const EXTRA_WORD: Record<Extra, string> = { cushion: "Cushions", second: "Accents", legs: "Legs" };
 // Price -----------------------------------------------------------------------
 
 export type Price = { costFils: number; priceFils: number };
+/** A product with what a line needs to say about it. */
+export type Goods = Price & { name?: string; unit?: string };
 export type PriceLine = { key: string; name: string; spec: string; kind: "unit" | "item" | "finish"; productId: string | null; unit: string; quantity: number; /** The material of a finish line. */ matId?: string } & Price;
 
 /** Selling price, rounded up to 5 dirhams. */
 const sell = (cost: number, markupPct: number) => Math.ceil((cost * (100 + markupPct)) / 100 / 500 - 1e-6) * 500;
+/**
+ * What the finishes of a piece add to its price, in percent. The seat cushions
+ * are about 40% of the covering; accents and legs count for a tenth each.
+ */
+export function upliftOf(i: Pick<Item, "finish" | "extras">, mats: Mats): number {
+  const up = (id: Finish | null | undefined) => (id && mats[id]?.upliftPct) || 0;
+  const { cushion, second, legs } = i.extras ?? {};
+  return (cushion ? up(i.finish) * 0.6 + up(cushion) * 0.4 : up(i.finish)) + (up(second) + up(legs)) / 10;
+}
 /** What a finish does to the price of ready-made furniture. */
-export const withFinish = (fils: number, m: Mat | undefined) => Math.round((fils * (100 + (m?.upliftPct ?? 0))) / 100);
+export const withFinish = (fils: number, upliftPct: number) => Math.round((fils * (100 + upliftPct)) / 100);
 const sheetCost = (m: Mat | undefined, r: MakingRates) => (!m ? r.board : needsCore(m) ? 2 * m.costFils + r.board : m.costFils);
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -420,7 +439,7 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
  * The whole room, line by line. Whole sheets are shared between cabinets by
  * area, so the parts add up to what will really be bought.
  */
-export function priceRoom(d: RoomData, mats: Mats, r: MakingRates, products: Record<string, Price>) {
+export function priceRoom(d: RoomData, mats: Mats, r: MakingRates, products: Record<string, Goods>) {
   const layouts = layOut(d, mats);
   const area = new Map<string, number>();
   const made = d.units.map((u) => {
@@ -436,7 +455,9 @@ export function priceRoom(d: RoomData, mats: Mats, r: MakingRates, products: Rec
     return { u, mine, edgeMm, hardware };
   });
   const sheets = layouts.map((x) => ({ key: x.key, material: x.material, count: x.sheets.length, costFils: x.sheets.length * (x.key === "back" ? r.backSheet : sheetCost(mats[x.key], r)) }));
-  const fittings = (h: Hardware) => h.hinge * r.hinge + h.runner * r.runner + h.handle * r.handle + h.leg * r.leg + h.rail * r.rail;
+  // Chosen handles are a line of their own, so they aren't counted twice.
+  const own = d.parts?.handle ? products[d.parts.handle] : undefined;
+  const fittings = (h: Hardware) => h.hinge * r.hinge + h.runner * r.runner + (own ? 0 : h.handle * r.handle) + h.leg * r.leg + h.rail * r.rail;
   const lines: PriceLine[] = made.map(({ u, mine, edgeMm, hardware }) => {
     const board = [...mine].reduce((s, [key, a]) => s + (sheets.find((x) => x.key === key)!.costFils * a) / area.get(key)!, 0);
     const cost = board + (edgeMm / 1000) * r.edgePerM + fittings(hardware) + r.makingPerUnit;
@@ -447,10 +468,12 @@ export function priceRoom(d: RoomData, mats: Mats, r: MakingRates, products: Rec
     const p = i.productId ? products[i.productId] : undefined;
     if (!p) continue;
     const m = i.finish ? mats[i.finish] : undefined;
-    const spec = [`${i.w} × ${i.d} × ${i.h} mm`, m && matName(m, "")].filter(Boolean).join(", ");
+    const extra = (Object.keys(EXTRA_WORD) as Extra[]).flatMap((k) => { const x = i.extras?.[k]; return x && mats[x] ? [`${EXTRA_WORD[k]}: ${matName(mats[x], "")}`] : []; });
+    const spec = [`${i.w} × ${i.d} × ${i.h} mm`, m && matName(m, ""), ...extra].filter(Boolean).join(", ");
+    const up = upliftOf(i, mats);
     const same = lines.find((l) => l.kind === "item" && l.productId === i.productId && l.spec === spec);
     if (same) same.quantity += 1;
-    else lines.push({ key: i.id, name: i.label, spec, kind: "item", productId: i.productId, unit: "pcs", quantity: 1, costFils: withFinish(p.costFils, m), priceFils: withFinish(p.priceFils, m) });
+    else lines.push({ key: i.id, name: i.label, spec, kind: "item", productId: i.productId, unit: "pcs", quantity: 1, costFils: withFinish(p.costFils, up), priceFils: withFinish(p.priceFils, up) });
   }
   const finish = (key: string, name: string, id: Finish | null, sqm: number) => {
     const m = id ? mats[id] : undefined;
@@ -466,6 +489,25 @@ export function priceRoom(d: RoomData, mats: Mats, r: MakingRates, products: Rec
     (t, { hardware: h }) => ({ hinge: t.hinge + h.hinge, runner: t.runner + h.runner, handle: t.handle + h.handle, leg: t.leg + h.leg, rail: t.rail + h.rail, pin: t.pin + h.pin }),
     { hinge: 0, runner: 0, handle: 0, leg: 0, rail: 0, pin: 0 } as Hardware,
   );
+  const part = (key: string, id: string | null | undefined, name: string, quantity: number, spec = "") => {
+    const p = id ? products[id] : undefined;
+    if (p && quantity > 0) lines.push({ key: `part:${key}`, name: p.name ?? name, spec, kind: "item", productId: id!, unit: p.unit ?? "pcs", quantity, costFils: p.costFils, priceFils: p.priceFils });
+  };
+  part("handle", d.parts?.handle, "Handles", hardware.handle);
+  const around = Math.ceil((2 * (d.room.w + d.room.d)) / 1000);
+  part("skirting", d.parts?.skirting, "Skirting", around);
+  part("cornice", d.parts?.cornice, "Cornice", around);
+  if (d.priceFinishes) {
+    const areas = { floor: (d.room.w * d.room.d) / 1e6, walls: (2 * (d.room.w + d.room.d) * d.room.h) / 1e6 };
+    const kg = new Map<string, { kg: number; where: string[] }>();
+    for (const where of ["floor", "walls"] as const) {
+      const t = tilingOf(d, where, mats);
+      if (!t?.grout) continue;
+      const g = kg.get(t.grout) ?? { kg: 0, where: [] };
+      kg.set(t.grout, { kg: g.kg + groutKg(areas[where], t), where: [...g.where, `${where}, ${t.l} × ${t.w} mm tiles, ${t.gap} mm joints`] });
+    }
+    for (const [id, g] of kg) part(`grout:${id}`, id, "Grout", Math.ceil(g.kg / bagKg(products[id]?.name ?? "")), `For the ${g.where.join(" and the ")}`);
+  }
   const total = (k: keyof Price) => lines.reduce((s, l) => s + Math.round(l.quantity * l[k]), 0);
   return { lines, sheets, hardware, edgeM: Math.round(made.reduce((s, x) => s + x.edgeMm, 0) / 100) / 10, costFils: total("costFils"), priceFils: total("priceFils") };
 }
@@ -495,12 +537,14 @@ export function surfaceAreas(d: RoomData): Record<Finish, number> {
   return out;
 }
 /** Every material the room uses. */
-export const usedMaterials = (d: RoomData) => new Set([d.floor, d.walls, d.ceiling, d.carcass, d.worktop, ...d.units.map((u) => u.finish), ...d.items.map((i) => i.finish)].filter((x): x is string => !!x));
+export const usedMaterials = (d: RoomData) => new Set([d.floor, d.walls, d.ceiling, d.carcass, d.worktop, ...d.units.map((u) => u.finish), ...d.items.flatMap((i) => [i.finish, ...Object.values(i.extras ?? {})])].filter((x): x is string => !!x));
 /** Replaces a material everywhere in the room. */
 export function swapMaterial(d: RoomData, from: Finish, to: Finish): RoomData {
   const s = <T extends Finish | null>(x: T) => (x === from ? to : x) as T;
-  return { ...d, floor: s(d.floor), walls: s(d.walls), ceiling: s(d.ceiling ?? null), carcass: s(d.carcass), worktop: s(d.worktop), units: d.units.map((u) => ({ ...u, finish: s(u.finish) })), items: d.items.map((i) => ({ ...i, finish: s(i.finish) })) };
+  return { ...d, floor: s(d.floor), walls: s(d.walls), ceiling: s(d.ceiling ?? null), carcass: s(d.carcass), worktop: s(d.worktop), units: d.units.map((u) => ({ ...u, finish: s(u.finish) })), items: d.items.map((i) => ({ ...i, finish: s(i.finish), ...(i.extras && { extras: Object.fromEntries(Object.entries(i.extras).map(([k, v]) => [k, s(v ?? null)])) }) })) };
 }
+/** Every product the room uses, furniture and parts. */
+export const usedProducts = (d: RoomData) => [...new Set([...d.items.map((i) => i.productId), d.parts?.handle, d.parts?.skirting, d.parts?.cornice, d.tiling?.floor?.grout, d.tiling?.walls?.grout].filter((x): x is string => !!x))];
 
 // Files for the workshop --------------------------------------------------------
 

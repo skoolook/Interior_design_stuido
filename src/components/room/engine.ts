@@ -16,7 +16,7 @@ type Entry = { key: string; group: THREE.Group; moving: Moving[]; size: [number,
 
 const M = 0.001;
 const REPEAT = 1.2;
-const SLOTS: Record<Exclude<Slot, "main" | "second">, [colour: string, pattern: Pattern, rough: number, metal: number]> = {
+const SLOTS: Record<Exclude<Slot, "main" | "cushion" | "second">, [colour: string, pattern: Pattern, rough: number, metal: number]> = {
   dark: ["#262628", "plain", 0.6, 0], metal: ["#b3935a", "metal", 0.32, 0.9], white: ["#f3f1ed", "plain", 0.55, 0], glass: ["#dfe9ec", "plain", 0.05, 0], green: ["#56704a", "plain", 0.9, 0], light: ["#fff3dc", "plain", 0.5, 0], screen: ["#101114", "plain", 0.25, 0.1], wood: ["#a67c52", "wood", 0.6, 0],
 };
 
@@ -24,6 +24,43 @@ const shade = (hex: string, by: number) => {
   const c = new THREE.Color(hex);
   return `#${c.lerp(new THREE.Color(by < 0 ? "#000" : "#fff"), Math.abs(by)).getHexString()}`;
 };
+
+/**
+ * Tiles at their real size with the chosen joint between them. Each tile shows
+ * another part of the material, as real ones do.
+ */
+function tiles(t: Tiling, grout: string, m: Mat, source: CanvasImageSource): { canvas: HTMLCanvasElement; size: [number, number] } {
+  const even = (mm: number) => 2 * Math.max(1, Math.ceil(1_200 / mm / 2));
+  const [cols, rows] = [even(t.w), even(t.l)];
+  const [W, H] = [cols * t.w, rows * t.l];
+  const px = 1_536 / Math.max(W, H);
+  const canvas = document.createElement("canvas");
+  [canvas.width, canvas.height] = [Math.round(W * px), Math.round(H * px)];
+  const g = canvas.getContext("2d")!;
+  // To the pixel, so the repeat has no seam.
+  g.setTransform(canvas.width / W, 0, 0, canvas.height / H, 0, 0);
+  g.fillStyle = grout;
+  g.fillRect(0, 0, W, H);
+  let seed = 11;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
+  // Never thinner than a pixel and a half, or a fine joint disappears from across the room.
+  const gap = Math.max(t.gap, 1.5 / px);
+  const [sw, sh] = [t.w - gap, t.l - gap];
+  const k = Math.min(1, 1_200 / Math.max(sw, sh)) * (512 / 1_200);
+  for (let r = 0; r < rows; r++)
+    for (let c = 0; c < cols; c++) {
+      const at = [rnd(), rnd(), rnd()];
+      const shift = t.lay === "brick" && r % 2 ? t.w / 2 : 0;
+      for (const x of shift && c === cols - 1 ? [c * t.w + shift, c * t.w + shift - W] : [c * t.w + shift]) {
+        g.drawImage(source, at[0] * (512 - sw * k), at[1] * (512 - sh * k), sw * k, sh * k, x + gap / 2, r * t.l + gap / 2, sw, sh);
+        g.globalAlpha = at[2] * 0.05;
+        g.fillStyle = m.pattern === "marble" ? "#fff" : "#000";
+        g.fillRect(x + gap / 2, r * t.l + gap / 2, sw, sh);
+        g.globalAlpha = 1;
+      }
+    }
+  return { canvas, size: [W, H] };
+}
 
 /** A seamless picture of a material, drawn once. One repeat is 1.2 m wide. */
 function paint(pattern: Pattern, colour: string): HTMLCanvasElement {
@@ -241,8 +278,41 @@ export class RoomEngine {
     const rough = m.kind === "stone" ? 0.22 : m.kind === "tile" ? 0.35 : m.kind === "fabric" ? 0.95 : m.kind === "leather" ? 0.45 : m.kind === "paint" ? 0.92 : m.kind === "metal" ? 0.32 : /gloss/i.test(m.name) ? 0.12 : 0.55;
     return this.surface(`${m.id}${m.colour}${m.pattern}${m.photo}`, m.colour, m.pattern, m.photo, rough, m.kind === "metal" ? 0.85 : 0);
   }
+  /** A floor or wall laid in tiles. */
+  private laid(m: Mat, t: Tiling, grout: string) {
+    const key = `tiled${m.id}${m.colour}${m.pattern}${m.photo}${JSON.stringify([t.l, t.w, t.gap, t.lay])}${grout}`;
+    const known = this.surfaces.get(key);
+    if (known) return known;
+    const made = new THREE.MeshStandardMaterial({ roughness: m.kind === "stone" ? 0.22 : 0.35 });
+    const draw = (source: CanvasImageSource) => {
+      const { canvas, size } = tiles(t, grout, m, source);
+      made.map?.dispose();
+      made.map = this.fit(new THREE.CanvasTexture(canvas));
+      made.map.repeat.set((REPEAT * 1_000) / size[0], (REPEAT * 1_000) / size[1]);
+      made.needsUpdate = true;
+    };
+    // The plain tile picture has its own thin lines, which the real joints replace.
+    draw(paint(m.pattern === "tile" ? "plain" : m.pattern, m.colour));
+    if (m.photo?.startsWith("/photo/")) {
+      const img = new Image();
+      img.onload = () => {
+        const c = document.createElement("canvas");
+        c.width = c.height = 512;
+        c.getContext("2d")!.drawImage(img, 0, 0, 512, 512);
+        draw(c);
+        this.draw();
+      };
+      img.src = m.photo;
+    }
+    this.surfaces.set(key, made);
+    return made;
+  }
+  /** The colour of a handle, skirting or cornice. */
+  private partLook(p: Part) {
+    return this.surface(`part${p.colour}${p.pattern}`, p.colour, p.pattern, null, p.pattern === "metal" ? 0.32 : 0.6, p.pattern === "metal" ? 0.9 : 0);
+  }
   private slot(slot: Slot, main: THREE.MeshStandardMaterial, colour: string) {
-    if (slot === "main") return main;
+    if (slot === "main" || slot === "cushion") return main;
     if (slot === "second") return this.surface(`2${colour}`, shade(colour, -0.28), "plain", null, 0.85, 0);
     const [c, pattern, rough, metal] = SLOTS[slot];
     const m = this.surface(`:${slot}`, c, pattern, null, rough, metal);
@@ -255,18 +325,23 @@ export class RoomEngine {
   }
 
   /** Redraws whatever is different. Unchanged furniture is kept and only moved. */
-  update(data: RoomData, mats: Mats, options: Options) {
+  update(data: RoomData, mats: Mats, options: Options, parts: Parts = {}) {
     const first = !this.data;
     this.data = data;
     this.options = options;
     const { w, d, h } = data.room;
 
-    const shell = JSON.stringify([data.room, data.floor, data.walls, data.floor && mats[data.floor], data.walls && mats[data.walls], data.ceiling && mats[data.ceiling]]);
+    const shell = JSON.stringify([data.room, data.floor, data.walls, data.floor && mats[data.floor], data.walls && mats[data.walls], data.ceiling && mats[data.ceiling], data.tiling, [data.tiling?.floor?.grout, data.tiling?.walls?.grout, data.parts?.skirting, data.parts?.cornice].map((id) => id && parts[id]?.colour)]);
     if (shell !== this.shellKey) {
       this.shellKey = shell;
       this.clear(this.shell);
-      const floor = this.of(data.floor ? mats[data.floor] : undefined, "#d8d2c8");
-      const wall = this.of(data.walls ? mats[data.walls] : undefined, "#f2efe9");
+      const face = (where: "floor" | "walls", plain: string) => {
+        const m = data[where] ? mats[data[where]] : undefined;
+        const t = tilingOf(data, where, mats);
+        return m && t ? this.laid(m, t, (t.grout && parts[t.grout]?.colour) || "#b9b6b0") : this.of(m, plain);
+      };
+      const floor = face("floor", "#d8d2c8");
+      const wall = face("walls", "#f2efe9");
       const plane = (pw: number, ph: number, m: THREE.Material, pos: [number, number, number], rot: [number, number, number], shadow = true) => {
         const g = new THREE.PlaneGeometry(pw * M, ph * M);
         const uv = g.getAttribute("uv");
@@ -284,6 +359,17 @@ export class RoomEngine {
       plane(d, h, wall, [w, h / 2, d / 2], [0, -Math.PI / 2, 0]);
       plane(w, h, wall, [w / 2, h / 2, d], [0, Math.PI, 0]);
       plane(w, d, this.of(data.ceiling ? mats[data.ceiling] : undefined, "#fbfaf8"), [w / 2, h, d / 2], [Math.PI / 2, 0, 0], false);
+      // Skirting and cornice: a thin strip on the room side of each wall. The strips of the near walls would hide the room, so only their inside shows.
+      for (const [id, top] of [[data.parts?.skirting, false], [data.parts?.cornice, true]] as const) {
+        const p = id ? parts[id] : undefined;
+        if (!p) continue;
+        const [m, tall, y] = [this.partLook(p), Math.min(300, p.h), top ? h - Math.min(300, p.h) / 2 : Math.min(300, p.h) / 2];
+        const out = top ? Math.min(300, p.h) : 15;
+        plane(w, tall, m, [w / 2, y, top ? out / 2 : out], [0, 0, 0]);
+        plane(d, tall, m, [top ? out / 2 : out, y, d / 2], [0, Math.PI / 2, 0]);
+        plane(d, tall, m, [w - (top ? out / 2 : out), y, d / 2], [0, -Math.PI / 2, 0]);
+        plane(w, tall, m, [w / 2, y, d - (top ? out / 2 : out)], [0, Math.PI, 0]);
+      }
       const far = Math.max(w, d, h) * M;
       this.sun.position.set(w * M * 0.85, h * M + far * 0.9, d * M + far * 0.75);
       this.sun.target.position.set((w * M) / 2, 0, (d * M) / 2);
@@ -295,7 +381,7 @@ export class RoomEngine {
     for (const u of data.units) {
       const { x: _x, wall: _w, label: _l, ...look } = u;
       void [_x, _w, _l];
-      const e = this.thing(u.id, JSON.stringify([look, data.carcass, u.finish && mats[u.finish]?.colour, u.finish && mats[u.finish]?.photo]), () => this.cabinet(u, data, mats));
+      const e = this.thing(u.id, JSON.stringify([look, data.carcass, u.finish && mats[u.finish]?.colour, u.finish && mats[u.finish]?.photo, data.parts?.handle && parts[data.parts.handle]?.name]), () => this.cabinet(u, data, mats, data.parts?.handle ? parts[data.parts.handle] : undefined));
       const p = place(u, data.room);
       e.group.position.set(p.x * M, p.y * M, p.z * M);
       e.group.rotation.y = (p.turn * Math.PI) / 2;
@@ -303,7 +389,7 @@ export class RoomEngine {
     }
     for (const i of data.items) {
       const m = i.finish ? mats[i.finish] : undefined;
-      const e = this.thing(i.id, JSON.stringify([i.shape, i.w, i.d, i.h, i.finish, m?.colour, m?.photo]), () => this.furniture(i, m));
+      const e = this.thing(i.id, JSON.stringify([i.shape, i.w, i.d, i.h, i.finish, m?.colour, m?.photo, i.extras]), () => this.furniture(i, m, mats));
       e.group.position.set(i.x * M, i.y * M, i.z * M);
       e.group.rotation.y = (i.turn * Math.PI) / 180;
       seen.add(i.id);
@@ -391,7 +477,7 @@ export class RoomEngine {
     return mesh;
   }
 
-  private cabinet(u: Unit, data: RoomData, mats: Mats) {
+  private cabinet(u: Unit, data: RoomData, mats: Mats, handle?: Part) {
     const group = new THREE.Group();
     const moving: Moving[] = [];
     const carcass = this.of(data.carcass ? mats[data.carcass] : undefined, "#f3f1ec");
@@ -431,7 +517,7 @@ export class RoomEngine {
     return { group, moving, size: [u.w, u.h, u.d] as [number, number, number] };
   }
 
-  private furniture(i: Item, mat: Mat | undefined) {
+  private furniture(i: Item, mat: Mat | undefined, mats: Mats) {
     const shape = SHAPES[i.shape] ?? SHAPES.block;
     const colour = mat?.colour ?? shape.colour;
     const main = this.of(mat, shape.colour, shape.takes === "wood" ? "wood" : shape.takes === "soft" ? "weave" : "plain");
@@ -448,8 +534,10 @@ export class RoomEngine {
       parts.set(p.slot, [...(parts.get(p.slot) ?? []), g.index ? g.toNonIndexed() : g]);
     });
     const group = new THREE.Group();
+    const legs = legSlots(i.shape);
     for (const [slot, list] of parts) {
-      const mesh = this.mesh(mergeGeometries(list)!, this.slot(slot, main, colour));
+      const own = slot === "cushion" || slot === "second" ? i.extras?.[slot] : legs.includes(slot) ? i.extras?.legs : null;
+      const mesh = this.mesh(mergeGeometries(list)!, own && mats[own] ? this.of(mats[own], colour) : this.slot(slot, main, colour));
       if (slot === "glass" || slot === "light") mesh.castShadow = false;
       group.add(mesh);
       list.forEach((g) => g.dispose());

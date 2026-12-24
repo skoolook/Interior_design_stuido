@@ -19,9 +19,11 @@ export type Mat = {
   sheetL: number | null; sheetW: number | null; costFils: number; upliftPct: number; status: Availability; leadDays: number | null;
   /** On the shelf now, when the matching product is kept in stock. */
   left?: number | null;
+  /** When the supplier last confirmed it, and how much they had. */
+  confirmedAt?: string | null; supplierQty?: number | null; supplierId?: string | null;
 };
 export type Mats = Record<string, Mat>;
-export type MaterialInput = Omit<Mat, "id" | "left">;
+export type MaterialInput = Omit<Mat, "id" | "left" | "confirmedAt" | "supplierQty" | "supplierId">;
 
 export const availabilityText = (m: Pick<Mat, "status" | "leadDays">) =>
   m.status === "available" ? "In stock" : m.status === "unavailable" ? "Not available" : m.leadDays ? `${m.leadDays} days to order` : "To order";
@@ -39,8 +41,11 @@ export const FITS = {
   soft: ["fabric", "leather"],
   wood: ["laminate", "veneer", "board", "stone"],
   metal: ["metal"],
+  legs: ["metal", "veneer"],
 } satisfies Record<string, MaterialKind[]>;
 export type Surface = keyof typeof FITS;
+/** Laid in pieces with joints between them. */
+export const TILED: MaterialKind[] = ["tile", "stone"];
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
 /** How different two materials look: colour first, then pattern. */

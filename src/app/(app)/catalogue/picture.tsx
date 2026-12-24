@@ -7,7 +7,7 @@ import { swatch } from "@/components/room/swatch";
 type P = { name: string; imageUrl: string | null; shape: string | null; trade?: Trade; widthMm: number | null; depthMm: number | null; heightMm: number | null };
 
 const SURFACE: Partial<Record<Trade, string>> = { stone_tile: "mat-marble", flooring: "mat-oak", partitions: "mat-fluted", soft_furnishings: "mat-linen", ceilings: "mat-terrazzo", painting: "mat-sage", lighting: "mat-brass", glass_metal: "mat-brass", sanitary: "mat-marble", demolition: "mat-clay" };
-const FIXED: Record<Exclude<Slot, "main" | "second">, string> = { dark: "#3a3a3c", metal: "#b3935a", white: "#f1efeb", glass: "#cfdde2", green: "#5f7a52", light: "#ffe6b8", screen: "#1b1c1f", wood: "#a67c52" };
+const FIXED: Record<Exclude<Slot, "main" | "cushion" | "second">, string> = { dark: "#3a3a3c", metal: "#b3935a", white: "#f1efeb", glass: "#cfdde2", green: "#5f7a52", light: "#ffe6b8", screen: "#1b1c1f", wood: "#a67c52" };
 
 const at = (x: number, y: number, z: number) => [(x - z) * 0.866, (x + z) * 0.5 - y];
 const pts = (...c: [number, number, number][]) => c.map((q) => at(...q).map((n) => n.toFixed(0)).join(",")).join(" ");
@@ -84,7 +84,7 @@ export function Picture({ p, className }: { p: P; className?: string }) {
     <span aria-hidden className={cx("block bg-neutral-100", className)}>
       <svg viewBox={`${left - pad} ${top - pad} ${right - left + pad * 2} ${bottom - top + pad * 2}`} className="h-full w-full" strokeLinejoin="round">
         {!shape.hang && <polygon points={pts([-pad / 3, 0, -pad / 3], [W + pad / 3, 0, -pad / 3], [W + pad / 3, 0, D + pad / 3], [-pad / 3, 0, D + pad / 3])} fill="#000" opacity="0.07" />}
-        {parts.map((q, n) => <Solid key={n} p={q} colour={q.slot === "main" ? main : q.slot === "second" ? mix(main, 25) : FIXED[q.slot]} />)}
+        {parts.map((q, n) => <Solid key={n} p={q} colour={q.slot === "main" ? main : q.slot === "cushion" ? mix(main, 6) : q.slot === "second" ? mix(main, 25) : FIXED[q.slot]} />)}
       </svg>
     </span>
   );
