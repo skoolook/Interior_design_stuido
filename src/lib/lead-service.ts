@@ -3,6 +3,7 @@ import { and, count, eq, gt, gte, isNull, ne, notInArray, or, sql } from "drizzl
 import { db } from "@/db";
 import { activities, allies, campaigns, clientReviews, clients, contacts, leads, memberships, messageTexts, studioSettings, studios, type Lead } from "@/db/schema";
 import { onContact, onVisit } from "./automation-service";
+import { fire } from "./own-rule-service";
 import { phoneKey } from "./contacts";
 import { pickAssignee, sameClient } from "./lead-data";
 import { SELLING_ROLES, canEditLead, scoreLead } from "./leads";
@@ -24,7 +25,8 @@ export async function addLead(tx: Tx, studioId: string, d: NewLead & { client: {
   // Someone from the customer database asked by themselves: nobody should cold-call them now.
   const same = [phoneKey(person.phone) ? eq(contacts.phoneKey, phoneKey(person.phone)!) : null, person.email ? eq(contacts.email, person.email.toLowerCase()) : null].filter((x) => x != null);
   if (same.length) await tx.update(contacts).set({ status: "lead", leadId: lead.id, nextOn: null }).where(and(eq(contacts.studioId, studioId), or(...same)));
-  return lead;
+  // A rule of the studio can hand it to someone else straight away.
+  return { ...lead, ownerId: await fire(tx, lead, "lead_new", "new") };
 }
 
 // The enquiry page --------------------------------------------------------------------

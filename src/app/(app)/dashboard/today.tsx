@@ -4,7 +4,7 @@ import type { Task } from "@/lib/today";
 import { cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
 
-const ICON: Record<Task["kind"], string> = {
+export const ICON: Record<Task["kind"], string> = {
   call: "M6 4h3l1.500 4-2 1.500a11 11 0 006 6l1.500-2 4 1.500v3a2 2 0 01-2 2A16 16 0 014 6a2 2 0 012-2z",
   chase: "M12 7v5l3 2M12 3a9 9 0 100 18 9 9 0 000-18z",
   receive: "M4 8l8-4 8 4v8l-8 4-8-4zM4 8l8 4 8-4M12 12v8",
@@ -23,8 +23,8 @@ const ICON: Record<Task["kind"], string> = {
 };
 const SHOWN = 6;
 
-const Icon = ({ d }: { d: string }) => (
-  <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+export const Icon = ({ d, className = "h-5 w-5" }: { d: string; className?: string }) => (
+  <svg viewBox="0 0 24 24" aria-hidden className={className} fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
     <path d={d} />
   </svg>
 );
@@ -104,7 +104,7 @@ export function Today({ tasks, later, done, week, today }: { tasks: Task[]; /** 
         </div>
       ) : (
         <div className="min-w-0">
-          <h2 className="px-5 pb-1 pt-5 text-lg font-semibold tracking-tight">Do next</h2>
+          <div className="flex items-baseline justify-between gap-4 px-5 pb-1 pt-5"><h2 className="text-lg font-semibold tracking-tight">Do next</h2>{tasks.length > 1 && <Link href="/focus" className="text-sm font-medium underline-offset-4 hover:underline">One by one</Link>}</div>
           <ul className="divide-y divide-neutral-100">{tasks.slice(0, SHOWN).map((t) => <Row key={t.key} t={t} />)}</ul>
           {tasks.length > SHOWN && (
             <details className="border-t border-neutral-100">

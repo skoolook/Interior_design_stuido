@@ -1,21 +1,15 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { and, desc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { approvals, clients, leads } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
-import { getStudioSettings, visibleLeads } from "@/lib/lead-data";
+import { dayOf } from "@/lib/day";
 import { OPEN_STAGES, SALES_DESK, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
-import { addDays, plural, today } from "@/lib/procurement";
-import { listOrders, workLog } from "@/lib/procurement-data";
-import { auditBills } from "@/lib/procurement-service";
+import { plural, today } from "@/lib/procurement";
+import { workLog } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
-import { listJobs, listQuotes, listTasks } from "@/lib/studio-data";
 import { board, sellers } from "@/lib/team-data";
-import { toCollect } from "@/lib/client-money";
 import { isDemo } from "@/lib/demo-account";
-import { greeting, hourNow, tasksFor, weekOf } from "@/lib/today";
+import { greeting, hourNow, weekOf } from "@/lib/today";
 import { Material } from "@/components/material";
 import { WindowScene } from "@/components/window-scene";
 import { Doors } from "./doors";
@@ -33,43 +27,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const { user, studio, role } = ctx;
   const { denied } = await searchParams;
 
-  const settings = await getStudioSettings(studio.id);
-  const orders = can(role, "view_procurement") ? await listOrders(studio.id) : [];
   const desk = SALES_DESK.includes(role);
-  const money = can(role, "manage_money");
-  const bills = money ? await auditBills(db, studio.id) : [];
-  const [quotes, todos, jobs, collect, permits, people, moves] = await Promise.all([
-    listQuotes(ctx), listTasks(ctx, { mine: true }), listJobs(ctx),
-    money ? toCollect(studio.id) : null,
-    db.select({ id: approvals.id, leadId: approvals.leadId, name: approvals.name, status: approvals.status, note: approvals.note, assigneeId: approvals.assigneeId, title: leads.title }).from(approvals).innerJoin(leads, eq(leads.id, approvals.leadId)).where(and(eq(approvals.studioId, studio.id), eq(approvals.assigneeId, user.id), eq(approvals.status, "changes"))),
-    can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [],
-    board(ctx),
-  ]);
-  const now = today();
+  const [day, people, moves] = await Promise.all([dayOf(ctx), can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [], board(ctx)]);
+  const { settings, orders, quotes, jobs, collect, rows, open, tasks, later, now } = day;
   const days = weekOf(now);
-  const rows = await db
-    .select({
-      id: leads.id,
-      title: leads.title,
-      clientName: clients.name,
-      phone: clients.phone,
-      stage: leads.stage,
-      community: leads.community,
-      score: leads.score,
-      budgetMaxAed: leads.budgetMaxAed,
-      wonValueAed: leads.wonValueAed,
-      createdAt: leads.createdAt,
-      assignedAt: leads.assignedAt,
-      firstContactAt: leads.firstContactAt,
-      closedAt: leads.closedAt,
-      ownerId: leads.ownerId,
-    })
-    .from(leads)
-    .innerJoin(clients, eq(clients.id, leads.clientId))
-    .where(visibleLeads(ctx))
-    .orderBy(desc(leads.score));
 
-  const open = rows.filter((r) => OPEN_STAGES.includes(r.stage));
   const overdue = open.filter((r) => isOverdue(r, settings.speedToLeadMinutes));
   const cashCows = open.filter((r) => isCashCow(r.score, r.budgetMaxAed));
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -81,11 +43,6 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     const inStage = open.filter((r) => r.stage === stage);
     return { stage, count: inStage.length, value: inStage.reduce((sum, r) => sum + (r.budgetMaxAed ?? 0), 0) };
   });
-  // A call to make in three months isn't work for today.
-  const isLater = (t: { dueOn: string | null }) => !!t.dueOn && t.dueOn > addDays(now, 2);
-  const todo = todos.filter((t) => !t.doneAt);
-  const tasks = tasksFor({ me: { id: user.id, role }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, quotes, todos: todo.filter((t) => !isLater(t)), jobs, payments: collect?.rows, permits, today: now });
-  const later = todo.filter(isLater);
   const mine = await workLog(studio.id, user.id, days[0]);
   const doneOn = (day: string) => mine.filter((at) => today(at) === day).length;
   const biggest = Math.max(1, ...pipeline.map((s) => s.value));
@@ -96,7 +53,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <p className="font-medium text-[var(--soft)]">{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date())}</p>
         <h1 className="mt-2 text-balance text-4xl font-semibold leading-[1.02] tracking-[-0.035em] sm:text-6xl">{greeting()}, {user.name.split(" ")[0]}</h1>
         <p className="mt-4 max-w-sm text-pretty text-lg text-[var(--soft)]">{tasks.length ? <>{plural(tasks.length, "thing")} for you today. First: {tasks[0].title.charAt(0).toLowerCase() + tasks[0].title.slice(1)}.</> : "Nothing is waiting for you."}</p>
-        {tasks[0] && <Link href={tasks[0].href} className="press mt-6 inline-flex rounded-full bg-[var(--ink)] px-6 py-3 text-sm font-medium text-[var(--wall)] hover:opacity-85">Start with this</Link>}
+        {tasks[0] && <Link href="/focus" className="press mt-6 inline-flex rounded-full bg-[var(--ink)] px-6 py-3 text-sm font-medium text-[var(--wall)] hover:opacity-85">{tasks.length > 1 ? "Go through them one by one" : "Start with this"}</Link>}
       </WindowScene>
       {denied && (
         <div className="mb-6">

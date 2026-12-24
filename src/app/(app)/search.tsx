@@ -2,16 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
+import { addQuickTask } from "@/app/actions/day";
 import { cx } from "@/components/ui";
+import { readLead } from "@/lib/read-text";
 import { Icon } from "./icons";
 
 export type SearchHit = { kind: string; title: string; detail: string; href: string };
+type Row = SearchHit & { task?: true };
 
 const OPEN = "fitwise:search";
 export const openSearch = () => window.dispatchEvent(new Event(OPEN));
 
 /** Search from anywhere with ⌘K or Ctrl K. */
-export function Search({ pages }: { pages: { href: string; label: string }[] }) {
+export function Search({ pages, adds = false }: { pages: { href: string; label: string }[]; /** May add leads. */ adds?: boolean }) {
   const router = useRouter();
   const dialog = useRef<HTMLDialogElement>(null);
   const latest = useRef(0);
@@ -20,6 +23,7 @@ export function Search({ pages }: { pages: { href: string; label: string }[] }) 
   const [hits, setHits] = useState<SearchHit[]>([]);
   const [at, setAt] = useState(0);
   const [state, setState] = useState<"idle" | "busy" | "failed">("idle");
+  const [said, setSaid] = useState("");
 
   useEffect(() => {
     const show = () => {
@@ -42,6 +46,7 @@ export function Search({ pages }: { pages: { href: string; label: string }[] }) 
 
   function type(value: string) {
     setQuery(value);
+    setSaid("");
     setAt(0);
     clearTimeout(timer.current);
     const run = ++latest.current; // Answers to older keystrokes are ignored.
@@ -66,13 +71,24 @@ export function Search({ pages }: { pages: { href: string; label: string }[] }) 
   }
 
   const words = query.trim().toLowerCase();
-  const rows: SearchHit[] = [
+  const plain = query.trim();
+  const message = adds && plain.length > 20 && !!readLead(plain).phone;
+  const rows: Row[] = [
+    ...(message ? [{ kind: "New lead", title: "Make a lead from this message", detail: "Filled in for you", href: `/leads/new?${new URLSearchParams({ text: plain.slice(0, 1500) })}` }] : []),
     ...hits,
     ...pages.filter((p) => p.label.toLowerCase().includes(words)).map((p) => ({ kind: "Go to", title: p.label, detail: "", href: p.href })),
+    // More than one word can be something to remember.
+    ...(!message && plain.length > 5 && plain.includes(" ") ? [{ kind: "New task", title: plain, detail: "Put it on my list", href: "#task", task: true as const }] : []),
   ];
-  const go = (href: string) => {
+  async function note() {
+    const r = await addQuickTask(plain).catch(() => ({ error: "No connection. Try again.", ok: undefined }));
+    if (r.ok) { type(""); router.refresh(); }
+    setSaid(r.ok ?? r.error ?? "");
+  }
+  const go = (r: Row) => {
+    if (r.task) return void note();
     dialog.current?.close();
-    router.push(href);
+    router.push(r.href);
   };
   function onKeyDown(e: KeyboardEvent) {
     const step = e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0;
@@ -84,7 +100,7 @@ export function Search({ pages }: { pages: { href: string; label: string }[] }) 
     }
     if (e.key === "Enter" && rows[at]) {
       e.preventDefault();
-      go(rows[at].href);
+      go(rows[at]);
     }
   }
 
@@ -107,8 +123,8 @@ export function Search({ pages }: { pages: { href: string; label: string }[] }) 
           aria-expanded="true"
           aria-controls="hits"
           aria-activedescendant={rows[at] ? `hit-${at}` : undefined}
-          aria-label="Search leads, orders and suppliers"
-          placeholder="Search"
+          aria-label="Search, or write a task"
+          placeholder="Search, or “Call Noor on Thursday”"
           autoComplete="off"
           className="h-16 min-w-0 flex-1 bg-transparent text-xl outline-none placeholder:text-neutral-500"
         />
@@ -124,7 +140,7 @@ export function Search({ pages }: { pages: { href: string; label: string }[] }) 
             role="option"
             aria-selected={n === at}
             onMouseMove={() => at !== n && setAt(n)}
-            onClick={() => go(r.href)}
+            onClick={() => go(r)}
             className={cx("flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm", n === at && "bg-neutral-900 text-white")}
           >
             <span className={cx("w-16 shrink-0 text-xs", n === at ? "text-neutral-300" : "text-neutral-500")}>{r.kind}</span>
@@ -134,7 +150,7 @@ export function Search({ pages }: { pages: { href: string; label: string }[] }) 
         ))}
       </ul>
       <p role="status" className="px-5 pb-4 pt-3 text-sm text-neutral-500 empty:hidden">
-        {state === "failed" ? "Search isn't working right now. Try again." : rows.length === 0 && state === "idle" ? `Nothing found for “${query.trim()}”` : null}
+        {said || (state === "failed" ? "Search isn't working right now. Try again." : rows.length === 0 && state === "idle" ? `Nothing found for “${query.trim()}”` : null)}
       </p>
     </dialog>
   );

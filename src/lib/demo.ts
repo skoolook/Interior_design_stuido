@@ -1,4 +1,6 @@
 import "server-only";
+import { saveOwnRule } from "./own-rule-service";
+import { RECIPES } from "./own-rules";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
 import { and, asc, eq, inArray, like, sql } from "drizzle-orm";
@@ -266,6 +268,10 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
   const D = today();
   const { studioId } = p.owner;
   const all = await db.select().from(leads).where(eq(leads.studioId, studioId));
+  // Two automations the owner put together, already at work.
+  const idea = (key: string) => RECIPES.find((r) => r.key === key)!.rule;
+  await saveOwnRule(p.owner, null, idea("samples"));
+  await saveOwnRule(p.owner, null, { ...idea("stuck"), trigger: { when: "stuck", stage: "design", days: 3 }, steps: [{ do: "tell", who: "sales_manager", text: "{job} is still in design", days: 0 }, idea("stuck").steps[1]] });
   await db.transaction(async (tx) => {
     for (const l of all) if (["qualified", "survey", "design"].includes(l.stage)) await auto.onStage(tx, l, l.stage);
     for (const l of all) if (l.stage === "won") await auto.planPayments(tx, l, { netFils: l.wonValueAed! * 100, vatPct: 5, terms: null, extra: null });

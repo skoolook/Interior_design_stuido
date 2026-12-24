@@ -7,11 +7,12 @@ import { db } from "@/db";
 import { clients, leads, users } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { chances, getStudioSettings, visibleLeads } from "@/lib/lead-data";
-import { OPEN_STAGES, PROJECT_TYPE_LABEL, SALES_DESK, STAGES, aed, isCashCow, isOverdue, leadVisibility } from "@/lib/leads";
+import { OPEN_STAGES, PROJECT_TYPE_LABEL, SALES_DESK, STAGES, STAGE_LABEL, aed, isCashCow, isOverdue, leadVisibility } from "@/lib/leads";
 import { CopyLink } from "@/components/copy-link";
 import { PageHeader, cx } from "@/components/ui";
 import { Material } from "@/components/material";
 import { ScoreBadge, Tag } from "./badges";
+import { Board } from "./board";
 
 export const metadata: Metadata = { title: "Leads" };
 
@@ -144,12 +145,12 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
           </table>
         </div>
       ) : (
-        <div className="flex gap-3 overflow-x-auto px-4 pb-4 md:px-10" tabIndex={0} role="region" aria-label="Pipeline board">
+        <Board labels={STAGE_LABEL}>
           {stages.map((s) => {
             const col = decorated.filter((r) => r.stage === s.id);
             const value = col.reduce((sum, r) => sum + ((s.id === "won" ? r.wonValueAed : r.budgetMaxAed) ?? 0), 0);
             return (
-              <section key={s.id} className="flex w-64 shrink-0 flex-col rounded-2xl bg-neutral-200/50 p-2">
+              <section key={s.id} data-stage={s.id} className="flex w-64 shrink-0 flex-col rounded-2xl bg-neutral-200/50 p-2 transition-shadow data-over:ring-2 data-over:ring-neutral-900">
                 <header className="px-2 pb-2 pt-1">
                   <div className="flex items-center justify-between">
                     <h2 className="text-sm font-semibold">{s.label}</h2>
@@ -162,6 +163,8 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                     <Link
                       key={r.id}
                       href={`/leads/${r.id}`}
+                      data-lead={r.id}
+                      data-name={r.clientName}
                       className={cx(
                         "lift block overflow-hidden rounded-xl border bg-white shadow-card",
                         r.overdue ? "border-red-300" : "border-black/5",
@@ -189,7 +192,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
               </section>
             );
           })}
-        </div>
+        </Board>
       )}
     </div>
   );

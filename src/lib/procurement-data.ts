@@ -23,7 +23,7 @@ import {
   type FileKind,
   type ProcurementItem,
 } from "@/db/schema";
-import { requirePermission, type StudioContext } from "./auth";
+import type { StudioContext } from "./auth";
 import {
   COMMITTED,
   LIVE,
@@ -50,7 +50,8 @@ export function actorOf(ctx: StudioContext): Actor {
 
 /** For procurement pages: the context plus quick permission answers. */
 export async function procurementContext(permission: Permission = "view_procurement") {
-  const ctx = await requirePermission(permission);
+  // Loaded here so that the rest of this file also works outside a page, in tests and scripts.
+  const ctx = await (await import("./auth")).requirePermission(permission);
   return {
     ctx,
     studioId: ctx.studio.id,

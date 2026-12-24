@@ -49,7 +49,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     ...items,
     ...(can(role, "manage_settings") ? [{ href: "/settings/backup", label: "Backup: save or restore a copy" }] : []),
     ...(can(role, "view_catalogue") ? [{ href: "/materials/prices", label: "UAE market prices" }, { href: "/experience/plan", label: "Plan a space" }, { href: "/experience/sets", label: "Ready sets" }, { href: "/experience/sets/space", label: "Join sets into a space" }] : []),
-    ...(can(role, "manage_team") ? [{ href: "/automations/messages", label: "Ready messages" }, { href: "/automations/enquiries", label: "Enquiry page and visits" }] : []),
+    ...(can(role, "manage_team") ? [{ href: "/automations/own", label: "Make your own automation" }, { href: "/automations/messages", label: "Ready messages" }, { href: "/automations/enquiries", label: "Enquiry page and visits" }] : []),
     ...(SALES_DESK.includes(role) ? [{ href: "/customers/calls", label: "My call list" }, { href: "/customers/funnel", label: "Sales funnel by kind of customer" }, { href: "/customers/forecast", label: "Sales forecast" }, { href: "/customers/partners", label: "Building managers, brokers and referrals" }] : []),
     ...(can(role, "manage_team") ? [{ href: "/customers/campaigns", label: "Campaigns and lead pages" }, { href: "/customers/plans", label: "Follow-up plans" }, { href: "/team/targets", label: "Sales targets and commission" }, { href: "/customers/reviews", label: "Client reviews" }] : []),
     ...(sells ? [{ href: "/leads/new", label: "Add lead" }] : []),
@@ -57,7 +57,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     ...(can(role, "view_costs") ? [{ href: "/procurement/suppliers", label: "Suppliers" }, { href: "/procurement/invoices", label: "Invoices" }] : []),
     ...(can(role, "approve_spend") ? [{ href: "/sell", label: "My shop" }, { href: "/procurement/profit", label: "Profit" }] : []),
     ...(can(role, "manage_money") ? [{ href: "/accounts/audit", label: "Bill audit" }, { href: "/accounts/rewards", label: "Referral rewards" }] : []),
-    ...(role !== "partner" ? [{ href: "/team/day", label: "Daily report" }] : []),
+    ...(role !== "partner" ? [{ href: "/focus", label: "One by one: work through my day" }, { href: "/team/day", label: "Daily report" }] : []),
     ...(can(role, "manage_team") || SELLING_ROLES.includes(role) ? [{ href: "/team/results", label: "Sales results" }] : []),
   ];
 
@@ -119,7 +119,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
       <TabBar items={menu} first={first} search={role !== "partner"} />
       {role !== "partner" && (
         <>
-          <Search pages={pages} />
+          <Search pages={pages} adds={SALES_DESK.includes(role)} />
           <Live />
         </>
       )}

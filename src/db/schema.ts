@@ -2,6 +2,7 @@ import type { DesignKind } from "@/lib/approvals";
 import type { DesignOption } from "@/lib/design-options";
 import type { PlanStep } from "@/lib/funnel";
 import type { AllyKind } from "@/lib/allies";
+import type { Only, OwnStep, Trigger } from "@/lib/own-rules";
 import type { Handover } from "@/lib/lifecycle";
 import type { Level } from "@/lib/levels";
 import type { ListingStatus, OrderStatus, PayBy, ShopStatus } from "@/lib/marketplace";
@@ -303,6 +304,7 @@ export const activities = pgTable("activities", {
 
 export type Lead = typeof leads.$inferSelect;
 export type LeadStage = (typeof leadStageEnum.enumValues)[number];
+export type LeadChannel = (typeof leadChannelEnum.enumValues)[number];
 export type ProjectType = (typeof projectTypeEnum.enumValues)[number];
 export type ActivityType = (typeof activityTypeEnum.enumValues)[number];
 
@@ -1798,3 +1800,31 @@ export const rewards = pgTable(
 export type Ally = typeof allies.$inferSelect;
 export type Contact = typeof contacts.$inferSelect;
 export type Campaign = typeof campaigns.$inferSelect;
+
+/** Automations the studio makes itself: when this happens, only for these leads, do these steps. */
+export const ownRules = pgTable(
+  "own_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    name: text("name").notNull(),
+    trigger: jsonb("trigger").$type<Trigger>().notNull(),
+    only: jsonb("only").$type<Only>().notNull(),
+    steps: jsonb("steps").$type<OwnStep[]>().notNull(),
+    on: boolean("is_on").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("own_rules_studio").on(t.studioId)],
+);
+/** Each time one ran. The same thing on the same lead never runs twice. */
+export const ownRuns = pgTable(
+  "own_runs",
+  {
+    studioId: studioRef(),
+    ruleId: uuid("rule_id").notNull().references(() => ownRules.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+    occasion: text("occasion").notNull(),
+    at: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.ruleId, t.leadId, t.occasion] }), index("own_runs_lead").on(t.leadId), index("own_runs_studio").on(t.studioId, t.at)],
+);

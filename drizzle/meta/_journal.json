@@ -141,6 +141,13 @@
       "when": 1798143570946,
       "tag": "0019_sales_lifecycle",
       "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1798144886625,
+      "tag": "0020_own_rules",
+      "breakpoints": true
     }
   ]
 }

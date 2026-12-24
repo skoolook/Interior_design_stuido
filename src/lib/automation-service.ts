@@ -8,6 +8,7 @@ import { pickAssignee } from "./lead-data";
 import { rewardFor } from "./allies";
 import { CARE } from "./lifecycle";
 import { messageInfo } from "./messages";
+import { fire, sweepOwn } from "./own-rule-service";
 import { addDays, dayText, money, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
@@ -34,7 +35,7 @@ export async function saveRule(actor: Actor, key: string, input: { on: boolean; 
 }
 
 /** The person for a kind of work with the fewest open tasks. */
-async function pick(tx: Tx, studioId: string, work: Role[]): Promise<string | null> {
+export async function pick(tx: Tx, studioId: string, work: Role[]): Promise<string | null> {
   const people = await tx.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, work)));
   const role = work.find((r) => people.some((p) => p.role === r));
   const pool = people.filter((p) => p.role === role);
@@ -43,10 +44,10 @@ async function pick(tx: Tx, studioId: string, work: Role[]): Promise<string | nu
   const load = new Map(busy.map((b) => [b.id, Number(b.n)]));
   return pool.sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.id.localeCompare(b.id))[0].id;
 }
-const managersOf = async (tx: Tx, studioId: string) => (await tx.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, ["owner", "sales_manager"])))).map((m) => m.id);
+export const managersOf = async (tx: Tx, studioId: string) => (await tx.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, ["owner", "sales_manager"])))).map((m) => m.id);
 
-type NewTask = { key: string; to: string | null; title: string; note?: string | null; due: string; leadId: string | null; quotationId?: string; call?: boolean; /** Back to a stage: its task opens again. */ again?: boolean };
-async function make(tx: Tx, studioId: string, t: NewTask) {
+export type NewTask = { key: string; to: string | null; title: string; note?: string | null; due: string; leadId: string | null; quotationId?: string; call?: boolean; /** Back to a stage: its task opens again. */ again?: boolean };
+export async function make(tx: Tx, studioId: string, t: NewTask) {
   if (!t.to) return false;
   const now = { assigneeId: t.to, title: t.title, note: t.note ?? null, dueOn: t.due };
   const add = tx.insert(tasks).values({ ...now, studioId, autoKey: t.key, leadId: t.leadId, quotationId: t.quotationId ?? null, kind: t.call ? "follow_up" : "task" });
@@ -57,7 +58,7 @@ async function make(tx: Tx, studioId: string, t: NewTask) {
 /** Ticks off what has been overtaken by events. */
 const finish = (tx: Tx, studioId: string, ...keys: string[]) =>
   tx.update(tasks).set({ doneAt: new Date() }).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), or(...keys.map((k) => like(tasks.autoKey, k)))));
-const clientOf = async (tx: Tx, lead: Lead) => (await tx.select({ name: clients.name, phone: clients.phone }).from(clients).where(eq(clients.id, lead.clientId)))[0];
+export const clientOf = async (tx: Tx, lead: Lead) => (await tx.select({ name: clients.name, phone: clients.phone }).from(clients).where(eq(clients.id, lead.clientId)))[0];
 
 /** A lead moved to another stage. What the last stage asked for is done; the next one starts. */
 export async function onStage(tx: Tx, lead: Lead, to: LeadStage) {
@@ -75,6 +76,7 @@ export async function onStage(tx: Tx, lead: Lead, to: LeadStage) {
     await make(tx, studioId, { ...stage, to: await pick(tx, studioId, DOES.measure), title: `Measure ${lead.title}`, note: [[lead.building, lead.community].filter(Boolean).join(", "), client.phone].filter(Boolean).join(" · ") || null, due: addDays(D, r.measure.days) });
   if (to === "design" && r.layout.on) await make(tx, studioId, { ...stage, to: await pick(tx, studioId, DOES.design), title: `Prepare the layout and 3D room for ${lead.title}`, note: lead.notes, due: addDays(D, r.layout.days) });
   if (to === "lost" && r.win_back.on && lead.lostReason !== "Out of our scope") await make(tx, studioId, { ...stage, to: sales, title: `Ask ${client.name} how their project went`, note: "They said no last time. Things change.", due: addDays(D, r.win_back.days), call: true });
+  await fire(tx, { ...lead, stage: to }, "stage", to);
 }
 
 /** A visit is in the diary. It takes the place of the task to book one. */
@@ -82,6 +84,7 @@ export async function onVisit(tx: Tx, lead: Lead, at: Date) {
   await finish(tx, lead.studioId, `stage:${lead.id}:qualified`, `quiet:${lead.id}:%`, `plan:${lead.id}:%`);
   const client = await clientOf(tx, lead);
   await make(tx, lead.studioId, { key: `visit:${lead.id}`, again: true, to: lead.ownerId ?? (await pick(tx, lead.studioId, DOES.coordinate)), title: `Site visit with ${client.name}, ${timeText(at)}`, note: [[lead.building, lead.community].filter(Boolean).join(", "), client.phone].filter(Boolean).join(" · ") || null, due: today(at), leadId: lead.id });
+  await fire(tx, lead, "visit", "visit");
 }
 
 /** A job was won, by the client's yes or by hand. Safe to call again for extra work. */
@@ -166,6 +169,7 @@ export async function onOpened(tx: Tx, lead: Lead, what: string, id: string, quo
   const r = await rulesOf(tx, lead.studioId);
   if (r.opened.on && lead.ownerId && lead.stage !== "won" && lead.stage !== "lost")
     await make(tx, lead.studioId, { key: `opened:${lead.id}:${id}`, to: lead.ownerId, title: `Call ${(await clientOf(tx, lead)).name}: they just opened ${what}`, due: today(), leadId: lead.id, quotationId, call: true });
+  await fire(tx, lead, "opened", id);
 }
 /** The client wrote or made an offer. Someone answers the same day, and one answer settles all of it. */
 export async function onClientWrote(tx: Tx, lead: Lead, quote: { id: string; number: string }, offer: boolean) {
@@ -213,6 +217,7 @@ export async function onContact(tx: Tx, lead: Lead, userId: string) {
 export async function onJobDone(tx: Tx, lead: Lead) {
   const r = await rulesOf(tx, lead.studioId);
   if (r.thanks.on) await make(tx, lead.studioId, { key: `done:${lead.id}`, to: lead.ownerId ?? (await pick(tx, lead.studioId, DOES.coordinate)), title: `Ask ${(await clientOf(tx, lead)).name} for a review and a referral`, due: addDays(today(), r.thanks.days), leadId: lead.id, call: true });
+  await fire(tx, lead, "job_done", "done");
 }
 
 /** The client told us how it was. Good news goes to who sold it, bad news to a manager, today. */
@@ -223,6 +228,7 @@ export async function onReview(tx: Tx, lead: Lead, stars: number, body: string |
   await notify(tx, lead.studioId, [lead.ownerId, ...managers], null, { title: `${stars} of 5 stars for ${lead.title}`, detail: body?.slice(0, 200), href: `/leads/${lead.id}` });
   const name = (await clientOf(tx, lead)).name;
   if (stars <= 3 && r.unhappy.on) await make(tx, lead.studioId, { key: `unhappy:${lead.id}`, to: managers[0] ?? lead.ownerId, title: `Call ${name}: they gave ${stars} of 5 stars`, note: body?.slice(0, 500) ?? null, due: today(), leadId: lead.id, call: true });
+  if (stars >= 4) await fire(tx, lead, "happy", "review");
 }
 /** The client named the day they decide. The call is on that morning, and earlier chasing isn't doubled. */
 export async function onCloseDay(tx: Tx, lead: Lead, day: string | null) {
@@ -366,6 +372,8 @@ export async function sweep(studioId: string) {
       const late = await tx.select({ p: clientPayments, lead: leads }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), isNull(clientPayments.paidOn), isNotNull(clientPayments.invoicedOn), lt(clientPayments.dueOn, addDays(D, 1 - r.pay_chase.days)))).orderBy(asc(clientPayments.dueOn));
       for (const { p, lead } of late) await make(tx, studioId, { key: `late:${p.id}:${p.dueOn}`, to: lead.ownerId ?? managers[0] ?? null, title: `Ask ${(await clientOf(tx, lead)).name} about invoice ${p.invoiceNo}`, note: `${money(p.netFils + p.vatFils)}, due ${dayText(p.dueOn)}`, due: D, leadId: lead.id, call: true });
     }
+
+    await sweepOwn(tx, studioId);
   });
 }
 const PASSED = "Passed to the next salesperson: nobody had called";

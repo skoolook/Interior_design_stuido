@@ -13,6 +13,11 @@ export type Task = {
   /** Already late, so it goes above everything else. */
   late: boolean;
   phone?: string;
+  leadId?: string;
+  /** Done by talking to the client. */
+  talk?: boolean;
+  /** Set when it is a task that can be ticked off. */
+  taskId?: string;
 };
 
 type LeadIn = {
@@ -25,7 +30,7 @@ type BillIn = { id: string; poId: string; invoiceNo: string; supplier: string; s
 type QuoteIn = { id: string; number: string; client: string; status: QuotationStatus; estimatorId: string | null; leadOwnerId: string | null; neededOn: string | null; estimator?: string | null; readyAt?: Date | null };
 type PaymentIn = { id: string; leadId: string; name: string; client: string; phone: string | null; grossFils: number; dueOn: string; invoiceNo: string | null };
 type PermitIn = { id: string; leadId: string; name: string; title: string; status: string; note: string | null; assigneeId: string | null };
-type TodoIn = { id: string; title: string; note: string | null; kind: "task" | "follow_up"; dueOn: string | null; quotationId: string | null; leadId: string | null; job: string | null; phone: string | null; maker: string | null };
+type TodoIn = { id: string; title: string; note: string | null; kind: "task" | "follow_up"; dueOn: string | null; quotationId: string | null; leadId: string | null; job: string | null; phone: string | null; maker: string | null; /** They may open the lead behind it. */ sees?: boolean };
 type JobIn = { id: string; title: string; steps: { id: string; name: string; dueOn: string; progress: number; blocker: string | null }[] };
 
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
@@ -52,7 +57,7 @@ export function tasksFor(i: {
       // Someone else's lead only becomes yours to worry about once they have missed the target.
       if (l.ownerId && l.ownerId !== me.id && !late) continue;
       out.push({
-        key: `call-${l.id}`, kind: "call", late, href: `/leads/${l.id}`, phone: l.phone ?? undefined,
+        key: `call-${l.id}`, kind: "call", late, href: `/leads/${l.id}`, phone: l.phone ?? undefined, leadId: l.id, talk: true,
         title: `Call ${l.clientName}`,
         detail: [`Waiting ${timeAgo(l.assignedAt ?? l.createdAt).replace(" ago", "")}`, l.budgetMaxAed && `up to ${aed(l.budgetMaxAed)}`].filter(Boolean).join(" · "),
       });
@@ -61,7 +66,7 @@ export function tasksFor(i: {
   if (coordinates)
     for (const l of i.leads) {
       if (l.stage === "new" && !l.ownerId) out.push({ key: `assign-${l.id}`, kind: "assign", late: true, href: `/leads/${l.id}`, title: `Give ${l.clientName} a salesperson`, detail: "Nobody owns this lead yet" });
-      else if (isOverdue(l, i.minutes)) out.push({ key: `nudge-${l.id}`, kind: "call", late: true, href: `/leads/${l.id}`, phone: l.phone ?? undefined, title: `${l.clientName} is still waiting for a call`, detail: `For ${timeAgo(l.assignedAt ?? l.createdAt).replace(" ago", "")}. Call or pass it on` });
+      else if (isOverdue(l, i.minutes)) out.push({ key: `nudge-${l.id}`, leadId: l.id, kind: "call", late: true, href: `/leads/${l.id}`, phone: l.phone ?? undefined, title: `${l.clientName} is still waiting for a call`, detail: `For ${timeAgo(l.assignedAt ?? l.createdAt).replace(" ago", "")}. Call or pass it on` });
     }
   for (const o of i.orders) {
     const href = `/procurement/orders/${o.id}`;
@@ -91,7 +96,7 @@ export function tasksFor(i: {
     for (const p of i.payments ?? []) {
       const href = `/projects/${p.leadId}#payments`;
       if (!p.invoiceNo && p.dueOn <= addDays(i.today, 5)) out.push({ key: `invoice-${p.id}`, kind: "invoice", late: p.dueOn < i.today, href, title: `Invoice ${p.client}`, detail: `${p.name}, ${money(p.grossFils)} · due ${dayText(p.dueOn)}` });
-      else if (p.invoiceNo && p.dueOn < i.today) out.push({ key: `collect-${p.id}`, kind: "collect", late: true, href, phone: p.phone ?? undefined, title: `Collect ${p.invoiceNo} from ${p.client}`, detail: `${money(p.grossFils)} · was due ${dayText(p.dueOn)}` });
+      else if (p.invoiceNo && p.dueOn < i.today) out.push({ key: `collect-${p.id}`, leadId: p.leadId, kind: "collect", late: true, href, phone: p.phone ?? undefined, title: `Collect ${p.invoiceNo} from ${p.client}`, detail: `${money(p.grossFils)} · was due ${dayText(p.dueOn)}` });
     }
   for (const a of i.permits ?? [])
     if (a.status === "changes" && a.assigneeId === me.id) out.push({ key: `permit-${a.id}`, kind: "fix", late: false, href: `/design/${a.leadId}`, title: `Correct "${a.name}"`, detail: [a.title, a.note].filter(Boolean).join(" · ") });
@@ -108,8 +113,8 @@ export function tasksFor(i: {
   }
   for (const t of i.todos ?? [])
     out.push({
-      key: `todo-${t.id}`, kind: "todo", late: !!t.dueOn && t.dueOn < i.today, title: t.title,
-      href: t.quotationId ? `/quotes/${t.quotationId}` : "/tasks",
+      key: `todo-${t.id}`, taskId: t.id, leadId: t.leadId ?? undefined, talk: t.kind === "follow_up", kind: "todo", late: !!t.dueOn && t.dueOn < i.today, title: t.title,
+      href: t.quotationId ? `/quotes/${t.quotationId}` : t.leadId && t.sees ? `/leads/${t.leadId}` : "/tasks",
       phone: t.kind === "follow_up" ? (t.phone ?? undefined) : undefined,
       detail: [t.job ?? t.note, t.dueOn && t.dueOn !== i.today && `due ${dayText(t.dueOn)}`, t.maker && `from ${t.maker}`].filter(Boolean).join(" · "),
     });
