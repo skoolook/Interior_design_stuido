@@ -173,6 +173,14 @@ npm run lint && npm run typecheck && npm test
 
 `/api/health` returns 200 when the app can reach its database, for uptime checks.
 
+## Backups
+
+**Studio settings, Backup** gives the owner one `.fitwise` file with everything in the studio: every table, photo and file, as it was at one moment. Putting it back makes a new studio beside the others, with new ids, so it never changes one that exists. The owner's colleagues join it by email; anyone else is listed to invite. Links that clients hold keep working if the original studio is gone. After a week without a copy, the owner gets a task.
+
+The file is packed lines of JSON, signed with a key made from `SESSION_PASSWORD`. **Keep that password: a backup can't be restored on a server that has a different one.** `src/lib/backup-service.ts` finds the tables from the schema, and a test fails if a new one can't be reached.
+
+This protects a studio's data, not the whole server. Add the host's own database backups before relying on it.
+
 ## Database changes
 
 Edit `src/db/schema.ts`, then generate a migration and apply it:

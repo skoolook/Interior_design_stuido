@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, approvals, automations, clientPayments, clients, leads, memberships, milestones, notifications, quotations, studios, tasks, type LeadStage, type Role } from "@/db/schema";
+import { activities, approvals, automations, clientPayments, clients, leads, memberships, milestones, notifications, quotations, studioSettings, studios, tasks, type LeadStage, type Role } from "@/db/schema";
 import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
 import { pickAssignee } from "./lead-data";
 import { addDays, dayText, money, today } from "./procurement";
@@ -40,7 +40,7 @@ async function pick(tx: Tx, studioId: string, work: Role[]): Promise<string | nu
 }
 const managersOf = async (tx: Tx, studioId: string) => (await tx.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, ["owner", "sales_manager"])))).map((m) => m.id);
 
-type NewTask = { key: string; to: string | null; title: string; note?: string | null; due: string; leadId: string; quotationId?: string; call?: boolean; /** Back to a stage: its task opens again. */ again?: boolean };
+type NewTask = { key: string; to: string | null; title: string; note?: string | null; due: string; leadId: string | null; quotationId?: string; call?: boolean; /** Back to a stage: its task opens again. */ again?: boolean };
 async function make(tx: Tx, studioId: string, t: NewTask) {
   if (!t.to) return false;
   const now = { assigneeId: t.to, title: t.title, note: t.note ?? null, dueOn: t.due };
@@ -161,6 +161,12 @@ async function tellOnce(tx: Tx, studioId: string, to: (string | null)[], n: { ti
   await notify(tx, studioId, ids.filter((id) => !told.some((t) => t.id === id)), null, n);
 }
 
+/** A copy was just saved: the reminder is done. */
+export async function onBackup(studioId: string) {
+  await db.insert(studioSettings).values({ studioId, backedUpAt: new Date() }).onConflictDoUpdate({ target: studioSettings.studioId, set: { backedUpAt: new Date() } });
+  await db.update(tasks).set({ doneAt: new Date() }).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), like(tasks.autoKey, "backup:%")));
+}
+
 /** Looks through one studio for what has become due. */
 export async function sweep(studioId: string) {
   await db.transaction(async (tx) => {
@@ -197,6 +203,17 @@ export async function sweep(studioId: string) {
         if (days < r.quiet.days) continue;
         if (!planned.has(l.id)) await make(tx, studioId, { key: `quiet:${l.id}:${today(touched)}`, to: l.ownerId ?? managers[0] ?? null, title: `Get in touch with ${(await clientOf(tx, l)).name}`, note: `Nothing has happened for ${days} days.`, due: D, leadId: l.id, call: true });
         if (days >= r.quiet.days * 2) await tellOnce(tx, studioId, managers, { title: `Going cold: ${l.title}`, detail: `Nothing for ${days} days`, href: `/leads/${l.id}` });
+      }
+    }
+
+    if (r.backup.on) {
+      const [st] = await tx.select({ made: studios.createdAt, at: studioSettings.backedUpAt }).from(studios).leftJoin(studioSettings, eq(studioSettings.studioId, studios.id)).where(eq(studios.id, studioId));
+      const last = st?.at ?? st?.made;
+      if (last && last.getTime() < Date.now() - r.backup.days * 86_400_000) {
+        const [waiting] = await tx.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), like(tasks.autoKey, "backup:%"))).limit(1);
+        // Ticked off without a backup, it comes back after the same number of days.
+        const round = Math.floor((Date.now() - last.getTime()) / (r.backup.days * 86_400_000));
+        if (!waiting) await make(tx, studioId, { key: `backup:${today(last)}:${round}`, to: await pick(tx, studioId, ["owner"]), title: "Save a copy of your data", note: `${st?.at ? `The last one is from ${dayText(today(last))}.` : "There is no copy yet."} Settings, Backup: one press, one file.`, due: D, leadId: null });
       }
     }
 

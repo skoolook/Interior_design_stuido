@@ -176,6 +176,8 @@ export const studioSettings = pgTable("studio_settings", {
   accountsKeyHash: text("accounts_key_hash").unique(),
   /** The address of the public enquiry page. Null = switched off. */
   enquiryToken: text("enquiry_token").unique(),
+  /** When someone last downloaded a copy of everything. */
+  backedUpAt: timestamp("backed_up_at", { withTimezone: true }),
   /** When clients can book a site visit: days of the week from Sunday = 0, and hours in Dubai. */
   visitDays: integer("visit_days").array().notNull().default([1, 2, 3, 4, 5, 6]),
   visitFrom: integer("visit_from").notNull().default(9),

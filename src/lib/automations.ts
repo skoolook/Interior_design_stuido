@@ -21,6 +21,7 @@ export const AUTOMATIONS = {
   thanks: { group: "Doing the job", label: "Ask for a review and a referral", what: "A week after the last step on site is finished, sales calls the client.", for: "Salesperson", on: true, days: { usual: 7, label: "Days after", max: 90 } },
   pay_plan: { group: "Getting paid", label: "Plan the client's payments", what: "When a job is won, its payment stages are worked out from your payment terms, and extra work is added as it is accepted.", for: "Accountant", on: true },
   pay_chase: { group: "Getting paid", label: "Chase late payments", what: "When a client is this late, their salesperson is asked to call. They know the client best.", for: "Salesperson", on: true, days: { usual: 3, label: "Days late", max: 60 } },
+  backup: { group: "Keeping your data safe", label: "Remind to save a copy", what: "When nobody has downloaded a backup for this long, the owner gets a task.", for: "Studio owner", on: true, days: { usual: 7, label: "Days between copies", max: 90 } },
 } satisfies Record<string, Automation>;
 export type AutoKey = keyof typeof AUTOMATIONS;
 export const AUTO_KEYS = Object.keys(AUTOMATIONS) as AutoKey[];

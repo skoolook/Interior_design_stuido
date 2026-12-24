@@ -2,14 +2,18 @@
 
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { studioSettings, studios } from "@/db/schema";
 import { hashKey } from "@/lib/accounts-data";
-import { requirePermission } from "@/lib/auth";
+import { requirePermission, switchStudio } from "@/lib/auth";
+import { deleteStudio } from "@/lib/backup-service";
 import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
 import { formText } from "@/lib/form-values";
+import { actorOf } from "@/lib/procurement-data";
+import { ProcurementError } from "@/lib/procurement-service";
 import type { FormState } from "./auth";
 
 const code = z.string().trim().min(1).max(20);
@@ -84,4 +88,18 @@ export async function saveProcurementSettings(_: FormState, formData: FormData):
     .onConflictDoUpdate({ target: studioSettings.studioId, set: parsed.data });
   revalidatePath("/", "layout");
   return { ok: "Saved" };
+}
+
+export async function removeStudio(_: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requirePermission("manage_settings");
+  if (isDemo(ctx.user.email)) return { error: DEMO_LIMIT };
+  let next: string;
+  try {
+    ({ next } = await deleteStudio(actorOf(ctx), String(formData.get("name") ?? "")));
+  } catch (err) {
+    if (err instanceof ProcurementError) return { error: err.message };
+    throw err;
+  }
+  await switchStudio(ctx.user.id, next);
+  redirect("/dashboard");
 }
