@@ -17,7 +17,7 @@ export default async function SupplierPage({ params }: PageProps<"/procurement/s
   const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
   return (
     <>
-      <Link href="/procurement/suppliers" className="text-sm text-stone-600 hover:text-stone-900">← Suppliers</Link>
+      <Link href="/procurement/suppliers" className="text-sm text-neutral-600 hover:text-neutral-900">← Suppliers</Link>
       <div className="mt-2" />
       <PageHeader title={s.name} description={s.trades.map((t) => TRADE_LABEL[t]).join(", ")} />
       {s.licenceExpired && (

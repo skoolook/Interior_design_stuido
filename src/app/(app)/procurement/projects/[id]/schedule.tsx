@@ -12,13 +12,13 @@ import { Tag } from "../../../leads/badges";
 
 type SupplierOption = { id: string; name: string; trades: Trade[] };
 const STAGE_TONE = {
-  to_buy: "stone",
-  quoting: "violet",
+  to_buy: "quiet",
+  quoting: "outline",
   preparing: "amber",
   part_ordered: "amber",
-  ordered: "teal",
+  ordered: "solid",
   part_delivered: "amber",
-  delivered: "teal",
+  delivered: "solid",
 } as const;
 
 export function Schedule({
@@ -54,7 +54,7 @@ export function Schedule({
       <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Material schedule">
         <table className="w-full text-left text-sm">
           <thead>
-            <tr className="border-b border-stone-200 text-xs text-stone-500">
+            <tr className="border-b border-neutral-200 text-xs text-neutral-500">
               {manage && (
                 <th scope="col" className="py-2.5 pl-5">
                   <input
@@ -63,7 +63,7 @@ export function Schedule({
                     checked={allPicked}
                     disabled={open.length === 0}
                     onChange={() => setPicked(allPicked ? [] : open.map((r) => r.id))}
-                    className="accent-teal-700"
+                    className="accent-neutral-900"
                   />
                 </th>
               )}
@@ -76,9 +76,9 @@ export function Schedule({
               {costs && <th scope="col" className="px-4 py-2.5 text-right font-medium">Budget</th>}
             </tr>
           </thead>
-          <tbody className="divide-y divide-stone-100">
+          <tbody className="divide-y divide-neutral-100">
             {rows.map((r) => (
-              <tr key={r.id} className={picked.includes(r.id) && r.toOrder > 0 ? "bg-teal-50/50" : undefined}>
+              <tr key={r.id} className={picked.includes(r.id) && r.toOrder > 0 ? "bg-neutral-50" : undefined}>
                 {manage && (
                   <td className="py-3 pl-5 align-top">
                     <input
@@ -87,17 +87,17 @@ export function Schedule({
                       checked={picked.includes(r.id) && r.toOrder > 0}
                       disabled={r.toOrder <= 0}
                       onChange={() => toggle(r.id)}
-                      className="accent-teal-700"
+                      className="accent-neutral-900"
                     />
                   </td>
                 )}
                 <td className="min-w-52 px-4 py-3 align-top">
                   {manage ? (
-                    <Link href={`/procurement/items/${r.id}`} className="font-medium text-teal-700 hover:underline">{r.name}</Link>
+                    <Link href={`/procurement/items/${r.id}`} className="link">{r.name}</Link>
                   ) : (
                     <span className="font-medium">{r.name}</span>
                   )}
-                  <p className="text-xs text-stone-500">{[TRADE_LABEL[r.trade], r.room, r.spec].filter(Boolean).join(" · ")}</p>
+                  <p className="text-xs text-neutral-500">{[TRADE_LABEL[r.trade], r.room, r.spec].filter(Boolean).join(" · ")}</p>
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">{qtyText(r.needed, r.unit)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">{qtyText(r.placed)}</td>
@@ -120,12 +120,12 @@ export function Schedule({
       </div>
 
       {manage && (
-        <div className="border-t border-stone-200 p-5">
+        <div className="border-t border-neutral-200 p-5">
           {chosen.length === 0 ? (
-            <p className="text-sm text-stone-600">Tick the items you want to buy, then ask suppliers for quotes or order directly.</p>
+            <p className="text-sm text-neutral-600">Tick the items you want to buy, then ask suppliers for quotes or order directly.</p>
           ) : suppliers.length === 0 ? (
             <p className="text-sm">
-              <Link href="/procurement/suppliers/new" className="font-medium text-teal-700 hover:underline">Add a supplier</Link> before you buy.
+              <Link href="/procurement/suppliers/new" className="link">Add a supplier</Link> before you buy.
             </p>
           ) : (
             <>
@@ -133,8 +133,8 @@ export function Schedule({
                 <p className="font-medium">{chosen.length} {chosen.length === 1 ? "item" : "items"} selected</p>
                 <div role="radiogroup" aria-label="How to buy" className="flex gap-2 text-sm">
                   {(["rfq", "po"] as const).map((m) => (
-                    <label key={m} className="flex cursor-pointer items-center gap-2 rounded-full border border-stone-300 px-3 py-1 has-checked:border-teal-700 has-checked:bg-teal-50">
-                      <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} className="accent-teal-700" />
+                    <label key={m} className="flex cursor-pointer items-center gap-2 rounded-full border border-neutral-300 px-3 py-1 transition-colors has-checked:border-neutral-900 has-checked:bg-neutral-100">
+                      <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} className="accent-neutral-900" />
                       {m === "rfq" ? "Ask for quotes" : "Order directly"}
                     </label>
                   ))}
@@ -151,8 +151,8 @@ export function Schedule({
                     <legend className="mb-2 text-sm font-medium">Suppliers to ask</legend>
                     <div className="flex flex-wrap gap-2">
                       {sorted.map((s) => (
-                        <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded-full border border-stone-300 px-3 py-1 text-sm has-checked:border-teal-700 has-checked:bg-teal-50">
-                          <input type="checkbox" name="supplierId" value={s.id} className="accent-teal-700" />
+                        <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded-full border border-neutral-300 px-3 py-1 text-sm transition-colors has-checked:border-neutral-900 has-checked:bg-neutral-100">
+                          <input type="checkbox" name="supplierId" value={s.id} className="accent-neutral-900" />
                           {s.name}
                         </label>
                       ))}

@@ -22,7 +22,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
       <PageHeader
         title="Suppliers"
         description="Scores come from real deliveries and quote requests, not opinions."
-        actions={manage && <Link href="/procurement/suppliers/new" className={cx(buttonLink, "bg-teal-700 text-white hover:bg-teal-800")}>Add supplier</Link>}
+        actions={manage && <Link href="/procurement/suppliers/new" className={cx(buttonLink, "bg-neutral-900 text-white hover:bg-neutral-700")}>Add supplier</Link>}
       />
       <form className="mb-4 flex flex-wrap gap-2" role="search">
         <Input name="q" defaultValue={q} placeholder="Search by name" aria-label="Search by name" className="max-w-xs" />
@@ -50,7 +50,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
                     {s.licenceExpired && <Tag tone="amber">Licence expired</Tag>}
                   </span>
                 </td>
-                <td className={`${td} text-stone-600`}>{s.trades.map((t) => TRADE_LABEL[t]).join(", ") || "—"}</td>
+                <td className={`${td} text-neutral-600`}>{s.trades.map((t) => TRADE_LABEL[t]).join(", ") || "—"}</td>
                 <td className={`${num} font-semibold`}>{s.score.overall ?? "—"}</td>
                 <td className={num}>{pct(s.score.onTime)}</td>
                 <td className={num}>{pct(s.score.quality)}</td>

@@ -25,24 +25,24 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   return (
     <div className="flex min-h-screen">
-      <a href="#main" className="sr-only z-10 rounded-lg bg-white px-4 py-2 font-medium shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
+      <a href="#main" className="sr-only z-10 rounded-xl bg-white px-4 py-2 font-medium shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-stone-200 bg-white p-4 md:flex">
-        <Logo className="px-2" />
-        <div className="mt-6 rounded-lg border border-stone-200 p-3">
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-black/5 bg-white/70 p-4 md:flex">
+        <Logo className="px-2 pt-1" />
+        <div className="mt-6 rounded-xl bg-neutral-100 p-3">
           <div className="flex items-center gap-2">
             <span className="h-3 w-3 rounded-full" style={{ background: studio.brandColor }} />
             <span className="truncate text-sm font-semibold">{studio.name}</span>
           </div>
-          <p className="mt-0.5 text-xs text-stone-500">{ROLE_LABELS[role]}</p>
+          <p className="mt-0.5 text-xs text-neutral-500">{ROLE_LABELS[role]}</p>
           {studios.length > 1 && (
             <form action={selectStudio} className="mt-2 flex gap-1">
               <select
                 name="studioId"
                 defaultValue={studio.id}
                 aria-label="Switch studio"
-                className="min-w-0 flex-1 rounded border border-stone-300 px-1.5 py-1 text-xs"
+                className="min-w-0 flex-1 rounded border border-neutral-300 px-1.5 py-1 text-xs"
               >
                 {studios.map((s) => (
                   <option key={s.studioId} value={s.studioId}>
@@ -50,34 +50,36 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
                   </option>
                 ))}
               </select>
-              <button className="rounded bg-stone-100 px-2 text-xs font-medium hover:bg-stone-200">Go</button>
+              <button className="rounded bg-neutral-100 px-2 text-xs font-medium hover:bg-neutral-200">Go</button>
             </form>
           )}
         </div>
         <div className="mt-6 flex-1">
           <Nav items={items} />
         </div>
-        <div className="border-t border-stone-200 pt-4">
+        <div className="border-t border-neutral-200 pt-4">
           <p className="truncate px-2 text-sm font-medium">{user.name}</p>
-          <p className="truncate px-2 text-xs text-stone-500">{user.email}</p>
+          <p className="truncate px-2 text-xs text-neutral-500">{user.email}</p>
           <form action={logout}>
-            <button className="mt-2 w-full rounded-lg px-2 py-1.5 text-left text-sm text-stone-600 hover:bg-stone-100">
+            <button className="mt-2 w-full rounded-xl px-2 py-1.5 text-left text-sm text-neutral-600 hover:bg-neutral-100">
               Sign out
             </button>
           </form>
         </div>
       </aside>
       <div className="min-w-0 flex-1">
-        <header className="flex items-center justify-between border-b border-stone-200 bg-white px-4 py-3 md:hidden">
-          <Logo />
-          <form action={logout}>
-            <button className="text-sm text-stone-600">Sign out</button>
-          </form>
+        <header className="sticky top-0 z-10 border-b border-black/5 bg-white/80 backdrop-blur-xl md:hidden">
+          <div className="flex items-center justify-between px-4 pt-3">
+            <Logo />
+            <form action={logout}>
+              <button className="text-sm text-neutral-600">Sign out</button>
+            </form>
+          </div>
+          <div className="px-4 py-2">
+            <Nav items={items.filter((i) => !i.soon)} />
+          </div>
         </header>
-        <div className="border-b border-stone-200 bg-white px-4 py-2 md:hidden">
-          <Nav items={items.filter((i) => !i.soon)} />
-        </div>
-        <main id="main" className="mx-auto max-w-6xl px-4 py-8 md:px-10">{children}</main>
+        <main id="main" className="mx-auto max-w-6xl px-4 py-8 md:px-10 md:py-12">{children}</main>
       </div>
     </div>
   );

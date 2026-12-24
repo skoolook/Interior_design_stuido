@@ -77,7 +77,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       </div>
 
       {(lateOrders > 0 || toApprove > 0) && (
-        <Card className="mb-8 flex flex-wrap items-center justify-between gap-3 border-amber-200 bg-amber-50/60 p-5 text-sm">
+        <Card className="mb-8 flex flex-wrap items-center justify-between gap-3 border-amber-200 p-5 text-sm">
           <p>
             <span className="font-semibold">Procurement: </span>
             {[
@@ -87,7 +87,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
               .filter(Boolean)
               .join(", ")}
           </p>
-          <Link href="/procurement" className="font-medium text-teal-700 hover:underline">Open procurement</Link>
+          <Link href="/procurement" className="link">Open procurement</Link>
         </Card>
       )}
 
@@ -103,34 +103,34 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       )}
 
       {open.length === 0 && (
-        <Card className="mb-8 border-teal-200 bg-teal-50/50">
+        <Card className="mb-8">
           <h2 className="font-semibold">Get started</h2>
-          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-stone-700">
+          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-neutral-700">
             <li>
-              <Link href="/leads/new" className="font-medium text-teal-700 hover:underline">Add your first lead</Link> — it&apos;s scored and
+              <Link href="/leads/new" className="link">Add your first lead</Link> — it&apos;s scored and
               assigned automatically.
             </li>
             {can(role, "manage_team") && (
               <li>
-                <Link href="/team" className="font-medium text-teal-700 hover:underline">Invite your team and referral partners</Link>.
+                <Link href="/team" className="link">Invite your team and referral partners</Link>.
               </li>
             )}
             {can(role, "manage_settings") && (
               <li>
-                <Link href="/settings" className="font-medium text-teal-700 hover:underline">Set your branding, margin and response time</Link>.
+                <Link href="/settings" className="link">Set your branding, margin and response time</Link>.
               </li>
             )}
           </ol>
         </Card>
       )}
 
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-stone-500">Coming next</h2>
+      <h2 className="mb-3 text-sm font-semibold text-neutral-900">Coming next</h2>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {roadmap.map((r) => (
           <Card key={r.title} className="p-5">
-            <p className="text-xs font-medium text-teal-700">{r.week}</p>
+            <p className="text-xs font-medium text-neutral-500">{r.week}</p>
             <h3 className="mt-1 font-semibold">{r.title}</h3>
-            <p className="mt-2 text-sm text-stone-600">{r.text}</p>
+            <p className="mt-2 text-sm text-neutral-600">{r.text}</p>
           </Card>
         ))}
       </div>
@@ -140,10 +140,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
 function Stat({ label, value, hint, alert }: { label: string; value: string; hint?: string; alert?: boolean }) {
   return (
-    <Card className={`p-5 ${alert ? "border-red-200 bg-red-50/40" : ""}`}>
-      <p className="text-sm text-stone-500">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${alert ? "text-red-700" : ""}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-stone-500">{hint}</p>}
+    <Card className={`p-5 ${alert ? "border-red-200" : ""}`}>
+      <p className="text-sm text-neutral-500">{label}</p>
+      <p className={`mt-1 whitespace-nowrap text-2xl font-semibold tracking-tight tabular-nums ${alert ? "text-red-700" : ""}`}>{value}</p>
+      {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
     </Card>
   );
 }
@@ -158,11 +158,11 @@ function LeadList({ title, tone, rows, note }: { title: string; tone: "red" | "a
       </h2>
       <ul>
         {rows.map((r) => (
-          <li key={r.id} className="border-b border-stone-100 last:border-0">
-            <Link href={`/leads/${r.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-stone-50">
+          <li key={r.id} className="border-b border-neutral-100 last:border-0">
+            <Link href={`/leads/${r.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-neutral-50">
               <span className="min-w-0">
                 <span className="block truncate font-medium">{r.clientName}</span>
-                <span className="block truncate text-xs text-stone-500">{note(r)}</span>
+                <span className="block truncate text-xs text-neutral-500">{note(r)}</span>
               </span>
               <ScoreBadge score={r.score} />
             </Link>

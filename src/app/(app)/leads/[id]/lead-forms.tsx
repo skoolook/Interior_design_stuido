@@ -24,7 +24,7 @@ export function ActivityForm({ leadId }: { leadId: string }) {
           <label
             key={t}
             className={`cursor-pointer rounded-full border px-3 py-1 text-xs font-medium ${
-              type === t ? "border-teal-600 bg-teal-50 text-teal-900" : "border-stone-300 bg-white text-stone-600"
+              type === t ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white text-neutral-600"
             }`}
           >
             <input type="radio" name="type" value={t} checked={type === t} onChange={() => setType(t)} className="sr-only" />

@@ -75,28 +75,28 @@ export default async function ReferralsPage({ searchParams }: PageProps<"/referr
 
       <div className="grid gap-6 lg:grid-cols-[1fr_380px]">
         <Card className="p-0">
-          <h2 className="border-b border-stone-200 px-6 py-4 font-semibold">Your referrals</h2>
+          <h2 className="border-b border-neutral-200 px-6 py-4 font-semibold">Your referrals</h2>
           {mine.length === 0 ? (
-            <p className="px-6 py-8 text-sm text-stone-600">No referrals yet. Send your first one using the form.</p>
+            <p className="px-6 py-8 text-sm text-neutral-600">No referrals yet. Send your first one using the form.</p>
           ) : (
             <ul>
               {mine.map((m) => {
                 const last = updates.find((u) => u.leadId === m.id);
                 return (
-                  <li key={m.id} className="border-b border-stone-100 px-6 py-4 last:border-0">
+                  <li key={m.id} className="border-b border-neutral-100 px-6 py-4 last:border-0">
                     <div className="flex items-start justify-between gap-3">
                       <div>
                         <p className="font-medium">{m.clientName}</p>
-                        <p className="text-sm text-stone-600">
+                        <p className="text-sm text-neutral-600">
                           {PROJECT_TYPE_LABEL[m.projectType]}
                           {m.community ? ` · ${m.community}` : ""} · sent {timeAgo(m.createdAt)}
                         </p>
                       </div>
-                      <Tag tone={m.stage === "won" ? "teal" : m.stage === "lost" ? "stone" : "violet"}>{STAGE_LABEL[m.stage]}</Tag>
+                      <Tag tone={m.stage === "won" ? "solid" : m.stage === "lost" ? "quiet" : "outline"}>{STAGE_LABEL[m.stage]}</Tag>
                     </div>
-                    {last && <p className="mt-2 text-xs text-stone-500">Latest: {last.body} · {timeAgo(last.createdAt)}</p>}
+                    {last && <p className="mt-2 text-xs text-neutral-500">Latest: {last.body} · {timeAgo(last.createdAt)}</p>}
                     {m.stage === "won" && (
-                      <p className="mt-1 text-xs font-medium text-teal-800">
+                      <p className="mt-1 text-xs font-medium text-neutral-900">
                         Commission: {aed(commissionAed(profile ?? null, m.wonValueAed))}
                       </p>
                     )}
@@ -118,9 +118,9 @@ export default async function ReferralsPage({ searchParams }: PageProps<"/referr
 function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
   return (
     <Card className="p-5">
-      <p className="text-sm text-stone-500">{label}</p>
+      <p className="text-sm text-neutral-500">{label}</p>
       <p className="mt-1 text-2xl font-semibold tabular-nums">{value}</p>
-      {hint && <p className="mt-1 text-xs text-stone-500">{hint}</p>}
+      {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
     </Card>
   );
 }

@@ -53,14 +53,14 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
   );
   const heading = (
     <>
-      <Link href="/procurement" className="text-sm text-stone-600 hover:text-stone-900">← Procurement</Link>
+      <Link href="/procurement" className="text-sm text-neutral-600 hover:text-neutral-900">← Procurement</Link>
       <div className="mt-2" />
       <PageHeader
         title={project.title}
         description={[project.client, setup?.siteAddress, setup?.handoverDate && `Handover ${dayText(setup.handoverDate)}`].filter(Boolean).join(" · ")}
         actions={
           setup && costs && (
-            <a href={`/procurement/projects/${leadId}/export`} className={cx(buttonLink, "border border-stone-300 bg-white hover:bg-stone-50")}>
+            <a href={`/procurement/projects/${leadId}/export`} className={cx(buttonLink, "border border-neutral-300 bg-white hover:bg-neutral-50")}>
               Download schedule (CSV)
             </a>
           )
@@ -109,7 +109,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
         </div>
       )}
 
-      <Section title="Material schedule" aside={<span className="text-sm text-stone-500">{rows.length} items</span>}>
+      <Section title="Material schedule" aside={<span className="text-sm text-neutral-500">{rows.length} items</span>}>
         {rows.length === 0 ? (
           <Empty>{manage ? "Add what this job needs below, or paste it from Excel." : "Nothing on the schedule yet."}</Empty>
         ) : (
@@ -155,7 +155,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
                 <td className={td}>{r.title}</td>
                 <td className={td}>{r.quoted} of {r.invited}</td>
                 <td className={`${td} whitespace-nowrap`}>{dayText(r.dueOn)}</td>
-                <td className={td}><Tag tone={r.status === "awarded" ? "teal" : r.status === "open" ? "violet" : "stone"}>{{ open: "Open", awarded: "Awarded", cancelled: "Cancelled" }[r.status]}</Tag></td>
+                <td className={td}><Tag tone={r.status === "awarded" ? "solid" : r.status === "open" ? "outline" : "quiet"}>{{ open: "Open", awarded: "Awarded", cancelled: "Cancelled" }[r.status]}</Tag></td>
               </tr>
             ))}
           </Table>

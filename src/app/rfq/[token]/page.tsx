@@ -44,7 +44,7 @@ export default async function SupplierQuotePage({ params }: PageProps<"/rfq/[tok
       <header className="mb-6 border-t-4 pt-6" style={{ borderColor: studio.brandColor }}>
         <p className="font-semibold">{studio.name}</p>
         <h1 className="mt-4 text-2xl font-semibold tracking-tight">Quote request {rfq.number}: {rfq.title}</h1>
-        <p className="mt-1 text-stone-600">For {supplier}. Please answer by {dayText(rfq.dueOn)}.</p>
+        <p className="mt-1 text-neutral-600">For {supplier}. Please answer by {dayText(rfq.dueOn)}.</p>
         {rfq.notes && <p className="mt-4 whitespace-pre-wrap">{rfq.notes}</p>}
       </header>
       {!open ? (

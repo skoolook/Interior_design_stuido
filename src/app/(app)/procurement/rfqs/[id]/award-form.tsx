@@ -52,32 +52,32 @@ export function AwardForm({
     <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Quote comparison">
       <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-stone-200">
-            <th scope="col" className="min-w-48 px-4 py-3 font-medium text-stone-500">Item</th>
+          <tr className="border-b border-neutral-200">
+            <th scope="col" className="min-w-48 px-4 py-3 font-medium text-neutral-500">Item</th>
             {quotes.map((q) => (
               <th key={q.id} scope="col" className="min-w-44 px-4 py-3 align-bottom font-semibold">
                 {q.supplier}
-                <span className="block text-xs font-normal text-stone-500">{q.score == null ? "No track record yet" : `Score ${q.score} / 100`}</span>
+                <span className="block text-xs font-normal text-neutral-500">{q.score == null ? "No track record yet" : `Score ${q.score} / 100`}</span>
               </th>
             ))}
-            {editable && <th scope="col" className="px-4 py-3 font-medium text-stone-500">Skip</th>}
+            {editable && <th scope="col" className="px-4 py-3 font-medium text-neutral-500">Skip</th>}
           </tr>
         </thead>
-        <tbody className="divide-y divide-stone-100">
+        <tbody className="divide-y divide-neutral-100">
           {items.map((i) => (
             <tr key={i.id}>
               <th scope="row" className={cx(cell, "font-normal")}>
                 <span className="font-medium">{i.name}</span>
-                <span className="block text-xs text-stone-500">
+                <span className="block text-xs text-neutral-500">
                   {qtyText(i.quantity, i.unit)}
                   {i.budgetRateFils != null && ` · budget ${money(i.budgetRateFils)}`}
                 </span>
               </th>
               {quotes.map((q) => {
                 const rate = q.rates[i.id];
-                if (!rate) return <td key={q.id} className={cx(cell, "text-stone-500")}>Not quoted</td>;
+                if (!rate) return <td key={q.id} className={cx(cell, "text-neutral-500")}>Not quoted</td>;
                 return (
-                  <td key={q.id} className={cx(cell, chosen[i.id] === q.id && editable && "bg-teal-50")}>
+                  <td key={q.id} className={cx(cell, chosen[i.id] === q.id && editable && "bg-neutral-100")}>
                     <label className={cx("flex items-start gap-2", editable && "cursor-pointer")}>
                       {editable && (
                         <input
@@ -87,13 +87,13 @@ export function AwardForm({
                           checked={picks[i.id] === q.id}
                           onChange={() => setPicks({ ...picks, [i.id]: q.id })}
                           aria-label={`${q.supplier} for ${i.name}`}
-                          className="mt-1 accent-teal-700"
+                          className="mt-1 accent-neutral-900"
                         />
                       )}
                       <span className="tabular-nums">
-                        {money(rate)} {rate === low[i.id] && <Tag tone="teal">Lowest</Tag>}
-                        <span className="block text-xs text-stone-500">{money(lineTotal(i.quantity, rate))} in total</span>
-                        {q.notes[i.id] && <span className="block text-xs text-stone-600">{q.notes[i.id]}</span>}
+                        {money(rate)} {rate === low[i.id] && <Tag tone="solid">Lowest</Tag>}
+                        <span className="block text-xs text-neutral-500">{money(lineTotal(i.quantity, rate))} in total</span>
+                        {q.notes[i.id] && <span className="block text-xs text-neutral-600">{q.notes[i.id]}</span>}
                       </span>
                     </label>
                   </td>
@@ -108,7 +108,7 @@ export function AwardForm({
                     checked={!picks[i.id]}
                     onChange={() => setPicks({ ...picks, [i.id]: "" })}
                     aria-label={`Don't buy ${i.name} from this request`}
-                    className="mt-1 accent-teal-700"
+                    className="mt-1 accent-neutral-900"
                   />
                 </td>
               )}
@@ -126,8 +126,8 @@ export function AwardForm({
               ],
             ] as [string, (q: Quote) => React.ReactNode][]
           ).map(([label, value]) => (
-            <tr key={label} className="bg-stone-50/60">
-              <th scope="row" className="px-4 py-2 font-normal text-stone-600">{label}</th>
+            <tr key={label} className="bg-neutral-50/60">
+              <th scope="row" className="px-4 py-2 font-normal text-neutral-600">{label}</th>
               {quotes.map((q) => <td key={q.id} className="px-4 py-2 tabular-nums">{value(q)}</td>)}
               {editable && <td />}
             </tr>
@@ -145,10 +145,10 @@ export function AwardForm({
       buttons={[{ label: winners.length > 1 ? `Award and create ${winners.length} draft orders` : "Award and create draft order" }]}
     >
       {table}
-      <div className="space-y-4 border-t border-stone-200 px-5 pt-5">
+      <div className="space-y-4 border-t border-neutral-200 px-5 pt-5">
         <p className="font-semibold tabular-nums">
           Your selection: {money(total)} before VAT
-          {winners.length > 0 && <span className="font-normal text-stone-600"> from {winners.map((w) => w.supplier).join(", ")}</span>}
+          {winners.length > 0 && <span className="font-normal text-neutral-600"> from {winners.map((w) => w.supplier).join(", ")}</span>}
         </p>
         {flags.length > 0 && (
           <Field label="Reason for this award" hint={`Needed because ${flags.join("; ")}. It's kept in the job's history.`}>

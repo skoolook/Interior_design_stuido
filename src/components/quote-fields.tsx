@@ -26,13 +26,13 @@ export function QuoteFields({ items, value }: { items: Line[]; value: QuoteValue
   const goods = items.reduce((s, i) => s + lineTotal(i.quantity, toFils(rates[i.id])), 0);
   return (
     <>
-      <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200">
+      <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">
         {items.map((i) => (
           <li key={i.id} className="grid gap-3 p-4 sm:grid-cols-[1fr_8rem_1fr_7rem] sm:items-end">
             <div className="text-sm">
               <p className="font-medium">{i.name}</p>
-              {i.spec && <p className="text-stone-600">{i.spec}</p>}
-              <p className="tabular-nums text-stone-500">{qtyText(i.quantity, i.unit)}</p>
+              {i.spec && <p className="text-neutral-600">{i.spec}</p>}
+              <p className="tabular-nums text-neutral-500">{qtyText(i.quantity, i.unit)}</p>
             </div>
             <Field label={`AED per ${i.unit}`}>
               <Input
@@ -50,7 +50,7 @@ export function QuoteFields({ items, value }: { items: Line[]; value: QuoteValue
           </li>
         ))}
       </ul>
-      <p className="text-xs text-stone-500">Rates are before VAT. Leave a rate blank if the item can&apos;t be supplied.</p>
+      <p className="text-xs text-neutral-500">Rates are before VAT. Leave a rate blank if the item can&apos;t be supplied.</p>
       <div className="grid gap-4 sm:grid-cols-3">
         <Field label="Delivery to site (AED)" hint="Include freight and customs.">
           <Input name="deliveryFils" inputMode="decimal" value={delivery} onChange={(e) => setDelivery(e.target.value)} />

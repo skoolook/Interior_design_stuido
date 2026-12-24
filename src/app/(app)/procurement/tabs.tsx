@@ -7,7 +7,7 @@ import { cx } from "@/components/ui";
 export function Tabs({ tabs }: { tabs: { href: string; label: string }[] }) {
   const pathname = usePathname();
   return (
-    <nav aria-label="Procurement" className="mb-6 flex gap-1 overflow-x-auto border-b border-stone-200">
+    <nav aria-label="Procurement" className="mb-8 flex w-fit max-w-full gap-0.5 overflow-x-auto rounded-full bg-neutral-200/70 p-1">
       {tabs.map((t) => {
         const active = t.href === "/procurement" ? pathname === t.href : pathname.startsWith(t.href);
         return (
@@ -16,8 +16,8 @@ export function Tabs({ tabs }: { tabs: { href: string; label: string }[] }) {
             href={t.href}
             aria-current={active ? "page" : undefined}
             className={cx(
-              "-mb-px whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium",
-              active ? "border-teal-700 text-teal-800" : "border-transparent text-stone-600 hover:text-stone-900",
+              "whitespace-nowrap rounded-full px-4 py-1.5 text-sm font-medium transition-[background-color,color,box-shadow] duration-300",
+              active ? "bg-white text-neutral-900 shadow-sm" : "text-neutral-600 hover:text-neutral-900",
             )}
           >
             {t.label}

@@ -17,7 +17,7 @@ export function PartnerForm({
   commissionValue: number;
 }) {
   const [state, action, pending] = useActionState(savePartnerProfile, undefined);
-  const input = "rounded-lg border border-stone-300 px-2 py-1.5 text-sm";
+  const input = "rounded-xl border border-neutral-300 px-2 py-1.5 text-sm";
   return (
     <form action={action} onSubmit={keepValues(action)} className="flex flex-wrap items-center gap-2">
       <input type="hidden" name="userId" value={userId} />
@@ -38,7 +38,7 @@ export function PartnerForm({
         Save
       </Button>
       {state?.error && <Alert kind="error">{state.error}</Alert>}
-      {state?.ok && <span className="text-xs text-teal-800">Saved</span>}
+      {state?.ok && <span className="text-xs font-medium text-neutral-900">Saved</span>}
     </form>
   );
 }

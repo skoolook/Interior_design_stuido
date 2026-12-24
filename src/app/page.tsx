@@ -1,54 +1,92 @@
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
-import { Logo } from "@/components/ui";
+import { Logo, cx } from "@/components/ui";
 
-const steps = [
-  ["Leads", "Capture leads from your own channels and referral partners, scored so the best jobs rise to the top."],
+const next = [
   ["Site survey", "A mobile checklist that won't let a survey through with missing photos or unverified measurements."],
   ["Design", "Two to three options within budget, using materials you can actually buy in the UAE."],
   ["Quotation", "Itemised, negotiable quotes with optional lines, risk allowances and margin protection."],
   ["Proposal", "Branded proposals in English or Arabic that clients comment on and approve online."],
 ];
 
+const dark = "press inline-block rounded-full bg-neutral-900 px-6 py-3 font-medium text-white hover:bg-neutral-700";
+
 export default async function Home() {
   if (await getCurrentUser()) redirect("/dashboard");
   return (
-    <main className="mx-auto max-w-5xl px-6 py-10">
-      <header className="flex items-center justify-between">
-        <Logo />
-        <nav className="flex gap-3 text-sm">
-          <Link href="/login" className="rounded-lg px-4 py-2 font-medium text-stone-700 hover:bg-stone-100">
-            Sign in
-          </Link>
-          <Link href="/signup" className="rounded-lg bg-teal-700 px-4 py-2 font-medium text-white hover:bg-teal-800">
-            Create your studio
-          </Link>
-        </nav>
+    <div className="bg-white">
+      <header className="sticky top-0 z-10 border-b border-black/5 bg-white/80 backdrop-blur-xl">
+        <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
+          <Logo />
+          <nav aria-label="Account" className="flex items-center gap-1 text-sm">
+            <Link href="/login" className="press rounded-full px-4 py-2 font-medium text-neutral-700 hover:bg-neutral-100">Sign in</Link>
+            <Link href="/signup" className="press rounded-full bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700">
+              Start free
+            </Link>
+          </nav>
+        </div>
       </header>
 
-      <section className="py-20">
-        <p className="text-sm font-medium uppercase tracking-wider text-teal-700">For interior design &amp; fit-out studios in the UAE</p>
-        <h1 className="mt-4 max-w-3xl text-4xl font-semibold tracking-tight text-stone-900 sm:text-5xl">
-          Run your studio like the big design-and-build brands.
-        </h1>
-        <p className="mt-6 max-w-2xl text-lg text-stone-600">
-          Fitwise handles the back office, from first lead to approved quotation, so your team can focus on clients and delivery.
-        </p>
-        <Link href="/signup" className="mt-8 inline-block rounded-lg bg-teal-700 px-6 py-3 font-medium text-white hover:bg-teal-800">
-          Start free
-        </Link>
-      </section>
-
-      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-5">
-        {steps.map(([title, text], i) => (
-          <div key={title} className="rounded-xl border border-stone-200 bg-white p-5">
-            <p className="text-xs font-medium text-stone-500">Step {i + 1}</p>
-            <h2 className="mt-1 font-semibold">{title}</h2>
-            <p className="mt-2 text-sm text-stone-600">{text}</p>
+      <main className="rise mx-auto max-w-6xl px-6">
+        <section className="py-24 text-center sm:py-32">
+          <h1 className="mx-auto max-w-4xl text-balance text-5xl font-semibold leading-[1.05] tracking-tight text-neutral-900 sm:text-7xl">
+            Your studio, beautifully in order.
+          </h1>
+          <p className="mx-auto mt-6 max-w-2xl text-balance text-xl text-neutral-600">
+            Fitwise runs the back office for interior design and fit-out studios in the UAE, from the first lead to the paid supplier.
+          </p>
+          <div className="mt-10 flex flex-wrap items-center justify-center gap-6">
+            <Link href="/signup" className={dark}>Create your studio</Link>
+            <Link href="/login" className="link">Sign in</Link>
           </div>
-        ))}
-      </section>
-    </main>
+        </section>
+
+        <section aria-label="What you can use today" className="grid gap-4 md:grid-cols-6">
+          <Tile className="bg-neutral-900 text-white md:col-span-4" title="Profit, before it's too late." text="See where every job's margin is heading while you can still change it." muted="text-neutral-300">
+            <dl className="mt-10 space-y-5" aria-label="Example margins">
+              {[["Villa", 31], ["Office", 24], ["Apartment", 12]].map(([name, pct]) => (
+                <div key={name} className="flex items-center gap-4 text-sm">
+                  <dt className="w-24 text-neutral-300">{name}</dt>
+                  <dd className="flex flex-1 items-center gap-4">
+                    <span className="h-2 flex-1 overflow-hidden rounded-full bg-white/15">
+                      <span className="block h-full rounded-full bg-white" style={{ width: `${Number(pct) * 3}%` }} />
+                    </span>
+                    <span className="w-10 text-right font-semibold tabular-nums">{pct}%</span>
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="mt-6 text-xs text-neutral-300">Example figures</p>
+          </Tile>
+          <Tile className="bg-neutral-100 md:col-span-2" title="Leads, ranked." text="Every lead is scored and assigned the moment it arrives, so the best jobs get a call first." />
+          <Tile className="bg-neutral-100 md:col-span-2" title="Suppliers, one link away." text="They quote and confirm orders from a private link. No account needed." />
+          <Tile className="bg-neutral-100 md:col-span-2" title="Spend, under control." text="Orders over your limit or over budget wait for a manager." />
+          <Tile className="bg-neutral-100 md:col-span-2" title="Deliveries, checked in." text="Site staff accept or reject goods on their phone, without seeing prices." />
+        </section>
+
+        <section className="py-24">
+          <h2 className="text-3xl font-semibold tracking-tight">Coming next</h2>
+          <div className="mt-8 grid gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-4">
+            {next.map(([title, text]) => (
+              <div key={title} className="border-t border-neutral-300 pt-4">
+                <h3 className="font-semibold">{title}</h3>
+                <p className="mt-2 text-sm text-neutral-600">{text}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+      </main>
+    </div>
+  );
+}
+
+function Tile({ title, text, className, muted = "text-neutral-600", children }: { title: string; text: string; className: string; muted?: string; children?: React.ReactNode }) {
+  return (
+    <div className={cx("rounded-3xl p-8 sm:p-10", className)}>
+      <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
+      <p className={cx("mt-3 max-w-md", muted)}>{text}</p>
+      {children}
+    </div>
   );
 }

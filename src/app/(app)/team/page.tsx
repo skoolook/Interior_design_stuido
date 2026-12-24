@@ -48,7 +48,7 @@ export default async function TeamPage() {
       <Card className="p-0">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wider text-stone-500">
+            <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
               <th className="px-6 py-3 font-medium">Name</th>
               <th className="px-6 py-3 font-medium">Role</th>
               {manage && <th className="px-6 py-3"><span className="sr-only">Actions</span></th>}
@@ -58,19 +58,19 @@ export default async function TeamPage() {
             {members.map((m) => {
               const editable = manage && m.userId !== user.id && canAssignRole(role, m.role);
               return (
-                <tr key={m.id} className="border-b border-stone-100 last:border-0">
+                <tr key={m.id} className="border-b border-neutral-100 last:border-0">
                   <td className="px-6 py-3">
                     <p className="font-medium">
                       {m.name}
-                      {m.userId === user.id && <span className="ml-2 text-xs text-stone-500">(you)</span>}
+                      {m.userId === user.id && <span className="ml-2 text-xs text-neutral-500">(you)</span>}
                     </p>
-                    <p className="text-stone-500">{m.email}</p>
+                    <p className="text-neutral-500">{m.email}</p>
                   </td>
                   <td className="px-6 py-3">
                     {editable ? (
                       <form action={changeRole} className="flex gap-2">
                         <input type="hidden" name="membershipId" value={m.id} />
-                        <select name="role" aria-label="Role" defaultValue={m.role} className="rounded border border-stone-300 px-2 py-1 text-sm">
+                        <select name="role" aria-label="Role" defaultValue={m.role} className="rounded border border-neutral-300 px-2 py-1 text-sm">
                           {assignable.map((r) => (
                             <option key={r} value={r}>
                               {ROLE_LABELS[r]}
@@ -106,13 +106,13 @@ export default async function TeamPage() {
 
       {pending.length > 0 && (
         <>
-          <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-wider text-stone-500">Pending invitations</h2>
+          <h2 className="mb-3 mt-8 text-sm font-semibold text-neutral-900">Pending invitations</h2>
           <Card className="p-0">
             <ul>
               {pending.map((inv) => (
-                <li key={inv.id} className="flex items-center justify-between border-b border-stone-100 px-6 py-3 text-sm last:border-0">
+                <li key={inv.id} className="flex items-center justify-between border-b border-neutral-100 px-6 py-3 text-sm last:border-0">
                   <span>
-                    {inv.email} <span className="text-stone-500">· {ROLE_LABELS[inv.role]}</span>
+                    {inv.email} <span className="text-neutral-500">· {ROLE_LABELS[inv.role]}</span>
                   </span>
                   <form action={revokeInvite}>
                     <input type="hidden" name="inviteId" value={inv.id} />

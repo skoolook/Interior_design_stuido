@@ -36,6 +36,13 @@
       "when": 1798109196622,
       "tag": "0004_profit",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1798114849582,
+      "tag": "0005_ink_default",
+      "breakpoints": true
     }
   ]
 }

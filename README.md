@@ -12,6 +12,14 @@ Product plan: [Phase 1A build plan](https://claude.ai/artifact/CT2ndcABkz7ERgSWU
 
 **Week 1 (done):** sign-up for studios and freelance project managers, sign-in, studios with branding and commercial defaults, team invitations with eight roles, studio switching for people in several studios, and a platform admin page.
 
+## Demo account
+
+`npm run db:demo` creates a "Demo Studio" with sample leads, orders and suppliers, and the login `demo@fitwise.example`. It only runs when `DEMO_PASSWORD` is set. Running it again changes the password and leaves the data alone.
+
+## Look and feel
+
+Ink, white and cool greys, defined in `src/app/globals.css`. Red and amber are only for things that need attention. Shared pieces are in `src/components/ui.tsx`. Motion is switched off for people who ask their device for less of it.
+
 ## Procurement
 
 Buying starts when a lead is marked as won. The chain is:

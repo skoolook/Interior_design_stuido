@@ -32,7 +32,7 @@ export default async function AdminPage() {
       <Card className="p-0">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wider text-stone-500">
+            <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
               <th className="px-6 py-3 font-medium">Studio</th>
               <th className="px-6 py-3 font-medium">Type</th>
               <th className="px-6 py-3 text-right font-medium">Members</th>
@@ -41,11 +41,11 @@ export default async function AdminPage() {
           </thead>
           <tbody>
             {rows.map((s) => (
-              <tr key={s.id} className="border-b border-stone-100 last:border-0">
+              <tr key={s.id} className="border-b border-neutral-100 last:border-0">
                 <td className="px-6 py-3 font-medium">{s.name}</td>
                 <td className="px-6 py-3">{s.kind === "freelance" ? "Freelance PM" : "Studio"}</td>
                 <td className="px-6 py-3 text-right tabular-nums">{s.members}</td>
-                <td className="px-6 py-3 text-right text-stone-500">
+                <td className="px-6 py-3 text-right text-neutral-500">
                   {s.createdAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
                 </td>
               </tr>
@@ -53,7 +53,7 @@ export default async function AdminPage() {
           </tbody>
         </table>
       </Card>
-      <p className="mt-4 text-sm text-stone-500">The rate library, materials catalogue and authority rules will be managed here from week 5.</p>
+      <p className="mt-4 text-sm text-neutral-500">The rate library, materials catalogue and authority rules will be managed here from week 5.</p>
     </>
   );
 }

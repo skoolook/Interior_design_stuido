@@ -16,7 +16,7 @@ export default async function ItemPage({ params }: PageProps<"/procurement/items
   if (!item) notFound();
   return (
     <>
-      <Link href={`/procurement/projects/${item.leadId}`} className="text-sm text-stone-600 hover:text-stone-900">← Back to the job</Link>
+      <Link href={`/procurement/projects/${item.leadId}`} className="text-sm text-neutral-600 hover:text-neutral-900">← Back to the job</Link>
       <div className="mt-2" />
       <PageHeader title={item.name} description={item.ordered > 0 ? `${qtyText(item.ordered, item.unit)} already on order. Orders and quote requests keep the wording they were sent with.` : undefined} />
       <Card className="mb-6">

@@ -25,11 +25,11 @@ export function SupplierForm({ supplier: s }: { supplier?: Supplier }) {
       </div>
       <Field label="Address"><Input name="address" defaultValue={s?.address ?? ""} /></Field>
       <fieldset>
-        <legend className="mb-2 text-sm font-medium text-stone-800">What they supply</legend>
+        <legend className="mb-2 text-sm font-medium text-neutral-800">What they supply</legend>
         <div className="flex flex-wrap gap-2">
           {TRADES.map((t) => (
-            <label key={t} className="flex cursor-pointer items-center gap-2 rounded-full border border-stone-300 px-3 py-1 text-sm has-checked:border-teal-700 has-checked:bg-teal-50">
-              <input type="checkbox" name="trades" value={t} defaultChecked={s?.trades.includes(t)} className="accent-teal-700" />
+            <label key={t} className="flex cursor-pointer items-center gap-2 rounded-full border border-neutral-300 px-3 py-1 text-sm transition-colors has-checked:border-neutral-900 has-checked:bg-neutral-100">
+              <input type="checkbox" name="trades" value={t} defaultChecked={s?.trades.includes(t)} className="accent-neutral-900" />
               {TRADE_LABEL[t]}
             </label>
           ))}

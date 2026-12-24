@@ -36,7 +36,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/procureme
                   <td className={td}>{TRADE_LABEL[r.trade]}</td>
                   <td className={num}>
                     {money(r.last.rateFils)} / {r.unit}{" "}
-                    {change !== 0 && <Tag tone={change > 0 ? "red" : "teal"}>{change > 0 ? "+" : ""}{change}%</Tag>}
+                    {change !== 0 && <Tag tone={change > 0 ? "red" : "solid"}>{change > 0 ? "+" : ""}{change}%</Tag>}
                   </td>
                   <td className={td}>{r.last.supplier}</td>
                   <td className={num}>{money(r.best.rateFils)}</td>

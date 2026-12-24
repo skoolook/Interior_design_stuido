@@ -46,7 +46,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
 
   return (
     <>
-      <Link href={`/procurement/projects/${po.leadId}`} className="text-sm text-stone-600 hover:text-stone-900">← {job}</Link>
+      <Link href={`/procurement/projects/${po.leadId}`} className="text-sm text-neutral-600 hover:text-neutral-900">← {job}</Link>
       <div className="mt-2" />
       <PageHeader
         title={`${po.number}: ${supplier.name}`}
@@ -54,9 +54,9 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
         actions={
           <div className="flex items-center gap-3">
             <PoTag status={po.status} />
-            {live && complete && <Tag tone="teal">Fully delivered</Tag>}
+            {live && complete && <Tag tone="solid">Fully delivered</Tag>}
             {costs && !draft && (
-              <a href={`/po/${po.token}`} target="_blank" rel="noreferrer" className={cx(buttonLink, "border border-stone-300 bg-white hover:bg-stone-50")}>View and print</a>
+              <a href={`/po/${po.token}`} target="_blank" rel="noreferrer" className={cx(buttonLink, "border border-neutral-300 bg-white hover:bg-neutral-50")}>View and print</a>
             )}
           </div>
         }
@@ -66,7 +66,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
         {late && <Alert kind="error">Delivery was due on {dayText(due)} and is late.</Alert>}
         {!late && slipped && <Alert kind="error">The supplier promises {dayText(po.promisedOn)}, later than the {dayText(po.expectedOn)} you ordered for.</Alert>}
         {alerts.length > 0 && (
-          <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
             <p className="font-medium">You have paid less for {alerts.length === 1 ? "this item" : "these items"} in the last year:</p>
             <ul className="mt-1 list-disc pl-5">
               {alerts.map((a, n) => (
@@ -92,7 +92,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                 <Field label="Note" hint="Needed if you send it back."><Textarea name="note" rows={2} /></Field>
               </ActionForm>
             ) : (
-              <p className="text-sm text-stone-600">An owner or sales manager has to approve it.</p>
+              <p className="text-sm text-neutral-600">An owner or sales manager has to approve it.</p>
             )}
           </div>
         </Section>
@@ -103,7 +103,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
           <div className="space-y-4 p-5">
             {po.status === "approved" ? (
               <>
-                <p className="text-sm text-stone-600">Mark it as sent to switch on the supplier&apos;s link, then share it. They can confirm the order and update delivery there without signing in.</p>
+                <p className="text-sm text-neutral-600">Mark it as sent to switch on the supplier&apos;s link, then share it. They can confirm the order and update delivery there without signing in.</p>
                 <ActionForm action={markPoSent} hidden={{ id: po.id }} buttons={[{ label: "Mark as sent" }]} />
               </>
             ) : (
@@ -115,7 +115,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                   phone={supplier.phone}
                   email={supplier.email}
                 />
-                <p className="text-sm text-stone-600">
+                <p className="text-sm text-neutral-600">
                   {po.acknowledgedAt ? `Confirmed by ${po.acknowledgedBy} ${timeAgo(po.acknowledgedAt)}.` : "Not confirmed by the supplier yet."}
                 </p>
               </>
@@ -134,7 +134,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
           >
             {lines.map((l) => (
               <tr key={l.id}>
-                <td className={td}><span className="font-medium">{l.name}</span>{l.spec && <span className="block text-xs text-stone-500">{l.spec}</span>}</td>
+                <td className={td}><span className="font-medium">{l.name}</span>{l.spec && <span className="block text-xs text-neutral-500">{l.spec}</span>}</td>
                 <td className={num}>{qtyText(l.quantity, l.unit)}</td>
                 <td className={num}>{qtyText(l.accepted)}</td>
                 <td className={num}>{qtyText(l.due)}</td>
@@ -142,7 +142,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
               </tr>
             ))}
           </Table>
-          <dl className="grid gap-x-6 gap-y-3 border-t border-stone-200 p-5 text-sm sm:grid-cols-3">
+          <dl className="grid gap-x-6 gap-y-3 border-t border-neutral-200 p-5 text-sm sm:grid-cols-3">
             {(
               [
                 ["Deliver by", dayText(po.expectedOn)],
@@ -160,7 +160,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                   : []),
               ] as [string, string][]
             ).map(([k, v]) => (
-              <div key={k}><dt className="text-stone-500">{k}</dt><dd className="font-medium">{v}</dd></div>
+              <div key={k}><dt className="text-neutral-500">{k}</dt><dd className="font-medium">{v}</dd></div>
             ))}
           </dl>
         </Section>
@@ -175,12 +175,12 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                 <Field label="Delivered on"><Input name="receivedOn" type="date" max={now} defaultValue={now} required /></Field>
                 <Field label="Delivery note no."><Input name="deliveryNoteNo" /></Field>
               </div>
-              <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200">
+              <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">
                 {lines.filter((l) => l.due > 0).map((l) => (
                   <li key={l.id} className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[1fr_7rem_7rem_12rem] sm:items-end">
                     <div className="col-span-2 text-sm sm:col-span-1">
                       <p className="font-medium">{l.name}</p>
-                      <p className="text-stone-500">{qtyText(l.due, l.unit)} due</p>
+                      <p className="text-neutral-500">{qtyText(l.due, l.unit)} due</p>
                     </div>
                     <Field label="Accepted"><Input name={`accepted:${l.id}`} inputMode="decimal" placeholder="0" aria-label={`Accepted quantity of ${l.name}`} /></Field>
                     <Field label="Rejected"><Input name={`rejected:${l.id}`} inputMode="decimal" placeholder="0" aria-label={`Rejected quantity of ${l.name}`} /></Field>
@@ -203,11 +203,11 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
 
       {receipts.length > 0 && (
         <Section title="Deliveries received">
-          <ul className="divide-y divide-stone-100">
+          <ul className="divide-y divide-neutral-100">
             {receipts.map((r) => (
               <li key={r.id} className="px-5 py-3 text-sm">
                 <p className="font-medium">{r.number} · {dayText(r.receivedOn)}{r.deliveryNoteNo && ` · delivery note ${r.deliveryNoteNo}`}</p>
-                <ul className="mt-1 text-stone-600">
+                <ul className="mt-1 text-neutral-600">
                   {r.lines.map((l) => {
                     const line = lines.find((x) => x.id === l.poLineId);
                     return (
@@ -225,14 +225,14 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
         </Section>
       )}
 
-      <Section title="Files" aside={<span className="text-sm text-stone-500">Delivery notes, photos{costs && ", invoices"}</span>}>
+      <Section title="Files" aside={<span className="text-sm text-neutral-500">Delivery notes, photos{costs && ", invoices"}</span>}>
         {files.length === 0 && <Empty>No files yet.</Empty>}
-        <ul className="divide-y divide-stone-100">
+        <ul className="divide-y divide-neutral-100">
           {files.map((f) => (
             <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
               <div className="min-w-0">
-                <a href={`/procurement/files/${f.id}`} target="_blank" rel="noreferrer" className="break-all font-medium text-teal-700 hover:underline">{f.name}</a>
-                <p className="text-xs text-stone-500">
+                <a href={`/procurement/files/${f.id}`} target="_blank" rel="noreferrer" className="break-all link">{f.name}</a>
+                <p className="text-xs text-neutral-500">
                   {FILE_KIND_LABEL[f.kind]} · {fileSize(f.size)} · {f.uploadedBy ?? "Former member"}, {timeAgo(f.createdAt)}
                 </p>
               </div>
@@ -242,32 +242,32 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
             </li>
           ))}
         </ul>
-        {addKinds.length > 0 && <div className="border-t border-stone-200 p-5"><FileForm poId={po.id} kinds={addKinds} /></div>}
+        {addKinds.length > 0 && <div className="border-t border-neutral-200 p-5"><FileForm poId={po.id} kinds={addKinds} /></div>}
       </Section>
 
       {costs && (live || po.status === "closed") && (
         <Section
           id="invoices"
           title="Invoices"
-          aside={<span className="text-sm text-stone-600">{money(data.billedFils)} approved of {money(billableNet(po, data.acceptedFils))} billable so far</span>}
+          aside={<span className="text-sm text-neutral-600">{money(data.billedFils)} approved of {money(billableNet(po, data.acceptedFils))} billable so far</span>}
         >
           {invoices.length === 0 && <Empty>No invoices yet.</Empty>}
-          <ul className="divide-y divide-stone-100">
+          <ul className="divide-y divide-neutral-100">
             {invoices.map((i) => (
               <li key={i.id} className="space-y-3 p-5 text-sm">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <p>
                     <span className="font-medium">{i.invoiceNo}</span> · {dayText(i.invoicedOn)}{i.dueOn && ` · due ${dayText(i.dueOn)}`}{" "}
-                    <Tag tone={{ pending: "amber", approved: "teal", paid: "teal", rejected: "red" }[i.status] as "amber" | "teal" | "red"}>
+                    <Tag tone={{ pending: "amber", approved: "solid", paid: "solid", rejected: "red" }[i.status] as "amber" | "solid" | "red"}>
                       {{ pending: "To check", approved: "Approved", paid: "Paid", rejected: "Rejected" }[i.status]}
                     </Tag>
                   </p>
                   <p className="tabular-nums">{money(i.netFils)} + {money(i.vatFils)} VAT</p>
                 </div>
                 {i.issues.length > 0 && <Alert kind="error">Doesn&apos;t match: {i.issues.join("; ")}</Alert>}
-                {i.status === "pending" && i.issues.length === 0 && <p className="text-teal-800">Matches the order and the goods accepted.</p>}
-                {i.decisionReason && <p className="text-stone-600">Reason: {i.decisionReason}</p>}
-                {i.paidOn && <p className="text-stone-600">Paid {dayText(i.paidOn)}, ref {i.paymentRef}</p>}
+                {i.status === "pending" && i.issues.length === 0 && <p className="font-medium text-neutral-900">Matches the order and the goods accepted.</p>}
+                {i.decisionReason && <p className="text-neutral-600">Reason: {i.decisionReason}</p>}
+                {i.paidOn && <p className="text-neutral-600">Paid {dayText(i.paidOn)}, ref {i.paymentRef}</p>}
                 {approve && i.status === "pending" && (
                   <ActionForm action={decideInvoice} hidden={{ id: i.id }} buttons={[{ label: "Approve", intent: "approve" }, { label: "Reject", intent: "reject", variant: "danger" }]}>
                     <Field label="Reason" hint={i.issues.length ? "Needed either way, because it doesn't match." : "Needed if you reject it."}><Input name="reason" /></Field>
@@ -285,7 +285,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
             ))}
           </ul>
           {manage && (
-            <details className="border-t border-stone-200 p-5">
+            <details className="border-t border-neutral-200 p-5">
               <summary className="cursor-pointer text-sm font-semibold">Add an invoice</summary>
               <ActionForm action={addInvoice} hidden={{ id: po.id }} buttons={[{ label: "Add invoice" }]} className="mt-4" resetOnOk>
                 <div className="grid gap-4 sm:grid-cols-3">

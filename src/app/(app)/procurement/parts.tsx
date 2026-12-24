@@ -10,12 +10,12 @@ import { Tag } from "../leads/badges";
 export function PoTag({ status }: { status: PoStatus }) {
   const tone = (
     {
-      draft: "stone",
+      draft: "quiet",
       pending_approval: "amber",
-      approved: "teal",
-      sent: "violet",
-      acknowledged: "teal",
-      closed: "stone",
+      approved: "solid",
+      sent: "outline",
+      acknowledged: "solid",
+      closed: "quiet",
       cancelled: "red",
     } as const
   )[status];
@@ -28,7 +28,7 @@ export function Table({ head, children, label }: { head: (string | { label: stri
     <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
       <table className="w-full text-left text-sm">
         <thead>
-          <tr className="border-b border-stone-200 text-xs text-stone-500">
+          <tr className="border-b border-neutral-200 text-xs text-neutral-500">
             {head.map((h) => {
               const right = typeof h !== "string";
               const text = right ? h.label : h;
@@ -40,7 +40,7 @@ export function Table({ head, children, label }: { head: (string | { label: stri
             })}
           </tr>
         </thead>
-        <tbody className="divide-y divide-stone-100">{children}</tbody>
+        <tbody className="divide-y divide-neutral-100 [&>tr]:transition-colors [&>tr:hover]:bg-neutral-50">{children}</tbody>
       </table>
     </div>
   );
@@ -49,13 +49,13 @@ export const td = "px-4 py-3 align-top";
 export const num = "px-4 py-3 align-top text-right tabular-nums whitespace-nowrap";
 
 export function Empty({ children }: { children: ReactNode }) {
-  return <p className="px-5 py-8 text-center text-sm text-stone-500">{children}</p>;
+  return <p className="px-5 py-8 text-center text-sm text-neutral-500">{children}</p>;
 }
 
 export function Section({ title, aside, children, id }: { title: string; aside?: ReactNode; children: ReactNode; id?: string }) {
   return (
     <Card className="mb-6 p-0" id={id}>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-stone-200 px-5 py-3">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-neutral-200 px-5 py-3">
         <h2 className="font-semibold">{title}</h2>
         {aside}
       </div>
@@ -66,16 +66,16 @@ export function Section({ title, aside, children, id }: { title: string; aside?:
 
 export function Stat({ label, value, hint, alert }: { label: string; value: string; hint?: string; alert?: boolean }) {
   return (
-    <Card className={cx("p-5", alert && "border-red-200 bg-red-50/40")}>
-      <p className="text-sm text-stone-600">{label}</p>
-      <p className={cx("mt-1 text-xl font-semibold tabular-nums", alert && "text-red-700")}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-stone-500">{hint}</p>}
+    <Card className={cx("p-5", alert && "border-red-200")}>
+      <p className="text-sm text-neutral-600">{label}</p>
+      <p className={cx("mt-1 text-2xl font-semibold tracking-tight tabular-nums", alert && "text-red-700")}>{value}</p>
+      {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
     </Card>
   );
 }
 
-export const linkClass = "font-medium text-teal-700 hover:underline";
-export const buttonLink = "inline-flex items-center rounded-lg px-4 py-2 text-sm font-medium";
+export const linkClass = "link";
+export const buttonLink = "inline-flex items-center press rounded-full px-5 py-2 text-sm font-medium";
 
 export function OrdersTable({ orders, costs, showJob = true }: { orders: OrderRow[]; costs: boolean; showJob?: boolean }) {
   return (
@@ -100,8 +100,8 @@ export function OrdersTable({ orders, costs, showJob = true }: { orders: OrderRo
 }
 
 export function DeliveryText({ order: o }: { order: OrderRow }) {
-  if (o.delivery === "full") return <Tag tone="teal">Delivered</Tag>;
-  if (o.status === "cancelled" || o.status === "closed") return <span className="text-stone-500">—</span>;
+  if (o.delivery === "full") return <Tag tone="solid">Delivered</Tag>;
+  if (o.status === "cancelled" || o.status === "closed") return <span className="text-neutral-500">—</span>;
   return (
     <div className="space-y-1">
       <p className="whitespace-nowrap">{o.due ? `Due ${dayText(o.due)}` : "No date set"}</p>
@@ -121,8 +121,8 @@ export function EventLog({ events }: { events: { id: string; actor: string; body
     <ol className="space-y-4 p-5 text-sm">
       {events.map((e) => (
         <li key={e.id}>
-          <p className="text-xs text-stone-500">
-            <span className="font-medium text-stone-700">{e.actor}</span> · {timeAgo(e.createdAt)}
+          <p className="text-xs text-neutral-500">
+            <span className="font-medium text-neutral-700">{e.actor}</span> · {timeAgo(e.createdAt)}
           </p>
           <p>{e.body}</p>
         </li>

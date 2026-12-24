@@ -17,7 +17,7 @@ export default async function QuotePage({ params }: PageProps<"/procurement/quot
   if (rfq.status !== "open") redirect(`/procurement/rfqs/${rfq.id}`);
   return (
     <>
-      <Link href={`/procurement/rfqs/${rfq.id}`} className="text-sm text-stone-600 hover:text-stone-900">← {rfq.number}</Link>
+      <Link href={`/procurement/rfqs/${rfq.id}`} className="text-sm text-neutral-600 hover:text-neutral-900">← {rfq.number}</Link>
       <div className="mt-2" />
       <PageHeader title={`Quote from ${quote.supplier.name}`} description="Use this when a quote arrives by phone, email or WhatsApp." />
       <Card>

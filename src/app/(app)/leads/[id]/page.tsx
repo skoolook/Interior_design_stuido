@@ -99,19 +99,19 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
   return (
     <>
-      <Link href="/leads" className="text-sm text-stone-500 hover:text-stone-800">← Leads</Link>
+      <Link href="/leads" className="text-sm text-neutral-500 hover:text-neutral-800">← Leads</Link>
       <div className="mb-6 mt-2 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight">{lead.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <ScoreBadge score={lead.score} />
-            <Tag tone="teal">{STAGE_LABEL[lead.stage]}</Tag>
+            <Tag tone="solid">{STAGE_LABEL[lead.stage]}</Tag>
             {isCashCow(lead.score, lead.budgetMaxAed) && <Tag tone="amber">Cash cow</Tag>}
-            {lead.source === "partner" && <Tag tone="violet">Partner referral</Tag>}
+            {lead.source === "partner" && <Tag tone="outline">Partner referral</Tag>}
           </div>
         </div>
         {lead.stage === "won" && can(ctx.role, "view_procurement") && (
-          <Link href={`/procurement/projects/${lead.id}`} className="rounded-lg bg-teal-700 px-4 py-2 text-sm font-medium text-white hover:bg-teal-800">
+          <Link href={`/procurement/projects/${lead.id}`} className="press rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700">
             Procurement
           </Link>
         )}
@@ -130,20 +130,20 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         <div className="space-y-6">
           <Card>
             <h2 className="font-semibold">{client.name}</h2>
-            {client.company && <p className="text-sm text-stone-600">{client.company}</p>}
+            {client.company && <p className="text-sm text-neutral-600">{client.company}</p>}
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               {client.phone && (
-                <a href={`tel:${client.phone}`} className="rounded-lg border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                <a href={`tel:${client.phone}`} className="press rounded-full border border-neutral-300 px-3.5 py-1.5 hover:bg-neutral-50">
                   Call {client.phone}
                 </a>
               )}
               {whatsapp && (
-                <a href={whatsapp} target="_blank" rel="noreferrer" className="rounded-lg border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                <a href={whatsapp} target="_blank" rel="noreferrer" className="press rounded-full border border-neutral-300 px-3.5 py-1.5 hover:bg-neutral-50">
                   WhatsApp
                 </a>
               )}
               {client.email && (
-                <a href={`mailto:${client.email}`} className="rounded-lg border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                <a href={`mailto:${client.email}`} className="press rounded-full border border-neutral-300 px-3.5 py-1.5 hover:bg-neutral-50">
                   {client.email}
                 </a>
               )}
@@ -151,14 +151,14 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             <dl className="mt-6 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               {details.map(([k, v]) => (
                 <div key={k}>
-                  <dt className="text-stone-500">{k}</dt>
+                  <dt className="text-neutral-500">{k}</dt>
                   <dd className="font-medium">{v}</dd>
                 </div>
               ))}
             </dl>
             {lead.notes && (
-              <div className="mt-6 rounded-lg bg-stone-50 p-3 text-sm">
-                <p className="mb-1 text-xs font-medium uppercase tracking-wider text-stone-500">Notes</p>
+              <div className="mt-6 rounded-xl bg-neutral-50 p-3 text-sm">
+                <p className="mb-1 text-xs font-medium uppercase tracking-wider text-neutral-500">Notes</p>
                 <p className="whitespace-pre-wrap">{lead.notes}</p>
               </div>
             )}
@@ -174,10 +174,10 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             <ol className="space-y-4">
               {log.map((a) => (
                 <li key={a.id} className="flex gap-3 text-sm">
-                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-stone-300" />
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-neutral-300" />
                   <div className="min-w-0">
-                    <p className="text-xs text-stone-500">
-                      <span className="font-medium text-stone-700">{ACTIVITY_LABEL[a.type]}</span> · {nameOf(a.userId) ?? "System"} ·{" "}
+                    <p className="text-xs text-neutral-500">
+                      <span className="font-medium text-neutral-700">{ACTIVITY_LABEL[a.type]}</span> · {nameOf(a.userId) ?? "System"} ·{" "}
                       {timeAgo(a.createdAt)}
                     </p>
                     <p className="whitespace-pre-wrap">{a.body}</p>
@@ -203,7 +203,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                   <select
                     name="ownerId"
                     defaultValue={lead.ownerId ?? ""}
-                    className="block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm"
+                    className="block w-full rounded-xl border border-neutral-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="" disabled>Unassigned</option>
                     {members.map((m) => (
@@ -225,10 +225,10 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                 <li key={p.label}>
                   <div className="flex justify-between">
                     <span>{p.label}</span>
-                    <span className="tabular-nums text-stone-500">{p.points}/{p.max}</span>
+                    <span className="tabular-nums text-neutral-500">{p.points}/{p.max}</span>
                   </div>
-                  <div className="mt-1 h-1.5 rounded-full bg-stone-100">
-                    <div className="h-1.5 rounded-full bg-teal-600" style={{ width: `${(p.points / p.max) * 100}%` }} />
+                  <div className="mt-1 h-1.5 rounded-full bg-neutral-100">
+                    <div className="h-1.5 rounded-full bg-neutral-900" style={{ width: `${(p.points / p.max) * 100}%` }} />
                   </div>
                 </li>
               ))}

@@ -31,39 +31,39 @@ export default async function RfqPage({ params }: PageProps<"/procurement/rfqs/[
 
   return (
     <>
-      <Link href={`/procurement/projects/${rfq.leadId}`} className="text-sm text-stone-600 hover:text-stone-900">← {job}</Link>
+      <Link href={`/procurement/projects/${rfq.leadId}`} className="text-sm text-neutral-600 hover:text-neutral-900">← {job}</Link>
       <div className="mt-2" />
       <PageHeader
         title={`${rfq.number}: ${rfq.title}`}
         description={`Quotes due by ${dayText(rfq.dueOn)}`}
-        actions={<Tag tone={open ? "violet" : rfq.status === "awarded" ? "teal" : "stone"}>{{ open: "Open", awarded: "Awarded", cancelled: "Cancelled" }[rfq.status]}</Tag>}
+        actions={<Tag tone={open ? "outline" : rfq.status === "awarded" ? "solid" : "quiet"}>{{ open: "Open", awarded: "Awarded", cancelled: "Cancelled" }[rfq.status]}</Tag>}
       />
 
       {orders.length > 0 && (
         <Section title="Orders from this request">
-          <ul className="divide-y divide-stone-100">
+          <ul className="divide-y divide-neutral-100">
             {orders.map((o) => (
               <li key={o.id} className="flex items-center gap-3 px-5 py-3 text-sm">
                 <Link className={linkClass} href={`/procurement/orders/${o.id}`}>{o.number}</Link> <PoTag status={o.status} />
               </li>
             ))}
           </ul>
-          {rfq.awardReason && <p className="border-t border-stone-100 px-5 py-3 text-sm">Reason given: {rfq.awardReason}</p>}
+          {rfq.awardReason && <p className="border-t border-neutral-100 px-5 py-3 text-sm">Reason given: {rfq.awardReason}</p>}
         </Section>
       )}
 
-      <Section title="Suppliers" aside={open && <span className="text-sm text-stone-500">Send each supplier their own link</span>}>
-        <ul className="divide-y divide-stone-100">
+      <Section title="Suppliers" aside={open && <span className="text-sm text-neutral-500">Send each supplier their own link</span>}>
+        <ul className="divide-y divide-neutral-100">
           {quotes.map((q) => (
             <li key={q.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3">
               <div className="text-sm">
                 <Link className={linkClass} href={`/procurement/suppliers/${q.supplierId}`}>{q.supplier.name}</Link>{" "}
-                <Tag tone={q.status === "quoted" ? "teal" : q.status === "declined" ? "red" : "stone"}>
+                <Tag tone={q.status === "quoted" ? "solid" : q.status === "declined" ? "red" : "quiet"}>
                   {q.status === "quoted" ? "Quoted" : q.status === "declined" ? "Declined" : q.viewedAt ? "Opened the link" : "Waiting"}
                 </Tag>
-                {q.submittedAt && <span className="ml-2 text-xs text-stone-500">{timeAgo(q.submittedAt)}</span>}
-                {q.note && <p className="mt-1 text-stone-600">{q.note}</p>}
-                {q.paymentTerms && <p className="mt-1 text-xs text-stone-500">Terms: {q.paymentTerms}</p>}
+                {q.submittedAt && <span className="ml-2 text-xs text-neutral-500">{timeAgo(q.submittedAt)}</span>}
+                {q.note && <p className="mt-1 text-neutral-600">{q.note}</p>}
+                {q.paymentTerms && <p className="mt-1 text-xs text-neutral-500">Terms: {q.paymentTerms}</p>}
               </div>
               {open && manage && (
                 <div className="flex flex-wrap items-center gap-3">
@@ -74,7 +74,7 @@ export default async function RfqPage({ params }: PageProps<"/procurement/rfqs/[
                     phone={q.supplier.phone}
                     email={q.supplier.email}
                   />
-                  <Link className="text-xs font-medium text-teal-700 hover:underline" href={`/procurement/quotes/${q.id}`}>
+                  <Link className="text-xs link" href={`/procurement/quotes/${q.id}`}>
                     {q.status === "quoted" ? "Edit quote" : "Enter quote"}
                   </Link>
                 </div>
@@ -83,7 +83,7 @@ export default async function RfqPage({ params }: PageProps<"/procurement/rfqs/[
           ))}
         </ul>
         {open && manage && others.length > 0 && (
-          <div className="border-t border-stone-100 p-5">
+          <div className="border-t border-neutral-100 p-5">
             <ActionForm action={inviteToRfq} hidden={{ id: rfq.id }} buttons={[{ label: "Add supplier", variant: "secondary" }]}>
               <Select name="supplierId" aria-label="Another supplier" defaultValue="" required className="max-w-xs">
                 <option value="" disabled>Ask another supplier</option>

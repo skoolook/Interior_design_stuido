@@ -1,6 +1,87 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* San Francisco on Apple devices, Geist everywhere else. */
+  --font-sans: -apple-system, BlinkMacSystemFont, var(--font-geist-sans), sans-serif;
+  --font-mono: ui-monospace, var(--font-geist-mono), monospace;
+}
+
+/* Ink, white and cool greys. Red and amber are kept for things that need attention. */
+@theme {
+  --color-neutral-50: #fafafc;
+  --color-neutral-100: #f5f5f7;
+  --color-neutral-200: #e8e8ed;
+  --color-neutral-300: #d2d2d7;
+  --color-neutral-400: #a1a1a6;
+  --color-neutral-500: #68686d;
+  --color-neutral-600: #515154;
+  --color-neutral-700: #424245;
+  --color-neutral-800: #2d2d2f;
+  --color-neutral-900: #1d1d1f;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.03), 0 8px 24px -12px rgb(0 0 0 / 0.08);
+  --default-transition-duration: 200ms;
+}
+
+@utility link {
+  font-weight: 500;
+  color: var(--color-neutral-900);
+  text-decoration: underline;
+  text-decoration-color: var(--color-neutral-300);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 200ms;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* Buttons give slightly when pressed. */
+@utility press {
+  transition:
+    background-color 200ms,
+    color 200ms,
+    border-color 200ms,
+    scale 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  &:active:not(:disabled) {
+    scale: 0.97;
+  }
+}
+
+/* Pages ease in when you move between them. */
+@utility rise {
+  animation: rise 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+@layer base {
+  ::selection {
+    background: var(--color-neutral-900);
+    color: white;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-neutral-900);
+    outline-offset: 2px;
+  }
+  summary {
+    cursor: pointer;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  body {
+    background: white;
+  }
 }

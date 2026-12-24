@@ -7,7 +7,7 @@ export default function AuthLayout({ children }: LayoutProps<"/">) {
       <Link href="/" className="mb-8">
         <Logo />
       </Link>
-      <div className="w-full max-w-md">{children}</div>
+      <div className="rise w-full max-w-md">{children}</div>
     </main>
   );
 }

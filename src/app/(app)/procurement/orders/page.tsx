@@ -53,7 +53,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/procureme
             aria-current={current === key ? "true" : undefined}
             className={cx(
               "rounded-full border px-3 py-1 text-sm font-medium",
-              current === key ? "border-teal-700 bg-teal-50 text-teal-900" : "border-stone-300 bg-white text-stone-600 hover:bg-stone-50",
+              current === key ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50",
             )}
           >
             {label} ({all.filter(test[key]).length})
@@ -64,7 +64,7 @@ export default async function OrdersPage({ searchParams }: PageProps<"/procureme
       {pages > 1 && (
         <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
           {page > 1 ? <Link className={linkClass} href={href({ page: page - 1 })}>← Newer</Link> : <span />}
-          <span className="text-stone-600">Page {page} of {pages}</span>
+          <span className="text-neutral-600">Page {page} of {pages}</span>
           {page < pages ? <Link className={linkClass} href={href({ page: page + 1 })}>Older →</Link> : <span />}
         </nav>
       )}

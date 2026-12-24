@@ -32,12 +32,12 @@ export function DraftForm({ po, lines }: { po: PurchaseOrder; lines: Line[] }) {
         { label: "Save draft", intent: "save" },
       ]}
     >
-      <ul className="divide-y divide-stone-200 rounded-lg border border-stone-200">
+      <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">
         {lines.map((l) => (
           <li key={l.id} className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[1fr_7rem_8rem] sm:items-end">
             <div className="col-span-2 text-sm sm:col-span-1">
               <p className="font-medium">{l.name}</p>
-              {l.spec && <p className="text-stone-600">{l.spec}</p>}
+              {l.spec && <p className="text-neutral-600">{l.spec}</p>}
             </div>
             <Field label={`Quantity (${l.unit})`}>
               <Input name={`qty:${l.id}`} inputMode="decimal" value={values[l.id].qty} onChange={(e) => set(l.id, { qty: e.target.value })} aria-label={`Quantity of ${l.name}, ${l.unit}`} />
@@ -48,7 +48,7 @@ export function DraftForm({ po, lines }: { po: PurchaseOrder; lines: Line[] }) {
           </li>
         ))}
       </ul>
-      <p className="text-xs text-stone-500">Set a quantity to 0 to take the line off this order.</p>
+      <p className="text-xs text-neutral-500">Set a quantity to 0 to take the line off this order.</p>
       <div className="grid gap-4 sm:grid-cols-4">
         <Field label="Discount (AED)"><Input name="discountFils" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
         <Field label="Delivery (AED)"><Input name="deliveryFils" inputMode="decimal" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></Field>

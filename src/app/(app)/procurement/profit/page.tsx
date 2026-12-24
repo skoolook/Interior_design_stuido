@@ -59,13 +59,13 @@ export default async function ProfitPage() {
         <Stat label="Could still save" value={moneyShort(canSave)} hint="Orders not approved yet, at rates you've paid before" />
       </div>
       {noCosts > 0 && (
-        <p className="mb-6 rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+        <p className="mb-6 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
           {noCosts === 1 ? "1 job has" : `${noCosts} jobs have`} no labour or other costs entered, so the profit shown is too high. Add them under &ldquo;Site and budget details&rdquo; on the job.
         </p>
       )}
 
       {alerts.length > 0 && (
-        <Section title="You've paid less before" aside={<span className="text-sm text-stone-500">Negotiate before approving</span>}>
+        <Section title="You've paid less before" aside={<span className="text-sm text-neutral-500">Negotiate before approving</span>}>
           <Table label="Prices above past rates" head={["Item", "Order", { label: "Rate now", right: true }, { label: "Lowest paid", right: true }, "From", { label: "Difference", right: true }]}>
             {alerts.slice(0, 20).map((a, n) => (
               <tr key={`${a.poId}${n}`}>
@@ -82,7 +82,7 @@ export default async function ProfitPage() {
       )}
 
       {combined.length > 0 && (
-        <Section title="Buy together" aside={<span className="text-sm text-stone-500">Ask one supplier for a volume rate</span>}>
+        <Section title="Buy together" aside={<span className="text-sm text-neutral-500">Ask one supplier for a volume rate</span>}>
           <Table label="Items needed on several jobs" head={["Item", "Jobs", { label: "Total to buy", right: true }, { label: "At budget rates", right: true }]}>
             {combined.slice(0, 15).map((c) => (
               <tr key={`${c.name}${c.unit}`}>
@@ -101,7 +101,7 @@ export default async function ProfitPage() {
         </Section>
       )}
 
-      <Section title="Margin by job" aside={<span className="text-sm text-stone-500">Lowest margin first</span>}>
+      <Section title="Margin by job" aside={<span className="text-sm text-neutral-500">Lowest margin first</span>}>
         {jobs.length === 0 ? (
           <Empty>Start procurement on a won job to see its margin.</Empty>
         ) : (
@@ -113,7 +113,7 @@ export default async function ProfitPage() {
               <tr key={j.leadId}>
                 <td className={td}>
                   <Link className={linkClass} href={`/procurement/projects/${j.leadId}`}>{j.title}</Link>
-                  {j.unpriced > 0 && <span className="block text-xs text-stone-500">{j.unpriced} items have no price yet</span>}
+                  {j.unpriced > 0 && <span className="block text-xs text-neutral-500">{j.unpriced} items have no price yet</span>}
                 </td>
                 <td className={num}>{moneyShort(j.contractFils)}</td>
                 <td className={num}>{moneyShort(j.materialsFils)}</td>
@@ -125,7 +125,7 @@ export default async function ProfitPage() {
           </Table>
         )}
       </Section>
-      <p className="text-sm text-stone-600">
+      <p className="text-sm text-neutral-600">
         Contract values are taken as before VAT. Materials are the higher of the job&apos;s budget and what&apos;s ordered plus still to buy.
       </p>
     </>

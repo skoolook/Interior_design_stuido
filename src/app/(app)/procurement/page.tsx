@@ -63,7 +63,7 @@ export default async function ProcurementPage() {
       </div>
 
       {stuck.length > 0 && (
-        <Section title="Stuck: act on these first" aside={<span className="text-sm text-stone-500">{stuck.length} waiting too long</span>}>
+        <Section title="Stuck: act on these first" aside={<span className="text-sm text-neutral-500">{stuck.length} waiting too long</span>}>
           <Table label="Work that is stuck" head={["What", "Who acts", { label: "Waiting", right: true }, { label: "Before VAT", right: true }]}>
             {stuck.slice(0, 10).map((h) => (
               <tr key={h.key}>
@@ -74,7 +74,7 @@ export default async function ProcurementPage() {
               </tr>
             ))}
           </Table>
-          {stuck.length > 10 && <p className="px-5 py-3 text-sm text-stone-500">And {stuck.length - 10} more.</p>}
+          {stuck.length > 10 && <p className="px-5 py-3 text-sm text-neutral-500">And {stuck.length - 10} more.</p>}
         </Section>
       )}
 
@@ -94,7 +94,7 @@ export default async function ProcurementPage() {
       )}
 
       {manage && unfinished.length > 0 && (
-        <Section title="Finish these orders" aside={<span className="text-sm text-stone-500">Drafts, and approved orders not sent yet</span>}>
+        <Section title="Finish these orders" aside={<span className="text-sm text-neutral-500">Drafts, and approved orders not sent yet</span>}>
           <OrdersTable orders={unfinished.slice(0, 15)} costs={costs} />
           {unfinished.length > 15 && <p className="px-5 py-3 text-sm"><Link className={linkClass} href="/procurement/orders">See all {unfinished.length}</Link></p>}
         </Section>
@@ -116,7 +116,7 @@ export default async function ProcurementPage() {
               </tr>
             ))}
           </Table>
-          {urgent.length > 15 && <p className="px-5 py-3 text-sm text-stone-500">And {urgent.length - 15} more on the job pages.</p>}
+          {urgent.length > 15 && <p className="px-5 py-3 text-sm text-neutral-500">And {urgent.length - 15} more on the job pages.</p>}
         </Section>
       )}
 
@@ -147,7 +147,7 @@ export default async function ProcurementPage() {
                 <td className={td}>{r.quoted} of {r.invited}</td>
                 <td className={td}>
                   <span className="mr-2 whitespace-nowrap">{dayText(r.dueOn)}</span>
-                  {r.dueOn < now ? <Tag tone="amber">Ready to award</Tag> : r.answered === r.invited ? <Tag tone="teal">All answered</Tag> : null}
+                  {r.dueOn < now ? <Tag tone="amber">Ready to award</Tag> : r.answered === r.invited ? <Tag tone="solid">All answered</Tag> : null}
                 </td>
               </tr>
             ))}
