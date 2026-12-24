@@ -5,7 +5,8 @@ import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { WORKTOP_THICKNESS, buildUnit, place, worktops, type Item, type Panel, type RoomData, type Unit } from "@/lib/cabinet";
 import type { Mat, Mats, Pattern } from "@/lib/materials";
-import { SHAPES, type Slot } from "@/lib/shapes";
+import { handleStyle, tilingOf, type Part, type Parts, type Tiling } from "@/lib/parts";
+import { SHAPES, legSlots, type Slot } from "@/lib/shapes";
 
 /** Draws a room. Sizes come in millimetres and are drawn in metres. It only paints when something changed. */
 
@@ -179,6 +180,29 @@ const hash = (s: string) => {
   for (const c of s) n = (n * 31 + c.charCodeAt(0)) >>> 0;
   return (n % 997) / 997;
 };
+
+/** A cabinet handle in its real length and style, centred, standing out along z. `side` = lying across a drawer. */
+function pull(p: Part | undefined, along: number, side: boolean) {
+  const style = p ? handleStyle(p.name) : "bar";
+  const small = style === "knob" || style === "tbar";
+  const long = !p ? (side ? Math.min(0.3, along * 0.5) : Math.min(0.22, along * 0.3)) : small ? Math.max(0.025, Math.min(0.06, p.w * M)) : Math.min(along * 0.92, p.w * M + 0.02);
+  // Drawn lying down, then stood up for doors.
+  const turn = (g: THREE.BufferGeometry) => (side ? g : g.rotateZ(Math.PI / 2));
+  const box = (w: number, h: number, d: number, x = 0, y = 0, z = 0) => turn(new THREE.BoxGeometry(w, h, d).translate(x, y, z));
+  const feet = [-1, 1].map((n) => () => box(0.01, 0.01, 0.022, n * (long / 2 - 0.012), 0, -0.008));
+  const make = (): THREE.BufferGeometry[] => {
+    if (!p) return [box(long, 0.012, 0.022)];
+    if (style === "knob") return [new THREE.SphereGeometry(long / 2, 20, 14).scale(1, 1, 0.7).translate(0, 0, 0.008), new THREE.CylinderGeometry(0.006, 0.006, 0.02, 12).rotateX(Math.PI / 2).translate(0, 0, -0.01)];
+    if (style === "tbar") return [turn(new THREE.CylinderGeometry(0.006, 0.006, Math.max(0.05, long), 14).rotateZ(Math.PI / 2).translate(0, 0, 0.012)), new THREE.CylinderGeometry(0.005, 0.005, 0.03, 12).rotateX(Math.PI / 2).translate(0, 0, -0.004)];
+    if (style === "cup") return [new THREE.SphereGeometry(0.5, 24, 12, 0, Math.PI * 2, 0, Math.PI / 2).scale(long, 0.045, 0.05).translate(0, -0.01, -0.012)];
+    if (style === "edge") return [box(long, 0.004, 0.034, 0, 0.012, -0.004), box(long, 0.018, 0.004, 0, 0.004, 0.011)];
+    if (style === "strap") return [box(long, 0.022, 0.006, 0, 0, 0.004), ...feet.map((f) => f())];
+    if (style === "arch") return [turn(new THREE.TorusGeometry(long / 2, 0.005, 10, 28, Math.PI).rotateX(Math.PI / 2).scale(1, 1, Math.min(1, 0.07 / long)).translate(0, 0, -0.018))];
+    if (style === "square") return [box(long, 0.012, 0.012, 0, 0, 0.01), ...feet.map((f) => f())];
+    return [turn(new THREE.CylinderGeometry(0.006, 0.006, long, 14).rotateZ(Math.PI / 2).translate(0, 0, 0.012)), ...feet.map((f) => f())];
+  };
+  return { long, make };
+}
 
 export class RoomEngine {
   private renderer: THREE.WebGLRenderer;
@@ -497,8 +521,10 @@ export class RoomEngine {
       pivot.add(mesh);
       if (p.handle) {
         const side = p.handle === "top";
-        const long = side ? Math.min(0.3, w * 0.5) : Math.min(0.22, h * 0.3);
-        const bar = this.mesh(new THREE.BoxGeometry(side ? long : 0.012, side ? 0.012 : long, 0.022), brass);
+        const { long, make } = pull(handle, side ? w : h, side);
+        const bar = new THREE.Group();
+        const metal = handle ? this.partLook(handle) : brass;
+        for (const g of make()) bar.add(this.mesh(g, metal));
         bar.position.set(side ? w / 2 : (hinge === "right" ? -w : 0) + (p.handle === "left" ? 0.045 : w - 0.045), side ? h - 0.045 : u.kind === "wall" ? long / 2 + 0.05 : u.kind === "base" ? h - long / 2 - 0.06 : h / 2, d + 0.02);
         pivot.add(bar);
       }

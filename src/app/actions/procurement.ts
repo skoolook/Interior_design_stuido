@@ -11,6 +11,7 @@ import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQu
 import { parseSchedule, type ImportedItem } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import * as svc from "@/lib/procurement-service";
+import * as link from "@/lib/supplier-link";
 import type { FormState } from "./auth";
 
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
@@ -71,6 +72,23 @@ export async function saveSupplier(_: FormState, fd: FormData): Promise<FormStat
   if ("error" in r) return r;
   if (!existing) redirect(`/procurement/suppliers/${r.value}`);
   return { ok: "Supplier saved" };
+}
+
+/** The page a supplier keeps up to date, and what they add there. */
+export async function supplierLinkAction(_: FormState, fd: FormData): Promise<FormState> {
+  const supplierId = id.parse(fd.get("id"));
+  const intent = String(fd.get("intent"));
+  if (intent === "open" || intent === "close") return save(intent === "open" ? "The page is open" : "The page is closed", (actor) => link.setSupplierLink(actor, supplierId, intent === "open"));
+  const r = await run(async (actor) => {
+    if (intent === "supplies") {
+      const n = await link.supplies(actor, supplierId, { category: String(fd.get("category") ?? "").slice(0, 100) || null, vendor: String(fd.get("vendor") ?? "").slice(0, 100) || null });
+      return n ? `${n.toLocaleString("en-US")} products added to this supplier` : "Choose a category or a brand";
+    }
+    const ids = z.array(id).max(400).parse(fd.getAll("item"));
+    const n = await link.review(actor, supplierId, ids, intent === "accept", formInt("The addition", 0, 500).parse(fd.get("markup")) ?? 0);
+    return intent === "accept" ? `${n} added to the catalogue` : `${n} turned down`;
+  });
+  return "error" in r ? r : { ok: r.value };
 }
 
 // Project and schedule ------------------------------------------------------

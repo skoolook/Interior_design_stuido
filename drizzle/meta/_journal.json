@@ -78,6 +78,13 @@
       "when": 1798120905088,
       "tag": "0010_selling",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1798121678938,
+      "tag": "0011_suppliers_live",
+      "breakpoints": true
     }
   ]
 }

@@ -8,6 +8,7 @@ import {
   approvals,
   clients,
   leads,
+  materials,
   memberships,
   milestones,
   poLines,
@@ -17,8 +18,10 @@ import {
   quotations,
   rfqItems,
   rfqQuotes,
+  rooms as roomsTable,
   studios,
   supplierInvoices,
+  suppliers as suppliersTable,
   users,
   type LeadStage,
   type ProjectType,
@@ -36,7 +39,8 @@ import { shapeObj } from "./obj";
 import * as design from "./room-service";
 import * as flow from "./studio-service";
 import * as svc from "./procurement-service";
-
+import * as link from "./supplier-link";
+import { usedMaterials, usedProducts } from "./cabinet";
 
 const HOUR = 3_600_000;
 const ago = (days: number) => new Date(Date.now() - days * 24 * HOUR);
@@ -270,9 +274,36 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
 
   const reception = await design.createRoom(sales, { name: "Reception", leadId: await leadOf("Atlas Offices"), scene: "reception" });
   await design.shareRoom(sales, reception, true);
-  await design.createRoom(sales, { name: "Living room", leadId: await leadOf("Hills Villa"), scene: "living", look: "luxe", level: "premium" });
+  const living = await design.createRoom(sales, { name: "Living room", leadId: await leadOf("Hills Villa"), scene: "living", look: "luxe", level: "premium" });
   await design.createRoom(sales, { name: "Family majlis", leadId: null, scene: "majlis" });
-  await design.createRoom(sales, { name: "Show kitchen", leadId: null, scene: "kitchen" });
+  const kitchen = await design.createRoom(sales, { name: "Show kitchen", leadId: null, scene: "kitchen" });
+
+  // The small choices, made: brass handles, white skirting, and tiles with a grey grout.
+  const code = async (c: string) => (await db.select({ id: products.id }).from(products).where(and(eq(products.studioId, studioId), eq(products.code, c))))[0]?.id ?? null;
+  const [handle, skirting, grout] = await Promise.all([code("HDL-BAR-256-BRBR"), code("SKT-MDF-100-PUWH"), code("GRT-C-LIGR")]);
+  const [{ data: k }] = await db.select({ data: roomsTable.data }).from(roomsTable).where(eq(roomsTable.id, kitchen));
+  const [tile] = await db.select({ id: materials.id }).from(materials).where(and(eq(materials.studioId, studioId), eq(materials.kind, "tile"), eq(materials.pattern, "marble"))).orderBy(asc(materials.code)).limit(1);
+  await db.update(roomsTable).set({ data: { ...k, floor: tile?.id ?? k.floor, tiling: { floor: { l: 600, w: 600, gap: 3, lay: "grid", grout } }, parts: { handle, skirting } } }).where(eq(roomsTable.id, kitchen));
+
+  // Suppliers who keep their own stock up to date.
+  const supplier = async (name: string, trades: (typeof suppliersTable.$inferInsert)["trades"], categories: string[], vendors: string[]) => {
+    const [known] = await db.select({ id: suppliersTable.id }).from(suppliersTable).where(and(eq(suppliersTable.studioId, studioId), eq(suppliersTable.name, name)));
+    const sid = known?.id ?? (await svc.saveSupplier(owner, null, { name, trades, leadTimeDays: 10, trn: "100000000000003", licenceExpiry: addDays(D, 300), advancePct: 0 }));
+    for (const category of categories) await link.supplies(owner, sid, { category });
+    for (const vendor of vendors) await link.supplies(owner, sid, { vendor });
+    await link.setSupplierLink(owner, sid, true);
+    return { id: sid, token: (await db.select({ token: suppliersTable.token }).from(suppliersTable).where(eq(suppliersTable.id, sid)))[0].token! };
+  };
+  const textiles = await supplier("Sample Textiles", ["furniture"], ["Upholstery fabrics", "Curtain fabrics"], ["Sample Textiles", "Sample Leathers"]);
+  await supplier("Sample Tiles Co", ["stone_tile"], ["Tile fixing and grout"], ["Sample Tiles"]);
+  await supplier("Sample Joinery", ["joinery"], ["Handles and knobs", "Skirting and mouldings"], ["Sample Boards", "Sample Laminates", "Sample Veneers"]);
+  await supplier("Sample Furniture House", ["furniture"], ["Sofas", "Armchairs and poufs", "Coffee and side tables", "TV units and walls", "Dining chairs", "Majlis seating"], []);
+  const fabrics = await db.select({ id: materials.id }).from(materials).where(and(eq(materials.supplierId, textiles.id), eq(materials.kind, "fabric"))).orderBy(asc(materials.name)).limit(40);
+  for (const [n, f] of fabrics.entries()) if (n % 4 === 0) await link.confirmStock(textiles.token, { materialId: f.id }, n % 12 === 8 ? { status: "order", quantity: null, days: 12 } : { status: "available", quantity: 60 + n * 7, days: null });
+  const fabric = (name: string, c: string, colour: string, pattern: "weave" | "plain", aed: number) => ({ vendor: "", code: c, name, kind: "fabric" as const, pattern, colour, photo: null, sheetL: null, sheetW: null, costFils: aed * 100, upliftPct: 0, status: "available" as const, leadDays: null, stock: { status: "available" as const, quantity: 120, days: null } });
+  await link.propose(textiles.token, { finishes: [fabric("Desert bouclé, date brown", "NEW-201", "#7b5a43", "weave", 84), fabric("Cotton velvet, sea green", "NEW-202", "#3f6b62", "plain", 96)] });
+  const [{ data: l }] = await db.select({ data: roomsTable.data }).from(roomsTable).where(eq(roomsTable.id, living));
+  await link.askSuppliers(sales, living, [...usedMaterials(l), ...usedProducts(l)].map((x) => ({ id: x, quantity: 4 })));
 
   // The permits of three jobs, at different stages.
   const permits = async (leadId: string, place: Place, states: ApprovalStatus[]) => {

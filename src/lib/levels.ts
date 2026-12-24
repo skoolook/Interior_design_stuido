@@ -1,5 +1,5 @@
 /** Price levels, ready looks and fitting a room to a budget. Runs in the browser, so every tap answers at once. */
-import { keepInside, swapMaterial, usedMaterials, type Item, type Price, type RoomData } from "./cabinet";
+import { keepInside, swapMaterial, usedMaterials, type Item, type Price, type PriceLine, type RoomData } from "./cabinet";
 import { FITS, distance, needsCore, type Mat, type MaterialKind, type Mats, type Pattern, type Surface } from "./materials";
 import { SHAPES } from "./shapes";
 
@@ -81,7 +81,8 @@ export function applyLook(d: RoomData, look: Look, level: Level, find: Finisher)
       const takes = SHAPES[i.shape]?.takes;
       if (!takes) return i;
       const tone = takes === "soft" ? (ACCENT_SEATS.has(i.shape) ? look.softAccent : look.soft) : takes === "metal" ? look.metal : look.front;
-      return { ...i, finish: find(takes, tone, level, kindsFor(i.shape)) ?? i.finish };
+      // Cushions chosen for the old covering would clash with the new one. Legs stay.
+      return { ...i, finish: find(takes, tone, level, kindsFor(i.shape)) ?? i.finish, ...(i.extras && { extras: { legs: i.extras.legs ?? null } }) };
     }),
   };
 }
@@ -180,12 +181,20 @@ export function fromStock(d: RoomData, mats: Mat[], alts: Alts, sqm: Record<stri
   return data;
 }
 
-export type Need = { key: string; name: string; need: number; unit: string; state: "stock" | "short" | "order" | "gone"; left: number | null; days: number | null };
+export type Need = { key: string; name: string; need: number; unit: string; state: "stock" | "supplier" | "short" | "order" | "gone"; left: number | null; days: number | null; said?: Said };
+/** A supplier's last answer about one product or finish, and whether a question is waiting. */
+export type Said = { supplier: string; status: "available" | "order" | "unavailable" | null; quantity: number | null; days: number | null; at: string | null; asked: string | null };
+/** Older answers may have changed, so they no longer count. */
+export const FRESH_DAYS = 14;
 /** Can we deliver this room? One line for every product and finish. */
-export function availability(d: RoomData, mats: Mats, stock: Record<string, number | null>, sqm: Record<string, number> = {}): Need[] {
+export function availability(d: RoomData, mats: Mats, stock: Record<string, number | null>, sqm: Record<string, number> = {}, parts: PriceLine[] = [], said: Record<string, Said> = {}, now = Date.now()): Need[] {
   const items = [...Map.groupBy(d.items.filter((i) => i.productId), (i) => i.productId!)].map(([id, list]): Need => {
     const left = stock[id] ?? null;
     return { key: id, name: list[0].label, need: list.length, unit: "", left, days: null, state: left == null || left <= 0 ? "order" : left >= list.length ? "stock" : "short" };
+  });
+  const small = parts.filter((l) => l.key.startsWith("part:")).map((l): Need => {
+    const left = stock[l.productId!] ?? null;
+    return { key: l.productId!, name: l.name, need: l.quantity, unit: l.unit, left, days: null, state: left == null || left <= 0 ? "order" : left >= l.quantity ? "stock" : "short" };
   });
   const finishes = [...usedMaterials(d)].flatMap((id): Need[] => {
     const m = mats[id];
@@ -194,6 +203,15 @@ export function availability(d: RoomData, mats: Mats, stock: Record<string, numb
     const left = m.left ?? null;
     return [{ key: id, name: m.name, need, unit: need ? "sqm" : "", left, days: m.leadDays, state: m.status === "unavailable" ? "gone" : m.status === "order" ? "order" : left != null && (need || 0.01) > left ? "short" : "stock" }];
   });
-  const rank = { gone: 0, short: 1, order: 2, stock: 3 };
-  return [...items, ...finishes].sort((a, b) => rank[a.state] - rank[b.state]);
+  // What isn't on our own shelf may be on the supplier's.
+  const checked = [...items, ...small, ...finishes].map((n): Need => {
+    const s = said[n.key];
+    if (!s) return n;
+    const fresh = s.at && now - Date.parse(s.at) < FRESH_DAYS * 86_400_000;
+    if (!fresh || n.state === "stock" || !s.status) return { ...n, said: s };
+    const enough = s.status === "available" && (s.quantity == null || s.quantity + (n.left ?? 0) >= n.need);
+    return { ...n, said: s, days: s.days ?? n.days, state: enough ? "supplier" : s.status === "unavailable" ? "gone" : s.status === "available" ? "short" : "order" };
+  });
+  const rank = { gone: 0, short: 1, order: 2, supplier: 3, stock: 4 };
+  return checked.sort((a, b) => rank[a.state] - rank[b.state]);
 }

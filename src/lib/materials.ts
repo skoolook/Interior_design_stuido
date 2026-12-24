@@ -19,11 +19,9 @@ export type Mat = {
   sheetL: number | null; sheetW: number | null; costFils: number; upliftPct: number; status: Availability; leadDays: number | null;
   /** On the shelf now, when the matching product is kept in stock. */
   left?: number | null;
-  /** When the supplier last confirmed it, and how much they had. */
-  confirmedAt?: string | null; supplierQty?: number | null; supplierId?: string | null;
 };
 export type Mats = Record<string, Mat>;
-export type MaterialInput = Omit<Mat, "id" | "left" | "confirmedAt" | "supplierQty" | "supplierId">;
+export type MaterialInput = Omit<Mat, "id" | "left">;
 
 export const availabilityText = (m: Pick<Mat, "status" | "leadDays">) =>
   m.status === "available" ? "In stock" : m.status === "unavailable" ? "Not available" : m.leadDays ? `${m.leadDays} days to order` : "To order";
@@ -67,7 +65,8 @@ const KIND_WORDS: [RegExp, MaterialKind][] = [
 ];
 const pick = <T extends string>(list: readonly T[], label: Record<T, string>, v: string) => list.find((k) => plain(k) === plain(v) || plain(label[k]) === plain(v));
 
-export function readMaterials(text: string): { items: MaterialInput[]; errors: string[] } {
+/** `vendor` names the brand of a list that has no column for it, as when the vendor sends it. */
+export function readMaterials(text: string, vendor = ""): { items: MaterialInput[]; errors: string[] } {
   const rows = parseDelimited(text);
   const head = rows.shift()?.map(plain) ?? [];
   const col = (...names: string[]) => head.findIndex((h) => names.some((n) => h.startsWith(n)));
@@ -75,11 +74,11 @@ export function readMaterials(text: string): { items: MaterialInput[]; errors: s
     vendor: col("vendor", "supplier", "brand"), code: col("code", "sku", "ref", "decor"), name: col("name", "description"), kind: col("kind", "type", "category"), pattern: col("pattern", "texture"),
     colour: col("colour", "color", "hex"), l: col("sheetlength", "length"), w: col("sheetwidth", "width"), cost: col("cost", "price"), uplift: col("adds", "uplift"), status: col("availab", "stock", "status"), days: col("days", "lead"),
   };
-  if (at.vendor < 0 || at.code < 0 || at.name < 0 || at.cost < 0) return { items: [], errors: ["The first row needs headings for at least vendor, code, name and cost"] };
+  if ((at.vendor < 0 && !vendor) || at.code < 0 || at.name < 0 || at.cost < 0) return { items: [], errors: ["The first row needs headings for at least vendor, code, name and cost"] };
   const items: MaterialInput[] = [];
   const errors: string[] = [];
   rows.forEach((r, n) => {
-    const v = (k: keyof typeof at) => (at[k] < 0 ? "" : (r[at[k]] ?? "").slice(0, 300));
+    const v = (k: keyof typeof at) => (k === "vendor" && vendor ? vendor : at[k] < 0 ? "" : (r[at[k]] ?? "").slice(0, 300));
     const problems: string[] = [];
     const num = (k: keyof typeof at, label: string, max: number) => {
       if (!v(k)) return null;

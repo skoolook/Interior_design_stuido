@@ -1,15 +1,17 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { setRoomBudget } from "@/app/actions/rooms";
-import { priceRoom, surfaceAreas, type MakingRates, type Price, type RoomData } from "@/lib/cabinet";
-import { LEVELS, LEVEL_LABEL, LOOKS, LOOK_KEYS, applyLook, availability, finisher, fitToBudget, fromStock, furnitureAt, sameLookAt, type Alts, type Level, type LookKey } from "@/lib/levels";
+import { askAvailability, setRoomBudget } from "@/app/actions/rooms";
+import { priceRoom, surfaceAreas, type Goods, type MakingRates, type PriceLine, type RoomData } from "@/lib/cabinet";
+import { LEVELS, LEVEL_LABEL, LOOKS, LOOK_KEYS, applyLook, availability, finisher, fitToBudget, fromStock, furnitureAt, sameLookAt, type Alts, type Level, type LookKey, type Need, type Said } from "@/lib/levels";
 import type { Mats } from "@/lib/materials";
+import type { Parts } from "@/lib/parts";
+import { timeAgo } from "@/lib/leads";
 import { moneyShort } from "@/lib/procurement";
 import { Button, Card, cx } from "@/components/ui";
 import { swatch } from "./swatch";
 
-type Room = { data: RoomData; mats: Mats; rates: MakingRates; prices: Record<string, Price>; alts: Alts };
+type Room = { data: RoomData; mats: Mats; rates: MakingRates; prices: Record<string, Goods>; alts: Alts };
 export type Change = (d: RoomData) => void;
 
 function useTools({ mats, rates, prices }: Room) {
@@ -65,11 +67,19 @@ export function LooksPanel({ room, start, first, locked, change }: { room: Room;
   );
 }
 
-export type Sale = { roomId: string; budgetFils: number | null; jobBudgetAed: number | null; customer: string | null; cares: string | null; level: Level; looks: LookKey[] };
-const STATE = { stock: "In stock", short: "Not enough", order: "To order", gone: "Not available" };
+export type Sale = { roomId: string; budgetFils: number | null; jobBudgetAed: number | null; customer: string | null; cares: string | null; level: Level; looks: LookKey[]; said: Record<string, Said> };
+const STATE = { stock: "In stock", supplier: "Supplier has it", short: "Not enough", order: "To order", gone: "Not available" };
+
+function heard({ said }: Need) {
+  if (!said) return "";
+  if (said.asked) return `Asked ${said.supplier} ${timeAgo(new Date(said.asked))}, waiting`;
+  if (!said.at) return "";
+  const has = said.status === "available" ? (said.quantity == null ? "has it" : `has ${said.quantity}`) : said.status === "order" ? (said.days ? `can get it in ${said.days} days` : "can order it") : "doesn't have it";
+  return `${said.supplier} ${has}, confirmed ${timeAgo(new Date(said.at))}`;
+}
 
 /** For the salesperson: is it inside the budget, and can we deliver it? */
-export function SalePanel({ room, sale, total, locked, change }: { room: Room; sale: Sale; total: number; locked: boolean; change: Change }) {
+export function SalePanel({ room, sale, lines, parts, total, locked, change }: { lines: PriceLine[]; parts: Parts; room: Room; sale: Sale; total: number; locked: boolean; change: Change }) {
   const { data, mats, alts } = room;
   const { list, find, price } = useTools(room);
   const [text, setText] = useState(sale.budgetFils ? String(sale.budgetFils / 100) : "");
@@ -77,10 +87,20 @@ export function SalePanel({ room, sale, total, locked, change }: { room: Room; s
   const [note, setNote] = useState<string | null>(null);
   const budget = Math.round(Number(text.replace(/[, ]/g, "")) || 0) * 100;
   const sqm = useMemo(() => surfaceAreas(data), [data]);
-  const stock = useMemo(() => Object.fromEntries(Object.values(alts).flat().map((a) => [a.id, a.left])), [alts]);
-  const needs = useMemo(() => availability(data, mats, stock, sqm), [data, mats, stock, sqm]);
+  const stock = useMemo(() => Object.fromEntries([...Object.values(parts), ...Object.values(alts).flat()].map((a) => [a.id, a.left])), [alts, parts]);
+  const needs = useMemo(() => availability(data, mats, stock, sqm, lines, sale.said), [data, mats, stock, sqm, lines, sale.said]);
   const levels = useMemo(() => LEVELS.map((level) => { const made = furnitureAt(sameLookAt(data, mats, level, find), alts, level); return { level, made, total: price(made) }; }), [data, mats, alts, find, price]);
-  const ready = needs.filter((n) => n.state === "stock").length;
+  const ready = needs.filter((n) => n.state === "stock" || n.state === "supplier").length;
+  const toAsk = needs.filter((n) => n.state !== "stock" && n.state !== "supplier" && !n.said?.asked);
+  const [asking, setAsking] = useState(false);
+  async function ask() {
+    setAsking(true);
+    const r = await askAvailability(sale.roomId, toAsk.map((n) => ({ id: n.key, quantity: n.need || 1 }))).catch(() => ({ error: "Not sent: no connection." }));
+    setAsking(false);
+    if ("error" in r) return setNote(r.error);
+    const { asked, suppliers, without } = r.value;
+    setNote(asked ? `Asked ${suppliers === 1 ? "one supplier" : `${suppliers} suppliers`} about ${asked}. Their answers show here by themselves.${without ? ` ${without} have no supplier page yet.` : ""}` : "None of these has a supplier with an open page. Open one under Procurement, Suppliers.");
+  }
   const over = total - budget;
 
   async function keep() {
@@ -130,12 +150,12 @@ export function SalePanel({ room, sale, total, locked, change }: { room: Room; s
       <Card className="p-5">
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div><h2 className="text-lg font-semibold tracking-tight">Can we deliver it?</h2><p className="mt-1 text-sm text-neutral-600">{needs.length ? `${ready} of ${needs.length} are ready to go.` : "Add something to check it."}</p></div>
-          {!locked && ready < needs.length && <Button type="button" variant="secondary" onClick={shelf}>Use what&apos;s in stock</Button>}
+          <div className="flex flex-wrap gap-2">{toAsk.length > 0 && <Button type="button" disabled={asking} onClick={ask}>Ask the suppliers</Button>}{!locked && ready < needs.length && <Button type="button" variant="secondary" onClick={shelf}>Use what&apos;s in stock</Button>}</div>
         </div>
         <ul className="mt-3 max-h-72 divide-y divide-neutral-100 overflow-y-auto text-sm" tabIndex={0} aria-label="Availability">
           {needs.map((n) => (
             <li key={n.key} className="flex items-baseline justify-between gap-4 py-2">
-              <span className="min-w-0">{n.name}<span className="block text-xs text-neutral-600">Needs {n.need || "some"} {n.unit}{n.left != null && `, ${n.left} on the shelf`}{n.state === "order" && n.days ? `, about ${n.days} days` : ""}</span></span>
+              <span className="min-w-0">{n.name}<span className="block text-xs text-neutral-600">Needs {n.need || "some"} {n.unit}{n.left != null && `, ${n.left} on the shelf`}{n.state === "order" && n.days ? `, about ${n.days} days` : ""}</span>{n.said && <span className="block text-xs text-neutral-600">{heard(n)}</span>}</span>
               <span className={cx("shrink-0 font-medium", n.state === "gone" && "text-red-700", n.state === "short" && "text-amber-800", n.state === "order" && "text-neutral-600")}>{STATE[n.state]}</span>
             </li>
           ))}

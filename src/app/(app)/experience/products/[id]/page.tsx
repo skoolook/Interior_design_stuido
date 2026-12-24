@@ -34,6 +34,8 @@ export default async function ShowProduct({ params }: PageProps<"/experience/pro
           {NOT_PLACED.has(p.shape) ? <div className="h-72 overflow-hidden rounded-3xl sm:h-[30rem]"><Picture p={{ name: p.name, imageUrl: p.image, shape: p.shape, widthMm: p.w, depthMm: p.d, heightMm: p.h }} className="h-full" /></div> : <ProductView
             p={{ id: p.id, name: p.name, shape: p.shape, w: p.w, d: p.d, h: p.h }}
             finishes={finishes}
+            legs={mats.filter((m) => (FITS.legs as string[]).includes(m.kind) && m.status !== "unavailable")}
+            priceFils={p.priceFils}
             fallback={<Picture p={{ name: p.name, imageUrl: p.image, shape: p.shape, widthMm: p.w, depthMm: p.d, heightMm: p.h }} className="h-full" />}
           />}
           {photos.length > 0 && (
@@ -54,7 +56,7 @@ export default async function ShowProduct({ params }: PageProps<"/experience/pro
           <dl className="mt-5 flex gap-8 border-y border-neutral-200 py-4">{([["Width", p.w], ["Depth", p.d], ["Height", p.h]] as const).map(([k, v]) => <div key={k}><dt className="text-sm text-neutral-600">{k}</dt><dd className="font-semibold tabular-nums">{v} mm</dd></div>)}</dl>
           {!NOT_PLACED.has(p.shape) && <Card className="mt-6 p-5">
             <h2 className="mb-3 text-lg font-semibold tracking-tight">See it in a room</h2>
-            <ActionForm action={createRoom} hidden={{ scene: "empty", productId: p.id, name: p.name.slice(0, 120) }} buttons={[{ label: "Put it in a room" }]}>
+            <ActionForm id="in-room" action={createRoom} hidden={{ scene: "empty", productId: p.id, name: p.name.slice(0, 120) }} buttons={[{ label: "Put it in a room" }]}>
               <Field label="Client"><Select name="leadId"><option value="">No client yet, just showing</option>{leads.map((l) => <option key={l.id} value={l.id}>{l.client}: {l.title}</option>)}</Select></Field>
             </ActionForm>
           </Card>}

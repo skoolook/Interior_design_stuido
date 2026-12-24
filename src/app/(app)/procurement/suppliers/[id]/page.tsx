@@ -5,6 +5,8 @@ import { TRADE_LABEL, dayText, moneyShort } from "@/lib/procurement";
 import { getSupplier, listOrders, procurementContext } from "@/lib/procurement-data";
 import { Alert, Card, PageHeader } from "@/components/ui";
 import { Empty, OrdersTable, Section, Stat } from "../../parts";
+import { supplierSide } from "@/lib/supplier-link";
+import { LiveSide } from "./live-side";
 import { SupplierForm } from "../supplier-form";
 
 export const metadata: Metadata = { title: "Supplier" };
@@ -13,7 +15,7 @@ export default async function SupplierPage({ params }: PageProps<"/procurement/s
   const { studioId, manage } = await procurementContext("view_costs");
   const s = await getSupplier(studioId, (await params).id);
   if (!s) notFound();
-  const orders = await listOrders(studioId, { supplierId: s.id });
+  const [orders, side] = await Promise.all([listOrders(studioId, { supplierId: s.id }), supplierSide(studioId, s.id)]);
   const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
   return (
     <>
@@ -31,6 +33,7 @@ export default async function SupplierPage({ params }: PageProps<"/procurement/s
         <Stat label="Goods accepted" value={pct(s.score.quality)} hint="Of all quantity delivered" />
         <Stat label="Answers quote requests" value={pct(s.score.response)} />
       </div>
+      <LiveSide s={s} side={side} edit={manage} />
       <Section title="Orders">
         {orders.length ? <OrdersTable orders={orders} costs /> : <Empty>No orders yet.</Empty>}
       </Section>

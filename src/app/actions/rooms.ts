@@ -15,7 +15,9 @@ import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { ratesSchema, roomSchema } from "@/lib/room-schema";
 import * as svc from "@/lib/room-service";
+import { PART_KINDS, type Part } from "@/lib/parts";
 import { can } from "@/lib/roles";
+import { askSuppliers } from "@/lib/supplier-link";
 import type { Showcase } from "@/lib/room-service";
 import type { FormState } from "./auth";
 
@@ -46,6 +48,8 @@ export async function createRoom(_: FormState, fd: FormData): Promise<FormState>
       leadId: maybeId.parse(fd.get("leadId")),
       scene: z.enum(Object.keys(SCENES) as [SceneKey, ...SceneKey[]]).parse(fd.get("scene")),
       productId: maybeId.parse(fd.get("productId")),
+      finish: maybeId.parse(fd.get("finish")),
+      extras: { cushion: maybeId.parse(fd.get("cushion")), second: maybeId.parse(fd.get("second")), legs: maybeId.parse(fd.get("legs")) },
       look: z.enum(LOOK_KEYS).nullable().catch(null).parse(fd.get("look")),
       level: z.enum(LEVELS).nullable().catch(null).parse(fd.get("level")),
     }),
@@ -99,6 +103,19 @@ export async function standIns(productIds: string[]): Promise<Alts> {
   const ctx = await requireStudio();
   if (!can(ctx.role, "view_catalogue")) return {};
   return svc.standIns(ctx.studio.id, z.array(z.string().uuid()).max(300).catch([]).parse(productIds), can(ctx.role, "view_costs"));
+}
+/** The choices for one small part, read when its picker opens. */
+export async function roomParts(kind: string, token?: string): Promise<Part[]> {
+  const k = z.enum(PART_KINDS).parse(kind);
+  if (token) {
+    const room = await svc.roomByToken(String(token));
+    return room ? svc.partOptions(room.studioId, k, false) : [];
+  }
+  const ctx = await requireStudio();
+  return can(ctx.role, "view_catalogue") ? svc.partOptions(ctx.studio.id, k, can(ctx.role, "view_costs")) : [];
+}
+export async function askAvailability(roomId: string, wants: { id: string; quantity: number }[]) {
+  return run((actor) => askSuppliers(actor, id.parse(roomId), z.array(z.object({ id, quantity: z.number().finite().min(0).max(1e6) })).max(400).parse(wants)));
 }
 export async function setRoomBudget(roomId: string, aed: number | null) {
   const actor = actorOf(await requireStudio());

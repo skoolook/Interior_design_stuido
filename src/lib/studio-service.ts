@@ -34,7 +34,7 @@ import { can } from "./roles";
  * studio, and does its work in one transaction.
  */
 
-async function membersWith(tx: Tx, studioId: string, roles: Role[]) {
+export async function membersWith(tx: Tx, studioId: string, roles: Role[]) {
   const rows = await tx
     .select({ id: memberships.userId, role: memberships.role })
     .from(memberships)

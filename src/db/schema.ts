@@ -362,6 +362,11 @@ export const suppliers = pgTable(
     paymentTerms: text("payment_terms"),
     advancePct: integer("advance_pct").notNull().default(0),
     notes: text("notes"),
+    /** The private address where they keep their products and stock up to date. Null = switched off. */
+    token: text("token").unique(),
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+    /** The last time they added or confirmed something. */
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [
@@ -752,6 +757,13 @@ export const products = pgTable(
     /** The studio's standard choice of its category at one price level. */
     standard: text("standard").$type<Level>(),
     active: boolean("active").notNull().default(true),
+    /** Added by the supplier and waiting for the studio. Not active until then. */
+    pending: boolean("pending").notNull().default(false),
+    /** What the supplier last said they have. */
+    supplierStatus: text("supplier_status").$type<Availability>(),
+    supplierQty: qty("supplier_qty"),
+    supplierDays: integer("supplier_days"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     search: text("search").generatedAlwaysAs(sql`lower(name || ' ' || code || ' ' || coalesce(brand, '') || ' ' || coalesce(category, ''))`),
   },
@@ -762,6 +774,7 @@ export const products = pgTable(
     index("products_showcase").on(t.studioId, t.category, t.name),
     uniqueIndex("products_standard").on(t.studioId, t.category, t.standard).where(sql`${t.standard} is not null`),
     index("products_stocked").on(t.studioId).where(sql`${t.reorderAt} is not null`),
+    index("products_supplier").on(t.supplierId, t.name),
     index("products_search").using("gin", sql`${t.search} gin_trgm_ops`),
     check("products_amounts", sql`${t.costFils} >= 0 and ${t.priceFils} >= 0`),
   ],
@@ -963,10 +976,39 @@ export const materials = pgTable(
     upliftPct: integer("uplift_pct").notNull().default(0),
     status: text("status").$type<Availability>().notNull().default("available"),
     leadDays: integer("lead_days"),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+    /** Square metres the supplier has, as they last said. */
+    supplierQty: qty("supplier_qty"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    pending: boolean("pending").notNull().default(false),
     active: boolean("active").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("materials_code").on(t.studioId, t.vendor, t.code)],
+);
+
+/** "Do you have this?", asked of a supplier from a room. Their answer is kept on the product or material itself. */
+export const supplierQuestions = pgTable(
+  "supplier_questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    materialId: uuid("material_id").references(() => materials.id, { onDelete: "cascade" }),
+    quantity: qty("quantity").notNull(),
+    askedById: uuid("asked_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Where the person who asked goes when the answer comes. */
+    href: text("href").notNull(),
+    createdAt: createdAt(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("supplier_questions_open").on(t.supplierId, t.createdAt).where(sql`${t.answeredAt} is null`),
+    index("supplier_questions_product").on(t.productId),
+    index("supplier_questions_material").on(t.materialId),
+    check("supplier_questions_one", sql`num_nonnulls(${t.productId}, ${t.materialId}) = 1`),
+  ],
 );
 
 /** Photos of products and materials, made small in the browser. The random id is the address, so customers can see them. */

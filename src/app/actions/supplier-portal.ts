@@ -5,8 +5,11 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { poProgressEnum, rfqQuotes } from "@/db/schema";
-import { formDay, formText, readQuote } from "@/lib/form-values";
+import { codeFrom, readProducts } from "@/lib/catalogue";
+import { formAmount, formDay, formInt, formQty, formText, readQuote } from "@/lib/form-values";
+import { AVAILABILITY, MATERIAL_KINDS, PATTERNS, readMaterials } from "@/lib/materials";
 import * as svc from "@/lib/procurement-service";
+import { byToken, confirmStock, propose, type Answer } from "@/lib/supplier-link";
 import { getSession } from "@/lib/session";
 import type { FormState } from "./auth";
 
@@ -64,4 +67,59 @@ export async function reportProgress(_: FormState, fd: FormData): Promise<FormSt
       note: formText.parse(fd.get("note")),
     }),
   );
+}
+
+// Their products and stock -------------------------------------------------------
+
+const readAnswer = (fd: FormData): Answer => ({
+  status: z.enum(AVAILABILITY, { error: "Choose whether you have it" }).parse(fd.get("status")),
+  quantity: fd.get("quantity") ? (formQty("The quantity").parse(fd.get("quantity")) ?? null) : null,
+  days: formInt("Days to order", 0, 365).parse(fd.get("days")),
+});
+export async function confirmMyStock(_: FormState, fd: FormData): Promise<FormState> {
+  return run("Thank you. The studio sees it now.", "/supplier", fd, async (token) => {
+    const itemId = z.string().uuid().parse(fd.get("item"));
+    await confirmStock(token, fd.get("type") === "finish" ? { materialId: itemId } : { productId: itemId }, readAnswer(fd));
+  });
+}
+const word = (label: string, max: number) => z.string({ error: `Enter ${label}` }).trim().min(1, `Enter ${label}`).max(max, "That text is too long");
+export async function addMyProduct(_: FormState, fd: FormData): Promise<FormState> {
+  return run("Sent. The studio will look at it and add it to their catalogue.", "/supplier", fd, async (token) => {
+    const name = word("a name", 300).parse(fd.get("name"));
+    const unit = word("a unit", 30).parse(fd.get("unit") || "pcs");
+    const code = String(fd.get("code") ?? "").trim().slice(0, 60) || codeFrom(name, unit);
+    const costFils = formAmount("Price").parse(fd.get("price")) ?? 0;
+    if (!costFils) throw new svc.ProcurementError("Enter your price");
+    const file = fd.get("photo");
+    if (file instanceof File && file.size > 2_000_000) throw new svc.ProcurementError("Photos can be up to 2 MB");
+    const photo = file instanceof File && file.size ? Buffer.from(await file.arrayBuffer()) : null;
+    const stock = readAnswer(fd);
+    if (fd.get("type") === "finish") {
+      const sheet = (k: string) => formInt("Sheet size", 100, 10_000).parse(fd.get(k));
+      await propose(token, { finishes: [{ vendor: "", code, name: name.slice(0, 200), kind: z.enum(MATERIAL_KINDS).parse(fd.get("kind")), pattern: z.enum(PATTERNS).parse(fd.get("pattern")), colour: z.string().regex(/^#[0-9a-f]{6}$/i, "Choose a colour").parse(fd.get("colour")), photo: null, sheetL: sheet("sheetL"), sheetW: sheet("sheetW"), costFils, upliftPct: 0, status: stock.status, leadDays: stock.days, stock }] }, photo);
+    } else {
+      const size = (k: string) => formInt("Size", 1, 100_000).parse(fd.get(k));
+      const text = (k: string, max: number) => String(fd.get(k) ?? "").trim().slice(0, max) || null;
+      await propose(token, { products: [{ name, unit, code, brand: text("brand", 100), spec: text("spec", 500), description: text("description", 1_000), category: text("category", 100), trade: "furniture", labour: false, costFils, priceFils: costFils, widthMm: size("width"), depthMm: size("depth"), heightMm: size("height"), imageUrl: null, reorderAt: null, shape: null, showcase: false, stock }] }, photo);
+    }
+  });
+}
+/** A whole price list as a CSV file. */
+export async function sendMyList(_: FormState, fd: FormData): Promise<FormState> {
+  const file = fd.get("file");
+  if (!(file instanceof File) || !file.size) return { error: "Choose a file" };
+  if (file.size > 2_000_000) return { error: "Files can be up to 2 MB. Send the list in parts." };
+  let done = "";
+  const r = await run("", "/supplier", fd, async (token) => {
+    const text = await file.text();
+    const row = (await byToken(token)) ?? svc.fail("This page is closed. Ask the studio for a new link.");
+    const finishes = fd.get("type") === "finish" ? readMaterials(text, row.supplier.name) : null;
+    const products = finishes ? null : readProducts(text);
+    const errors = (finishes ?? products)!.errors;
+    if (!(finishes ?? products)!.items.length) svc.fail(errors.slice(0, 3).join(". ") || "The file is empty");
+    // Only their price is known, whichever column it was in.
+    const res = await propose(token, { finishes: finishes?.items, products: products?.items.map((x) => ({ ...x, costFils: x.costFils || x.priceFils })) });
+    done = `${res.added.toLocaleString("en-US")} sent to the studio.${res.known ? ` ${res.known} are on their list already.` : ""}${errors.length ? ` ${errors.length} rows skipped: ${errors.slice(0, 3).join(". ")}` : ""}`;
+  });
+  return r && "ok" in r ? { ok: done } : r;
 }

@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, materials, photos, products, quotationLines, quotations, rooms, stockMoves, type Trade } from "@/db/schema";
-import { DEFAULT_RATES, freeX, newItem, newUnit, priceRoom, sellingRates, usedMaterials, type MakingRates, type Price, type RoomData } from "./cabinet";
+import { DEFAULT_RATES, freeX, newItem, newUnit, priceRoom, sellingRates, usedMaterials, usedProducts, type Goods, type MakingRates, type RoomData } from "./cabinet";
 import { sniffType } from "./files";
 import { SELLING_ROLES } from "./leads";
 import { COVERS, SCENES, SCENE_DATA, categoryRank, type SceneKey } from "./library";
@@ -11,6 +11,7 @@ import { fail, need, newToken, type Actor, type Tx } from "./procurement-service
 import { can } from "./roles";
 import { LEVELS, LOOKS, applyLook, finisher, type Alts, type Level, type LookKey } from "./levels";
 import { segmentInfo, type Segment } from "./segments";
+import { PART_FROM, partLook, type Part, type PartKind, type Parts } from "./parts";
 import { NOT_PLACED, SHAPES } from "./shapes";
 import { goesWith } from "./suggest";
 import { leadFor, log, notify, onHand, ownLead, quoteFromRoom, type QuoteLineInput } from "./studio-service";
@@ -98,7 +99,7 @@ export async function saveMaterial(actor: Actor, id: string | null, input: Omit<
 }
 
 /** Tells whoever designed with a material that it can't be had any more. */
-async function warnRooms(tx: Tx, actor: Actor, id: string, name: string) {
+export async function warnRooms(tx: Tx, actor: { studioId: string; userId: string | null }, id: string, name: string) {
   const using = await tx.select().from(rooms).where(and(eq(rooms.studioId, actor.studioId), sql`${rooms.data}::text like ${`%${id}%`}`)).limit(200);
   for (const r of using) await notify(tx, actor.studioId, [r.createdById], actor.userId, { title: `${name} is not available`, detail: `Pick another for "${r.name}"`, href: `/experience/rooms/${r.id}` });
 }
@@ -378,7 +379,7 @@ function afterLast(d: RoomData, u: RoomData["units"][number]) {
   return row.length ? Math.max(...row.map((o) => o.x + o.w)) : freeX(d, u);
 }
 
-export async function createRoom(actor: Actor, input: { name: string; leadId: string | null; scene: SceneKey; productId?: string | null; look?: LookKey | null; level?: Level | null }) {
+export async function createRoom(actor: Actor, input: { name: string; leadId: string | null; scene: SceneKey; productId?: string | null; finish?: string | null; extras?: RoomData["items"][number]["extras"]; look?: LookKey | null; level?: Level | null }) {
   if (!canDesign(actor)) fail("Your role can't do that");
   const codes = [...new Set(SCENE_DATA[input.scene].items.map(([c]) => c))];
   const [mats, items, [last]] = await Promise.all([
@@ -390,7 +391,8 @@ export async function createRoom(actor: Actor, input: { name: string; leadId: st
   const data = input.look ? applyLook(plain, LOOKS[input.look], input.level ?? "mid", finisher(mats)) : plain;
   if (input.productId) {
     const { rows: [p] } = await browseProducts(actor.studioId, { id: input.productId });
-    if (p) data.items.push(newItem(data, p));
+    const own = (id: string | null | undefined) => (id && mats.some((m) => m.id === id) ? id : null);
+    if (p) data.items.push(newItem(data, p, { finish: own(input.finish), ...(input.extras && Object.values(input.extras).some(Boolean) && { extras: Object.fromEntries(Object.entries(input.extras).map(([k, v]) => [k, own(v)])) }) }));
   }
   return db.transaction(async (tx) => {
     if (input.leadId) await mine(tx, actor, input.leadId);
@@ -426,26 +428,40 @@ export async function getRoom(actor: Actor, id: string) {
 }
 
 /** Live prices of every product in the room. */
-async function productPrices(tx: Tx | typeof db, studioId: string, data: RoomData): Promise<Record<string, Price>> {
-  const ids = [...new Set(data.items.map((i) => i.productId).filter((x): x is string => !!x))];
+async function productPrices(tx: Tx | typeof db, studioId: string, data: RoomData): Promise<Record<string, Goods>> {
+  const ids = usedProducts(data);
   if (!ids.length) return {};
-  const rows = await tx.select({ id: products.id, costFils: products.costFils, priceFils: products.priceFils }).from(products).where(and(eq(products.studioId, studioId), inArray(products.id, ids)));
+  const rows = await tx.select({ id: products.id, name: products.name, unit: products.unit, costFils: products.costFils, priceFils: products.priceFils }).from(products).where(and(eq(products.studioId, studioId), inArray(products.id, ids)));
   return Object.fromEntries(rows.map(({ id, ...p }) => [id, p]));
 }
 /** What the browser needs to draw and price a room. Without `costs`, selling prices only. */
 export async function roomView(room: typeof rooms.$inferSelect, costs: boolean) {
-  const [mats, prices] = await Promise.all([listMaterials(room.studioId, [...usedMaterials(room.data)]), productPrices(db, room.studioId, room.data)]);
-  if (costs) return { mats, rates: room.rates, prices };
-  return { ...sellingRates(mats, room.rates), prices: Object.fromEntries(Object.entries(prices).map(([id, p]) => [id, { costFils: 0, priceFils: p.priceFils }])) };
+  const t = room.data.tiling, chosen = room.data.parts;
+  const [mats, prices, parts] = await Promise.all([
+    listMaterials(room.studioId, [...usedMaterials(room.data)]), productPrices(db, room.studioId, room.data),
+    partsBy(inArray(products.id, [t?.floor?.grout, t?.walls?.grout, chosen?.handle, chosen?.skirting, chosen?.cornice].filter((x): x is string => !!x)), room.studioId, costs),
+  ]);
+  const known: Parts = Object.fromEntries(parts.map((p) => [p.id, p]));
+  if (costs) return { mats, rates: room.rates, prices, parts: known };
+  return { ...sellingRates(mats, room.rates), prices: Object.fromEntries(Object.entries(prices).map(([id, p]) => [id, { ...p, costFils: 0 }])), parts: known };
 }
+async function partsBy(where: SQL | undefined, studioId: string, costs: boolean): Promise<Part[]> {
+  const rows = await db.select().from(products).where(and(eq(products.studioId, studioId), where)).orderBy(asc(products.name)).limit(1_500);
+  const stock = await onHand(db, rows.filter((p) => p.reorderAt != null).map((p) => p.id));
+  return rows.map((p) => ({ id: p.id, name: p.name, ...partLook(p.name, p.category), w: p.widthMm ?? 160, h: p.heightMm ?? 100, unit: p.unit, left: p.reorderAt == null ? null : (stock.get(p.id) ?? 0), priceFils: p.priceFils, costFils: costs ? p.costFils : 0 }));
+}
+/** Every grout, handle, skirting or cornice the studio sells. */
+export const partOptions = (studioId: string, kind: PartKind, costs: boolean) => {
+  const { category, word } = PART_FROM[kind];
+  return partsBy(and(products.active, eq(products.category, category), word ? sql`${products.search} like ${`%${word}%`}` : undefined), studioId, costs);
+};
 export type RoomView = Awaited<ReturnType<typeof roomView>>;
 
 /** Every material and product in a room must belong to the studio. */
 async function checkOwned(tx: Tx, studioId: string, data: RoomData) {
   const used = [...usedMaterials(data)];
   if (used.length && (await tx.select({ id: materials.id }).from(materials).where(and(eq(materials.studioId, studioId), inArray(materials.id, used)))).length !== used.length) fail("One of the materials no longer exists");
-  const wanted = new Set(data.items.map((i) => i.productId).filter(Boolean));
-  if (Object.keys(await productPrices(tx, studioId, data)).length !== wanted.size) fail("One of the products no longer exists");
+  if (Object.keys(await productPrices(tx, studioId, data)).length !== usedProducts(data).length) fail("One of the products no longer exists");
 }
 async function lockRoom(tx: Tx, actor: Actor, id: string) {
   const [ref] = await tx.select({ leadId: rooms.leadId }).from(rooms).where(and(eq(rooms.id, id), eq(rooms.studioId, actor.studioId)));

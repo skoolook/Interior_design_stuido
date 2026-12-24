@@ -8,6 +8,8 @@ import { actorOf } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { categories, getRoom, roomView, standIns } from "@/lib/room-service";
 import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
+import { usedMaterials, usedProducts } from "@/lib/cabinet";
+import { saidOf } from "@/lib/supplier-link";
 import { designLeads } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
 import { CopyLink } from "@/components/copy-link";
@@ -24,6 +26,7 @@ export default async function RoomPage({ params }: PageProps<"/experience/rooms/
   const { room, lead } = row;
   const costs = can(ctx.role, "view_costs");
   const [view, cats, leads, alts] = await Promise.all([roomView(room, costs), categories(ctx.studio.id, true), designLeads(ctx), standIns(ctx.studio.id, room.data.items.flatMap((i) => i.productId ?? []), costs)]);
+  const said = await saidOf(ctx.studio.id, [...usedMaterials(room.data), ...usedProducts(room.data)]);
   const who = lead && segmentInfo(segmentOf(lead));
   const quotes = SELLING_ROLES.includes(ctx.role) || can(ctx.role, "price_quotes");
   return (
@@ -32,7 +35,7 @@ export default async function RoomPage({ params }: PageProps<"/experience/rooms/
       <div className="mt-3">
         {room.chosenAt && <div className="mb-4"><Alert kind="ok">{room.chosenBy} chose this room {timeAgo(room.chosenAt)}. It is kept as they saw it.</Alert></div>}
         <RoomStudio key={room.chosenAt ? "chosen" : "open"} view={view} data={room.data} name={room.name} categories={cats} alts={alts}
-          sale={{ roomId: room.id, budgetFils: room.budgetFils, jobBudgetAed: lead?.budgetMaxAed ?? null, customer: who?.label ?? null, cares: who?.cares ?? null, level: lead ? levelFor(lead) : "mid", looks: who?.looks ?? [] }}
+          sale={{ roomId: room.id, budgetFils: room.budgetFils, jobBudgetAed: lead?.budgetMaxAed ?? null, customer: who?.label ?? null, cares: who?.cares ?? null, level: lead ? levelFor(lead) : "mid", looks: who?.looks ?? [], said }}
           save={{ id: room.id, seen: room.updatedAt.toISOString(), locked: !!room.chosenAt, costs, rates: costs && can(ctx.role, "price_quotes"), leadId: room.leadId }} />
       </div>
       <div className="mt-6 grid gap-6 md:grid-cols-3">

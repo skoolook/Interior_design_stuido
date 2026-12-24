@@ -294,6 +294,7 @@ export async function pulse(ctx: StudioContext) {
     db.execute<{ stamp: string }>(sql`select concat_ws('|',
       (select max(updated_at) from quotations where studio_id = ${s}),
       (select max(updated_at) from materials where studio_id = ${s}),
+      (select max(answered_at) from suppliers where studio_id = ${s}),
       (select concat(count(*), max(coalesce(chosen_at, viewed_at))) from rooms where studio_id = ${s}),
       (select max(updated_at) from leads where studio_id = ${s}),
       (select max(updated_at) from milestones where studio_id = ${s}),

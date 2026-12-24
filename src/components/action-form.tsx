@@ -24,6 +24,7 @@ export type SubmitButton = { label: string; intent?: string; variant?: Variant; 
 /** A form bound to a server action, with its messages and submit buttons. */
 export function ActionForm({
   action,
+  id,
   hidden = {},
   buttons,
   children,
@@ -31,6 +32,7 @@ export function ActionForm({
   resetOnOk = false,
 }: {
   action: (state: FormState, fd: FormData) => Promise<FormState>;
+  id?: string;
   hidden?: Record<string, string>;
   buttons: SubmitButton[];
   children?: ReactNode;
@@ -44,7 +46,7 @@ export function ActionForm({
     if (resetOnOk && state?.ok) ref.current?.reset();
   }, [state, resetOnOk]);
   return (
-    <form ref={ref} action={dispatch} onSubmit={keepValues(dispatch)} className={cx("space-y-4", className)}>
+    <form id={id} ref={ref} action={dispatch} onSubmit={keepValues(dispatch)} className={cx("space-y-4", className)}>
       {Object.entries(hidden).map(([k, v]) => (
         <input key={k} type="hidden" name={k} value={v} />
       ))}
