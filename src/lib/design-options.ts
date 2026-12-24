@@ -57,7 +57,16 @@ export function furnish(kind: SurveyKind, size: { w: number; d: number; h: numbe
         break search;
       }
   }
-  return room;
+  return centred(room, FREE.includes(kind));
+}
+/** Tables stand free, so they go in the middle. The rest stays on the back wall. */
+const FREE: SurveyKind[] = ["tables", "meeting", "dining", "openoffice", "training", "classroom", "terrace"];
+function centred(data: RoomData, both: boolean): RoomData {
+  const boxes = data.items.map((i) => { const a = (i.turn * Math.PI) / 180, [s, c] = [Math.abs(Math.sin(a)), Math.abs(Math.cos(a))]; const [p, q] = [(i.w * c + i.d * s) / 2, (i.d * c + i.w * s) / 2]; return [i.x - p, i.x + p, i.z - q, i.z + q]; });
+  if (!boxes.length) return data;
+  const move = (low: number, high: number, size: number) => Math.round((size - (Math.max(...boxes.map((b) => b[high])) - Math.min(...boxes.map((b) => b[low])))) / 2 - Math.min(...boxes.map((b) => b[low])));
+  const [dx, dz] = [move(0, 1, data.room.w), both ? move(2, 3, data.room.d) : 0];
+  return { ...data, items: data.items.map((i) => ({ ...i, x: i.x + dx, z: i.z + dz })) };
 }
 
 /** The part of a client's budget that furniture and finishes may take. The rest is for building work, services and labour. */

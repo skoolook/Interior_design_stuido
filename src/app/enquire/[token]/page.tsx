@@ -40,8 +40,8 @@ export default async function EnquirePage({ params }: PageProps<"/enquire/[token
       <h1 className="mb-3 mt-2 max-w-3xl text-balance text-4xl font-semibold tracking-tight sm:text-6xl">{title}</h1>
       <p className="mb-8 max-w-2xl text-lg text-neutral-600">{text}</p>
       {rooms.length > 0 && (
-        <ul aria-label="Ideas" className="mb-10 grid gap-4 sm:grid-cols-3">
-          {rooms.map((r) => <li key={r.key} className="overflow-hidden rounded-3xl border border-black/5 bg-white shadow-card"><ScenePicture data={r.data} mats={r.mats} className="h-48 bg-neutral-100 p-2" /><div className="p-5 text-sm"><h2 className="text-lg font-semibold tracking-tight">{r.label}</h2><p className="text-neutral-600">{r.hint}</p></div></li>)}
+        <ul aria-label="Ideas" tabIndex={0} className="-mx-4 mb-10 flex snap-x gap-4 overflow-x-auto px-4 pb-4 sm:mx-0 sm:grid sm:grid-cols-3 sm:px-0">
+          {rooms.map((r) => <li key={r.key} className="w-72 shrink-0 snap-center overflow-hidden rounded-3xl border border-black/5 bg-white shadow-card sm:w-auto"><ScenePicture data={r.data} mats={r.mats} className="h-48 bg-neutral-100 p-2" /><div className="p-5 text-sm"><h2 className="text-lg font-semibold tracking-tight">{r.label}</h2><p className="text-neutral-600">{r.hint}</p></div></li>)}
         </ul>
       )}
       <div className="mx-auto max-w-2xl">

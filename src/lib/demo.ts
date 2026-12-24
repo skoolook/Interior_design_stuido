@@ -384,12 +384,22 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
     line("FLR-OAK", "Whole home", size), line("PNT-EMU", "Whole home", size * 3), line("LAB-JOI", "Whole home", 12), line("LAB-SUP", "Whole home", 25),
     line("TVU-DRW-2200", "Living room", 1, { optional: true }),
   ];
+  const extra = await db.select().from(products).where(and(eq(products.studioId, studioId), inArray(products.code, ["RET-WAL-2400", "RET-TBL-1400", "RET-CSH", "CAF-CNT-3000", "CAF-BNQ-3000", "CAF-SQ"])));
+  all.push(...extra.filter((p) => !all.some((x) => x.id === p.id)));
+  const shop = (size: number) => [
+    line("RET-WAL-2400", "Sales floor", 6), line("RET-TBL-1400", "Sales floor", 3), line("RET-CSH", "Sales floor", 1), line("LGT-DWN", "Sales floor", 28),
+    line("FLR-OAK", "Whole shop", size), line("PNT-EMU", "Whole shop", size * 2), line("LAB-JOI", "Whole shop", 14), line("LAB-SUP", "Whole shop", 18), line("RET-TBL-1400", "Window", 1, { optional: true }),
+  ];
+  const cafe = (size: number) => [
+    line("CAF-CNT-3000", "Counter", 1), line("CAF-BNQ-3000", "Dining area", 3), line("CAF-SQ", "Dining area", 14), line("DCH-UPH", "Dining area", 34), line("LGT-DOM-400", "Dining area", 8),
+    line("TIL-6060", "Whole café", size), line("PNT-EMU", "Whole café", size * 2), line("LAB-JOI", "Whole café", 10), line("LAB-SUP", "Whole café", 16),
+  ];
   const leadOf = async (name: string) => (await db.select().from(leads).where(and(eq(leads.studioId, studioId), like(leads.title, `${name}%`))))[0].id;
   const quote = async (name: string, brief: string, needed: number, size: number | null, discountPct = 0) => {
     const id = await flow.requestQuote(sales, await leadOf(name), { brief, neededOn: addDays(D, needed) });
     if (size) {
       const [q] = await db.select().from(quotations).where(eq(quotations.id, id));
-      await flow.saveQuote(estimator, id, q.updatedAt.toISOString(), { discountPct, validUntil: addDays(D, 30), paymentTerms: q.paymentTerms, notes: null, lines: rooms(size) });
+      await flow.saveQuote(estimator, id, q.updatedAt.toISOString(), { discountPct, validUntil: addDays(D, 30), paymentTerms: q.paymentTerms, notes: null, lines: (name.startsWith("Cove") ? cafe : name.startsWith("Studio Retail") ? shop : rooms)(size) });
     }
     return id;
   };
