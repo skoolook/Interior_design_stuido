@@ -23,6 +23,7 @@ export default async function Home() {
         <div className="mx-auto flex max-w-6xl items-center justify-between px-6 py-3">
           <Logo />
           <nav aria-label="Account" className="flex items-center gap-1 text-sm">
+            <Link href="/market" className="press rounded-full px-4 py-2 font-medium text-neutral-700 hover:bg-neutral-100">Marketplace</Link>
             <Link href="/login" className="press rounded-full px-4 py-2 font-medium text-neutral-700 hover:bg-neutral-100">Sign in</Link>
             <Link href="/signup" className="press rounded-full bg-neutral-900 px-4 py-2 font-medium text-white hover:bg-neutral-700">
               Start free
@@ -75,6 +76,9 @@ export default async function Home() {
           <Tile className="bg-neutral-100 md:col-span-2" finish="clay" title="Suppliers, one link away." text="They quote and confirm orders from a private link. No account needed." />
           <Tile className="bg-neutral-100 md:col-span-2" finish="marble" title="Every bill, audited." text="Duplicates, wrong VAT and goods that never arrived are caught before you pay." />
           <Tile className="bg-neutral-100 md:col-span-2" finish="oak" title="Deliveries, checked in." text="Site staff accept or reject goods on their phone, without seeing prices." />
+          <Tile className="bg-neutral-100 md:col-span-6" title="One marketplace for the whole fit-out." text="Shops from across the GCC sell furniture, finishes and services in one basket. Studios put any product straight into a quotation or a 3D room.">
+            <div className="mt-6 flex flex-wrap gap-4 text-sm"><Link href="/market" className={dark}>Shop the marketplace</Link><Link href="/sell" className="press inline-block rounded-full border border-neutral-300 bg-white px-6 py-3 font-medium hover:bg-neutral-50">Sell on it</Link></div>
+          </Tile>
         </section>
 
         <section className="py-24">

@@ -1,22 +1,11 @@
 "use client";
 
-import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { addMyProduct, confirmMyStock, sendMyList } from "@/app/actions/supplier-portal";
 import { shrink } from "@/lib/shrink";
 import { KIND_LABEL, MATERIAL_KINDS, PATTERNS, PATTERN_LABEL, type Availability } from "@/lib/materials";
 import { ActionForm } from "@/components/action-form";
 import { Field, Input, Select, Textarea, cx } from "@/components/ui";
-
-/** Asks for new questions every 15 seconds while the page is on screen. */
-export function KeepFresh() {
-  const router = useRouter();
-  useEffect(() => {
-    const t = setInterval(() => document.visibilityState === "visible" && router.refresh(), 15_000);
-    return () => clearInterval(t);
-  }, [router]);
-  return null;
-}
 
 const SAY: Record<Availability, string> = { available: "In stock", order: "Can order it", unavailable: "Not available" };
 function Say({ unit, first, quantity, days }: { unit: string; first: Availability | null; quantity?: number | null; days?: number | null }) {

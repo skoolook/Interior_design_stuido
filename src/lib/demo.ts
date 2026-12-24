@@ -39,6 +39,7 @@ import { shapeObj } from "./obj";
 import * as design from "./room-service";
 import * as flow from "./studio-service";
 import * as svc from "./procurement-service";
+import { removeSampleShops, seedMarket } from "./demo-market";
 import * as link from "./supplier-link";
 import { usedMaterials, usedProducts } from "./cabinet";
 
@@ -209,6 +210,7 @@ async function seed(ownerId: string) {
     await db.update(purchaseOrders).set({ submittedAt: ago(3) }).where(eq(purchaseOrders.id, pending));
     await db.update(supplierInvoices).set({ createdAt: ago(4) }).where(eq(supplierInvoices.poId, tileOrder.id));
     await seedFlow(owner, sales, pm, site, villa, office);
+    return studio.id;
   } catch (err) {
     // Leave nothing half made, so the next try can start clean.
     await db.delete(studios).where(eq(studios.id, studio.id));
@@ -373,7 +375,8 @@ async function prepare(rebuild: boolean): Promise<string> {
   if (!rebuild && mine.some((s) => s.createdAt > ago(1))) return user.id;
   if (mine.length) await db.delete(studios).where(inArray(studios.id, mine.map((s) => s.id)));
   await removeSamplePeople();
-  await seed(user.id);
+  await removeSampleShops();
+  await seedMarket(await seed(user.id), user.id);
   return user.id;
 }
 

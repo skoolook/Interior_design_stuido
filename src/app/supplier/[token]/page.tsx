@@ -6,8 +6,9 @@ import { availabilityText } from "@/lib/materials";
 import { moneyShort, qtyText } from "@/lib/procurement";
 import { getSession } from "@/lib/session";
 import { byToken, categoryNames, markSeen, supplierPage, type Listed } from "@/lib/supplier-link";
+import { KeepFresh } from "@/components/keep-fresh";
 import { Button, Card, Input, cx } from "@/components/ui";
-import { AddForm, KeepFresh, ListForm, StockForm } from "./stock-form";
+import { AddForm, ListForm, StockForm } from "./stock-form";
 
 export const metadata: Metadata = { title: "Your products", robots: { index: false, follow: false } };
 
@@ -88,6 +89,7 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
         </Card>
         {(page > 1 || list.more) && <nav aria-label="Pages" className="mt-4 flex gap-4 text-sm font-medium">{page > 1 && <Link href={to({ page: String(page - 1) })} className="underline underline-offset-4">Back</Link>}{list.more && <Link href={to({ page: String(page + 1) })} className="underline underline-offset-4">More</Link>}</nav>}
       </section>
+      <p className="mt-10 text-sm text-neutral-600">Want to sell to everyone, not only {studio.name}? <Link href="/sell" className="font-medium underline underline-offset-4">Open a shop on the marketplace</Link></p>
     </main>
   );
 }

@@ -1,5 +1,6 @@
 import type { DesignKind } from "@/lib/approvals";
 import type { Level } from "@/lib/levels";
+import type { ListingStatus, OrderStatus, PayBy, ShopStatus } from "@/lib/marketplace";
 import type { Segment } from "@/lib/segments";
 import type { MakingRates, RoomData } from "@/lib/cabinet";
 import type { Availability, MaterialKind, Pattern } from "@/lib/materials";
@@ -21,6 +22,7 @@ import {
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
 
 export const roleEnum = pgEnum("role", [
@@ -764,6 +766,8 @@ export const products = pgTable(
     supplierQty: qty("supplier_qty"),
     supplierDays: integer("supplier_days"),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    /** Taken from the marketplace. Its stock and cost follow the shop. */
+    listingId: uuid("listing_id").references((): AnyPgColumn => listings.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
     search: text("search").generatedAlwaysAs(sql`lower(name || ' ' || code || ' ' || coalesce(brand, '') || ' ' || coalesce(category, ''))`),
   },
@@ -775,6 +779,7 @@ export const products = pgTable(
     uniqueIndex("products_standard").on(t.studioId, t.category, t.standard).where(sql`${t.standard} is not null`),
     index("products_stocked").on(t.studioId).where(sql`${t.reorderAt} is not null`),
     index("products_supplier").on(t.supplierId, t.name),
+    index("products_listing").on(t.listingId).where(sql`${t.listingId} is not null`),
     index("products_search").using("gin", sql`${t.search} gin_trgm_ops`),
     check("products_amounts", sql`${t.costFils} >= 0 and ${t.priceFils} >= 0`),
   ],
@@ -1111,3 +1116,207 @@ export const designFiles = pgTable(
   ],
 );
 export type Approval = typeof approvals.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Marketplace: shops, their products, and orders from anyone
+// ---------------------------------------------------------------------------
+
+/** A seller. Sample shops belong to the demo and never mix with real ones. */
+export const shops = pgTable(
+  "shops",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    about: text("about"),
+    brandColor: text("brand_color").notNull().default("#1d1d1f"),
+    contactName: text("contact_name").notNull(),
+    phone: text("phone").notNull(),
+    email: text("email").notNull(),
+    licenceNo: text("licence_no").notNull(),
+    licenceExpiry: day("licence_expiry").notNull(),
+    /** Without one the shop charges no VAT. */
+    trn: text("trn"),
+    /** Emirates and countries it delivers to, see lib/marketplace. */
+    areas: text("areas").array().notNull(),
+    payBy: text("pay_by").array().$type<PayBy[]>().notNull(),
+    bankDetails: text("bank_details"),
+    deliveryFils: fils("delivery_fils").notNull().default(0),
+    /** Orders from this amount are delivered free. */
+    freeFromFils: fils("free_from_fils"),
+    minOrderFils: fils("min_order_fils").notNull().default(0),
+    returnsNote: text("returns_note"),
+    status: text("status").$type<ShopStatus>().notNull().default("pending"),
+    statusNote: text("status_note"),
+    /** What the marketplace keeps of each sale, in hundredths of a percent. */
+    commissionBp: integer("commission_bp").notNull().default(1000),
+    sample: boolean("sample").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("shops_owner").on(t.ownerId),
+    index("shops_live").on(t.sample, t.status),
+    check("shops_values", sql`${t.commissionBp} between 0 and 5000 and ${t.deliveryFils} >= 0 and ${t.minOrderFils} >= 0`),
+  ],
+);
+
+/** One product in one shop. Prices include VAT, as shoppers must see them. */
+export const listings = pgTable(
+  "listings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    category: text("category").notNull(),
+    spec: text("spec"),
+    description: text("description"),
+    unit: text("unit").notNull(),
+    priceFils: fils("price_fils").notNull(),
+    widthMm: integer("width_mm"),
+    depthMm: integer("depth_mm"),
+    heightMm: integer("height_mm"),
+    shape: text("shape"),
+    imageUrl: text("image_url"),
+    /** Ready to deliver. Null means made or ordered on request, within leadDays. */
+    stock: qty("stock"),
+    leadDays: integer("lead_days").notNull().default(3),
+    minQty: qty("min_qty").notNull().default(1),
+    status: text("status").$type<ListingStatus>().notNull().default("live"),
+    statusNote: text("status_note"),
+    sold: integer("sold").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    search: text("search").generatedAlwaysAs(sql`lower(name || ' ' || code || ' ' || coalesce(brand, '') || ' ' || category)`),
+  },
+  (t) => [
+    uniqueIndex("listings_code").on(t.shopId, t.code),
+    index("listings_category").on(t.category, t.priceFils).where(sql`${t.status} = 'live'`),
+    index("listings_search").using("gin", sql`${t.search} gin_trgm_ops`),
+    check("listings_values", sql`${t.priceFils} > 0 and (${t.stock} is null or ${t.stock} >= 0) and ${t.minQty} > 0`),
+  ],
+);
+
+export const listingPhotos = pgTable(
+  "listing_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listingId: uuid("listing_id").notNull().references(() => listings.id, { onDelete: "cascade" }),
+    contentType: text("content_type").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("listing_photos_listing").on(t.listingId, t.createdAt)],
+);
+
+/**
+ * One order to one shop. A basket with three shops makes three orders that share
+ * a private address. Amounts and commission are fixed when it is placed.
+ */
+export const marketOrders = pgTable(
+  "market_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    number: integer("number").generatedAlwaysAsIdentity({ startWith: 1001 }).unique(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    /** Made in the buyer's browser, so pressing twice places one order. */
+    basketId: uuid("basket_id").notNull(),
+    /** The buyer's private address for the whole basket. */
+    token: text("token").notNull(),
+    buyerId: uuid("buyer_id").references(() => users.id, { onDelete: "set null" }),
+    studioId: uuid("studio_id").references(() => studios.id, { onDelete: "set null" }),
+    buyerName: text("buyer_name").notNull(),
+    buyerPhone: text("buyer_phone").notNull(),
+    buyerEmail: text("buyer_email"),
+    buyerTrn: text("buyer_trn"),
+    area: text("area").notNull(),
+    address: text("address").notNull(),
+    note: text("note"),
+    payBy: text("pay_by").$type<PayBy>().notNull(),
+    status: text("status").$type<OrderStatus>().notNull().default("placed"),
+    statusNote: text("status_note"),
+    promisedOn: day("promised_on"),
+    itemsFils: fils("items_fils").notNull(),
+    deliveryFils: fils("delivery_fils").notNull(),
+    totalFils: fils("total_fils").notNull(),
+    /** The part of the total that is VAT. */
+    vatFils: fils("vat_fils").notNull(),
+    commissionFils: fils("commission_fils").notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("market_orders_basket").on(t.basketId, t.shopId),
+    index("market_orders_token").on(t.token),
+    index("market_orders_shop").on(t.shopId, t.status, t.createdAt),
+    index("market_orders_buyer").on(t.buyerId, t.createdAt),
+    check("market_orders_total", sql`${t.totalFils} = ${t.itemsFils} + ${t.deliveryFils}`),
+  ],
+);
+
+export const marketOrderLines = pgTable(
+  "market_order_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id").notNull().references(() => marketOrders.id, { onDelete: "cascade" }),
+    listingId: uuid("listing_id").references(() => listings.id, { onDelete: "set null" }),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    unit: text("unit").notNull(),
+    quantity: qty("quantity").notNull(),
+    priceFils: fils("price_fils").notNull(),
+    /** Taken off the shelf for this order, so a cancelled one gives back exactly that. */
+    reserved: boolean("reserved").notNull().default(false),
+  },
+  (t) => [index("market_order_lines_order").on(t.orderId), index("market_order_lines_listing").on(t.listingId), check("market_order_lines_qty", sql`${t.quantity} > 0`)],
+);
+
+/** What happened on an order, and what buyer and shop wrote to each other. */
+export const marketEvents = pgTable(
+  "market_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id").notNull().references(() => marketOrders.id, { onDelete: "cascade" }),
+    by: text("by").$type<"buyer" | "shop" | "market">().notNull(),
+    message: boolean("message").notNull().default(false),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("market_events_order").on(t.orderId, t.createdAt)],
+);
+
+/** One review for each delivered order, so only buyers can write one. */
+export const marketReviews = pgTable(
+  "market_reviews",
+  {
+    orderId: uuid("order_id").primaryKey().references(() => marketOrders.id, { onDelete: "cascade" }),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    stars: integer("stars").notNull(),
+    body: text("body"),
+    reply: text("reply"),
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("market_reviews_shop").on(t.shopId, t.createdAt), check("market_reviews_stars", sql`${t.stars} between 1 and 5`)],
+);
+
+/** Commission a shop has paid to the marketplace. */
+export const commissionPayments = pgTable(
+  "commission_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    amountFils: fils("amount_fils").notNull(),
+    note: text("note"),
+    byId: uuid("by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("commission_payments_shop").on(t.shopId), check("commission_payments_amount", sql`${t.amountFils} > 0`)],
+);
+
+export type Shop = typeof shops.$inferSelect;
+export type Listing = typeof listings.$inferSelect;
+export type MarketOrder = typeof marketOrders.$inferSelect;
