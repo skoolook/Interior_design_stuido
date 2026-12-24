@@ -12,7 +12,7 @@ import { shapeObj } from "@/lib/obj";
 import { addDays, today } from "@/lib/procurement";
 import type { Actor } from "@/lib/procurement-service";
 import { linePicture } from "@/lib/quotes";
-import { importMaterials, suggest, suggestRooms } from "@/lib/room-service";
+import { importMaterials, suggest, plannerPieces, suggestRooms } from "@/lib/room-service";
 import { SHAPES } from "@/lib/shapes";
 import * as studio from "@/lib/studio-service";
 import { SEGMENTS, segmentOf } from "@/lib/segments";
@@ -148,7 +148,9 @@ it("suggests from the studio's own catalogue, its favourites first, and never le
 
 it("prices ready rooms for a lead, and shows none to a studio without the library", async () => {
   const rooms = await suggestRooms(a.id, "restaurant", "mid");
-  assert.ok(rooms.length === 3 && rooms.every((r) => !r.data.items.some((i) => /office chair|workstation/i.test(i.name))) && rooms.every((r) => r.priceFils > 500_000));
+  assert.ok(rooms.length === 3 && rooms.every((r) => r.priceFils > 500_000));
+  const codes = new Map((await plannerPieces(a.id)).map((p) => [p.id, p.code]));
+  assert.ok(rooms.every((r) => !r.data.items.some((i) => /^(WRK|EXE|MTG)-/.test(codes.get(i.productId!)!))), "no desks in a restaurant");
   assert.deepEqual(await suggestRooms(b.id, "restaurant", "mid"), []);
 });
 

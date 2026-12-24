@@ -693,7 +693,7 @@ export class RoomEngine {
     const [x, z] = [this.camera.position.x / M, this.camera.position.z / M];
     for (const i of items) {
       const e = this.things.get(i.id);
-      if (!e || i.y < 300 || i.y + i.h > room.h - 20) continue;
+      if (!e || i.y < 300) continue;
       const near = Math.abs(i.turn % 180) === 90 ? i.w : i.d;
       const by = near / 2 + 60;
       e.group.visible = !((i.z > room.d - by && z > room.d) || (i.z < by && z < 0) || (i.x > room.w - by && x > room.w) || (i.x < by && x < 0));

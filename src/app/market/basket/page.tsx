@@ -30,15 +30,15 @@ export default async function BasketPage() {
               <h2 className="border-b border-neutral-200 px-5 py-4 font-semibold"><Link href={`/market/shops/${shop.slug}`} className="hover:underline">{shop.name}</Link></h2>
               <ul className="divide-y divide-neutral-200">
                 {lines.map(({ l, quantity, problem }) => (
-                  <li key={l.id} className="flex flex-wrap items-start gap-4 p-5 sm:flex-nowrap">
-                    <span className="h-20 w-20 shrink-0 overflow-hidden rounded-2xl bg-neutral-100"><Picture p={{ name: l.name, imageUrl: l.imageUrl, shape: l.shape, widthMm: l.widthMm, depthMm: l.depthMm, heightMm: l.heightMm }} className="h-20" /></span>
-                    <div className="min-w-0 flex-1">
+                  <li key={l.id} className="grid grid-cols-[4rem_1fr] items-start gap-4 p-5 sm:grid-cols-[5rem_1fr_auto]">
+                    <span className="h-16 overflow-hidden sm:h-20 rounded-2xl bg-neutral-100"><Picture p={{ name: l.name, imageUrl: l.imageUrl, shape: l.shape, widthMm: l.widthMm, depthMm: l.depthMm, heightMm: l.heightMm }} className="h-16 sm:h-20" /></span>
+                    <div className="min-w-0">
                       <Link href={`/market/p/${l.id}`} className="font-medium hover:underline">{l.name}</Link>
                       <p className="text-sm text-neutral-600">{price(l.priceFils)}{per(l.unit)}</p>
                       {problem && <p className="mt-1 text-sm text-red-700">{problem}</p>}
                       <ActionForm action={changeBasket} hidden={{ id: l.id }} buttons={[{ label: "Update", intent: "update", variant: "secondary" }, { label: "Remove", intent: "remove", variant: "ghost" }]} className="mt-3 flex flex-wrap items-center gap-2 space-y-0"><Input name="quantity" type="number" min={l.minQty} step={wholeOnly(l.unit) ? 1 : "any"} defaultValue={quantity} key={quantity} aria-label={`How many ${l.name}`} className="w-24" /></ActionForm>
                     </div>
-                    <p className="ml-auto font-semibold tabular-nums">{money(Math.round(l.priceFils * quantity))}</p>
+                    <p className="col-start-2 font-semibold sm:col-start-auto tabular-nums">{money(Math.round(l.priceFils * quantity))}</p>
                   </li>
                 ))}
               </ul>

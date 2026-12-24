@@ -60,7 +60,9 @@ export async function seedMarket(studioId: string, ownerId: string) {
     const at = (days: number) => new Date(Date.now() - days * 86_400_000);
     const accepted = path.includes("accepted");
     await db.update(marketOrders).set({ buyerName: `${buyer} (sample)`, createdAt: at(daysAgo), promisedOn: accepted ? addDays(D, x.promised ?? -Math.max(0, daysAgo - 3)) : null, deliveredAt: path.includes("delivered") ? at(Math.max(0.2, daysAgo - 3)) : null }).where(eq(marketOrders.id, o.id));
-    await db.update(marketEvents).set({ createdAt: at(daysAgo) }).where(eq(marketEvents.orderId, o.id));
+    // Spread out in the order they happened, so the story reads right.
+    const events = await db.select({ id: marketEvents.id }).from(marketEvents).where(eq(marketEvents.orderId, o.id)).orderBy(asc(marketEvents.createdAt));
+    for (const [n, e] of events.entries()) await db.update(marketEvents).set({ createdAt: at(daysAgo - (Math.min(3, daysAgo * 0.8) * n) / Math.max(1, events.length - 1)) }).where(eq(marketEvents.id, e.id));
     return o.id;
   };
   const review = async (id: string | undefined, shop: number, stars: number, body: string, reply?: string) => { if (id) await db.insert(marketReviews).values({ orderId: id, shopId: made[shop].id, stars, body, reply: reply ?? null }); };
