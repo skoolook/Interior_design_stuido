@@ -19,6 +19,7 @@ import {
   studioSettings,
 } from "@/db/schema";
 import { requirePermission, requireStudio } from "@/lib/auth";
+import { hasOpenOrders } from "@/lib/procurement-service";
 import { getLeadForUser, pickAssignee } from "@/lib/lead-data";
 import { CONTACT_ACTIVITIES, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead, scoreLead } from "@/lib/leads";
 import type { FormState } from "./auth";
@@ -218,6 +219,9 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
   if (d.stage === "lost" && !d.lostReason) return { error: "Choose why the lead was lost" };
   if (d.stage === "lost" && d.lostReason === "Chose a competitor" && !d.lostCompetitor)
     return { error: "Name the competitor the client chose" };
+
+  if (lead.stage === "won" && (await hasOpenOrders(lead.id)))
+    return { error: "This job has open purchase orders. Cancel or close them in Procurement first." };
 
   const closing = d.stage === "won" || d.stage === "lost";
   await db.transaction(async (tx) => {

@@ -53,6 +53,8 @@ export const LIVE: PoStatus[] = ["sent", "acknowledged"];
 /** Days added to a supplier's lead time when working out the latest order date. */
 export const ORDER_BUFFER_DAYS = 3;
 export const DEFAULT_VAT_PCT = 5;
+/** Small orders to one supplier on one job within this many days are added together for approval. */
+export const SPLIT_WINDOW_DAYS = 7;
 
 // ---------------------------------------------------------------------------
 // Money and quantities
@@ -196,9 +198,16 @@ export function approvalReasons(i: {
   committedFils: number;
   licenceExpiry: string | null;
   todayDay: string;
+  /** Orders for the same job and supplier that went through on their own in the last few days. */
+  recentAutoFils: number;
 }) {
   const reasons: string[] = [];
   if (i.netFils > i.limitFils) reasons.push(`Above the ${moneyShort(i.limitFils)} approval limit`);
+  // Stops one purchase being split into several small orders to avoid approval.
+  else if (i.recentAutoFils > 0 && i.recentAutoFils + i.netFils > i.limitFils)
+    reasons.push(
+      `With other orders to this supplier in the last ${SPLIT_WINDOW_DAYS} days, it comes to ${money(i.recentAutoFils + i.netFils)}, above the ${moneyShort(i.limitFils)} approval limit`,
+    );
   const over = i.committedFils + i.netFils - i.budgetFils;
   if (i.budgetFils > 0 && over > 0) reasons.push(`Takes the job ${money(over)} over its procurement budget`);
   if (i.licenceExpiry && i.licenceExpiry < i.todayDay)

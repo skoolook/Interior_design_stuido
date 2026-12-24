@@ -18,6 +18,8 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Room for one 5 MB attachment plus its form fields.
+  experimental: { serverActions: { bodySizeLimit: "5.5mb" } },
   async headers() {
     return [
       {

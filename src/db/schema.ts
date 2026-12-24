@@ -3,6 +3,7 @@ import {
   bigint,
   boolean,
   check,
+  customType,
   date,
   index,
   integer,
@@ -361,6 +362,8 @@ export const procurementProjects = pgTable(
       .references(() => leads.id, { onDelete: "cascade" }),
     studioId: studioRef(),
     budgetFils: fils("budget_fils").notNull().default(0),
+    /** Labour, subcontractors, permits and site costs, for the margin forecast. */
+    otherCostsFils: fils("other_costs_fils").notNull().default(0),
     siteAddress: text("site_address"),
     siteContact: text("site_contact"),
     siteContactPhone: text("site_contact_phone"),
@@ -509,6 +512,7 @@ export const purchaseOrders = pgTable(
     /** The supplier's latest promise. */
     promisedOn: day("promised_on"),
     approvalReasons: text("approval_reasons").array().notNull().default([]),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
     submittedById: uuid("submitted_by_id").references(() => users.id, { onDelete: "set null" }),
     approvedById: uuid("approved_by_id").references(() => users.id, { onDelete: "set null" }),
     approvedAt: timestamp("approved_at", { withTimezone: true }),
@@ -649,6 +653,35 @@ export const procurementEvents = pgTable(
   ],
 );
 
+export const fileKindEnum = pgEnum("file_kind", ["delivery_note", "photo", "supplier_quote", "invoice", "other"]);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * Delivery notes, photos and invoices. Kept in the database (5 MB each) so there
+ * is nothing else to host or back up. Move `data` to a bucket if it grows large,
+ * and never select it when listing.
+ */
+export const poFiles = pgTable(
+  "po_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    poId: uuid("po_id")
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    kind: fileKindEnum("kind").notNull(),
+    name: text("name").notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    uploadedById: uuid("uploaded_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("po_files_po").on(t.poId)],
+);
+
+export type FileKind = (typeof fileKindEnum.enumValues)[number];
 export type Supplier = typeof suppliers.$inferSelect;
 export type ProcurementProject = typeof procurementProjects.$inferSelect;
 export type ProcurementItem = typeof procurementItems.$inferSelect;
@@ -656,4 +689,5 @@ export type PurchaseOrder = typeof purchaseOrders.$inferSelect;
 export type SupplierInvoice = typeof supplierInvoices.$inferSelect;
 export type Trade = (typeof tradeEnum.enumValues)[number];
 export type PoStatus = (typeof poStatusEnum.enumValues)[number];
+export type InvoiceStatus = (typeof invoiceStatusEnum.enumValues)[number];
 export type PoProgress = (typeof poProgressEnum.enumValues)[number];

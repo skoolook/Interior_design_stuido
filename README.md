@@ -25,12 +25,20 @@ Buying starts when a lead is marked as won. The chain is:
 
 Suppliers are scored on on-time deliveries, goods accepted and quote requests answered. The price book lists what was really paid per item.
 
+Delivery notes, photos, quotes and invoices can be attached to an order (PDF, JPG, PNG or WebP, 5 MB each, 40 per order). Site staff only see delivery notes and photos. Files are stored in PostgreSQL, so they are part of the database backup.
+
+### Profit and hold-ups
+
+Owners and sales managers get a **Profit** tab: forecast margin per job against the studio's minimum, order lines priced above what was paid in the last year, and items that several jobs could buy together. The forecast needs each job's labour and other costs, entered under "Site and budget details". The overview lists work that has waited too long and who has to act. The rules and time limits are in `src/lib/profit.ts`.
+
 ### Controls
 
 | Rule | Where it is set |
 | --- | --- |
 | Orders above a set value need approval (default AED 10,000) | Studio settings |
 | So do orders that take a job over budget, or go to a supplier with an expired trade licence | Job and supplier pages |
+| Small automatic orders to one supplier on one job within 7 days are added together, so splitting a purchase doesn't avoid approval | Always on |
+| A won job can't be reopened or marked lost while it has open orders | Always on |
 | Nobody approves an order they submitted or an invoice they entered, unless they are the only approver | Always on |
 | Awarding with too few quotes (default 3), above the lowest rate, or on an expired quote needs a reason | Studio settings |
 | An item can't be ordered twice or over-received, and an invoice number can't be entered twice for a supplier | Always on |
@@ -47,7 +55,7 @@ Salespeople and partners don't have access.
 
 ### Not covered yet
 
-Everything is in AED (enter foreign quotes converted, with freight and customs in the delivery field). The app doesn't send email or WhatsApp by itself, store file attachments, or track warehouse stock.
+Everything is in AED (enter foreign quotes converted, with freight and customs in the delivery field). The app doesn't send email or WhatsApp by itself or track warehouse stock.
 
 ### Code
 

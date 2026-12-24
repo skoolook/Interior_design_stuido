@@ -34,6 +34,11 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
         >
           <Input name="budgetFils" inputMode="decimal" readOnly={!!setup && !approve} defaultValue={setup ? setup.budgetFils / 100 : suggested || ""} />
         </Field>
+        {approve && (
+          <Field label="Other costs (AED, before VAT)" hint="Labour, subcontractors, permits and site costs. Used only for the margin forecast.">
+            <Input name="otherCostsFils" inputMode="decimal" defaultValue={setup?.otherCostsFils ? setup.otherCostsFils / 100 : ""} />
+          </Field>
+        )}
         <Field label="Handover date"><Input name="handoverDate" type="date" defaultValue={setup?.handoverDate ?? ""} /></Field>
         <Field label="Site contact"><Input name="siteContact" defaultValue={setup?.siteContact ?? ""} /></Field>
         <Field label="Site contact phone"><Input name="siteContactPhone" type="tel" defaultValue={setup?.siteContactPhone ?? ""} /></Field>

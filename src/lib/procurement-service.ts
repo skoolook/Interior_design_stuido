@@ -1,11 +1,12 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, asc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   docCounters,
   leads,
   memberships,
+  poFiles,
   poLines,
   procurementEvents,
   procurementItems,
@@ -20,6 +21,7 @@ import {
   studioSettings,
   supplierInvoices,
   suppliers,
+  type FileKind,
   type PoProgress,
   type PurchaseOrder,
   type Role,
@@ -29,6 +31,7 @@ import {
   COMMITTED,
   DEFAULT_VAT_PCT,
   LIVE,
+  SPLIT_WINDOW_DAYS,
   PROGRESS_LABEL,
   addDays,
   approvalReasons,
@@ -45,6 +48,7 @@ import {
   type AwardQuote,
   type ImportedItem,
 } from "./procurement";
+import { FILE_KIND_LABEL, MAX_FILE_BYTES, SITE_FILE_KINDS, sniffType } from "./files";
 import { can, type Permission } from "./roles";
 
 /**
@@ -136,7 +140,7 @@ export async function acceptedByLine(tx: Tx | typeof db, poIds: string[]) {
  * arrived, which frees the balance to be bought elsewhere.
  */
 export async function itemProgress(tx: Tx | typeof db, itemIds: string[]) {
-  const out = new Map(itemIds.map((id) => [id, { ordered: 0, placed: 0, delivered: 0 }]));
+  const out = new Map(itemIds.map((id) => [id, { ordered: 0, committed: 0, placed: 0, delivered: 0 }]));
   if (itemIds.length === 0) return out;
   const lines = await tx
     .select({
@@ -155,6 +159,7 @@ export async function itemProgress(tx: Tx | typeof db, itemIds: string[]) {
     const got = accepted.get(l.id) ?? 0;
     const counted = l.status === "closed" ? got : l.quantity;
     p.ordered = roundQty(p.ordered + counted);
+    if (COMMITTED.includes(l.status)) p.committed = roundQty(p.committed + counted);
     if (l.status === "closed" || LIVE.includes(l.status)) p.placed = roundQty(p.placed + counted);
     p.delivered = roundQty(p.delivered + got);
   }
@@ -251,6 +256,8 @@ export async function saveProject(actor: Actor, leadId: string, input: ProjectIn
       return;
     }
     // The budget is what triggers approval, so only an approver may move it.
+    if (input.otherCostsFils != null && existing.otherCostsFils !== input.otherCostsFils && !can(actor.role, "approve_spend"))
+      fail("Only an owner or sales manager can change the other costs");
     if (existing.budgetFils !== input.budgetFils && !can(actor.role, "approve_spend"))
       fail("Only an owner or sales manager can change the procurement budget");
     await tx.update(procurementProjects).set(input).where(eq(procurementProjects.leadId, leadId));
@@ -718,7 +725,21 @@ export async function submitPo(actor: Actor, poId: string) {
     if (unpriced) fail(`Enter a rate for ${unpriced.name}`);
     if (!po.expectedOn) fail("Set the delivery date you need");
     const [settings] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
+    const recent = await tx
+      .select({ netFils: purchaseOrders.netFils })
+      .from(purchaseOrders)
+      .where(
+        and(
+          eq(purchaseOrders.leadId, po.leadId),
+          eq(purchaseOrders.supplierId, po.supplierId),
+          ne(purchaseOrders.id, poId),
+          inArray(purchaseOrders.status, COMMITTED),
+          isNull(purchaseOrders.approvedById),
+          gt(purchaseOrders.approvedAt, new Date(Date.now() - SPLIT_WINDOW_DAYS * 86_400_000)),
+        ),
+      );
     const reasons = approvalReasons({
+      recentAutoFils: recent.reduce((s, r) => s + r.netFils, 0),
       netFils: po.netFils,
       limitFils: (settings?.poApprovalLimitAed ?? 10_000) * 100,
       budgetFils: project.budgetFils,
@@ -733,6 +754,7 @@ export async function submitPo(actor: Actor, poId: string) {
         status: auto ? "approved" : "pending_approval",
         approvalReasons: reasons,
         submittedById: actor.userId,
+        submittedAt: new Date(),
         approvedAt: auto ? new Date() : null,
         approvedById: null,
       })
@@ -772,7 +794,7 @@ export async function decidePo(actor: Actor, poId: string, approve: boolean, not
       .set(
         approve
           ? { status: "approved", approvedById: actor.userId, approvedAt: new Date() }
-          : { status: "draft", approvalReasons: [], submittedById: null },
+          : { status: "draft", approvalReasons: [], submittedById: null, submittedAt: null },
       )
       .where(eq(purchaseOrders.id, poId));
     await record(
@@ -1071,4 +1093,67 @@ export async function payInvoice(actor: Actor, invoiceId: string, input: { paidO
     );
     return po.id;
   });
+}
+
+// ---------------------------------------------------------------------------
+// Files on an order
+// ---------------------------------------------------------------------------
+
+export const MAX_FILES_PER_ORDER = 40;
+
+export async function addFile(actor: Actor, poId: string, input: { kind: FileKind; name: string; data: Buffer }) {
+  // Site staff add delivery notes and photos; anything with prices on it is for buyers.
+  need(actor, SITE_FILE_KINDS.includes(input.kind) && !can(actor.role, "manage_procurement") ? "receive_goods" : "manage_procurement");
+  if (input.data.length === 0) fail("Choose a file");
+  if (input.data.length > MAX_FILE_BYTES) fail("Files can be up to 5 MB");
+  // Trust the content, not the name or the browser: this decides how it is served later.
+  const contentType = sniffType(input.data);
+  if (!contentType) fail("Upload a PDF, JPG, PNG or WebP file");
+  await db.transaction(async (tx) => {
+    const { po } = await lockPo(tx, actor.studioId, poId);
+    const [{ n }] = await tx.select({ n: count() }).from(poFiles).where(eq(poFiles.poId, poId));
+    if (n >= MAX_FILES_PER_ORDER) fail(`An order can hold ${MAX_FILES_PER_ORDER} files. Remove one first.`);
+    await tx.insert(poFiles).values({
+      studioId: actor.studioId,
+      poId,
+      kind: input.kind,
+      name: input.name,
+      contentType,
+      size: input.data.length,
+      data: input.data,
+      uploadedById: actor.userId,
+    });
+    await record(tx, actor, { leadId: po.leadId, poId }, `Added ${FILE_KIND_LABEL[input.kind].toLowerCase()} "${input.name}" to ${po.number}`);
+  });
+}
+
+export async function deleteFile(actor: Actor, fileId: string) {
+  await db.transaction(async (tx) => {
+    const where = and(eq(poFiles.id, fileId), eq(poFiles.studioId, actor.studioId));
+    const [ref] = await tx
+      .select({ poId: poFiles.poId, name: poFiles.name, uploadedById: poFiles.uploadedById })
+      .from(poFiles)
+      .where(where);
+    if (!ref) fail("File not found");
+    // These are evidence for payment, so only the uploader or an approver may remove one.
+    if (ref.uploadedById !== actor.userId) need(actor, "approve_spend");
+    const { po } = await lockPo(tx, actor.studioId, ref.poId);
+    await tx.delete(poFiles).where(where);
+    await record(tx, actor, { leadId: po.leadId, poId: po.id }, `Removed file "${ref.name}" from ${po.number}`);
+  });
+}
+
+/** True while a job has orders that are waiting for approval or not finished. */
+export async function hasOpenOrders(leadId: string) {
+  const [open] = await db
+    .select({ id: purchaseOrders.id })
+    .from(purchaseOrders)
+    .where(
+      and(
+        eq(purchaseOrders.leadId, leadId),
+        inArray(purchaseOrders.status, ["pending_approval", "approved", "sent", "acknowledged"]),
+      ),
+    )
+    .limit(1);
+  return !!open;
 }

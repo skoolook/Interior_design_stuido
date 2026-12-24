@@ -14,6 +14,7 @@ export default async function ProcurementLayout({ children }: LayoutProps<"/proc
       { href: "/procurement/invoices", label: "Invoices" },
       { href: "/procurement/prices", label: "Price book" },
     );
+  if (can(role, "approve_spend")) tabs.push({ href: "/procurement/profit", label: "Profit" });
   return (
     <>
       <Tabs tabs={tabs} />

@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { dayText, daysBetween, moneyShort, qtyText, today } from "@/lib/procurement";
+import { addDays, dayText, daysBetween, moneyShort, qtyText, today } from "@/lib/procurement";
+import { holdUps } from "@/lib/profit";
 import { getOverview, procurementContext } from "@/lib/procurement-data";
 import { PageHeader } from "@/components/ui";
 import { Tag } from "../leads/badges";
@@ -20,6 +21,24 @@ export default async function ProcurementPage() {
   const urgent = items
     .filter((i) => i.urgency !== "ok")
     .sort((a, b) => a.orderByDay!.localeCompare(b.orderByDay!));
+  const stuck = costs
+    ? holdUps({
+        orders,
+        invoices,
+        rfqs: openRfqs.map((r) => ({
+          ...r,
+          // Ready once everyone has answered, or the day after the deadline if any quote came in.
+          ready:
+            r.quoted === 0
+              ? null
+              : r.answered === r.invited && r.lastAnswer
+                ? new Date(r.lastAnswer)
+                : r.dueOn < now
+                  ? new Date(`${addDays(r.dueOn, 1)}T00:00:00+04:00`)
+                  : null,
+        })),
+      })
+    : [];
   const toPay = invoices.filter((i) => i.status === "approved");
   const pending = invoices.filter((i) => i.status === "pending");
   const jobOf = (leadId: string) => projects.find((p) => p.leadId === leadId)?.title ?? "";
@@ -43,6 +62,22 @@ export default async function ProcurementPage() {
         )}
       </div>
 
+      {stuck.length > 0 && (
+        <Section title="Stuck: act on these first" aside={<span className="text-sm text-stone-500">{stuck.length} waiting too long</span>}>
+          <Table label="Work that is stuck" head={["What", "Who acts", { label: "Waiting", right: true }, { label: "Before VAT", right: true }]}>
+            {stuck.slice(0, 10).map((h) => (
+              <tr key={h.key}>
+                <td className={td}><Link className={linkClass} href={h.href}>{h.what}</Link></td>
+                <td className={td}>{h.who}</td>
+                <td className={num}>{h.days} {h.days === 1 ? "day" : "days"}</td>
+                <td className={num}>{h.valueFils ? moneyShort(h.valueFils) : "—"}</td>
+              </tr>
+            ))}
+          </Table>
+          {stuck.length > 10 && <p className="px-5 py-3 text-sm text-stone-500">And {stuck.length - 10} more.</p>}
+        </Section>
+      )}
+
       {costs && waiting.length > 0 && (
         <Section title={approve ? "Waiting for your approval" : "Waiting for approval"}>
           <Table label="Orders waiting for approval" head={["Order", "Supplier", "Job", { label: "Before VAT", right: true }]}>
@@ -60,7 +95,8 @@ export default async function ProcurementPage() {
 
       {manage && unfinished.length > 0 && (
         <Section title="Finish these orders" aside={<span className="text-sm text-stone-500">Drafts, and approved orders not sent yet</span>}>
-          <OrdersTable orders={unfinished} costs={costs} />
+          <OrdersTable orders={unfinished.slice(0, 15)} costs={costs} />
+          {unfinished.length > 15 && <p className="px-5 py-3 text-sm"><Link className={linkClass} href="/procurement/orders">See all {unfinished.length}</Link></p>}
         </Section>
       )}
 

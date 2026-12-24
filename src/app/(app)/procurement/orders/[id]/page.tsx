@@ -5,6 +5,7 @@ import {
   addInvoice,
   decideInvoice,
   decidePo,
+  deleteFile,
   endPo,
   markPoSent,
   payInvoice,
@@ -13,13 +14,16 @@ import {
 } from "@/app/actions/procurement";
 import { timeAgo } from "@/lib/leads";
 import { LIVE, PROGRESS_LABEL, PROGRESS_STEPS, billableNet, dayText, lineTotal, money, qtyText, today } from "@/lib/procurement";
-import { getOrder, procurementContext } from "@/lib/procurement-data";
+import { FILE_KIND_LABEL, SITE_FILE_KINDS, fileSize } from "@/lib/files";
+import { getOrder, getPriceAlerts, listFiles, procurementContext } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
 import { ShareLink } from "@/components/share-link";
 import { Alert, Card, Field, Input, PageHeader, Select, Textarea, cx } from "@/components/ui";
+import { fileKindEnum } from "@/db/schema";
 import { Tag } from "../../../leads/badges";
 import { Empty, EventLog, PoTag, Section, Table, buttonLink, num, td } from "../../parts";
 import { DraftForm } from "./draft-form";
+import { FileForm } from "./file-form";
 
 export const metadata: Metadata = { title: "Purchase order" };
 
@@ -28,6 +32,10 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
   const data = await getOrder(studioId, (await params).id);
   if (!data) notFound();
   const { po, supplier, job, lines, receipts, invoices, events, rfqNumber } = data;
+  const seeKinds = costs ? fileKindEnum.enumValues : SITE_FILE_KINDS;
+  const addKinds = manage ? fileKindEnum.enumValues : receive ? SITE_FILE_KINDS : [];
+  const files = await listFiles(po.id, seeKinds);
+  const alerts = costs && (po.status === "draft" || po.status === "pending_approval") ? await getPriceAlerts(studioId, po.id) : [];
   const now = today();
   const live = LIVE.includes(po.status);
   const complete = lines.every((l) => l.due <= 0);
@@ -57,6 +65,18 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
       <div className="mb-6 space-y-3 empty:hidden">
         {late && <Alert kind="error">Delivery was due on {dayText(due)} and is late.</Alert>}
         {!late && slipped && <Alert kind="error">The supplier promises {dayText(po.promisedOn)}, later than the {dayText(po.expectedOn)} you ordered for.</Alert>}
+        {alerts.length > 0 && (
+          <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
+            <p className="font-medium">You have paid less for {alerts.length === 1 ? "this item" : "these items"} in the last year:</p>
+            <ul className="mt-1 list-disc pl-5">
+              {alerts.map((a, n) => (
+                <li key={n}>
+                  {a.name}: {money(a.best.rateFils)} from {a.best.supplier}, against {money(a.rateFils)} here. Difference {money(a.savingFils)}.
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
         {po.closeReason && <Alert kind="ok">{po.status === "cancelled" ? "Cancelled" : "Closed"}: {po.closeReason}</Alert>}
       </div>
 
@@ -204,6 +224,26 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
           </ul>
         </Section>
       )}
+
+      <Section title="Files" aside={<span className="text-sm text-stone-500">Delivery notes, photos{costs && ", invoices"}</span>}>
+        {files.length === 0 && <Empty>No files yet.</Empty>}
+        <ul className="divide-y divide-stone-100">
+          {files.map((f) => (
+            <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+              <div className="min-w-0">
+                <a href={`/procurement/files/${f.id}`} target="_blank" rel="noreferrer" className="break-all font-medium text-teal-700 hover:underline">{f.name}</a>
+                <p className="text-xs text-stone-500">
+                  {FILE_KIND_LABEL[f.kind]} · {fileSize(f.size)} · {f.uploadedBy ?? "Former member"}, {timeAgo(f.createdAt)}
+                </p>
+              </div>
+              {(approve || f.uploadedById === ctx.user.id) && (
+                <ActionForm action={deleteFile} hidden={{ id: f.id }} buttons={[{ label: "Remove", variant: "ghost", confirm: `Remove ${f.name}?` }]} />
+              )}
+            </li>
+          ))}
+        </ul>
+        {addKinds.length > 0 && <div className="border-t border-stone-200 p-5"><FileForm poId={po.id} kinds={addKinds} /></div>}
+      </Section>
 
       {costs && (live || po.status === "closed") && (
         <Section

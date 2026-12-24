@@ -11,6 +11,7 @@ import {
   clients,
   leads,
   memberships,
+  poFiles,
   poLines,
   procurementEvents,
   procurementItems,
@@ -245,7 +246,7 @@ describe("buying chain", () => {
     const [line] = await linesOf(po.id);
     await svc.closePo(pm, po.id, "Supplier out of stock");
     const p = (await svc.itemProgress(db, [line.itemId])).get(line.itemId);
-    assert.deepEqual(p, { ordered: 8, placed: 8, delivered: 8 });
+    assert.deepEqual(p, { ordered: 8, committed: 8, placed: 8, delivered: 8 });
     const again = await svc.createDirectPo(pm, A.lead.id, s1, [line.itemId]);
     assert.equal((await linesOf(again))[0].quantity, 12);
     // Tile order 8,800 + what was billed on the closed one, 9,100 (more than the 5,200 that arrived).
@@ -307,6 +308,40 @@ describe("controls", () => {
     await assert.rejects(svc.createDirectPo(pm, A.lead.id, id, [it1.id]), says(/blocked/));
     await assert.rejects(svc.saveSupplier(pm, id, supplier("Bad Co", { status: "active" })), says(/role/));
     await svc.saveSupplier(A.actors.owner, id, supplier("Bad Co", { status: "active" }));
+  });
+});
+
+describe("gaps people might use", () => {
+  it("adds up split orders to one supplier", async () => {
+    const pm = A.actors.project_manager;
+    const s = await svc.saveSupplier(pm, null, supplier("Split Co"));
+    const submit = async (name: string) => {
+      await svc.addItems(pm, A.lead.id, [item(name, 1, 6_000)]);
+      const row = (await itemsOf(A.lead.id)).find((i) => i.name === name)!;
+      const poId = await svc.createDirectPo(pm, A.lead.id, s, [row.id]);
+      return { poId, auto: await svc.submitPo(pm, poId) };
+    };
+    assert.equal((await submit("Split 1")).auto, true);
+    const second = await submit("Split 2");
+    assert.equal(second.auto, false);
+    assert.match((await poOf(second.poId)).approvalReasons.join(), /other orders to this supplier/);
+    assert.equal(await svc.hasOpenOrders(A.lead.id), true);
+  });
+
+  it("checks files by content, role and studio", async () => {
+    const [po] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.leadId, A.lead.id));
+    const pdf = Buffer.from("%PDF-1.7 test");
+    const site = A.actors.surveyor;
+    await svc.addFile(site, po.id, { kind: "photo", name: "note.pdf", data: pdf });
+    await assert.rejects(svc.addFile(site, po.id, { kind: "invoice", name: "a.pdf", data: pdf }), says(/role/));
+    await assert.rejects(svc.addFile(A.actors.designer, po.id, { kind: "photo", name: "a.pdf", data: pdf }), says(/role/));
+    await assert.rejects(svc.addFile(site, po.id, { kind: "photo", name: "a.jpg", data: Buffer.from("<html>") }), says(/PDF, JPG/));
+    await assert.rejects(svc.addFile(B.actors.owner, po.id, { kind: "photo", name: "a.pdf", data: pdf }), says(/not found/));
+    const [file] = await db.select().from(poFiles).where(eq(poFiles.poId, po.id));
+    assert.ok(file.data.equals(pdf), "bytes survive the round trip");
+    await assert.rejects(svc.deleteFile(B.actors.owner, file.id), says(/not found/));
+    await assert.rejects(svc.deleteFile(A.actors.project_manager, file.id), says(/role/));
+    await svc.deleteFile(site, file.id);
   });
 });
 

@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
-import { poProgressEnum, supplierStatusEnum, tradeEnum } from "@/db/schema";
+import { fileKindEnum, poProgressEnum, supplierStatusEnum, tradeEnum } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
+import { MAX_FILE_BYTES, cleanFileName } from "@/lib/files";
 import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQuote } from "@/lib/form-values";
 import { parseSchedule, type ImportedItem } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
@@ -74,6 +75,8 @@ export async function saveSupplier(_: FormState, fd: FormData): Promise<FormStat
 
 const projectSchema = z.object({
   budgetFils: formAmount("Budget").transform((v) => v ?? 0),
+  // Left out of the form for people who can't see margins, so their save doesn't clear it.
+  otherCostsFils: formAmount("Other costs").transform((v) => v ?? 0).optional(),
   siteAddress: formText,
   siteContact: formText,
   siteContactPhone: formText,
@@ -260,6 +263,25 @@ export async function recordReceipt(_: FormState, fd: FormData): Promise<FormSta
       lines,
     });
   });
+}
+
+// Files ---------------------------------------------------------------------
+
+export async function addFile(_: FormState, fd: FormData): Promise<FormState> {
+  return save("File added", async (actor) => {
+    const file = fd.get("file");
+    if (!(file instanceof File) || file.size === 0) throw new svc.ProcurementError("Choose a file");
+    if (file.size > MAX_FILE_BYTES) throw new svc.ProcurementError("Files can be up to 5 MB");
+    await svc.addFile(actor, id.parse(fd.get("id")), {
+      kind: z.enum(fileKindEnum.enumValues).parse(fd.get("kind")),
+      name: cleanFileName(file.name),
+      data: Buffer.from(await file.arrayBuffer()),
+    });
+  });
+}
+
+export async function deleteFile(_: FormState, fd: FormData): Promise<FormState> {
+  return save("File removed", (actor) => svc.deleteFile(actor, id.parse(fd.get("id"))));
 }
 
 // Invoices ------------------------------------------------------------------

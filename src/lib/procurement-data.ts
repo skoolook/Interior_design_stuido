@@ -4,6 +4,7 @@ import { db } from "@/db";
 import {
   clients,
   leads,
+  poFiles,
   poLines,
   procurementEvents,
   procurementItems,
@@ -17,6 +18,8 @@ import {
   rfqs,
   supplierInvoices,
   suppliers,
+  users,
+  type FileKind,
   type ProcurementItem,
 } from "@/db/schema";
 import { requirePermission, type StudioContext } from "./auth";
@@ -34,6 +37,7 @@ import {
   today,
 } from "./procurement";
 import { acceptedByLine, acceptedValue, committedNet, itemProgress, type Actor } from "./procurement-service";
+import { itemKey, priceAlerts } from "./profit";
 import { can, type Permission } from "./roles";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -70,6 +74,9 @@ const orderColumns = {
   supplierId: purchaseOrders.supplierId,
   supplier: suppliers.name,
   netFils: purchaseOrders.netFils,
+  submittedAt: purchaseOrders.submittedAt,
+  approvedAt: purchaseOrders.approvedAt,
+  sentAt: purchaseOrders.sentAt,
   expectedOn: purchaseOrders.expectedOn,
   promisedOn: purchaseOrders.promisedOn,
   createdAt: purchaseOrders.createdAt,
@@ -167,6 +174,36 @@ export async function getOrder(studioId: string, id: string) {
 }
 
 // ---------------------------------------------------------------------------
+// Files. The bytes are only read by getFile.
+// ---------------------------------------------------------------------------
+
+export async function listFiles(poId: string, kinds: FileKind[]) {
+  return db
+    .select({
+      id: poFiles.id,
+      kind: poFiles.kind,
+      name: poFiles.name,
+      size: poFiles.size,
+      createdAt: poFiles.createdAt,
+      uploadedById: poFiles.uploadedById,
+      uploadedBy: users.name,
+    })
+    .from(poFiles)
+    .leftJoin(users, eq(users.id, poFiles.uploadedById))
+    .where(and(eq(poFiles.poId, poId), inArray(poFiles.kind, kinds)))
+    .orderBy(desc(poFiles.createdAt));
+}
+
+export async function getFile(studioId: string, id: string, kinds: FileKind[]) {
+  if (!isId(id)) return null;
+  const [file] = await db
+    .select()
+    .from(poFiles)
+    .where(and(eq(poFiles.id, id), eq(poFiles.studioId, studioId), inArray(poFiles.kind, kinds)));
+  return file ?? null;
+}
+
+// ---------------------------------------------------------------------------
 // Schedule
 // ---------------------------------------------------------------------------
 
@@ -185,7 +222,7 @@ async function withProgress(items: ProcurementItem[]) {
   const inOpenRfq = new Set(quoting.map((q) => q.itemId));
   const now = today();
   return items.map((i) => {
-    const { ordered, placed, delivered } = progress.get(i.id)!;
+    const { ordered, committed, placed, delivered } = progress.get(i.id)!;
     const needed = orderQuantity(i);
     const toOrder = Math.max(0, roundQty(needed - ordered));
     // Still urgent while an order sits in draft or waits for approval.
@@ -195,6 +232,7 @@ async function withProgress(items: ProcurementItem[]) {
       ...i,
       needed,
       ordered,
+      committed,
       placed,
       delivered,
       toOrder,
@@ -292,6 +330,8 @@ export async function listProjects(studioId: string) {
       title: leads.title,
       client: clients.name,
       closedAt: leads.closedAt,
+      wonValueAed: leads.wonValueAed,
+      otherCostsFils: procurementProjects.otherCostsFils,
       budgetFils: procurementProjects.budgetFils,
       handoverDate: procurementProjects.handoverDate,
       started: sql<boolean>`${procurementProjects.leadId} is not null`,
@@ -334,6 +374,7 @@ export async function listRfqs(studioId: string, filter: { leadId?: string; open
       job: leads.title,
       invited: sql<number>`count(${rfqQuotes.id})::int`,
       quoted: sql<number>`(count(*) filter (where ${rfqQuotes.status} = 'quoted'))::int`,
+      lastAnswer: sql<string | null>`max(${rfqQuotes.submittedAt})`,
       answered: sql<number>`(count(*) filter (where ${rfqQuotes.status} <> 'invited'))::int`,
     })
     .from(rfqs)
@@ -477,6 +518,7 @@ export async function listInvoices(studioId: string) {
       id: supplierInvoices.id,
       invoiceNo: supplierInvoices.invoiceNo,
       status: supplierInvoices.status,
+      createdAt: supplierInvoices.createdAt,
       invoicedOn: supplierInvoices.invoicedOn,
       dueOn: supplierInvoices.dueOn,
       netFils: supplierInvoices.netFils,
@@ -524,4 +566,58 @@ export async function priceBook(studioId: string) {
       return { ...e, last: e.buys[0], previous: e.buys[1] ?? null, best };
     })
     .sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Order lines not approved yet that cost more than the studio has paid before. */
+export async function getPriceAlerts(studioId: string, poId?: string) {
+  const line = {
+    poId: purchaseOrders.id,
+    number: purchaseOrders.number,
+    name: poLines.name,
+    unit: poLines.unit,
+    quantity: poLines.quantity,
+    rateFils: poLines.rateFils,
+    supplier: suppliers.name,
+  };
+  const read = (committed: boolean) =>
+    db
+      .select(line)
+      .from(poLines)
+      .innerJoin(purchaseOrders, eq(purchaseOrders.id, poLines.poId))
+      .innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId))
+      .where(
+        and(
+          eq(purchaseOrders.studioId, studioId),
+          committed
+            ? // Rates older than a year say little about today's market.
+              and(inArray(purchaseOrders.status, COMMITTED), sql`${purchaseOrders.approvedAt} > now() - interval '1 year'`)
+            : inArray(purchaseOrders.status, ["draft", "pending_approval"]),
+          !committed && poId ? eq(purchaseOrders.id, poId) : undefined,
+        ),
+      );
+  const open = await read(false);
+  if (open.length === 0) return [];
+  const history = (await read(true)).map((h) => ({ ...h, key: itemKey(h.name, h.unit) }));
+  return priceAlerts(open, history);
+}
+
+/** Per job: how much lower (or higher) ordered rates are than the budget rates. */
+export async function buyingSavings(studioId: string) {
+  const rows = await db
+    .select({
+      leadId: purchaseOrders.leadId,
+      saved: sql<string>`sum(round(${poLines.quantity} * (${procurementItems.budgetRateFils} - ${poLines.rateFils})))`,
+    })
+    .from(poLines)
+    .innerJoin(purchaseOrders, eq(purchaseOrders.id, poLines.poId))
+    .innerJoin(procurementItems, eq(procurementItems.id, poLines.itemId))
+    .where(
+      and(
+        eq(purchaseOrders.studioId, studioId),
+        inArray(purchaseOrders.status, ["approved", "sent", "acknowledged"]),
+        sql`${procurementItems.budgetRateFils} is not null`,
+      ),
+    )
+    .groupBy(purchaseOrders.leadId);
+  return new Map(rows.map((r) => [r.leadId, Number(r.saved)]));
 }

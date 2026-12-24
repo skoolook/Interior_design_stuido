@@ -20,6 +20,7 @@ import {
   toCsv,
   type AwardQuote,
 } from "@/lib/procurement";
+import { cleanFileName, sniffType } from "@/lib/files";
 
 describe("money", () => {
   it("rounds each line to whole fils", () => {
@@ -74,6 +75,7 @@ describe("approval", () => {
     committedFils: 0,
     licenceExpiry: null,
     todayDay: "2027-01-10",
+    recentAutoFils: 0,
   };
   it("passes orders inside every limit, including exactly at one", () => {
     assert.deepEqual(approvalReasons(base), []);
@@ -82,6 +84,10 @@ describe("approval", () => {
   it("flags the limit, the budget and an expired licence", () => {
     const r = approvalReasons({ ...base, netFils: 1_000_001, committedFils: 4_500_000, licenceExpiry: "2027-01-09" });
     assert.equal(r.length, 3);
+  });
+  it("adds up small orders to the same supplier", () => {
+    assert.deepEqual(approvalReasons({ ...base, recentAutoFils: 100_000 }), []);
+    assert.match(approvalReasons({ ...base, recentAutoFils: 100_001 })[0], /With other orders/);
   });
   it("ignores the budget when none is set", () => {
     assert.deepEqual(approvalReasons({ ...base, budgetFils: 0 }), []);
@@ -170,4 +176,19 @@ it("defuses spreadsheet formulas on export", () => {
   assert.equal(csvCell('a"b,c'), '"a""b,c"');
   assert.equal(csvCell(-5), "-5");
   assert.ok(toCsv([["أ"]]).startsWith("\uFEFF"));
+});
+
+describe("files", () => {
+  it("recognises types by content", () => {
+    assert.equal(sniffType(Buffer.from("%PDF-1.7")), "application/pdf");
+    assert.equal(sniffType(Buffer.from([0xff, 0xd8, 0xff, 0xe0])), "image/jpeg");
+    assert.equal(sniffType(Buffer.from("RIFF0000WEBPVP8 ")), "image/webp");
+    assert.equal(sniffType(Buffer.from("<html><script>")), null);
+    assert.equal(sniffType(Buffer.from("<svg xmlns=")), null);
+  });
+  it("cleans names", () => {
+    assert.equal(cleanFileName("C:\\docs\\a\r\nb.pdf"), "ab.pdf");
+    assert.equal(cleanFileName("  "), "file");
+    assert.equal(cleanFileName(`${"x".repeat(300)}.pdf`).length, 150);
+  });
 });
