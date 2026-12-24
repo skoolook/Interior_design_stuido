@@ -30,6 +30,8 @@ This covers the buying side. Client invoices, bank reconciliation and payroll ar
 
 ## Look and feel
 
+The dashboard opens on **Today**: one list of what needs this person next, with a ring that fills as work is logged (`src/lib/today.ts`). Each job has its own material finish, picked from its id and drawn in CSS (`src/components/material.tsx`). The home page has a modular room whose finish visitors can change (`src/components/room.tsx`).
+
 Ink, white and cool greys, defined in `src/app/globals.css`. Red and amber are only for things that need attention. Shared pieces are in `src/components/ui.tsx`. Motion is switched off for people who ask their device for less of it.
 
 ## Procurement

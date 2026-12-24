@@ -3,6 +3,7 @@ import Link from "next/link";
 import { addDays, dayText, daysBetween, moneyShort, qtyText, today } from "@/lib/procurement";
 import { holdUps } from "@/lib/profit";
 import { getOverview, procurementContext } from "@/lib/procurement-data";
+import { Material } from "@/components/material";
 import { PageHeader } from "@/components/ui";
 import { Tag } from "../leads/badges";
 import { DeliveryText, Empty, OrdersTable, Section, Stat, Table, linkClass, num, td } from "./parts";
@@ -159,32 +160,34 @@ export default async function ProcurementPage() {
         {projects.length === 0 ? (
           <Empty>Jobs show up here once a lead is marked as won.</Empty>
         ) : (
-          <Table
-            label="Jobs"
-            head={["Job", "Client", "Handover", ...(costs ? [{ label: "Budget", right: true as const }, { label: "Ordered", right: true as const }] : [])]}
-          >
+          <ul className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
             {projects.map((p) => {
               const spent = committed.get(p.leadId) ?? 0;
+              const over = !!p.budgetFils && spent > p.budgetFils;
               return (
-                <tr key={p.leadId}>
-                  <td className={td}>
-                    <Link className={linkClass} href={`/procurement/projects/${p.leadId}`}>{p.title}</Link>{" "}
-                    {!p.started && <Tag>Not started</Tag>}
-                  </td>
-                  <td className={td}>{p.client}</td>
-                  <td className={`${td} whitespace-nowrap`}>{dayText(p.handoverDate)}</td>
-                  {costs && (
-                    <>
-                      <td className={num}>{p.budgetFils ? moneyShort(p.budgetFils) : "—"}</td>
-                      <td className={num}>
-                        {moneyShort(spent)} {!!p.budgetFils && spent > p.budgetFils && <Tag tone="red">Over</Tag>}
-                      </td>
-                    </>
-                  )}
-                </tr>
+                <li key={p.leadId}>
+                  <Link href={`/procurement/projects/${p.leadId}`} className="lift block h-full overflow-hidden rounded-2xl border border-black/5 bg-white text-sm shadow-card">
+                    <Material id={p.leadId} className="h-20" />
+                    <span className="block p-4">
+                      <span className="flex items-start justify-between gap-2">
+                        <span className="font-medium">{p.title}</span>
+                        {!p.started ? <Tag>Not started</Tag> : over && <Tag tone="red">Over</Tag>}
+                      </span>
+                      <span className="mt-1 block text-neutral-600">{p.client}{p.handoverDate && `, handover ${dayText(p.handoverDate)}`}</span>
+                      {costs && !!p.budgetFils && (
+                        <>
+                          <span className="mt-4 block h-1.5 overflow-hidden rounded-full bg-neutral-200">
+                            <span className={`grow-x block h-full rounded-full ${over ? "bg-red-700" : "bg-neutral-900"}`} style={{ width: `${Math.min(100, (spent / p.budgetFils) * 100)}%` }} />
+                          </span>
+                          <span className="mt-2 block tabular-nums text-neutral-600">{moneyShort(spent)} ordered of {moneyShort(p.budgetFils)}</span>
+                        </>
+                      )}
+                    </span>
+                  </Link>
+                </li>
               );
             })}
-          </Table>
+          </ul>
         )}
       </Section>
     </>

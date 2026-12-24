@@ -3,6 +3,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { demoOn } from "@/lib/demo-account";
 import { DemoButton } from "@/components/demo-button";
+import { Room } from "@/components/room";
 import { Logo, cx } from "@/components/ui";
 
 const next = [
@@ -31,7 +32,7 @@ export default async function Home() {
       </header>
 
       <main className="rise mx-auto max-w-6xl px-6">
-        <section className="py-24 text-center sm:py-32">
+        <section className="pb-20 pt-16 text-center sm:pt-24">
           <h1 className="mx-auto max-w-4xl text-balance text-5xl font-semibold leading-[1.05] tracking-tight text-neutral-900 sm:text-7xl">
             Your studio, beautifully in order.
           </h1>
@@ -42,6 +43,7 @@ export default async function Home() {
             <Link href="/signup" className={dark}>Create your studio</Link>
             {demoOn() ? <DemoButton className="px-6 py-3 text-base" /> : <Link href="/login" className="link">Sign in</Link>}
           </div>
+          <div className="mt-10 sm:mt-14"><Room /></div>
         </section>
 
         <section aria-label="What you can use today" className="grid gap-4 md:grid-cols-6">
@@ -61,10 +63,18 @@ export default async function Home() {
             </dl>
             <p className="mt-6 text-xs text-neutral-300">Example figures</p>
           </Tile>
-          <Tile className="bg-neutral-100 md:col-span-2" title="Leads, ranked." text="Every lead is scored and assigned the moment it arrives, so the best jobs get a call first." />
-          <Tile className="bg-neutral-100 md:col-span-2" title="Suppliers, one link away." text="They quote and confirm orders from a private link. No account needed." />
-          <Tile className="bg-neutral-100 md:col-span-2" title="Every bill, audited." text="Duplicates, wrong VAT and goods that never arrived are caught before you pay." />
-          <Tile className="bg-neutral-100 md:col-span-2" title="Deliveries, checked in." text="Site staff accept or reject goods on their phone, without seeing prices." />
+          <Tile className="bg-neutral-100 md:col-span-2" title="Leads, ranked." text="Every lead is scored and assigned the moment it arrives, so the best jobs get a call first.">
+            <ol className="mt-8 space-y-2" aria-label="Example ranking">
+              {[["Villa, Al Barari", 95], ["Office, Business Bay", 84], ["Café, JLT", 75]].map(([name, score]) => (
+                <li key={name} className="flex items-center justify-between rounded-xl bg-white px-4 py-3 text-sm shadow-card">
+                  {name} <span className="font-semibold tabular-nums">{score}</span>
+                </li>
+              ))}
+            </ol>
+          </Tile>
+          <Tile className="bg-neutral-100 md:col-span-2" finish="clay" title="Suppliers, one link away." text="They quote and confirm orders from a private link. No account needed." />
+          <Tile className="bg-neutral-100 md:col-span-2" finish="marble" title="Every bill, audited." text="Duplicates, wrong VAT and goods that never arrived are caught before you pay." />
+          <Tile className="bg-neutral-100 md:col-span-2" finish="oak" title="Deliveries, checked in." text="Site staff accept or reject goods on their phone, without seeing prices." />
         </section>
 
         <section className="py-24">
@@ -83,9 +93,10 @@ export default async function Home() {
   );
 }
 
-function Tile({ title, text, className, muted = "text-neutral-600", children }: { title: string; text: string; className: string; muted?: string; children?: React.ReactNode }) {
+function Tile({ title, text, className, muted = "text-neutral-600", finish, children }: { title: string; text: string; className: string; muted?: string; finish?: string; children?: React.ReactNode }) {
   return (
-    <div className={cx("rounded-3xl p-8 sm:p-10", className)}>
+    <div className={cx("overflow-hidden rounded-3xl p-8 sm:p-10", className)}>
+      {finish && <span aria-hidden className={`mat mat-${finish} -mx-8 -mt-8 mb-8 block h-28 sm:-mx-10 sm:-mt-10`} />}
       <h2 className="text-2xl font-semibold tracking-tight">{title}</h2>
       <p className={cx("mt-3 max-w-md", muted)}>{text}</p>
       {children}

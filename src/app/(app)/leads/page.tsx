@@ -9,6 +9,7 @@ import { requireStudio } from "@/lib/auth";
 import { getStudioSettings, visibleLeads } from "@/lib/lead-data";
 import { OPEN_STAGES, PROJECT_TYPE_LABEL, SELLING_ROLES, STAGES, aed, isCashCow, isOverdue, leadVisibility } from "@/lib/leads";
 import { PageHeader, cx } from "@/components/ui";
+import { Material } from "@/components/material";
 import { ScoreBadge, Tag } from "./badges";
 
 export const metadata: Metadata = { title: "Leads" };
@@ -150,10 +151,12 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                       key={r.id}
                       href={`/leads/${r.id}`}
                       className={cx(
-                        "block rounded-xl border bg-white p-3 shadow-card transition-shadow hover:shadow-md",
+                        "lift block overflow-hidden rounded-xl border bg-white shadow-card",
                         r.overdue ? "border-red-300" : "border-black/5",
                       )}
                     >
+                      <Material id={r.id} className="h-10" />
+                      <div className="p-3">
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-sm font-medium leading-snug">{r.clientName}</p>
                         <ScoreBadge score={r.score} />
@@ -167,6 +170,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                       </p>
                       <div className="mt-2 flex flex-wrap gap-1"><LeadTags r={r} /></div>
                       <p className="mt-2 text-[11px] text-neutral-500">{r.ownerName ?? "Unassigned"}</p>
+                      </div>
                     </Link>
                   ))}
                 </div>

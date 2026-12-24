@@ -23,6 +23,7 @@ import {
 } from "@/lib/leads";
 import { can } from "@/lib/roles";
 import { Alert, Button, Card, Select } from "@/components/ui";
+import { Material } from "@/components/material";
 import { ScoreBadge, Tag } from "../badges";
 import { ActivityForm, StageForm } from "./lead-forms";
 
@@ -100,7 +101,8 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   return (
     <>
       <Link href="/leads" className="text-sm text-neutral-500 hover:text-neutral-800">← Leads</Link>
-      <div className="mb-6 mt-2 flex flex-wrap items-start justify-between gap-4">
+      <Material id={lead.id} className="mt-3 h-24 rounded-3xl sm:h-36" />
+      <div className="mb-6 mt-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{lead.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">

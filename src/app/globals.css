@@ -89,6 +89,112 @@
   }
 }
 
+/* Cards you can open lift towards you. */
+@utility lift {
+  transition:
+    translate 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 250ms;
+  &:hover {
+    translate: 0 -3px;
+    box-shadow: 0 18px 36px -18px rgb(0 0 0 / 0.28);
+  }
+  &:active {
+    translate: 0 0;
+  }
+}
+
+/* Bars and the ring draw themselves once. */
+@utility grow-x {
+  transform-origin: left;
+  animation: grow-x 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.ring-fill {
+  animation: ring-fill 1100ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: var(--ring);
+  }
+}
+
+/* The room on the home page: modules drop into place, finishes cross-fade. */
+.module {
+  animation: module 700ms cubic-bezier(0.2, 1.1, 0.3, 1) backwards;
+}
+@keyframes module {
+  from {
+    opacity: 0;
+    transform: translateY(-46px);
+  }
+}
+.room polygon,
+.room path {
+  transition: fill 600ms;
+}
+
+/* Material finishes, drawn in CSS so there is nothing to download. */
+.mat {
+  background-color: #ddd;
+}
+.mat-oak {
+  background:
+    repeating-linear-gradient(90deg, rgb(70 40 15 / 0.28) 0 1px, transparent 1px 56px),
+    repeating-linear-gradient(91deg, rgb(90 55 25 / 0.1) 0 2px, transparent 2px 7px, rgb(255 235 205 / 0.14) 7px 9px, transparent 9px 15px),
+    linear-gradient(90deg, #c99f6d, #d6b083 35%, #c1935f 60%, #cfa673);
+}
+.mat-marble {
+  background:
+    linear-gradient(118deg, transparent 22%, rgb(90 95 105 / 0.3) 22.3%, transparent 23.6%),
+    linear-gradient(109deg, transparent 47%, rgb(110 112 120 / 0.22) 47.5%, transparent 50%),
+    linear-gradient(127deg, transparent 68%, rgb(80 85 95 / 0.32) 68.2%, transparent 69%),
+    linear-gradient(100deg, transparent 82%, rgb(190 160 105 / 0.35) 82.3%, transparent 83.2%),
+    linear-gradient(115deg, #f1f0ee, #dfdfe1 45%, #f3f2f0 60%, #e2e3e5);
+}
+.mat-terrazzo {
+  background:
+    radial-gradient(ellipse 7px 5px at 20% 30%, #b4694a 96%, transparent),
+    radial-gradient(ellipse 5px 8px at 70% 18%, #4f5a55 96%, transparent),
+    radial-gradient(ellipse 9px 5px at 48% 66%, #d3a856 96%, transparent),
+    radial-gradient(ellipse 4px 4px at 84% 72%, #8d9c8a 96%, transparent),
+    radial-gradient(ellipse 5px 3px at 12% 82%, #6b6b70 96%, transparent),
+    radial-gradient(ellipse 3px 5px at 36% 10%, #c9c1b4 96%, transparent),
+    #efe9e0;
+  background-size: 74px 58px;
+}
+.mat-brass {
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.09) 0 1px, transparent 1px 3px, rgb(70 45 0 / 0.07) 3px 4px, transparent 4px 6px),
+    linear-gradient(105deg, #a47b32, #e3c27a 28%, #b88c3e 50%, #ecd394 72%, #a98036);
+}
+.mat-fluted {
+  background: repeating-linear-gradient(90deg, #4a3527 0, #8b6a50 7px, #6f523c 14px, #38271c 18px);
+}
+.mat-linen {
+  background:
+    repeating-linear-gradient(0deg, rgb(120 100 75 / 0.18) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(120 100 75 / 0.16) 0 1px, transparent 1px 3px),
+    linear-gradient(100deg, #e3d8c6, #d8cbb6 50%, #e6dccb);
+}
+.mat-clay {
+  background:
+    linear-gradient(rgb(255 240 225 / 0.55) 0 2px, transparent 2px),
+    linear-gradient(90deg, rgb(255 240 225 / 0.55) 0 2px, transparent 2px),
+    conic-gradient(#b9694a 25%, #c67a5a 0 50%, #ad5f41 0 75%, #c0714f 0);
+  background-size: 36px 36px, 36px 36px, 72px 72px;
+}
+.mat-sage {
+  background:
+    linear-gradient(rgb(245 245 235 / 0.6) 0 1.5px, transparent 1.5px),
+    linear-gradient(90deg, rgb(245 245 235 / 0.6) 0 1.5px, transparent 1.5px),
+    conic-gradient(#7f947a 25%, #92a58a 0 50%, #879b80 0 75%, #74896f 0);
+  background-size: 28px 28px, 28px 28px, 56px 56px;
+}
+
 @layer base {
   ::selection {
     background: var(--color-neutral-900);

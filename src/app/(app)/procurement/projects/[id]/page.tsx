@@ -6,6 +6,7 @@ import { IMPORT_COLUMNS, addDays, dayText, lineTotal, moneyShort, today } from "
 import { activeSuppliers, getEvents, getProject, getSchedule, getSpend, listOrders, listRfqs, procurementContext } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
 import { Card, Field, Input, PageHeader, Textarea, cx } from "@/components/ui";
+import { Material } from "@/components/material";
 import { Tag } from "../../../leads/badges";
 import { ItemFields } from "../../item-fields";
 import { Empty, EventLog, OrdersTable, Section, Stat, Table, buttonLink, linkClass, td } from "../../parts";
@@ -54,7 +55,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
   const heading = (
     <>
       <Link href="/procurement" className="text-sm text-neutral-600 hover:text-neutral-900">← Procurement</Link>
-      <div className="mt-2" />
+      <Material id={leadId} className="mb-5 mt-3 h-24 rounded-3xl sm:h-36" />
       <PageHeader
         title={project.title}
         description={[project.client, setup?.siteAddress, setup?.handoverDate && `Handover ${dayText(setup.handoverDate)}`].filter(Boolean).join(" · ")}

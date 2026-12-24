@@ -1,7 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, gte, desc, eq, inArray, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  activities,
   clients,
   leads,
   poFiles,
@@ -308,6 +309,22 @@ export async function getSpend(leadId: string) {
     delivered: [...value.values()].reduce((s, v) => s + v, 0),
     paid: paid.reduce((s, r) => s + r.net, 0),
   };
+}
+
+/** When this person logged a call, moved a lead or did something in buying, since a day in Dubai. */
+export async function workLog(studioId: string, userId: string, since: string) {
+  const from = new Date(`${since}T00:00:00+04:00`);
+  const [sales, buying] = await Promise.all([
+    db
+      .select({ at: activities.createdAt })
+      .from(activities)
+      .where(and(eq(activities.studioId, studioId), eq(activities.userId, userId), gte(activities.createdAt, from))),
+    db
+      .select({ at: procurementEvents.createdAt })
+      .from(procurementEvents)
+      .where(and(eq(procurementEvents.studioId, studioId), eq(procurementEvents.userId, userId), gte(procurementEvents.createdAt, from))),
+  ]);
+  return [...sales, ...buying].map((r) => r.at);
 }
 
 export async function getEvents(leadId: string, limit = 15) {
