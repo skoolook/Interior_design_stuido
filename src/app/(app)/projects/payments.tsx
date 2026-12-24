@@ -1,0 +1,80 @@
+import { paymentAction, startPayments } from "@/app/actions/work";
+import type { PaymentRow } from "@/lib/client-money";
+import { dayText, money, today } from "@/lib/procurement";
+import { ActionForm } from "@/components/action-form";
+import { CopyLink } from "@/components/copy-link";
+import { Field, Input, Select } from "@/components/ui";
+import { Tag } from "../leads/badges";
+import { Empty, Section } from "../procurement/parts";
+
+/** The stages the client pays in. Whoever looks after money can invoice and record them. */
+export function Payments({ leadId, rows, contractFils, plannedFils, manage, vatPct }: { leadId: string; rows: PaymentRow[]; contractFils: number; plannedFils: number; manage: boolean; vatPct: number }) {
+  const now = today();
+  const paid = rows.filter((r) => r.paidOn).reduce((s, r) => s + r.netFils, 0);
+  const fields = (p?: PaymentRow) => (
+    <div className="grid gap-4 sm:grid-cols-2">
+      <Field label="Stage"><Input name="name" required maxLength={120} defaultValue={p?.name} /></Field>
+      <Field label="Amount before VAT, AED"><Input name="amount" inputMode="decimal" required defaultValue={p ? p.netFils / 100 : ""} /></Field>
+      <Field label="Due"><Input name="dueOn" type="date" required defaultValue={p?.dueOn} /></Field>
+      <Field label="VAT"><Select name="vatPct" defaultValue={p ? (p.vatFils ? "5" : "0") : String(vatPct)}><option value="5">5%</option><option value="0">No VAT</option></Select></Field>
+    </div>
+  );
+  return (
+    <Section id="payments" title="Client payments" aside={rows.length > 0 && <span className="text-sm tabular-nums text-neutral-600">{money(paid)} of {money(plannedFils)} received</span>}>
+      {rows.length === 0 ? (
+        <>
+          <Empty>No payment stages yet.</Empty>
+          {manage && contractFils > 0 && <div className="flex justify-center pb-6"><ActionForm action={startPayments} hidden={{ leadId }} buttons={[{ label: "Plan them from the payment terms" }]} /></div>}
+        </>
+      ) : (
+        <>
+          <span role="img" aria-label={`${plannedFils ? Math.round((paid / plannedFils) * 100) : 0}% received`} className="mx-5 mt-5 block h-2 rounded-full bg-neutral-200"><span className="grow-x block h-2 rounded-full bg-neutral-900" style={{ width: `${plannedFils ? (paid / plannedFils) * 100 : 0}%` }} /></span>
+          <ul className="mt-2 divide-y divide-neutral-100">
+            {rows.map((p) => {
+              const late = !p.paidOn && p.dueOn < now;
+              return (
+                <li key={p.id} className="p-5 text-sm">
+                  <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
+                    <div>
+                      <p className="flex flex-wrap items-center gap-2 font-medium">{p.name} {p.paidOn ? <Tag tone="solid">Paid</Tag> : late ? <Tag tone="red">Late</Tag> : p.invoicedOn ? <Tag tone="outline">Invoiced</Tag> : <Tag>Planned</Tag>}</p>
+                      <p className="mt-0.5 text-neutral-600">{[p.invoiceNo, p.paidOn ? `paid ${dayText(p.paidOn)}, ref ${p.paymentRef}` : `due ${dayText(p.dueOn)}`].filter(Boolean).join(" · ")}</p>
+                    </div>
+                    <p className="text-right font-medium tabular-nums">{money(p.netFils + p.vatFils)}{p.vatFils > 0 && <span className="block text-xs font-normal text-neutral-600">with {money(p.vatFils)} VAT</span>}</p>
+                  </div>
+                  <div className="mt-3 flex flex-wrap items-start gap-2">
+                    {p.invoicedOn && <><CopyLink path={`/invoice/${p.token}`} label="Copy the client's link" /><a href={`/invoice/${p.token}`} className="press rounded-full border border-neutral-300 bg-white px-5 py-2 font-medium">Open invoice</a></>}
+                    {manage && !p.invoicedOn && <ActionForm action={paymentAction} hidden={{ id: p.id }} buttons={[{ label: "Make the invoice", intent: "invoice", confirm: `Invoice ${money(p.netFils + p.vatFils)}? The amount can't change after this.` }]} />}
+                  </div>
+                  {manage && p.invoicedOn && !p.paidOn && (
+                    <details className="mt-3">
+                      <summary className="font-medium">Record the payment</summary>
+                      <ActionForm action={paymentAction} hidden={{ id: p.id }} buttons={[{ label: "Mark as paid", intent: "paid" }]} className="mt-3">
+                        <div className="grid gap-4 sm:grid-cols-2">
+                          <Field label="Received on"><Input name="paidOn" type="date" required max={now} defaultValue={now} /></Field>
+                          <Field label="Bank reference or receipt"><Input name="paymentRef" required maxLength={100} /></Field>
+                        </div>
+                      </ActionForm>
+                    </details>
+                  )}
+                  {manage && !p.invoicedOn && (
+                    <details className="mt-3">
+                      <summary className="text-neutral-700">Change</summary>
+                      <ActionForm action={paymentAction} hidden={{ id: p.id, leadId }} buttons={[{ label: "Save", intent: "save", variant: "secondary" }, { label: "Remove", intent: "remove", variant: "danger", confirm: `Remove "${p.name}"?` }]} className="mt-3">{fields(p)}</ActionForm>
+                    </details>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+          {contractFils !== plannedFils && <p className="border-t border-neutral-100 px-5 py-3 text-sm text-neutral-700">The stages add up to {money(plannedFils)}, the contract is {money(contractFils)}.</p>}
+        </>
+      )}
+      {manage && (
+        <details className="border-t border-neutral-200 p-5">
+          <summary className="text-sm font-semibold">Add a stage</summary>
+          <ActionForm action={paymentAction} hidden={{ leadId }} buttons={[{ label: "Add stage", intent: "save" }]} className="mt-4" resetOnOk>{fields()}</ActionForm>
+        </details>
+      )}
+    </Section>
+  );
+}

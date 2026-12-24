@@ -1,0 +1,86 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
+import { and, eq } from "drizzle-orm";
+import { z } from "zod";
+import { db } from "@/db";
+import { memberships, users } from "@/db/schema";
+import { requireStudio } from "@/lib/auth";
+import { saveRule, sweep } from "@/lib/automation-service";
+import * as money from "@/lib/client-money";
+import { isDemo } from "@/lib/demo-account";
+import { formAmount, formDay } from "@/lib/form-values";
+import { SELLING_ROLES } from "@/lib/leads";
+import { actorOf } from "@/lib/procurement-data";
+import { ProcurementError, fail, need, type Actor } from "@/lib/procurement-service";
+import { setSession } from "@/lib/session";
+import type { FormState } from "./auth";
+
+/** Actions for automations, targets and what clients pay. The services check who may do what. */
+const id = z.string().uuid("Something went wrong. Reload the page and try again.");
+
+async function save(ok: string, work: (actor: Actor) => Promise<unknown>): Promise<FormState> {
+  const actor = actorOf(await requireStudio());
+  try {
+    await work(actor);
+    revalidatePath("/", "layout");
+    return { ok };
+  } catch (e) {
+    if (e instanceof ProcurementError) return { error: e.message };
+    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    throw e;
+  }
+}
+
+export async function saveAutomation(_: FormState, fd: FormData): Promise<FormState> {
+  const on = fd.get("on") === "on";
+  const days = fd.get("days");
+  return save(on ? "On" : "Off", async (actor) => {
+    await saveRule(actor, String(fd.get("key")), { on, days: days ? z.coerce.number({ error: "Enter a number of days" }).int("Enter whole days").parse(days) : null });
+    if (on) await sweep(actor.studioId);
+  });
+}
+
+export async function saveTarget(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Saved", async (actor) => {
+    need(actor, "manage_team");
+    const value = String(fd.get("target") ?? "").replace(/[,\s]/g, "");
+    const target = value === "" ? null : z.coerce.number({ error: "Enter an amount in AED" }).int("Enter whole dirhams").min(1, "Enter an amount above 0").max(1e9, "That is too much").parse(value);
+    const [m] = await db.select().from(memberships).where(and(eq(memberships.id, id.parse(fd.get("id"))), eq(memberships.studioId, actor.studioId)));
+    if (!m || !SELLING_ROLES.includes(m.role)) fail("Only people who sell have a target");
+    await db.update(memberships).set({ monthlyTargetAed: target }).where(eq(memberships.id, m.id));
+  });
+}
+
+export async function startPayments(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Planned", (actor) => money.startPayments(actor, id.parse(fd.get("leadId"))));
+}
+export async function paymentAction(_: FormState, fd: FormData): Promise<FormState> {
+  const intent = fd.get("intent");
+  const pay = () => id.parse(fd.get("id"));
+  if (intent === "invoice") return save("Invoiced. Copy the link for your client.", (a) => money.invoicePayment(a, pay()));
+  if (intent === "remove") return save("Removed", (a) => money.removePayment(a, pay()));
+  if (intent === "paid")
+    return save("Paid", (a) => money.receivePayment(a, pay(), { paidOn: formDay("payment date").parse(fd.get("paidOn")) ?? fail("Enter the payment date"), paymentRef: z.string().trim().min(1, "Enter the bank reference or receipt number").max(100).parse(fd.get("paymentRef") ?? "") }));
+  return save("Saved", (a) =>
+    money.savePayment(a, id.parse(fd.get("leadId")), fd.get("id") ? pay() : null, {
+      name: z.string().trim().min(1, "Name this stage").max(120).parse(fd.get("name") ?? ""),
+      netFils: formAmount("The amount").parse(fd.get("amount")) ?? fail("Enter an amount"),
+      vatPct: z.coerce.number().refine((n) => n === 0 || n === 5, "VAT is 0 or 5%").parse(fd.get("vatPct")),
+      dueOn: formDay("due date").parse(fd.get("dueOn")) ?? fail("Enter when it is due"),
+    }),
+  );
+}
+
+/** In the shared demo only: look at the studio through the eyes of one of its sample people. */
+export async function viewAs(fd: FormData) {
+  const ctx = await requireStudio();
+  const target = id.safeParse(fd.get("userId"));
+  if (!isDemo(ctx.user.email) || !target.success) return;
+  const [m] = await db.select({ userId: users.id, email: users.email }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(and(eq(memberships.studioId, ctx.studio.id), eq(memberships.userId, target.data)));
+  if (!m || !isDemo(m.email)) return;
+  await setSession({ userId: m.userId, studioId: ctx.studio.id });
+  revalidatePath("/", "layout");
+  redirect("/dashboard");
+}

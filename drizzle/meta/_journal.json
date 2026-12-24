@@ -92,6 +92,13 @@
       "when": 1798131310148,
       "tag": "0012_marketplace",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1798133509228,
+      "tag": "0013_daily_work",
+      "breakpoints": true
     }
   ]
 }

@@ -96,7 +96,7 @@ export async function reviewQuote(_: FormState, fd: FormData): Promise<FormState
   return save(approve ? "Approved" : "Sent back", (actor) => svc.reviewQuote(actor, id.parse(fd.get("id")), approve, formText.parse(fd.get("reason"))));
 }
 export async function sendQuote(_: FormState, fd: FormData): Promise<FormState> {
-  return save(`The client's link is open. A follow-up is booked in ${svc.FOLLOW_UP_DAYS} days.`, (actor) => svc.sendQuote(actor, id.parse(fd.get("id"))));
+  return save("The client's link is open. Your follow-ups are planned.", (actor) => svc.sendQuote(actor, id.parse(fd.get("id"))));
 }
 export async function reviseQuote(_: FormState, fd: FormData): Promise<FormState> {
   const r = await run((actor) => svc.reviseQuote(actor, id.parse(fd.get("id"))));

@@ -34,6 +34,9 @@ export const roleEnum = pgEnum("role", [
   "estimator",
   "project_manager",
   "partner",
+  "sales_coordinator",
+  "buyer",
+  "accountant",
 ]);
 
 export const studioKindEnum = pgEnum("studio_kind", ["studio", "freelance"]);
@@ -73,6 +76,8 @@ export const memberships = pgTable(
       .notNull()
       .references(() => studios.id, { onDelete: "cascade" }),
     role: roleEnum("role").notNull(),
+    /** Sales to win each month, before VAT. For people who sell. */
+    monthlyTargetAed: integer("monthly_target_aed"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("memberships_user_studio").on(t.userId, t.studioId)],
@@ -225,6 +230,7 @@ export const leads = pgTable("leads", {
   timelineWeeks: integer("timeline_weeks"),
   notes: text("notes"),
   stage: leadStageEnum("stage").notNull().default("new"),
+  stageAt: timestamp("stage_at", { withTimezone: true }).notNull().defaultNow(),
   score: integer("score").notNull().default(0),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
   assignedAt: timestamp("assigned_at", { withTimezone: true }),
@@ -321,7 +327,7 @@ export const poProgressEnum = pgEnum("po_progress", [
   "out_for_delivery",
 ]);
 export const invoiceStatusEnum = pgEnum("invoice_status", ["pending", "approved", "paid", "rejected"]);
-export const docKindEnum = pgEnum("doc_kind", ["rfq", "po", "grn", "qt"]);
+export const docKindEnum = pgEnum("doc_kind", ["rfq", "po", "grn", "qt", "inv"]);
 
 const fils = (name: string) => bigint(name, { mode: "number" });
 const qty = (name: string) => numeric(name, { precision: 14, scale: 3, mode: "number" });
@@ -909,9 +915,47 @@ export const tasks = pgTable(
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     dueOn: day("due_on"),
     doneAt: timestamp("done_at", { withTimezone: true }),
+    /** Which automation made it, and for what. One task per key, so nothing is ever made twice. */
+    autoKey: text("auto_key"),
     createdAt: createdAt(),
   },
-  (t) => [index("tasks_assignee").on(t.studioId, t.assigneeId, t.doneAt), index("tasks_lead").on(t.leadId)],
+  (t) => [uniqueIndex("tasks_auto").on(t.studioId, t.autoKey), index("tasks_assignee").on(t.studioId, t.assigneeId, t.doneAt), index("tasks_lead").on(t.leadId)],
+);
+
+/** What a studio changed about an automation. Those without a row run as they come. */
+export const automations = pgTable(
+  "automations",
+  { studioId: studioRef(), key: text("key").notNull(), on: boolean("is_on").notNull(), days: integer("days") },
+  (t) => [primaryKey({ columns: [t.studioId, t.key] })],
+);
+
+/** The stages a client pays a job in. */
+export const clientPayments = pgTable(
+  "client_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    name: text("name").notNull(),
+    netFils: fils("net_fils").notNull(),
+    vatFils: fils("vat_fils").notNull(),
+    dueOn: day("due_on").notNull(),
+    invoiceNo: text("invoice_no"),
+    invoicedOn: day("invoiced_on"),
+    token: text("token").notNull().unique(),
+    paidOn: day("paid_on"),
+    paymentRef: text("payment_ref"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("client_payments_lead").on(t.leadId, t.position),
+    index("client_payments_open").on(t.studioId, t.dueOn),
+    uniqueIndex("client_payments_invoice").on(t.studioId, t.invoiceNo),
+    check("client_payments_amounts", sql`${t.netFils} > 0 and ${t.vatFils} >= 0`),
+  ],
 );
 
 /** The programme of a won job. */

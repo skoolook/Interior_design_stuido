@@ -4,7 +4,8 @@ import { db } from "@/db";
 import { leads, materials, photos, products, quotationLines, quotations, rooms, stockMoves, type Trade } from "@/db/schema";
 import { DEFAULT_RATES, freeX, newItem, newUnit, priceRoom, sellingRates, usedMaterials, usedProducts, type Goods, type MakingRates, type RoomData } from "./cabinet";
 import { sniffType } from "./files";
-import { SELLING_ROLES } from "./leads";
+import { SALES_DESK } from "./leads";
+import { onOpened } from "./automation-service";
 import { PLANNER_CODES, SPACE_OF, briefFor, planFacts, planSpace, spaceInfo, type Brief } from "./planner";
 import { COVERS, SCENE_DATA, categoryRank, type SceneKey } from "./library";
 import type { Mat, MaterialInput, Mats } from "./materials";
@@ -34,7 +35,7 @@ async function finishStock(studioId: string) {
     return each ? [[r.code, Math.max(0, Math.round(Number(r.n) * each * 10) / 10)] as const] : [];
   }));
 }
-const canDesign = (actor: Actor) => SELLING_ROLES.includes(actor.role) || can(actor.role, "price_quotes") || actor.role === "designer" || actor.role === "project_manager";
+const canDesign = (actor: Actor) => SALES_DESK.includes(actor.role) || can(actor.role, "price_quotes") || actor.role === "designer" || actor.role === "project_manager";
 
 // Materials ------------------------------------------------------------------
 
@@ -547,7 +548,7 @@ async function roomLines(tx: Tx, room: typeof rooms.$inferSelect): Promise<Quote
   }));
 }
 export async function quoteRoom(actor: Actor, id: string) {
-  if (!SELLING_ROLES.includes(actor.role) && !can(actor.role, "price_quotes")) fail("Your role can't do that");
+  if (!SALES_DESK.includes(actor.role) && !can(actor.role, "price_quotes")) fail("Your role can't do that");
   return db.transaction(async (tx) => {
     const { room, lead } = await lockRoom(tx, actor, id);
     if (!lead) fail("Choose the client's lead first");
@@ -573,6 +574,7 @@ export async function roomOpened(token: string) {
   await db.transaction(async (tx) => {
     const [lead] = await tx.select().from(leads).where(eq(leads.id, room.leadId!));
     await notify(tx, room.studioId, [lead.ownerId, room.createdById], null, { title: `${lead.title} is looking at the 3D room`, detail: room.name, href: `/experience/rooms/${room.id}` });
+    await onOpened(tx, lead, "the 3D room", room.id);
   });
 }
 /** The client says yes to the room as it is on their screen. It goes straight into a quotation, at the studio's prices. */

@@ -17,7 +17,7 @@ const WEIGHT: Record<Level, number> = { high: 100, medium: 10, low: 1 };
 const LEVEL = { high: { tone: "red", label: "Serious" }, medium: { tone: "amber", label: "Check" }, low: { tone: "quiet", label: "Note" } } as const;
 
 export default async function AuditPage() {
-  const { studioId, ctx } = await procurementContext("approve_spend");
+  const { studioId, ctx } = await procurementContext("manage_money");
   const bills = await auditBills(db, studioId);
   const weight = (b: (typeof bills)[number]) => b.findings.reduce((s, f) => s + WEIGHT[f.level], 0);
   const review = bills.filter((b) => weight(b) >= WEIGHT.medium).sort((a, b) => weight(b) - weight(a));

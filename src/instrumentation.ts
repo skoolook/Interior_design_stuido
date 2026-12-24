@@ -1,0 +1,15 @@
+/** Automations that wait for time to pass: quiet leads, late prices, permits running out, late payments. */
+export async function register() {
+  if (process.env.NEXT_RUNTIME !== "nodejs" || !process.env.DATABASE_URL) return;
+  const { sweepAll } = await import("./lib/automation-service");
+  let busy = false;
+  const go = () => {
+    if (busy) return;
+    busy = true;
+    sweepAll()
+      .catch((e) => console.error("Automations failed:", e instanceof Error ? e.message : e))
+      .finally(() => (busy = false));
+  };
+  setTimeout(go, 20_000).unref();
+  setInterval(go, 10 * 60_000).unref();
+}

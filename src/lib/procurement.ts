@@ -80,7 +80,9 @@ export function money(fils: number | null | undefined) {
 }
 
 /** Whole dirhams, for headline figures. */
-export const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+/** An id that is safe to hand to the database. */
+export const isId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
+export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 export function moneyShort(fils: number) {
   return `AED ${Math.round(fils / 100).toLocaleString("en-US")}`;

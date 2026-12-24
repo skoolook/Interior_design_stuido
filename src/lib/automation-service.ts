@@ -1,0 +1,224 @@
+import "server-only";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { db } from "@/db";
+import { activities, approvals, automations, clientPayments, clients, leads, memberships, milestones, notifications, quotations, studios, tasks, type LeadStage, type Role } from "@/db/schema";
+import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
+import { pickAssignee } from "./lead-data";
+import { addDays, dayText, money, today } from "./procurement";
+import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
+import { can } from "./roles";
+import { notify } from "./studio-service";
+
+/**
+ * Runs the automations. The first half reacts to something that just happened and
+ * works in that transaction. `sweep` looks for what time has brought, and can run
+ * as often as it likes: every task has a key, so none is made twice.
+ */
+type Lead = typeof leads.$inferSelect;
+
+export const rulesOf = async (tx: Tx | typeof db, studioId: string): Promise<Rules> => rulesFrom(await tx.select().from(automations).where(eq(automations.studioId, studioId)));
+
+export async function saveRule(actor: Actor, key: string, input: { on: boolean; days: number | null }) {
+  need(actor, "manage_team");
+  if (!AUTO_KEYS.includes(key as AutoKey)) fail("Automation not found");
+  const set = autoInfo(key as AutoKey).days;
+  const days = set ? (input.days ?? set.usual) : null;
+  if (days != null && (days < 1 || days > set!.max)) fail(`Choose 1 to ${set!.max} days`);
+  await db.insert(automations).values({ studioId: actor.studioId, key, on: input.on, days }).onConflictDoUpdate({ target: [automations.studioId, automations.key], set: { on: input.on, days } });
+}
+
+/** The person for a kind of work with the fewest open tasks. */
+async function pick(tx: Tx, studioId: string, work: Role[]): Promise<string | null> {
+  const people = await tx.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, work)));
+  const role = work.find((r) => people.some((p) => p.role === r));
+  const pool = people.filter((p) => p.role === role);
+  if (pool.length < 2) return pool[0]?.id ?? null;
+  const busy = await tx.select({ id: tasks.assigneeId, n: sql<string>`count(*)` }).from(tasks).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), inArray(tasks.assigneeId, pool.map((p) => p.id)))).groupBy(tasks.assigneeId);
+  const load = new Map(busy.map((b) => [b.id, Number(b.n)]));
+  return pool.sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.id.localeCompare(b.id))[0].id;
+}
+const managersOf = async (tx: Tx, studioId: string) => (await tx.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, ["owner", "sales_manager"])))).map((m) => m.id);
+
+type NewTask = { key: string; to: string | null; title: string; note?: string | null; due: string; leadId: string; quotationId?: string; call?: boolean; /** Back to a stage: its task opens again. */ again?: boolean };
+async function make(tx: Tx, studioId: string, t: NewTask) {
+  if (!t.to) return false;
+  const now = { assigneeId: t.to, title: t.title, note: t.note ?? null, dueOn: t.due };
+  const add = tx.insert(tasks).values({ ...now, studioId, autoKey: t.key, leadId: t.leadId, quotationId: t.quotationId ?? null, kind: t.call ? "follow_up" : "task" });
+  const made = await (t.again ? add.onConflictDoUpdate({ target: [tasks.studioId, tasks.autoKey], set: { ...now, doneAt: null } }) : add.onConflictDoNothing()).returning({ id: tasks.id });
+  if (made.length) await notify(tx, studioId, [t.to], null, { title: t.title, detail: `Due ${dayText(t.due)}`, href: "/tasks" });
+  return made.length > 0;
+}
+/** Ticks off what has been overtaken by events. */
+const finish = (tx: Tx, studioId: string, ...keys: string[]) =>
+  tx.update(tasks).set({ doneAt: new Date() }).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), or(...keys.map((k) => like(tasks.autoKey, k)))));
+const clientOf = async (tx: Tx, lead: Lead) => (await tx.select({ name: clients.name, phone: clients.phone }).from(clients).where(eq(clients.id, lead.clientId)))[0];
+
+/** A lead moved to another stage. What the last stage asked for is done; the next one starts. */
+export async function onStage(tx: Tx, lead: Lead, to: LeadStage) {
+  const { studioId, id } = lead;
+  const r = await rulesOf(tx, studioId);
+  const D = today();
+  const client = await clientOf(tx, lead);
+  await finish(tx, studioId, `stage:${id}:%`, `quiet:${id}:%`, ...(to === "won" || to === "lost" ? [`opened:${id}:%`, `chase:${id}:%`] : []));
+  const stage = { key: `stage:${id}:${to}`, leadId: id, again: true };
+  const sales = lead.ownerId ?? (await pick(tx, studioId, DOES.coordinate));
+  if (to === "qualified" && r.book_visit.on) await make(tx, studioId, { ...stage, to: sales, title: `Book the site visit with ${client.name}`, due: addDays(D, r.book_visit.days), call: true });
+  if (to === "survey" && r.measure.on)
+    await make(tx, studioId, { ...stage, to: await pick(tx, studioId, DOES.measure), title: `Measure ${lead.title}`, note: [[lead.building, lead.community].filter(Boolean).join(", "), client.phone].filter(Boolean).join(" · ") || null, due: addDays(D, r.measure.days) });
+  if (to === "design" && r.layout.on) await make(tx, studioId, { ...stage, to: await pick(tx, studioId, DOES.design), title: `Prepare the layout and 3D room for ${lead.title}`, note: lead.notes, due: addDays(D, r.layout.days) });
+  if (to === "lost" && r.win_back.on && lead.lostReason !== "Out of our scope") await make(tx, studioId, { ...stage, to: sales, title: `Ask ${client.name} how their project went`, note: "They said no last time. Things change.", due: addDays(D, r.win_back.days), call: true });
+}
+
+/** A job was won, by the client's yes or by hand. Safe to call again for extra work. */
+export async function onWon(tx: Tx, lead: Lead, deal: { netFils: number; vatPct: number; terms: string | null; extra: string | null }) {
+  const { studioId, id } = lead;
+  const r = await rulesOf(tx, studioId);
+  const D = today();
+  if (r.kick_off.on && !deal.extra) {
+    const [coordinator, designer, buyer, manager] = await Promise.all([DOES.coordinate, DOES.design, DOES.buy, DOES.run].map((w) => pick(tx, studioId, w)));
+    for (const t of [
+      { key: `won:${id}:contract`, to: coordinator, title: `Get the contract signed: ${lead.title}`, due: addDays(D, 2) },
+      { key: `won:${id}:meeting`, to: manager, title: `Kick-off meeting: ${lead.title}`, note: "Sales, design and site together. Check the programme and the access to the site.", due: addDays(D, 3) },
+      { key: `won:${id}:orders`, to: buyer, title: `Order what takes longest: ${lead.title}`, due: addDays(D, 4) },
+      { key: `won:${id}:drawings`, to: designer, title: `Final drawings and material board: ${lead.title}`, due: addDays(D, 5) },
+    ])
+      await make(tx, studioId, { ...t, leadId: id });
+  }
+  if (r.pay_plan.on) await planPayments(tx, lead, deal);
+}
+
+/** Payment stages from the terms, spread over the programme. Extra work is one stage of its own. */
+export async function planPayments(tx: Tx, lead: Lead, deal: { netFils: number; vatPct: number; terms: string | null; extra: string | null }) {
+  if (deal.netFils <= 0) return 0;
+  const have = await tx.select({ position: clientPayments.position }).from(clientPayments).where(eq(clientPayments.leadId, lead.id)).orderBy(desc(clientPayments.position));
+  if (have.length && !deal.extra) return 0;
+  const [{ end }] = await tx.select({ end: sql<string | null>`max(${milestones.dueOn})` }).from(milestones).where(eq(milestones.leadId, lead.id));
+  const D = today();
+  const last = end && end > D ? end : addDays(D, (lead.timelineWeeks || 12) * 7);
+  const stages = deal.extra ? [{ name: `Extra work, ${deal.extra}`, pct: 100 }] : readTerms(deal.terms);
+  const nets = splitByShare(deal.netFils, stages.map((s) => s.pct));
+  const length = Math.round((Date.parse(last) - Date.parse(D)) / 86_400_000);
+  const rows = stages
+    .map((s, n) => ({
+      studioId: lead.studioId, leadId: lead.id, position: (have[0]?.position ?? -1) + 1 + n, name: s.name, netFils: nets[n], vatFils: Math.round((nets[n] * deal.vatPct) / 100), token: newToken(),
+      // The first is due in a week, the last at handover, the rest in between.
+      dueOn: n === 0 ? addDays(D, 7) : addDays(D, Math.max(7, Math.round((length * n) / (stages.length - 1)))),
+    }))
+    .filter((p) => p.netFils > 0);
+  if (rows.length) await tx.insert(clientPayments).values(rows);
+  return rows.length;
+}
+
+const chaseKey = (lead: Lead, quoteId: string, n: number) => `chase:${lead.id}:${quoteId}:${n}`;
+export async function onQuoteSent(tx: Tx, lead: Lead, quote: { id: string; number: string }, by: string) {
+  const r = await rulesOf(tx, lead.studioId);
+  if (r.chase.on) await make(tx, lead.studioId, { key: chaseKey(lead, quote.id, 1), to: lead.ownerId ?? by, title: `Follow up on ${quote.number}`, note: lead.title, due: addDays(today(), r.chase.days), leadId: lead.id, quotationId: quote.id, call: true });
+}
+/** The client is looking at it now. */
+export async function onOpened(tx: Tx, lead: Lead, what: string, id: string, quotationId?: string) {
+  const r = await rulesOf(tx, lead.studioId);
+  if (r.opened.on && lead.ownerId && lead.stage !== "won" && lead.stage !== "lost")
+    await make(tx, lead.studioId, { key: `opened:${lead.id}:${id}`, to: lead.ownerId, title: `Call ${(await clientOf(tx, lead)).name}: they just opened ${what}`, due: today(), leadId: lead.id, quotationId, call: true });
+}
+/** A follow-up is done and there is still no answer: the next one, or a word to the manager after the third. */
+export async function onTaskDone(tx: Tx, task: typeof tasks.$inferSelect) {
+  const [, leadId, quoteId, n] = task.autoKey?.match(/^chase:([^:]+):([^:]+):(\d)$/) ?? [];
+  if (!leadId) return;
+  const r = await rulesOf(tx, task.studioId);
+  const [row] = await tx.select({ q: quotations, lead: leads }).from(quotations).innerJoin(leads, eq(leads.id, quotations.leadId)).where(and(eq(quotations.id, quoteId), eq(quotations.status, "sent")));
+  if (!row || !r.chase.on) return;
+  const next = Number(n) + 1;
+  if (next <= 3) await make(tx, task.studioId, { key: chaseKey(row.lead, quoteId, next), to: row.lead.ownerId ?? task.assigneeId, title: `Follow up on ${row.q.number} again`, note: row.lead.title, due: addDays(today(), r.chase.days + next), leadId, quotationId: quoteId, call: true });
+  else await notify(tx, task.studioId, await managersOf(tx, task.studioId), null, { title: `No answer on ${row.q.number} after three follow-ups`, detail: row.lead.title, href: `/quotes/${quoteId}` });
+}
+/** Someone logged a call or a meeting: today's follow-ups on that lead are done with it. */
+export async function onContact(tx: Tx, lead: Lead, userId: string) {
+  const open = await tx.select().from(tasks).where(and(eq(tasks.leadId, lead.id), eq(tasks.assigneeId, userId), eq(tasks.kind, "follow_up"), isNull(tasks.doneAt), lte(tasks.dueOn, today()), isNotNull(tasks.autoKey)));
+  for (const t of open) {
+    await tx.update(tasks).set({ doneAt: new Date() }).where(eq(tasks.id, t.id));
+    await onTaskDone(tx, t);
+  }
+  return open.length;
+}
+export async function onJobDone(tx: Tx, lead: Lead) {
+  const r = await rulesOf(tx, lead.studioId);
+  if (r.thanks.on) await make(tx, lead.studioId, { key: `done:${lead.id}`, to: lead.ownerId ?? (await pick(tx, lead.studioId, DOES.coordinate)), title: `Ask ${(await clientOf(tx, lead)).name} for a review and a referral`, due: addDays(today(), r.thanks.days), leadId: lead.id, call: true });
+}
+
+/** Tells people once. The same words to the same person within two weeks are not repeated. */
+async function tellOnce(tx: Tx, studioId: string, to: (string | null)[], n: { title: string; detail?: string; href: string }) {
+  const ids = [...new Set(to.filter((x): x is string => !!x))];
+  if (!ids.length) return;
+  const told = await tx.select({ id: notifications.userId }).from(notifications).where(and(eq(notifications.studioId, studioId), eq(notifications.title, n.title), eq(notifications.href, n.href), inArray(notifications.userId, ids), gte(notifications.createdAt, new Date(Date.now() - 14 * 86_400_000))));
+  await notify(tx, studioId, ids.filter((id) => !told.some((t) => t.id === id)), null, n);
+}
+
+/** Looks through one studio for what has become due. */
+export async function sweep(studioId: string) {
+  await db.transaction(async (tx) => {
+    // Two servers at once would only do the same work twice.
+    const [{ mine }] = await tx.execute<{ mine: boolean }>(sql`select pg_try_advisory_xact_lock(hashtext(${`sweep:${studioId}`})) as mine`);
+    if (!mine) return;
+    const r = await rulesOf(tx, studioId);
+    const D = today();
+    const managers = await managersOf(tx, studioId);
+    const open = await tx.select().from(leads).where(and(eq(leads.studioId, studioId), notInArray(leads.stage, ["won", "lost"])));
+
+    if (r.pass_on.on)
+      for (const l of open) {
+        if (l.stage !== "new" || l.firstContactAt || !l.ownerId || (l.assignedAt ?? l.createdAt).getTime() > Date.now() - r.pass_on.days * 86_400_000) continue;
+        const [before] = await tx.select({ id: activities.id }).from(activities).where(and(eq(activities.leadId, l.id), eq(activities.body, PASSED))).limit(1);
+        // The next in turn can be the person who didn't call. Then it is the one after.
+        let next = before ? null : await pickAssignee(tx, studioId);
+        if (next === l.ownerId) next = await pickAssignee(tx, studioId);
+        if (!next || next === l.ownerId) continue;
+        await tx.update(leads).set({ ownerId: next, assignedAt: new Date(), updatedAt: new Date() }).where(eq(leads.id, l.id));
+        await tx.insert(activities).values({ studioId, leadId: l.id, type: "assignment", body: PASSED });
+        await notify(tx, studioId, [next], null, { title: `A lead was passed to you: ${l.title}`, detail: "Nobody has called them yet", href: `/leads/${l.id}` });
+      }
+
+    if (r.quiet.on && open.length) {
+      const rows = await tx.select({ id: activities.leadId, at: sql<string>`max(${activities.createdAt})` }).from(activities).where(inArray(activities.leadId, open.map((l) => l.id))).groupBy(activities.leadId);
+      const last = new Map(rows.map((x) => [x.id, new Date(x.at)]));
+      const planned = new Set((await tx.select({ id: tasks.leadId }).from(tasks).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), eq(tasks.kind, "follow_up"), isNotNull(tasks.leadId)))).map((t) => t.id));
+      for (const l of open) {
+        // A new lead has its own clock, in minutes.
+        if (l.stage === "new" && !l.firstContactAt) continue;
+        const touched = [last.get(l.id), l.stageAt, l.createdAt].reduce<Date>((a, b) => (b && b > a ? b : a), l.createdAt);
+        const days = Math.floor((Date.now() - touched.getTime()) / 86_400_000);
+        if (days < r.quiet.days) continue;
+        if (!planned.has(l.id)) await make(tx, studioId, { key: `quiet:${l.id}:${today(touched)}`, to: l.ownerId ?? managers[0] ?? null, title: `Get in touch with ${(await clientOf(tx, l)).name}`, note: `Nothing has happened for ${days} days.`, due: D, leadId: l.id, call: true });
+        if (days >= r.quiet.days * 2) await tellOnce(tx, studioId, managers, { title: `Going cold: ${l.title}`, detail: `Nothing for ${days} days`, href: `/leads/${l.id}` });
+      }
+    }
+
+    if (r.quote_late.on) {
+      const due = await tx.select({ q: quotations, title: leads.title, owner: leads.ownerId }).from(quotations).innerJoin(leads, eq(leads.id, quotations.leadId)).where(and(eq(quotations.studioId, studioId), inArray(quotations.status, ["requested", "pricing"]), lte(quotations.neededOn, addDays(D, 1))));
+      if (due.length) {
+        const helpers = (await tx.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, studioId), eq(memberships.role, "sales_coordinator")))).map((m) => m.id);
+        for (const { q, title, owner } of due) await tellOnce(tx, studioId, [q.estimatorId, owner, ...helpers], { title: `${q.number} ${q.neededOn! < D ? "is late" : "is needed soon and isn't priced"}`, detail: title, href: `/quotes/${q.id}` });
+      }
+    }
+
+    if (r.permits.on) {
+      const ending = await tx.select({ a: approvals, title: leads.title }).from(approvals).innerJoin(leads, eq(leads.id, approvals.leadId)).where(and(eq(approvals.studioId, studioId), eq(approvals.status, "approved"), lte(approvals.expiresOn, addDays(D, r.permits.days)), ne(leads.stage, "lost")));
+      for (const { a, title } of ending) await make(tx, studioId, { key: `permit:${a.id}:${a.expiresOn}`, to: a.assigneeId ?? (await pick(tx, studioId, DOES.run)), title: `Renew "${a.name}" for ${title}`, note: `It ${a.expiresOn! < D ? "ran" : "runs"} out on ${dayText(a.expiresOn)}.`, due: a.expiresOn! < D ? D : a.expiresOn!, leadId: a.leadId });
+    }
+
+    if (r.pay_chase.on) {
+      const late = await tx.select({ p: clientPayments, lead: leads }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), isNull(clientPayments.paidOn), isNotNull(clientPayments.invoicedOn), lt(clientPayments.dueOn, addDays(D, 1 - r.pay_chase.days)))).orderBy(asc(clientPayments.dueOn));
+      for (const { p, lead } of late) await make(tx, studioId, { key: `late:${p.id}:${p.dueOn}`, to: lead.ownerId ?? managers[0] ?? null, title: `Ask ${(await clientOf(tx, lead)).name} about invoice ${p.invoiceNo}`, note: `${money(p.netFils + p.vatFils)}, due ${dayText(p.dueOn)}`, due: D, leadId: lead.id, call: true });
+    }
+  });
+}
+const PASSED = "Passed to the next salesperson: nobody had called";
+
+export async function sweepAll() {
+  for (const { id } of await db.select({ id: studios.id }).from(studios))
+    await sweep(id).catch((e) => console.error("Automations failed for a studio:", e instanceof Error ? e.message : e));
+}
+
+// Client payments ---------------------------------------------------------------------
+
+/** Clients' money is for the people who look after it, and for whoever sold the job. */
+export const seesPayments = (role: Role, userId: string, lead: { ownerId: string | null; createdById: string | null }) => can(role, "manage_money") || role === "sales_coordinator" || (role === "salesperson" && (lead.ownerId === userId || lead.createdById === userId));

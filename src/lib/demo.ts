@@ -8,6 +8,7 @@ import {
   approvals,
   clients,
   leads,
+  clientPayments,
   materials,
   memberships,
   milestones,
@@ -37,6 +38,8 @@ import { starterProducts } from "./library";
 import { libraryMaterials, libraryProducts } from "./library-full";
 import { shapeObj } from "./obj";
 import * as design from "./room-service";
+import * as auto from "./automation-service";
+import * as collect from "./client-money";
 import * as flow from "./studio-service";
 import * as svc from "./procurement-service";
 import { removeSampleShops, seedMarket } from "./demo-market";
@@ -89,7 +92,7 @@ async function seed(ownerId: string) {
           studioId: studio.id, clientId: c.id, title: `${client}, ${community}`, projectType: type, community, channel,
           areaSqft: area, budgetMaxAed: budget, timelineWeeks: 12, stage, score, ownerId: sales.userId, createdById: owner.userId,
           createdAt: ago(days), assignedAt: ago(days), firstContactAt: stage === "new" ? null : ago(days - 0.01),
-          wonValueAed: extra.won, lostReason: extra.lost, closedAt: closed ? ago(1) : null,
+          wonValueAed: extra.won, lostReason: extra.lost, closedAt: closed ? ago(1) : null, stageAt: ago(closed ? 1 : days / 3),
         })
         .returning();
       if (stage !== "new")
@@ -108,6 +111,20 @@ async function seed(ownerId: string) {
     await addLead("Creek Apartment", "apartment", "Creek Harbour", 210_000, "lost", 30, { lost: "Price too high", area: 1100 });
     const villa = await addLead("Meadow Villa", "villa", "The Meadows", 950_000, "won", 45, { won: 900_000, channel: "repeat_client", area: 5200 });
     const office = await addLead("Harbour Office", "office", "Dubai Marina", 420_000, "won", 40, { won: 380_000, area: 2600 });
+
+    // The rest of the team, so every desk has someone at it.
+    await person("Nadia (sample)", "nadia@demo.fitwise.example", "sales_manager");
+    const coordinator = await person("Rana (sample)", "rana@demo.fitwise.example", "sales_coordinator");
+    const seller = await person("Khalid (sample)", "khalid@demo.fitwise.example", "salesperson");
+    const designer = await person("Mira (sample)", "mira@demo.fitwise.example", "designer");
+    const buyer = await person("Yusuf (sample)", "yusuf@demo.fitwise.example", "buyer");
+    const accountant = await person("Asha (sample)", "asha@demo.fitwise.example", "accountant");
+    const garden = await addLead("Garden Majlis", "villa", "Arabian Ranches", 380_000, "design", 9, { channel: "referral", area: 1400 });
+    const bistro = await addLead("Marina Bistro", "f_and_b", "Dubai Marina", 720_000, "qualified", 2, { channel: "instagram", area: 2100 });
+    const tower = await addLead("Tower Pantry", "office", "DIFC", 160_000, "won", 25, { won: 145_000, area: 600 });
+    await db.update(leads).set({ ownerId: seller.userId }).where(inArray(leads.id, [garden, bistro, tower]));
+    await db.update(activities).set({ userId: seller.userId }).where(and(inArray(activities.leadId, [garden, bistro, tower]), eq(activities.userId, sales.userId)));
+    for (const [who, aed] of [[sales, 1_500_000], [seller, 500_000]] as const) await db.update(memberships).set({ monthlyTargetAed: aed }).where(and(eq(memberships.studioId, studio.id), eq(memberships.userId, who.userId)));
 
     const start = (leadId: string, budget: number, other: number) =>
       svc.saveProject(owner, leadId, {
@@ -210,6 +227,7 @@ async function seed(ownerId: string) {
     await db.update(purchaseOrders).set({ submittedAt: ago(3) }).where(eq(purchaseOrders.id, pending));
     await db.update(supplierInvoices).set({ createdAt: ago(4) }).where(eq(supplierInvoices.poId, tileOrder.id));
     await seedFlow(owner, sales, pm, site, villa, office);
+    await seedDay({ owner, sales, seller, coordinator, designer, buyer, accountant }, { villa, office, tower });
     return studio.id;
   } catch (err) {
     // Leave nothing half made, so the next try can start clean.
@@ -217,6 +235,44 @@ async function seed(ownerId: string) {
     await removeSamplePeople();
     throw err;
   }
+}
+
+/** What the automations, the accountant and a normal morning would have left behind. */
+async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | "designer" | "buyer" | "accountant", svc.Actor>, jobs: Record<"villa" | "office" | "tower", string>) {
+  const D = today();
+  const { studioId } = p.owner;
+  const all = await db.select().from(leads).where(eq(leads.studioId, studioId));
+  await db.transaction(async (tx) => {
+    for (const l of all) if (["qualified", "survey", "design"].includes(l.stage)) await auto.onStage(tx, l, l.stage);
+    for (const l of all) if (l.stage === "won") await auto.planPayments(tx, l, { netFils: l.wonValueAed! * 100, vatPct: 5, terms: null, extra: null });
+  });
+  // Each stage: due in this many days, invoiced or not, and paid how many days ago.
+  const history: Record<string, [due: number, invoiced: boolean, paidAgo: number | null][]> = {
+    [jobs.villa]: [[-38, true, 36], [-6, true, null], [62, false, null]],
+    [jobs.office]: [[-30, true, 27], [3, false, null], [60, false, null]],
+    [jobs.tower]: [[-4, true, 2], [20, false, null], [45, false, null]],
+  };
+  for (const [leadId, stages] of Object.entries(history)) {
+    const rows = await db.select().from(clientPayments).where(eq(clientPayments.leadId, leadId)).orderBy(asc(clientPayments.position));
+    for (const [n, [due, invoiced, paidAgo]] of stages.entries()) {
+      await db.update(clientPayments).set({ dueOn: addDays(D, due) }).where(eq(clientPayments.id, rows[n].id));
+      if (invoiced) await collect.invoicePayment(p.accountant, rows[n].id);
+      if (invoiced) await db.update(clientPayments).set({ invoicedOn: addDays(D, due - 7) }).where(eq(clientPayments.id, rows[n].id));
+      if (paidAgo != null) await collect.receivePayment(p.accountant, rows[n].id, { paidOn: addDays(D, -paidAgo), paymentRef: `SAMPLE-TT-${200 + n}` });
+    }
+  }
+  const lead = (title: string) => all.find((l) => l.title.startsWith(title))!.id;
+  const said = (who: svc.Actor, title: string, type: "call" | "whatsapp" | "meeting" | "note", body: string, hours: number) => ({ studioId, leadId: lead(title), userId: who.userId, type, body, createdAt: new Date(Date.now() - hours * 3_600_000) });
+  await db.insert(activities).values([
+    said(p.sales, "Hills Villa", "call", "Went through the quotation. Wants to compare two sofa fabrics.", 1.5),
+    said(p.sales, "Palm Apartment", "whatsapp", "Sent three times for the survey.", 2.2),
+    said(p.seller, "Marina Bistro", "meeting", "Walked the unit with the owner. 60 covers, open kitchen.", 3),
+    said(p.seller, "Garden Majlis", "call", "Prefers low seating and a lighter carpet.", 0.8),
+    said(p.coordinator, "Atlas Offices", "note", "Asked estimation for a price by Thursday.", 1.1),
+    said(p.designer, "Garden Majlis", "note", "First layout is ready for the 3D room.", 0.5),
+  ]);
+  await flow.createTask(p.owner, { title: "Compare two suppliers for the office chairs", note: null, assigneeId: p.buyer.userId, leadId: jobs.office, dueOn: addDays(D, 1), kind: "task" });
+  await auto.sweep(studioId);
 }
 
 /** Quotations at every stage, the catalogue, stock, programmes and tasks. */

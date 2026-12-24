@@ -28,6 +28,7 @@ import {
   COMMITTED,
   LIVE,
   daysBetween,
+  isId,
   itemStage,
   matchInvoice,
   orderBy,
@@ -41,8 +42,7 @@ import { acceptedByLine, acceptedValue, committedNet, itemProgress, type Actor }
 import { forecastJob, itemKey, priceAlerts } from "./profit";
 import { can, type Permission } from "./roles";
 
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
-export const isId = (v: string) => UUID.test(v);
+export { isId };
 
 export function actorOf(ctx: StudioContext): Actor {
   return { studioId: ctx.studio.id, userId: ctx.user.id, name: ctx.user.name, role: ctx.role };

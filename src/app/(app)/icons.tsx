@@ -3,6 +3,8 @@ import { cx } from "@/components/ui";
 const LINK = "M9 15l6-6M10 6l2-2a4 4 0 016 6l-2 2M14 18l-2 2a4 4 0 01-6-6l2-2";
 const ICONS = {
   "/dashboard": "M4 4h7v7H4zM13 4h7v4h-7zM13 11h7v9h-7zM4 14h7v6H4z",
+  "/board": "M4 4h4v16H4zM10 4h4v10h-4zM16 4h4v7h-4z",
+  "/automations": "M13 3L5 14h6l-1 7 8-11h-6z",
   "/overview": "M4 20V10M10 20V4M16 20v-8M22 20H2",
   "/quotes": "M7 3h8l4 4v14H7zM15 3v4h4M10 12h6M10 16h6",
   "/tasks": "M5 12.500l4.500 4.500L19 7.500",

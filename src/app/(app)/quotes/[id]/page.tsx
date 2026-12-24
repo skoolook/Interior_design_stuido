@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { askForProduct, reviewQuote, reviseQuote, sendQuote } from "@/app/actions/studio";
 import { requireStudio } from "@/lib/auth";
-import { PROJECT_TYPE_LABEL, SCOPE_LABEL, SELLING_ROLES, aed, timeAgo } from "@/lib/leads";
+import { PROJECT_TYPE_LABEL, SCOPE_LABEL, SALES_DESK, aed, timeAgo } from "@/lib/leads";
 import { dayText, lineTotal, money, moneyShort, qtyText, today } from "@/lib/procurement";
 import { EDITABLE, byRoom } from "@/lib/quotes";
 import { LEVEL_LABEL } from "@/lib/levels";
@@ -31,7 +31,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const { quote: q, lead, client, lines, totals, versions } = data;
   const price = can(ctx.role, "price_quotes");
   const costs = can(ctx.role, "view_costs");
-  const sells = SELLING_ROLES.includes(ctx.role);
+  const sells = SALES_DESK.includes(ctx.role);
   const editing = price && EDITABLE.includes(q.status);
   const asks = !editing && sells && EDITABLE.includes(q.status);
   const segment = segmentOf(lead);

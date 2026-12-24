@@ -6,6 +6,8 @@ Product plan: [Phase 1A build plan](https://claude.ai/artifact/CT2ndcABkz7ERgSWU
 
 ## Status
 
+**Daily work (done):** a home page per role, automations, a live board, daily reports, sales targets and client payments. See [Everyone's day](#everyones-day).
+
 **Procurement and supply chain (done, brought forward from Phase 2):** see [Procurement](#procurement) below.
 
 **Week 2–3 (done):** leads with a board and list view, transparent lead scoring with "cash cow" flags, round-robin assignment, speed-to-lead alerts, activity log with click-to-call and WhatsApp, won/lost capture with competitor and price, a partner portal for referrers with commission tracking, and sales numbers on the dashboard.
@@ -24,6 +26,24 @@ When `DEMO_PASSWORD` is set (12 characters or more), the home and sign-in pages 
 - **Live updates:** open pages check `/api/pulse` every 10 seconds and refresh when something changed.
 
 Rules are in `src/lib/quotes.ts` and `src/lib/execution.ts`; writes go through `src/lib/studio-service.ts`.
+
+## Everyone's day
+
+Eleven roles, from the owner to a referral partner (`src/lib/roles.ts`). Each opens on "My day": what to do next, then the part of the studio they carry.
+
+- **Automations** (`/automations`): fourteen reminders and hand-overs, each with a switch and most with a number of days. Definitions are in `src/lib/automations.ts`, the work in `src/lib/automation-service.ts`. Some react to an event in its own transaction; the rest run from `src/instrumentation.ts` every 10 minutes. Every task has a key, so running twice makes nothing twice.
+- **Live board** (`/board`): whose move it is on every lead and job, and for how long (`src/lib/flow.ts`).
+- **Daily reports** (`/team/day`): written from what people did in the app. **Sales results** (`/team/results`): wins against the monthly target, first-call time, win rate.
+- **Client payments:** stages from the payment terms, made when a job is won. Accepted extra work adds a stage. Accounts makes the invoice (`/invoice/[token]`, a private link to print) and records the payment. It is not a connection to the UAE e-invoicing network.
+- **Demo:** "See the demo as" switches between sample people. It works for demo accounts only.
+
+## Space planner
+
+`/experience/plan` asks what kind of place it is, which rooms and partitions it needs, its size and its shape, and draws furnished 3D layouts from that (`src/lib/planner.ts`). It is a first layout, not a check of building or fire rules.
+
+## Marketplace
+
+`/market` is a public shop front for sellers' products, with a basket, orders and a desk for the operator. Rules are in `src/lib/marketplace.ts`, writes in `src/lib/marketplace-service.ts`. Buyers pay shops directly, and commission is recorded by hand. Sample shops show until the first real shop is approved.
 
 ## Experience centre
 

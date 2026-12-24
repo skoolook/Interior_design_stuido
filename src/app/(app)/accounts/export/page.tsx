@@ -12,7 +12,7 @@ import { Empty, Section, Table, linkClass, num, td } from "../../procurement/par
 export const metadata: Metadata = { title: "Export accounts" };
 
 export default async function ExportPage() {
-  const { studioId, ctx } = await procurementContext("approve_spend");
+  const { studioId, ctx } = await procurementContext("manage_money");
   const to = today();
   const from = addDays(to, -90);
   const [lines, settings] = await Promise.all([getJournal(studioId, { from, to }), getStudioSettings(studioId)]);

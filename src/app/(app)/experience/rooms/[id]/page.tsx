@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { roomAction } from "@/app/actions/rooms";
 import { requirePermission } from "@/lib/auth";
-import { SELLING_ROLES, timeAgo } from "@/lib/leads";
+import { SALES_DESK, timeAgo } from "@/lib/leads";
 import { actorOf } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { categories, getRoom, roomView, standIns } from "@/lib/room-service";
@@ -28,7 +28,7 @@ export default async function RoomPage({ params }: PageProps<"/experience/rooms/
   const [view, cats, leads, alts] = await Promise.all([roomView(room, costs), categories(ctx.studio.id, true), designLeads(ctx), standIns(ctx.studio.id, room.data.items.flatMap((i) => i.productId ?? []), costs)]);
   const said = await saidOf(ctx.studio.id, [...usedMaterials(room.data), ...usedProducts(room.data)]);
   const who = lead && segmentInfo(segmentOf(lead));
-  const quotes = SELLING_ROLES.includes(ctx.role) || can(ctx.role, "price_quotes");
+  const quotes = SALES_DESK.includes(ctx.role) || can(ctx.role, "price_quotes");
   return (
     <>
       <Link href="/experience" className="text-sm text-neutral-600 hover:text-neutral-900">← Experience centre</Link>

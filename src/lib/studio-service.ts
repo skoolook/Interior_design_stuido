@@ -20,11 +20,12 @@ import {
   type Role,
   type Trade,
 } from "@/db/schema";
-import { SELLING_ROLES } from "./leads";
+import { SALES_DESK } from "./leads";
 import type { Level } from "./levels";
 import { addDays, money, moneyShort, qtyText, roundQty, today } from "./procurement";
 import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 import { defaultPlan } from "./execution";
+import * as auto from "./automation-service";
 import { EDITABLE, quoteTotals } from "./quotes";
 import { can } from "./roles";
 
@@ -104,7 +105,7 @@ async function pickEstimator(tx: Tx, studioId: string) {
 }
 
 export async function requestQuote(actor: Actor, leadId: string, input: QuoteRequest) {
-  if (!SELLING_ROLES.includes(actor.role) && !can(actor.role, "price_quotes")) fail("Your role can't do that");
+  if (!SALES_DESK.includes(actor.role) && !can(actor.role, "price_quotes")) fail("Your role can't do that");
   return db.transaction(async (tx) => {
     const lead = await leadFor(tx, actor, leadId);
     if (!can(actor.role, "view_all_quotes") && !ownLead(actor, lead)) fail("Lead not found");
@@ -168,7 +169,7 @@ export type QuoteInput = { discountPct: number; validUntil: string | null; payme
 
 /** Sales asks the estimator for one more item. It joins the brief, so a colleague's open editor isn't disturbed. */
 export async function askForProduct(actor: Actor, id: string, input: { productId: string; quantity: number; room: string | null }) {
-  if (!SELLING_ROLES.includes(actor.role)) fail("Your role can't do that");
+  if (!SALES_DESK.includes(actor.role)) fail("Your role can't do that");
   await db.transaction(async (tx) => {
     const { quote, lead } = await lockQuote(tx, actor, id);
     if (!EDITABLE.includes(quote.status)) fail("This quotation is finished. Start a new version first.");
@@ -254,11 +255,9 @@ export async function reviewQuote(actor: Actor, id: string, approve: boolean, re
   });
 }
 
-export const FOLLOW_UP_DAYS = 3;
-
 /** Opens the client's link, moves the lead on and books a follow-up. */
 export async function sendQuote(actor: Actor, id: string) {
-  if (!SELLING_ROLES.includes(actor.role)) fail("Your role can't do that");
+  if (!SALES_DESK.includes(actor.role)) fail("Your role can't do that");
   await db.transaction(async (tx) => {
     const { quote, lead } = await lockQuote(tx, actor, id);
     if (quote.status !== "ready") fail("This quotation isn't ready to send");
@@ -267,20 +266,17 @@ export async function sendQuote(actor: Actor, id: string) {
     if (["new", "qualified", "survey", "design"].includes(lead.stage))
       await tx
         .update(leads)
-        .set({ stage: "quoted", updatedAt: new Date(), firstContactAt: lead.firstContactAt ?? new Date() })
+        .set({ stage: "quoted", stageAt: new Date(), updatedAt: new Date(), firstContactAt: lead.firstContactAt ?? new Date() })
         .where(eq(leads.id, lead.id));
     await log(tx, actor.studioId, lead.id, actor.userId, `Sent quotation ${quote.number} to the client`);
-    await tx.insert(tasks).values({
-      studioId: actor.studioId, leadId: lead.id, quotationId: id, kind: "follow_up",
-      title: `Follow up on ${quote.number}`, note: lead.title,
-      assigneeId: lead.ownerId ?? actor.userId, createdById: actor.userId, dueOn: addDays(today(), FOLLOW_UP_DAYS),
-    });
+    if (lead.stage !== "quoted") await auto.onStage(tx, lead, "quoted");
+    await auto.onQuoteSent(tx, lead, quote, actor.userId);
   });
 }
 
 /** Copies a quotation into a new version that can be edited. The old link stops working. */
 export async function reviseQuote(actor: Actor, id: string) {
-  if (!SELLING_ROLES.includes(actor.role) && !can(actor.role, "price_quotes")) fail("Your role can't do that");
+  if (!SALES_DESK.includes(actor.role) && !can(actor.role, "price_quotes")) fail("Your role can't do that");
   return db.transaction(async (tx) => {
     const { quote, lead } = await lockQuote(tx, actor, id);
     if (!["ready", "sent", "declined"].includes(quote.status)) fail("This version can't be revised");
@@ -335,6 +331,7 @@ export async function quoteViewed(token: string) {
     if (!q) return;
     const [lead] = await tx.select().from(leads).where(eq(leads.id, q.leadId));
     await notify(tx, q.studioId, [lead.ownerId], null, { title: `The client opened ${q.number}`, detail: lead.title, href: `/quotes/${q.id}` });
+    await auto.onOpened(tx, lead, q.number, q.id, q.id);
   });
 }
 
@@ -359,7 +356,7 @@ export async function answerQuote(token: string, answer: { accept: boolean; name
     await tx
       .update(leads)
       .set({
-        stage: "won", closedAt: lead.closedAt ?? new Date(), updatedAt: new Date(), lostReason: null, lostCompetitor: null, lostCompetitorPriceAed: null,
+        stage: "won", ...(!wasWon && { stageAt: new Date() }), closedAt: lead.closedAt ?? new Date(), updatedAt: new Date(), lostReason: null, lostCompetitor: null, lostCompetitorPriceAed: null,
         // A second accepted quotation on a won job is extra work, so it adds to the contract.
         wonValueAed: (wasWon ? (lead.wonValueAed ?? 0) : 0) + Math.round(totals.netFils / 100),
       })
@@ -390,6 +387,8 @@ export async function answerQuote(token: string, answer: { accept: boolean; name
     await record(tx, { studioId, name: answer.name }, { leadId: lead.id }, `Accepted ${quote.number}. ${toBuy.length} items added to the schedule`);
     const [planned] = await tx.select({ id: milestones.id }).from(milestones).where(eq(milestones.leadId, lead.id)).limit(1);
     if (!planned) await insertPlan(tx, studioId, lead);
+    if (!wasWon) await auto.onStage(tx, lead, "won");
+    await auto.onWon(tx, lead, { netFils: totals.netFils, vatPct: quote.vatPct, terms: quote.paymentTerms, extra: wasWon ? quote.number : null });
     await notify(tx, studioId, [lead.ownerId, ...managers.map((m) => m.id)], null, {
       title: `${quote.number} was accepted`, detail: `${lead.title}, ${moneyShort(totals.netFils)}`, href: `/projects/${lead.id}`,
     });
@@ -469,6 +468,10 @@ export async function reportStep(actor: Actor, id: string, input: { progress: nu
     // Sales hears about each finished step, so they can update the client without asking.
     if (input.progress === 100 && step.progress < 100)
       await notify(tx, actor.studioId, [lead.ownerId], actor.userId, { title: `Finished: ${step.name}`, detail: lead.title, href: `/projects/${lead.id}` });
+    if (input.progress === 100 && step.progress < 100) {
+      const [left] = await tx.select({ id: milestones.id }).from(milestones).where(and(eq(milestones.leadId, lead.id), sql`${milestones.progress} < 100`)).limit(1);
+      if (!left) await auto.onJobDone(tx, lead);
+    }
   });
 }
 
@@ -504,6 +507,7 @@ export async function setTaskDone(actor: Actor, id: string, done: boolean) {
     await tx.update(tasks).set({ doneAt: done ? new Date() : null }).where(eq(tasks.id, id));
     if (task.leadId && done) await log(tx, actor.studioId, task.leadId, actor.userId, `Done: ${task.title}`);
     if (done) await notify(tx, actor.studioId, [task.createdById], actor.userId, { title: `Done: ${task.title}`, detail: `By ${actor.name}`, href: "/tasks" });
+    if (done) await auto.onTaskDone(tx, task);
   });
 }
 

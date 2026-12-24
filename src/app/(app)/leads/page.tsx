@@ -7,7 +7,7 @@ import { db } from "@/db";
 import { clients, leads, users } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { getStudioSettings, visibleLeads } from "@/lib/lead-data";
-import { OPEN_STAGES, PROJECT_TYPE_LABEL, SELLING_ROLES, STAGES, aed, isCashCow, isOverdue, leadVisibility } from "@/lib/leads";
+import { OPEN_STAGES, PROJECT_TYPE_LABEL, SALES_DESK, STAGES, aed, isCashCow, isOverdue, leadVisibility } from "@/lib/leads";
 import { PageHeader, cx } from "@/components/ui";
 import { Material } from "@/components/material";
 import { ScoreBadge, Tag } from "./badges";
@@ -60,7 +60,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
   const openValue = decorated
     .filter((r) => OPEN_STAGES.includes(r.stage))
     .reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0);
-  const canAdd = SELLING_ROLES.includes(ctx.role);
+  const canAdd = SALES_DESK.includes(ctx.role);
   const asList = view === "list";
 
   const qs = (patch: Record<string, string | undefined>) => {

@@ -6,7 +6,7 @@ import { moneyShort } from "@/lib/procurement";
 import { EDITABLE } from "@/lib/quotes";
 import { can } from "@/lib/roles";
 import { services } from "@/lib/room-service";
-import { SELLING_ROLES } from "@/lib/leads";
+import { SALES_DESK } from "@/lib/leads";
 import { getQuote } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
 import { Button, Card, Input, PageHeader, Select } from "@/components/ui";
@@ -19,7 +19,7 @@ export default async function ServicesPage({ searchParams }: PageProps<"/experie
   const sp = await searchParams;
   const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
   const [q, group, quoteId] = [one("q"), one("group"), one("quote")];
-  const [all, quote] = await Promise.all([services(ctx.studio.id), quoteId && SELLING_ROLES.includes(ctx.role) ? getQuote(ctx, quoteId) : null]);
+  const [all, quote] = await Promise.all([services(ctx.studio.id), quoteId && SALES_DESK.includes(ctx.role) ? getQuote(ctx, quoteId) : null]);
   const asking = quote && EDITABLE.includes(quote.quote.status) ? quote.quote : null;
   const words = q.toLowerCase().split(/\s+/).filter(Boolean);
   const found = all.filter((s) => (!group || s.category === group) && words.every((w) => `${s.name} ${s.category} ${s.description}`.toLowerCase().includes(w)));

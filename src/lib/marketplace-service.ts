@@ -6,7 +6,7 @@ import { codeFrom, readProducts } from "./catalogue";
 import { DEPARTMENTS, OWN } from "./departments";
 import { sniffType } from "./files";
 import { AREAS, beforeVat, givesBack, isOpen, mayMove, orderNo, orderSum, quantityProblem, slugOf, type BasketItem, type ListingStatus, type OrderStatus, type PayBy, type ShopStatus } from "./marketplace";
-import { parseDelimited as parse, today } from "./procurement";
+import { isId, parseDelimited as parse, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { guessShape } from "./shapes";
 import { notify } from "./studio-service";
@@ -23,7 +23,6 @@ import { notify } from "./studio-service";
 const LIMIT_DEMO = "This is switched off in the shared demo.";
 /** Products added in the demo. Only people in the demo see them, so strangers can't write on a public page. */
 const DEMO_CODE = "DEMO-";
-const isId = (s: string) => /^[0-9a-f-]{36}$/.test(s);
 export type Side = { sample: boolean; /** Inside the demo itself. */ demo?: boolean };
 
 /** The real shops as soon as one is open. Until then, the sample ones. */

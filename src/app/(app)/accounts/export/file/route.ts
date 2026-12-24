@@ -9,7 +9,7 @@ const aed = (fils: number) => fils / 100;
 
 export async function GET(request: Request) {
   const ctx = await requireStudio();
-  if (!can(ctx.role, "approve_spend")) return new Response("Not found", { status: 404 });
+  if (!can(ctx.role, "manage_money")) return new Response("Not found", { status: 404 });
   const params = new URL(request.url).searchParams;
   const type = params.get("type");
   const period = readPeriod(params);

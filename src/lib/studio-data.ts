@@ -224,7 +224,7 @@ export async function listJobs(ctx: StudioContext, leadId?: string) {
         eq(leads.studioId, ctx.studio.id),
         eq(leads.stage, "won"),
         leadId ? eq(leads.id, leadId) : undefined,
-        can(ctx.role, "view_procurement") ? undefined : myLeads(ctx),
+        can(ctx.role, "view_procurement") || can(ctx.role, "view_all_leads") ? undefined : myLeads(ctx),
       ),
     )
     .orderBy(desc(leads.closedAt));

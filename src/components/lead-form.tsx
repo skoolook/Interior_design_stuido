@@ -14,11 +14,14 @@ export function LeadForm({
   members = [],
   partners = [],
   canAssignOthers = false,
+  sells = false,
 }: {
   mode: "staff" | "partner";
   members?: Person[];
   partners?: Person[];
   canAssignOthers?: boolean;
+  /** Whether this person can own a lead. Someone who only sells keeps the leads they find. */
+  sells?: boolean;
 }) {
   const [state, action, pending] = useActionState(createLead, undefined);
   const [channel, setChannel] = useState("whatsapp");
@@ -113,9 +116,9 @@ export function LeadForm({
               </Field>
             )}
             <Field label="Assign to">
-              <Select name="assignTo" defaultValue="auto">
+              <Select name="assignTo" defaultValue={sells && !canAssignOthers ? "me" : "auto"}>
                 <option value="auto">Next salesperson (round robin)</option>
-                <option value="me">Me</option>
+                {sells && <option value="me">Me</option>}
                 {canAssignOthers &&
                   members.map((m) => (
                     <option key={m.id} value={m.id}>{m.name}</option>

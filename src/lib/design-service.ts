@@ -6,22 +6,21 @@ import {
   APPROVAL_LABEL, DESIGN_KIND_LABEL, MAX_DESIGN_BYTES, NEEDS_FIRE_CERT, approvalHealth, isDesignFile, usualApprovals, type ApprovalStatus, type DesignKind, type Doc, type Place, type Stage,
 } from "./approvals";
 import { sniffType } from "./files";
-import { SELLING_ROLES } from "./leads";
-import { today } from "./procurement";
+import { SALES_DESK } from "./leads";
+import { isId, today } from "./procurement";
 import { fail, need, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { log, notify, ownLead } from "./studio-service";
 
 /** Approvals and design files of a job. Each function checks the caller's role and studio. */
 
-const isId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v);
 const MAX_FILES = 200;
 /** Files sit in the database, so one studio can't fill it for the others. */
 const MAX_STUDIO_BYTES = 1024 * 1024 * 1024;
 
 const mine = (actor: Actor) => (can(actor.role, "view_all_quotes") ? undefined : or(eq(leads.ownerId, actor.userId), eq(leads.createdById, actor.userId), actor.role === "surveyor" ? eq(leads.stage, "won") : undefined));
 /** Site staff read the files of running jobs. Everyone else who sees the job can change them. */
-export const canFile = (actor: Pick<Actor, "role">) => SELLING_ROLES.includes(actor.role) || can(actor.role, "price_quotes") || actor.role === "designer" || actor.role === "project_manager";
+export const canFile = (actor: Pick<Actor, "role">) => SALES_DESK.includes(actor.role) || can(actor.role, "price_quotes") || actor.role === "designer" || actor.role === "project_manager";
 
 export async function designJob(actor: Actor, leadId: string) {
   if (!isId(leadId) || actor.role === "partner") return null;

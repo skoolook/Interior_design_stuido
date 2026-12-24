@@ -7,12 +7,10 @@ import { readBasket, writeBasket, type BasketItem } from "./marketplace";
 import { hasRealShops, shopOf, type Operator, type Side } from "./marketplace-service";
 import { getSession } from "./session";
 
-const inDemo = (email: string) => isDemo(email) || email.endsWith("@demo.fitwise.example");
-
 /** Who is looking, and whether they see real shops or sample ones. */
 export const viewer = cache(async () => {
   const user = await getCurrentUser();
-  const demo = !!user && inDemo(user.email);
+  const demo = !!user && isDemo(user.email);
   const side: Side = { sample: demo || !(await hasRealShops()), demo };
   const [shop, studios, { studioId }] = await Promise.all([user ? shopOf(user.id) : null, user ? getUserStudios(user.id) : [], getSession()]);
   const studio = studios.find((s) => s.studioId === studioId) ?? studios[0] ?? null;

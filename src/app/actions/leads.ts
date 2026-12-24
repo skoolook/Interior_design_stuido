@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
@@ -19,9 +19,10 @@ import {
   studioSettings,
 } from "@/db/schema";
 import { requirePermission, requireStudio } from "@/lib/auth";
+import * as auto from "@/lib/automation-service";
 import { hasOpenOrders } from "@/lib/procurement-service";
 import { getLeadForUser, pickAssignee } from "@/lib/lead-data";
-import { CONTACT_ACTIVITIES, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead, scoreLead } from "@/lib/leads";
+import { CONTACT_ACTIVITIES, SALES_DESK, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead, scoreLead } from "@/lib/leads";
 import { SEGMENT_KEYS } from "@/lib/segments";
 import type { FormState } from "./auth";
 
@@ -77,7 +78,7 @@ function defaultTitle(d: { clientName: string; projectType: string; community: s
 export async function createLead(_: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireStudio();
   const isPartner = ctx.role === "partner";
-  if (!isPartner && !SELLING_ROLES.includes(ctx.role)) return { error: "Your role can't add leads" };
+  if (!isPartner && !SALES_DESK.includes(ctx.role)) return { error: "Your role can't add leads" };
 
   const parsed = leadSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -111,12 +112,12 @@ export async function createLead(_: FormState, formData: FormData): Promise<Form
 
   const leadId = await db.transaction(async (tx) => {
     let ownerId: string | null = null;
-    if (!isPartner && d.assignTo === "me") ownerId = ctx.user.id;
+    if (!isPartner && d.assignTo === "me" && SELLING_ROLES.includes(ctx.role)) ownerId = ctx.user.id;
     else if (!isPartner && d.assignTo && d.assignTo !== "auto" && canAssign(ctx.role)) {
       const [m] = await tx
         .select({ userId: memberships.userId })
         .from(memberships)
-        .where(and(eq(memberships.studioId, ctx.studio.id), eq(memberships.userId, d.assignTo)));
+        .where(and(eq(memberships.studioId, ctx.studio.id), eq(memberships.userId, d.assignTo), inArray(memberships.role, SELLING_ROLES)));
       ownerId = m?.userId ?? null;
     }
     if (!ownerId) ownerId = await pickAssignee(tx, ctx.studio.id);
@@ -194,8 +195,9 @@ export async function addActivity(_: FormState, formData: FormData): Promise<For
       .update(leads)
       .set({ updatedAt: new Date(), ...(isContact && !lead.firstContactAt ? { firstContactAt: new Date() } : {}) })
       .where(eq(leads.id, lead.id));
+    if (isContact) await auto.onContact(tx, lead, ctx.user.id);
   });
-  revalidatePath(`/leads/${lead.id}`);
+  revalidatePath("/", "layout");
   return { ok: "Saved" };
 }
 
@@ -232,6 +234,7 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
       .update(leads)
       .set({
         stage: d.stage,
+        stageAt: new Date(),
         updatedAt: new Date(),
         closedAt: closing ? new Date() : null,
         wonValueAed: d.stage === "won" ? wonValue : lead.wonValueAed,
@@ -259,6 +262,8 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
       type: "stage_change",
       body,
     });
+    await auto.onStage(tx, { ...lead, lostReason: d.lostReason ?? null }, d.stage);
+    if (d.stage === "won") await auto.onWon(tx, lead, { netFils: wonValue! * 100, vatPct: ctx.studio.trn ? 5 : 0, terms: ctx.studio.paymentTerms, extra: null });
     // Partners see progress, not internal reasons or prices.
     if (lead.partnerUserId) {
       await tx.insert(activities).values({
@@ -271,8 +276,7 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
       });
     }
   });
-  revalidatePath(`/leads/${lead.id}`);
-  revalidatePath("/leads");
+  revalidatePath("/", "layout");
   return { ok: `Moved to ${STAGE_LABEL[d.stage]}` };
 }
 

@@ -2,7 +2,7 @@ import { requirePermission } from "@/lib/auth";
 import { Tabs } from "../tabs";
 
 export default async function AccountsLayout({ children }: LayoutProps<"/accounts">) {
-  await requirePermission("approve_spend");
+  await requirePermission("manage_money");
   return (
     <>
       <Tabs

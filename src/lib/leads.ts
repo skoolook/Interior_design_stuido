@@ -148,17 +148,19 @@ export function leadVisibility(role: Role): LeadAccess {
 }
 
 export function canEditLead(role: Role, userId: string, lead: { ownerId: string | null; createdById: string | null }) {
-  if (role === "owner" || role === "sales_manager") return true;
+  if (role === "owner" || role === "sales_manager" || role === "sales_coordinator") return true;
   if (role === "salesperson") return lead.ownerId === userId || lead.createdById === userId;
   return false;
 }
 
 export function canAssign(role: Role) {
-  return role === "owner" || role === "sales_manager";
+  return role === "owner" || role === "sales_manager" || role === "sales_coordinator";
 }
 
 /** Roles that receive leads from round-robin assignment, in order of preference. */
 export const SELLING_ROLES: Role[] = ["salesperson", "sales_manager", "owner"];
+/** Everyone who works on a sale with the client: those who sell, and who coordinates them. */
+export const SALES_DESK: Role[] = [...SELLING_ROLES, "sales_coordinator"];
 
 // ---------------------------------------------------------------------------
 // Speed to lead

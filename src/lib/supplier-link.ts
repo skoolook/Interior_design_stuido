@@ -6,11 +6,12 @@ import { isDemo } from "./demo-account";
 import { sniffType } from "./files";
 import type { Said } from "./levels";
 import type { Availability, MaterialInput } from "./materials";
+import { isId } from "./procurement";
 import { fail, need, newToken, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { membersWith, notify, type ProductInput } from "./studio-service";
 import { warnRooms } from "./room-service";
-import { SELLING_ROLES } from "./leads";
+import { SALES_DESK } from "./leads";
 
 /**
  * The line between the studio and its suppliers. A supplier has no login: the
@@ -22,7 +23,6 @@ import { SELLING_ROLES } from "./leads";
  */
 
 const MAX_PENDING = 2_000;
-const isId = (s: string) => /^[0-9a-f-]{36}$/.test(s);
 export type ItemKey = { productId: string } | { materialId: string };
 
 // The studio's side ---------------------------------------------------------------
@@ -96,7 +96,7 @@ export async function review(actor: Actor, supplierId: string, ids: string[], ac
 
 /** Asks the suppliers of these products and finishes whether they have them. */
 export async function askSuppliers(actor: Actor, roomId: string, wants: { id: string; quantity: number }[]) {
-  if (!SELLING_ROLES.includes(actor.role) && !can(actor.role, "price_quotes") && actor.role !== "designer" && actor.role !== "project_manager") fail("Your role can't do that");
+  if (!SALES_DESK.includes(actor.role) && !can(actor.role, "price_quotes") && actor.role !== "designer" && actor.role !== "project_manager") fail("Your role can't do that");
   const need = new Map(wants.filter((w) => isId(w.id)).map((w) => [w.id, Math.max(0.01, Math.min(1e6, w.quantity || 1))]));
   const ids = [...need.keys()].slice(0, 200);
   if (!ids.length) return { asked: 0, suppliers: 0, without: 0 };

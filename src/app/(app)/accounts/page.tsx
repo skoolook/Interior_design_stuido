@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { inputVat, quarterOf } from "@/lib/ledger";
 import { addDays, dayText, money, moneyShort, today } from "@/lib/procurement";
 import { procurementContext } from "@/lib/procurement-data";
+import { toCollect } from "@/lib/client-money";
 import { auditBills } from "@/lib/procurement-service";
 import { PageHeader } from "@/components/ui";
 import { Tag } from "../leads/badges";
@@ -12,8 +13,8 @@ import { Empty, Section, Stat, Table, linkClass, num, td } from "../procurement/
 export const metadata: Metadata = { title: "Accounts" };
 
 export default async function AccountsPage() {
-  const { studioId } = await procurementContext("approve_spend");
-  const bills = await auditBills(db, studioId);
+  const { studioId } = await procurementContext("manage_money");
+  const [bills, collect] = await Promise.all([auditBills(db, studioId), toCollect(studioId)]);
   const now = today();
   const gross = (rows: typeof bills) => rows.reduce((s, b) => s + b.netFils + b.vatFils, 0);
   const owed = bills
@@ -24,9 +25,46 @@ export default async function AccountsPage() {
   const vat = inputVat(bills);
   const review = bills.filter((b) => b.findings.some((f) => f.level !== "low"));
 
+  const sum = (rows: typeof collect.rows) => rows.reduce((s, p) => s + p.grossFils, 0);
+  const billed = collect.rows.filter((p) => p.invoicedOn);
+  const overdue = collect.rows.filter((p) => p.dueOn < now);
+  const month = addDays(now, 30);
+  const inSoon = sum(collect.rows.filter((p) => p.dueOn <= month));
+  const outSoon = gross(owed.filter((b) => !b.dueOn || b.dueOn <= month));
+
   return (
     <>
-      <PageHeader title="Accounts" description="What you owe suppliers, the VAT on it, and the bills that need a second look." />
+      <PageHeader title="Accounts" description="What clients owe you, what you owe suppliers, and the VAT." />
+      <section aria-label="Next 30 days" className="mb-6 rounded-3xl bg-neutral-900 p-6 text-white shadow-card sm:p-8">
+        <p className="text-neutral-300">Next 30 days, if everyone pays on time</p>
+        <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-6xl">{inSoon - outSoon < 0 ? "−" : ""}{moneyShort(Math.abs(inSoon - outSoon))}</p>
+        <p className="mt-2 text-neutral-300">{moneyShort(inSoon)} in from clients, {moneyShort(outSoon)} out to suppliers</p>
+      </section>
+      <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <Stat label="Clients owe you" value={moneyShort(sum(billed))} hint={`${billed.length} unpaid ${billed.length === 1 ? "invoice" : "invoices"}`} />
+        <Stat label="Late from clients" value={moneyShort(sum(overdue))} hint={`${overdue.filter((p) => !p.invoicedOn).length} not invoiced yet`} alert={overdue.length > 0} />
+        <Stat label="Received this month" value={moneyShort(collect.monthFils)} />
+        <Stat label="Still to come" value={moneyShort(sum(collect.rows))} hint="On jobs you have won" />
+      </div>
+
+      <Section title="To collect">
+        {collect.rows.length === 0 ? (
+          <Empty>No client payments are open.</Empty>
+        ) : (
+          <Table label="Payments to collect" head={["Due", "Client", "Stage", "Status", { label: "Including VAT", right: true }]}>
+            {collect.rows.slice(0, 25).map((p) => (
+              <tr key={p.id}>
+                <td className={`${td} whitespace-nowrap`}>{dayText(p.dueOn)} {p.dueOn < now && <Tag tone="red">Late</Tag>}</td>
+                <td className={td}>{p.client}<span className="block text-xs text-neutral-600">{p.title}</span></td>
+                <td className={td}><Link className={linkClass} href={`/projects/${p.leadId}#payments`}>{p.name}</Link></td>
+                <td className={`${td} whitespace-nowrap`}>{p.invoiceNo ? <Tag tone="outline">{p.invoiceNo}</Tag> : p.dueOn <= addDays(now, 5) ? <Tag tone="amber">To invoice</Tag> : <Tag>Planned</Tag>}</td>
+                <td className={num}>{money(p.grossFils)}</td>
+              </tr>
+            ))}
+          </Table>
+        )}
+        {collect.rows.length > 25 && <p className="px-5 py-3 text-sm text-neutral-600">And {collect.rows.length - 25} more.</p>}
+      </Section>
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Owed to suppliers" value={moneyShort(gross(owed))} hint={`${owed.length} unpaid ${owed.length === 1 ? "bill" : "bills"}`} />
         <Stat label="Overdue" value={moneyShort(gross(late))} hint={`${moneyShort(gross(soon))} due within 7 days`} alert={late.length > 0} />

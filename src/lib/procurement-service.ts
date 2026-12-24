@@ -81,7 +81,7 @@ export async function record(tx: Tx, actor: Pick<Actor, "studioId" | "name"> & {
     .values({ studioId: actor.studioId, userId: actor.userId ?? null, actor: actor.name, body, ...ref });
 }
 
-export async function nextNumber(tx: Tx, studioId: string, kind: "rfq" | "po" | "grn" | "qt") {
+export async function nextNumber(tx: Tx, studioId: string, kind: "rfq" | "po" | "grn" | "qt" | "inv") {
   const [row] = await tx
     .insert(docCounters)
     .values({ studioId, kind, last: 1 })
@@ -1173,7 +1173,7 @@ export async function decideInvoice(actor: Actor, invoiceId: string, approve: bo
 }
 
 export async function payInvoice(actor: Actor, invoiceId: string, input: { paidOn: string; paymentRef: string }) {
-  need(actor, "approve_spend");
+  need(actor, "manage_money");
   if (input.paidOn > today()) fail("The payment date can't be in the future");
   return db.transaction(async (tx) => {
     const { invoice, po } = await lockInvoice(tx, actor, invoiceId);

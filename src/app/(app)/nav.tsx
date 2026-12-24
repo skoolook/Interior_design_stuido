@@ -2,13 +2,15 @@
 
 import Link, { useLinkStatus } from "next/link";
 import { usePathname } from "next/navigation";
-import { useRef } from "react";
+import { Fragment, useRef } from "react";
 import { logout } from "@/app/actions/auth";
 import { cx } from "@/components/ui";
 import { Icon } from "./icons";
 import { openSearch } from "./search";
 
-export type NavItem = { href: string; label: string };
+export type NavItem = { href: string; label: string; group?: string };
+
+const isAt = (pathname: string, href: string) => pathname === href || pathname.startsWith(`${href}/`);
 
 /** A quiet dot while the next page is on its way. */
 function Pending() {
@@ -34,11 +36,12 @@ export function Nav({ items }: { items: NavItem[] }) {
   const pathname = usePathname();
   return (
     <nav aria-label="Main" className="space-y-0.5">
-      {items.map((item) => {
-        const active = pathname.startsWith(item.href);
+      {items.map((item, n) => {
+        const active = isAt(pathname, item.href);
         return (
+          <Fragment key={item.href}>
+          {item.group && item.group !== items[n - 1]?.group && <p className="px-3 pb-1 pt-4 text-xs font-medium text-neutral-600">{item.group}</p>}
           <Link
-            key={item.href}
             href={item.href}
             aria-current={active ? "page" : undefined}
             className={cx(
@@ -50,6 +53,7 @@ export function Nav({ items }: { items: NavItem[] }) {
             {item.label}
             <Pending />
           </Link>
+          </Fragment>
         );
       })}
     </nav>
@@ -57,11 +61,11 @@ export function Nav({ items }: { items: NavItem[] }) {
 }
 
 /** The bar at the bottom of the screen on phones. */
-export function TabBar({ items, search }: { items: NavItem[]; search: boolean }) {
+export function TabBar({ items, first, search }: { items: NavItem[]; first: string[]; search: boolean }) {
   const pathname = usePathname();
   const more = useRef<HTMLDivElement>(null);
-  const main = items.slice(0, 3);
-  const rest = items.slice(3);
+  const main = first.flatMap((href) => items.filter((i) => i.href === href));
+  const rest = items.filter((i) => !main.includes(i));
   const tab = "press flex min-w-0 flex-1 flex-col items-center gap-1 pb-1.5 pt-2.5 text-[11px] font-medium";
   return (
     <>
@@ -70,7 +74,7 @@ export function TabBar({ items, search }: { items: NavItem[]; search: boolean })
         className="fixed inset-x-0 bottom-0 z-20 flex border-t border-black/10 bg-white/80 px-2 pb-[env(safe-area-inset-bottom)] backdrop-blur-xl md:hidden"
       >
         {main.map((i) => {
-          const active = pathname.startsWith(i.href);
+          const active = isAt(pathname, i.href);
           return (
             <Link key={i.href} href={i.href} aria-current={active ? "page" : undefined} className={cx(tab, active ? "text-neutral-900" : "text-neutral-500")}>
               <Icon name={i.href} className={cx("h-6 w-6", active && "[stroke-width:2.2]")} />
@@ -84,7 +88,7 @@ export function TabBar({ items, search }: { items: NavItem[]; search: boolean })
             Search
           </button>
         )}
-        <button type="button" popoverTarget="more" className={cx(tab, rest.some((i) => pathname.startsWith(i.href)) ? "text-neutral-900" : "text-neutral-500")}>
+        <button type="button" popoverTarget="more" className={cx(tab, rest.some((i) => isAt(pathname, i.href)) ? "text-neutral-900" : "text-neutral-500")}>
           <Icon name="more" className="h-6 w-6" />
           More
         </button>
@@ -93,11 +97,12 @@ export function TabBar({ items, search }: { items: NavItem[]; search: boolean })
         ref={more}
         id="more"
         popover="auto"
-        className="sheet fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-auto m-0 w-auto rounded-2xl border border-black/10 bg-white p-2 text-neutral-900 shadow-2xl md:hidden"
+        className="sheet fixed inset-x-3 bottom-[calc(5rem+env(safe-area-inset-bottom))] top-auto m-0 max-h-[70dvh] w-auto overflow-y-auto overscroll-contain rounded-2xl border border-black/10 bg-white p-2 text-neutral-900 shadow-2xl md:hidden"
       >
-        {rest.map((i) => (
+        {rest.map((i, n) => (
+          <Fragment key={i.href}>
+          {i.group && i.group !== rest[n - 1]?.group && <p className="px-3 pb-1 pt-3 text-xs font-medium text-neutral-600">{i.group}</p>}
           <Link
-            key={i.href}
             href={i.href}
             onClick={() => more.current?.hidePopover()}
             className="flex items-center gap-3 rounded-xl px-3 py-3 font-medium active:bg-neutral-100"
@@ -105,6 +110,7 @@ export function TabBar({ items, search }: { items: NavItem[]; search: boolean })
             <Icon name={i.href} className="h-5 w-5" />
             {i.label}
           </Link>
+          </Fragment>
         ))}
         <form action={logout}>
           <button className="w-full rounded-xl px-3 py-3 text-left font-medium text-neutral-600 active:bg-neutral-100">Sign out</button>

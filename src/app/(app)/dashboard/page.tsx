@@ -1,24 +1,29 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, leads } from "@/db/schema";
+import { approvals, clients, leads } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { getStudioSettings, visibleLeads } from "@/lib/lead-data";
-import { OPEN_STAGES, STAGE_LABEL, SELLING_ROLES, aed, isCashCow, isOverdue } from "@/lib/leads";
-import { today } from "@/lib/procurement";
+import { OPEN_STAGES, SALES_DESK, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
+import { plural, today } from "@/lib/procurement";
 import { listOrders, workLog } from "@/lib/procurement-data";
 import { auditBills } from "@/lib/procurement-service";
 import { can } from "@/lib/roles";
 import { listJobs, listQuotes, listTasks } from "@/lib/studio-data";
+import { board, sellers } from "@/lib/team-data";
+import { toCollect } from "@/lib/client-money";
+import { isDemo } from "@/lib/demo-account";
 import { greeting, tasksFor, weekOf } from "@/lib/today";
 import { Material } from "@/components/material";
 import { Alert, Card, PageHeader } from "@/components/ui";
 import { ScoreBadge } from "../leads/badges";
+import { RolePanels } from "./panels";
+import { Setup } from "./setup";
 import { Today } from "./today";
 
-export const metadata: Metadata = { title: "Dashboard" };
+export const metadata: Metadata = { title: "My day" };
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const ctx = await requireStudio();
@@ -28,8 +33,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
   const settings = await getStudioSettings(studio.id);
   const orders = can(role, "view_procurement") ? await listOrders(studio.id) : [];
-  const bills = can(role, "approve_spend") ? await auditBills(db, studio.id) : [];
-  const [quotes, todos, jobs] = await Promise.all([listQuotes(ctx), listTasks(ctx, { mine: true }), listJobs(ctx)]);
+  const desk = SALES_DESK.includes(role);
+  const money = can(role, "manage_money");
+  const bills = money ? await auditBills(db, studio.id) : [];
+  const [quotes, todos, jobs, collect, permits, people, moves] = await Promise.all([
+    listQuotes(ctx), listTasks(ctx, { mine: true }), listJobs(ctx),
+    money ? toCollect(studio.id) : null,
+    db.select({ id: approvals.id, leadId: approvals.leadId, name: approvals.name, status: approvals.status, note: approvals.note, assigneeId: approvals.assigneeId, title: leads.title }).from(approvals).innerJoin(leads, eq(leads.id, approvals.leadId)).where(and(eq(approvals.studioId, studio.id), eq(approvals.assigneeId, user.id), eq(approvals.status, "changes"))),
+    can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [],
+    board(ctx),
+  ]);
   const now = today();
   const days = weekOf(now);
   const rows = await db
@@ -66,7 +79,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     const inStage = open.filter((r) => r.stage === stage);
     return { stage, count: inStage.length, value: inStage.reduce((sum, r) => sum + (r.budgetMaxAed ?? 0), 0) };
   });
-  const tasks = tasksFor({ me: { id: user.id, role }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, quotes, todos: todos.filter((t) => !t.doneAt), jobs, today: now });
+  const tasks = tasksFor({ me: { id: user.id, role }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, quotes, todos: todos.filter((t) => !t.doneAt), jobs, payments: collect?.rows, permits, today: now });
   const mine = await workLog(studio.id, user.id, days[0]);
   const doneOn = (day: string) => mine.filter((at) => today(at) === day).length;
   const biggest = Math.max(1, ...pipeline.map((s) => s.value));
@@ -77,7 +90,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         title={`${greeting()}, ${user.name.split(" ")[0]}`}
         description={new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date())}
         actions={
-          SELLING_ROLES.includes(role) && (
+          desk && (
             <Link href="/leads/new" className="press rounded-full bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white hover:bg-neutral-700">Add lead</Link>
           )
         }
@@ -88,9 +101,12 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         </div>
       )}
 
+      {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
       <Today tasks={tasks} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
 
-      {cashCows.length > 0 && (
+      <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} jobs={jobs} orders={orders} people={people} collect={collect} today={now} />
+
+      {desk && cashCows.length > 0 && (
         <section className="mb-8">
           <h2 className="mb-3 text-lg font-semibold tracking-tight">Your best opportunities</h2>
           <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
@@ -113,36 +129,14 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         </section>
       )}
 
-      <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+      {desk && <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Open leads" value={String(open.length)} hint={aed(open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)) + " in budgets"} />
         <Stat label="Not contacted in time" value={String(overdue.length)} hint={`Target: ${settings.speedToLeadMinutes} min`} alert={overdue.length > 0} />
-        <Stat label="Won this month" value={aed(wonThisMonth.reduce((s, r) => s + (r.wonValueAed ?? 0), 0))} hint={`${wonThisMonth.length} jobs`} />
-        <Stat label="Win rate" value={winRate == null ? "—" : `${winRate}%`} hint={`${closed.length} closed leads`} />
-      </div>
+        <Stat label="Won this month" value={aed(wonThisMonth.reduce((s, r) => s + (r.wonValueAed ?? 0), 0))} hint={plural(wonThisMonth.length, "job")} />
+        <Stat label="Win rate" value={winRate == null ? "—" : `${winRate}%`} hint={plural(closed.length, "closed lead")} />
+      </div>}
 
-      {open.length === 0 && (
-        <Card className="mb-8">
-          <h2 className="font-semibold">Get started</h2>
-          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-neutral-700">
-            <li>
-              <Link href="/leads/new" className="link">Add your first lead</Link> — it&apos;s scored and
-              assigned automatically.
-            </li>
-            {can(role, "manage_team") && (
-              <li>
-                <Link href="/team" className="link">Invite your team and referral partners</Link>.
-              </li>
-            )}
-            {can(role, "manage_settings") && (
-              <li>
-                <Link href="/settings" className="link">Set your branding, margin and response time</Link>.
-              </li>
-            )}
-          </ol>
-        </Card>
-      )}
-
-      {open.length > 0 && (
+      {desk && open.length > 0 && (
         <Card className="mb-8">
           <h2 className="text-lg font-semibold tracking-tight">Pipeline</h2>
           <ul className="mt-5 space-y-4">

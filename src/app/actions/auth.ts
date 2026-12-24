@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
+import { isDemo } from "@/lib/demo-account";
 import { db } from "@/db";
 import { invitations, memberships, studios, users } from "@/db/schema";
 import { getCurrentUser, isPlatformAdminEmail, switchStudio } from "@/lib/auth";
@@ -33,6 +34,7 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
       : parsed.data.studioName;
   if (!studioName || studioName.length < 2) return { error: "Enter your studio's name" };
 
+  if (isDemo(parsed.data.email)) return { error: "This address belongs to the demo. Use your own email address." };
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, parsed.data.email));
   if (existing) return { error: "An account with this email already exists. Sign in instead." };
 

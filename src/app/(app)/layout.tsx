@@ -1,41 +1,57 @@
 import { logout, selectStudio } from "@/app/actions/auth";
 import { requireStudio } from "@/lib/auth";
-import { SELLING_ROLES } from "@/lib/leads";
+import { isDemo } from "@/lib/demo-account";
+import { SALES_DESK, SELLING_ROLES } from "@/lib/leads";
 import { ROLE_LABELS, can } from "@/lib/roles";
+import { team } from "@/lib/studio-data";
 import { Logo } from "@/components/ui";
 import { Live } from "./live";
 import { Nav, SearchButton, TabBar, type NavItem } from "./nav";
 import { Search } from "./search";
+import { ViewAs } from "./view-as";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { user, studio, role, studios } = await requireStudio();
 
+  const sells = SALES_DESK.includes(role);
+  // A shorter menu where a whole area isn't part of someone's work. Search still finds the pages.
+  const skip = role === "accountant" ? ["/experience", "/design", "/catalogue", "/materials", "/market", "/leads"] : role === "buyer" ? ["/experience", "/leads"] : role === "project_manager" ? ["/experience"] : [];
   const items: NavItem[] =
     role === "partner"
       ? [{ href: "/referrals", label: "My referrals" }]
       : [
-          { href: "/dashboard", label: "Dashboard" },
+          { href: "/dashboard", label: "My day" },
           ...(can(role, "approve_spend") ? [{ href: "/overview", label: "Owner view" }] : []),
-          ...(role === "surveyor" ? [] : [{ href: "/leads", label: "Leads" }]),
-          ...(can(role, "view_catalogue") ? [{ href: "/quotes", label: "Quotations" }] : []),
+          { href: "/board", label: "Live board" },
           { href: "/tasks", label: "Tasks" },
-          { href: "/projects", label: "Projects" },
-          { href: "/design", label: "Approvals and files" },
-          ...(can(role, "view_catalogue") ? [{ href: "/experience", label: "Experience centre" }, { href: "/catalogue", label: "Catalogue" }, { href: "/materials", label: "Materials" }, { href: "/market", label: "Marketplace" }] : []),
-          ...(can(role, "view_procurement") ? [{ href: "/procurement", label: "Procurement" }] : []),
-          ...(can(role, "approve_spend") ? [{ href: "/accounts", label: "Accounts" }] : []),
-          { href: "/team", label: "Team" },
+          ...(role === "surveyor" ? [] : [{ href: "/leads", label: "Leads", group: "Sales" }]),
+          ...(can(role, "view_catalogue") ? [{ href: "/quotes", label: "Quotations", group: "Sales" }, { href: "/experience", label: "Experience centre", group: "Sales" }] : []),
+          ...(can(role, "manage_team") ? [{ href: "/partners", label: "Partners", group: "Sales" }] : []),
+          { href: "/design", label: "Approvals and files", group: "Design" },
+          ...(can(role, "view_catalogue") ? [{ href: "/catalogue", label: "Catalogue", group: "Design" }, { href: "/materials", label: "Materials", group: "Design" }] : []),
+          { href: "/projects", label: "Projects", group: "Delivery" },
+          ...(can(role, "view_procurement") ? [{ href: "/procurement", label: "Procurement", group: "Delivery" }] : []),
+          ...(can(role, "view_catalogue") ? [{ href: "/market", label: "Marketplace", group: "Delivery" }] : []),
+          ...(can(role, "manage_money") ? [{ href: "/accounts", label: "Accounts", group: "Studio" }] : []),
+          { href: "/team", label: "Team", group: "Studio" },
+          ...(can(role, "manage_team") ? [{ href: "/automations", label: "Automations", group: "Studio" }] : []),
+          ...(can(role, "manage_settings") ? [{ href: "/settings", label: "Studio settings", group: "Studio" }] : []),
+          ...(user.isPlatformAdmin ? [{ href: "/admin", label: "Platform admin", group: "Studio" }] : []),
         ];
-  if (can(role, "manage_team")) items.push({ href: "/partners", label: "Partners" });
-  if (can(role, "manage_settings")) items.push({ href: "/settings", label: "Studio settings" });
-  if (user.isPlatformAdmin) items.push({ href: "/admin", label: "Platform admin" });
+  const menu = items.filter((i) => !skip.includes(i.href));
+  // What each role opens most, for the bar on phones.
+  const first = role === "partner" ? ["/referrals"] : ["/dashboard", ...(sells ? ["/leads", "/quotes"] : role === "estimator" ? ["/quotes", "/catalogue"] : role === "designer" ? ["/leads", "/design"] : role === "buyer" ? ["/procurement", "/catalogue"] : role === "accountant" ? ["/accounts", "/projects"] : ["/projects", "/tasks"])];
+  const viewers = isDemo(user.email) ? await team(studio.id) : [];
 
   const pages = [
     ...items,
-    ...(SELLING_ROLES.includes(role) ? [{ href: "/leads/new", label: "Add lead" }] : []),
+    ...(sells ? [{ href: "/leads/new", label: "Add lead" }] : []),
     ...(can(role, "view_procurement") ? [{ href: "/procurement/orders", label: "Purchase orders" }] : []),
     ...(can(role, "view_costs") ? [{ href: "/procurement/suppliers", label: "Suppliers" }, { href: "/procurement/invoices", label: "Invoices" }] : []),
-    ...(can(role, "approve_spend") ? [{ href: "/sell", label: "My shop" }, { href: "/procurement/profit", label: "Profit" }, { href: "/accounts/audit", label: "Bill audit" }] : []),
+    ...(can(role, "approve_spend") ? [{ href: "/sell", label: "My shop" }, { href: "/procurement/profit", label: "Profit" }] : []),
+    ...(can(role, "manage_money") ? [{ href: "/accounts/audit", label: "Bill audit" }] : []),
+    ...(role !== "partner" ? [{ href: "/team/day", label: "Daily report" }] : []),
+    ...(can(role, "manage_team") || SELLING_ROLES.includes(role) ? [{ href: "/team/results", label: "Sales results" }] : []),
   ];
 
   return (
@@ -71,7 +87,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </div>
         <div className="mt-4 flex-1 space-y-4">
           {role !== "partner" && <SearchButton />}
-          <Nav items={items} />
+          <Nav items={menu} />
         </div>
         <div className="border-t border-neutral-200 pt-4">
           <p className="truncate px-2 text-sm font-medium">{user.name}</p>
@@ -88,9 +104,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <Logo />
           <span className="mr-12 max-w-[40%] truncate text-sm text-neutral-600">{studio.name}</span>
         </header>
-        <main id="main" className="mx-auto max-w-6xl has-[.room-stage]:max-w-[110rem] px-4 pb-32 pt-8 md:px-10 md:py-12">{children}</main>
+        <main id="main" className="mx-auto max-w-6xl has-[.room-stage]:max-w-[110rem] px-4 pb-32 pt-8 md:px-10 md:py-12">
+          {viewers.length > 1 && <ViewAs people={viewers} me={user.id} />}
+          {children}
+        </main>
       </div>
-      <TabBar items={items} search={role !== "partner"} />
+      <TabBar items={menu} first={first} search={role !== "partner"} />
       {role !== "partner" && (
         <>
           <Search pages={pages} />

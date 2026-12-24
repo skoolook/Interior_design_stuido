@@ -1,0 +1,54 @@
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { invoiceByToken } from "@/lib/client-money";
+import { dayText, money, today } from "@/lib/procurement";
+import { Alert, Card } from "@/components/ui";
+import { PrintButton } from "../../po/[token]/print-button";
+
+export const metadata: Metadata = { title: "Invoice", robots: { index: false, follow: false } };
+
+/** The invoice a client opens from a private link. */
+export default async function InvoicePage({ params }: PageProps<"/invoice/[token]">) {
+  const row = await invoiceByToken((await params).token);
+  if (!row) notFound();
+  const { p, lead, client, studio } = row;
+  const total = p.netFils + p.vatFils;
+  const taxed = !!studio.trn && p.vatFils > 0;
+  return (
+    <main className="mx-auto max-w-3xl px-4 py-8 sm:py-12 print:p-0">
+      <div className="mb-6 space-y-3 print:hidden">
+        {p.paidOn ? <Alert kind="ok">Paid on {dayText(p.paidOn)}. Thank you.</Alert> : p.dueOn < today() && <Alert kind="error">This invoice was due on {dayText(p.dueOn)}.</Alert>}
+        <PrintButton />
+      </div>
+      <Card className="p-6 sm:p-10 print:border-0 print:shadow-none">
+        <header className="flex flex-wrap justify-between gap-6 border-t-4 pt-6" style={{ borderColor: studio.brandColor }}>
+          <div className="text-sm text-neutral-600">
+            <strong className="block text-lg text-neutral-900">{studio.name}</strong>
+            <span className="whitespace-pre-line">{studio.address}</span>
+            {studio.trn && <span className="block">TRN {studio.trn}</span>}
+          </div>
+          <div className="text-sm text-neutral-600 sm:text-right">
+            <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">{taxed ? "Tax invoice" : "Invoice"}</h1>
+            <span className="block">{p.invoiceNo}</span>
+            <span className="block">Issued {dayText(p.invoicedOn)}</span>
+            <span className="block">Due {dayText(p.dueOn)}</span>
+          </div>
+        </header>
+        <div className="mt-10 text-sm">
+          <p className="text-neutral-600">Billed to</p>
+          <p className="mt-1 text-lg font-semibold">{client.company || client.name}</p>
+          {client.company && <p>{client.name}</p>}
+          <p className="text-neutral-600">{[lead.title, lead.building, lead.community].filter(Boolean).join(", ")}</p>
+        </div>
+        <div className="mt-8 flex justify-between gap-6 border-y border-neutral-300 py-5"><span className="font-medium">{p.name}</span><span className="shrink-0 tabular-nums">{money(p.netFils)}</span></div>
+        <dl className="ml-auto mt-6 max-w-sm space-y-2 tabular-nums [&>div]:flex [&>div]:justify-between">
+          <div><dt>Total before VAT</dt><dd>{money(p.netFils)}</dd></div>
+          <div><dt>VAT {p.vatFils ? `${Math.round((p.vatFils / p.netFils) * 100)}%` : ""}</dt><dd>{money(p.vatFils)}</dd></div>
+          <div className="border-t border-neutral-300 pt-3 text-xl font-semibold"><dt>To pay</dt><dd>{money(p.paidOn ? 0 : total)}</dd></div>
+          {p.paidOn && <div className="text-neutral-600"><dt>Paid {dayText(p.paidOn)}</dt><dd>{money(total)}</dd></div>}
+        </dl>
+        <p className="mt-10 text-sm text-neutral-600">Please write {p.invoiceNo} on your transfer.</p>
+      </Card>
+    </main>
+  );
+}

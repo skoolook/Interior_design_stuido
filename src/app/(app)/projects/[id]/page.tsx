@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { reportStep, saveStep, startPlan } from "@/app/actions/studio";
 import { requireStudio } from "@/lib/auth";
+import { managesMoney, paymentsOf } from "@/lib/client-money";
 import { aed } from "@/lib/leads";
 import { dayText, today } from "@/lib/procurement";
 import { getEvents } from "@/lib/procurement-data";
@@ -19,6 +20,7 @@ import { Empty, EventLog, Section, linkClass } from "../../procurement/parts";
 import { TaskForm } from "../../tasks/form";
 import { TaskList } from "../../tasks/list";
 import { HealthTag, ProgressBar, Timeline } from "../parts";
+import { Payments } from "../payments";
 
 export const metadata: Metadata = { title: "Project" };
 
@@ -30,6 +32,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
   const report = can(ctx.role, "receive_goods");
   const costs = can(ctx.role, "view_costs");
   const [permits, events, tasks, people, quotes] = await Promise.all([listApprovals(actorOf(ctx), job.id), getEvents(job.id, 20), listTasks(ctx, { leadId: job.id }), team(ctx.studio.id), listQuotes(ctx, { leadId: job.id })]);
+  const payments = await paymentsOf(ctx, job.id);
   const now = today();
   const permit = approvalHealth(permits, now);
   const { health, steps } = job;
@@ -129,6 +132,8 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
           </Section>
         </>
       )}
+
+      {payments && <Payments leadId={job.id} {...payments} manage={managesMoney(ctx)} vatPct={ctx.studio.trn ? 5 : 0} />}
 
       <Section title="Tasks">
         <TaskList rows={tasks} me={ctx.user.id} empty="No tasks on this job." />
