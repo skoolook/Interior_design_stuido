@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import { insideRoom, outline, pathLength, roomArea, roomAround } from "@/lib/cabinet";
 import { starterProducts } from "@/lib/library";
-import { PLANNER_CODES, SPACES, SPACE_KEYS, briefFor, planFacts, planSpace, type Brief, type Piece } from "@/lib/planner";
+import { PLANNER_CODES, SPACES, SPACE_KEYS, briefFor, planArea, planFacts, planSpace, type Brief, type Piece } from "@/lib/planner";
 import { roomSchema } from "@/lib/room-schema";
 import { SEGMENT_KEYS } from "@/lib/segments";
 
@@ -90,4 +90,16 @@ test("the planner answers fast enough to follow every tap", () => {
   const from = performance.now();
   for (let n = 0; n < 5; n++) planSpace({ ...b, w: 24_000, d: 18_000 - n * 100, rooms: { consult: 8, treatment: 4, washroom: 3 } }, pieces);
   assert.ok((performance.now() - from) / 5 < 400, `${(performance.now() - from) / 5} ms`);
+});
+
+test("large jobs are planned at a sensible size, with rooms to match", () => {
+  assert.deepEqual(planArea("luxury_villa", 577), { sqm: 577 / 3, note: "one of 3 floors" });
+  assert.equal(planArea("hotel", 2_000).note, "one guest room");
+  assert.equal(planArea("restaurant", 140).note, null);
+  assert.ok(briefFor("corporate", 500).rooms.meeting! > briefFor("corporate").rooms.meeting!);
+  assert.equal(briefFor("restaurant", 400).rooms.kitchen, 1);
+  for (const [segment, sqm] of [["corporate", 501], ["luxury_villa", 577], ["restaurant", 420], ["clinic", 380], ["shop", 14]] as const) {
+    const { data } = planSpace(briefFor(segment, sqm), pieces);
+    assert.ok(Math.abs(planFacts(data).sqm - planArea(segment, sqm).sqm) < 12, segment);
+  }
 });

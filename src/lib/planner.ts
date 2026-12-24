@@ -69,20 +69,34 @@ export const SPACE_OF: Record<Segment, SpaceKind> = {
 };
 
 export type Brief = { kind: SpaceKind; style: string; w: number; d: number; h: number; cut: Corner | null; entrance: "left" | "middle" | "right"; rooms: Counts; dividers: Dividers; curved: boolean };
+/** How much of a large job one plan covers: a home has floors, a hotel has many rooms. */
+export function planArea(segment: Segment, sqm: number): { sqm: number; note: string | null } {
+  const kind = SPACE_OF[segment];
+  if (kind === "home" && sqm > 270) {
+    const floors = Math.ceil(sqm / 270);
+    return { sqm: sqm / floors, note: `one of ${floors} floors` };
+  }
+  if (kind === "hotel" && sqm > 100) return { sqm: 52, note: "one guest room" };
+  return sqm > 850 ? { sqm: 850, note: "the first 850 m²" } : { sqm, note: null };
+}
 /** The usual answers for a kind of customer, at the size of their space when we know it. */
 export function briefFor(segment: Segment, areaSqm?: number | null, style?: string): Brief {
   const kind = SPACE_OF[segment];
   const s = spaceInfo(kind);
   let [w, d] = segment === "luxury_villa" ? [18_000, 14_000] : segment === "corporate" ? [18_000, 12_000] : s.size;
+  const usual = (w * d) / 1e6;
   if (areaSqm && areaSqm >= 12) {
     // The same proportions, at the real area.
-    const k = Math.sqrt((Math.min(850, areaSqm) * 1e6) / (w * d));
+    const k = Math.sqrt((planArea(segment, areaSqm).sqm * 1e6) / (w * d));
     [w, d] = [w, d].map((v) => Math.min(30_000, Math.max(3_000, Math.round((v * k) / 100) * 100)));
   }
   const rooms: Counts = { ...s.rooms };
   if (segment === "luxury_villa") Object.assign(rooms, { majlis: 1, bedroom: 4, washroom: 3 });
   if (segment === "apartment" || segment === "rental" || segment === "developer") Object.assign(rooms, { bedroom: 2 });
   if (segment === "corporate") Object.assign(rooms, { cabin: 3, meeting: 2 });
+  // Twice the space usually means twice the meeting rooms, not twice the empty floor.
+  const more = (w * d) / 1e6 / usual;
+  if (more > 1.25) for (const k of Object.keys(rooms) as RoomKind[]) if (rooms[k] && k !== "bedroom") rooms[k] = Math.min(ROOMS[k].max, Math.round(rooms[k] * more));
   const [first] = Object.keys(s.styles);
   if (style === "suite") Object.assign(rooms, { bedroom: 1 });
   if (style === "suite" && !areaSqm) [w, d] = [10_500, 8_000];

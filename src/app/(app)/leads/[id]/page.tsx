@@ -74,6 +74,18 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const permit = approvalHealth(permits, today());
   const quote = quotes.find((q) => q.status !== "superseded");
   const editable = canEditLead(ctx.role, ctx.user.id, lead);
+  const activity = (a: (typeof log)[number]) => (
+                <li key={a.id} className="flex gap-3 text-sm">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-neutral-300" />
+                  <div className="min-w-0">
+                    <p className="text-xs text-neutral-500">
+                      <span className="font-medium text-neutral-700">{ACTIVITY_LABEL[a.type]}</span> · {nameOf(a.userId) ?? "System"} ·{" "}
+                      {timeAgo(a.createdAt)}
+                    </p>
+                    <p className="whitespace-pre-wrap">{a.body}</p>
+                  </div>
+                </li>
+  );
 
   const { parts } = scoreLead({
     budgetMaxAed: lead.budgetMaxAed,
@@ -187,15 +199,6 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             )}
           </Card>
 
-          <DesignIdeas rooms={ideas} segment={segment} leadId={lead.id} budgetAed={lead.budgetMaxAed} sized={!!lead.areaSqft} />
-          {picks.length > 0 && (
-            <section aria-labelledby="picks">
-              <h2 id="picks" className="mb-1 text-xl font-semibold tracking-tight">What sells to this customer</h2>
-              <p className="mb-5 text-sm text-neutral-600">{segmentInfo(segment).label}: one choice at each price level.</p>
-              <StandardPicks rows={picks} level={level} quoteId={editable && quote && EDITABLE.includes(quote.status) ? quote.id : undefined} />
-            </section>
-          )}
-
           <Card>
             <h2 className="mb-4 font-semibold">Activity</h2>
             {editable && (
@@ -204,20 +207,19 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               </div>
             )}
             <ol className="space-y-4">
-              {log.map((a) => (
-                <li key={a.id} className="flex gap-3 text-sm">
-                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-neutral-300" />
-                  <div className="min-w-0">
-                    <p className="text-xs text-neutral-500">
-                      <span className="font-medium text-neutral-700">{ACTIVITY_LABEL[a.type]}</span> · {nameOf(a.userId) ?? "System"} ·{" "}
-                      {timeAgo(a.createdAt)}
-                    </p>
-                    <p className="whitespace-pre-wrap">{a.body}</p>
-                  </div>
-                </li>
-              ))}
+              {log.slice(0, 6).map(activity)}
             </ol>
+            {log.length > 6 && <details className="mt-4 text-sm"><summary className="font-medium">{log.length - 6} earlier</summary><ol className="mt-4 space-y-4">{log.slice(6).map(activity)}</ol></details>}
           </Card>
+
+          <DesignIdeas rooms={ideas} segment={segment} leadId={lead.id} budgetAed={lead.budgetMaxAed} sized={lead.areaSqft ? lead.areaSqft * 0.0929 : null} />
+          {picks.length > 0 && (
+            <section aria-labelledby="picks">
+              <h2 id="picks" className="mb-1 text-xl font-semibold tracking-tight">What sells to this customer</h2>
+              <p className="mb-5 text-sm text-neutral-600">{segmentInfo(segment).label}: one choice at each price level.</p>
+              <StandardPicks rows={picks} level={level} quoteId={editable && quote && EDITABLE.includes(quote.status) ? quote.id : undefined} />
+            </section>
+          )}
         </div>
 
         <div className="space-y-6">

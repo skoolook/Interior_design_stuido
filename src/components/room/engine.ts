@@ -482,7 +482,11 @@ export class RoomEngine {
   async model(): Promise<Blob> {
     const { GLTFExporter } = await import("three/examples/jsm/exporters/GLTFExporter.js");
     const all = new THREE.Group();
-    for (const g of [this.shell, this.inner, this.tops, ...[...this.things.values()].map((t) => t.group)]) all.add(g.clone(true));
+    for (const g of [this.shell, this.inner, this.tops, ...[...this.things.values()].map((t) => t.group)]) {
+      const copy = g.clone(true);
+      copy.visible = true;
+      all.add(copy);
+    }
     const out = await new GLTFExporter().parseAsync(all, { binary: true, maxTextureSize: 1024 });
     return new Blob([out as ArrayBuffer], { type: "model/gltf-binary" });
   }
@@ -663,7 +667,7 @@ export class RoomEngine {
       this.camera.position.set(W / 2, H * 0.5, D + reach(Math.max(H * 1.25, (W * 1.1) / Math.max(1, this.camera.aspect))));
       c.target.set(W / 2, H * 0.48, 0);
     } else {
-      const r = reach(Math.hypot(W, D, H) * 0.95);
+      const r = reach(Math.hypot(W, D, H) * 0.95) ;
       this.camera.position.set(W / 2 + r * 0.5, H * 0.35 + r * 0.5, D / 2 + r * 0.74);
       c.target.set(W / 2, H * 0.32, D / 2);
     }
@@ -682,6 +686,20 @@ export class RoomEngine {
     return url;
   }
 
+  /** What hangs on a wall you are looking through is hidden with it. */
+  private hang() {
+    if (!this.data) return;
+    const { room, items } = this.data;
+    const [x, z] = [this.camera.position.x / M, this.camera.position.z / M];
+    for (const i of items) {
+      const e = this.things.get(i.id);
+      if (!e || i.y < 300 || i.y + i.h > room.h - 20) continue;
+      const near = Math.abs(i.turn % 180) === 90 ? i.w : i.d;
+      const by = near / 2 + 60;
+      e.group.visible = !((i.z > room.d - by && z > room.d) || (i.z < by && z < 0) || (i.x > room.w - by && x > room.w) || (i.x < by && x < 0));
+    }
+  }
+
   private draw() {
     if (!this.frame && this.alive) this.frame = requestAnimationFrame(() => this.tick());
   }
@@ -697,6 +715,7 @@ export class RoomEngine {
     }
     if (busy) for (const e of this.things.values()) e.moving.forEach((m) => m.apply(this.at.open, this.at.apart));
     this.controls.update();
+    this.hang();
     this.renderer.render(this.scene, this.camera);
     if (busy) this.draw();
   }

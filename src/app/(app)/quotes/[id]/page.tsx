@@ -171,7 +171,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           </ul>
         </Section></div>
       )}
-      {rooms.length > 0 && <DesignIdeas rooms={rooms} segment={segment} leadId={lead.id} budgetAed={lead.budgetMaxAed} sized={!!lead.areaSqft} />}
+      {rooms.length > 0 && <DesignIdeas rooms={rooms} segment={segment} leadId={lead.id} budgetAed={lead.budgetMaxAed} sized={lead.areaSqft ? lead.areaSqft * 0.0929 : null} />}
       {(asks || editing) && <p className="mt-6 text-sm"><Link className={linkClass} href={`/experience/services?quote=${q.id}`}>Services, A to Z</Link></p>}
       {(sells || price) && ["ready", "sent", "declined"].includes(q.status) && (
         <details className="mt-6 rounded-2xl border border-black/5 bg-white p-5 shadow-card">
