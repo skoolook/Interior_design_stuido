@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { fileKindEnum, poProgressEnum, supplierStatusEnum, tradeEnum } from "@/db/schema";
 import { requirePermission, requireStudio } from "@/lib/auth";
+import { sentOf } from "@/lib/once";
 import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
 import { MAX_FILE_BYTES, cleanFileName } from "@/lib/files";
 import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQuote } from "@/lib/form-values";
@@ -297,7 +298,7 @@ export async function recordReceipt(_: FormState, fd: FormData): Promise<FormSta
       deliveryNoteNo: formText.parse(fd.get("deliveryNoteNo")),
       note: formText.parse(fd.get("note")),
       lines,
-    });
+    }, sentOf(fd));
   });
 }
 

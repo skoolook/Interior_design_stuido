@@ -154,7 +154,7 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
                   <details className="mt-3">
                     <summary className="font-medium">Update</summary>
                     <div className="mt-3 space-y-6">
-                      <ActionForm action={snagAction} hidden={{ id: s.id }} buttons={[{ label: "It is fixed", intent: "fixed" }]}><PhotosField label="Photo of the result" /></ActionForm>
+                      <ActionForm action={snagAction} hidden={{ id: s.id }} keepAs={{ kind: "fixed", label: `The photo that snag ${s.no} is fixed`, same: s.id }} buttons={[{ label: "It is fixed", intent: "fixed" }]}><PhotosField label="Photo of the result" /></ActionForm>
                       <ActionForm action={snagAction} hidden={{ id: s.id }} buttons={[{ label: "Save", intent: "plan", variant: "secondary" }]}>{who(s)}</ActionForm>
                     </div>
                   </details>

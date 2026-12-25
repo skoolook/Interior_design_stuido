@@ -1,5 +1,6 @@
 /** One job on site from the first report to the handover, with the usual trouble on the way. Against a real database. */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { and, eq, inArray, isNull, like } from "drizzle-orm";
 import { db } from "@/db";
@@ -95,7 +96,8 @@ it("takes a snag from found, to fixed, sent back, fixed and closed", async () =>
   const [s] = await list();
   const say = (note: string | null = null) => ({ note, photos: [] });
   await assert.rejects(site.moveSnag(A.project_manager, s.id, "closed", say()), /already changed/, "not before it is fixed");
-  await site.moveSnag(A.surveyor, s.id, "fixed", { note: null, photos: [jpg] });
+  const form = { id: randomUUID(), at: new Date() };
+  for (let n = 0; n < 2; n++) await site.moveSnag(A.surveyor, s.id, "fixed", { note: null, photos: [jpg] }, form);
   assert.equal((await openTasks("snag")).length, 0);
   await assert.rejects(site.moveSnag(A.surveyor, s.id, "closed", say()), /role can't/, "nobody checks their own work");
   await assert.rejects(site.moveSnag(A.project_manager, s.id, "open", say()), /what still has to be done/);

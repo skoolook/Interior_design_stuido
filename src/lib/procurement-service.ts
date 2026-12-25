@@ -2,6 +2,7 @@ import "server-only";
 import { randomBytes } from "node:crypto";
 import { and, asc, count, eq, gt, inArray, isNull, ne, sql, desc } from "drizzle-orm";
 import { db } from "@/db";
+import { first, type Sent } from "./once";
 import {
   docCounters,
   leads,
@@ -945,11 +946,12 @@ export type ReceiptInput = {
   lines: Record<string, { accepted: number; rejected: number; rejectReason: string | null }>;
 };
 
-export async function recordReceipt(actor: Actor, poId: string, input: ReceiptInput) {
+export async function recordReceipt(actor: Actor, poId: string, input: ReceiptInput, sent?: Sent | null) {
   need(actor, "receive_goods");
   if (input.receivedOn > today()) fail("The delivery date can't be in the future");
   return db.transaction(async (tx) => {
     const { po } = await lockPo(tx, actor.studioId, poId);
+    if (!(await first(tx, actor, sent))) return;
     if (!LIVE.includes(po.status)) fail("Goods can only be received on an order that is with the supplier");
     const lines = await tx.select().from(poLines).where(eq(poLines.poId, poId));
     const accepted = await acceptedByLine(tx, [poId]);

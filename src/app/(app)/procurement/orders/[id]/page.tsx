@@ -17,6 +17,7 @@ import { LIVE, PROGRESS_LABEL, PROGRESS_STEPS, billableNet, dayText, lineTotal, 
 import { FILE_KIND_LABEL, SITE_FILE_KINDS, fileSize } from "@/lib/files";
 import { getOrder, getPriceAlerts, listFiles, procurementContext } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
+import { KeptNote } from "@/components/me";
 import { ShareLink } from "@/components/share-link";
 import { Alert, Card, Field, Input, PageHeader, Select, Textarea, cx } from "@/components/ui";
 import { TRUCKS } from "@/lib/logistics";
@@ -174,7 +175,9 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
         <Section title="Check in a delivery">
           <div className="p-5">
             {/* A new key after each delivery resets the quantities to what is still due. */}
-            <ActionForm key={receipts.length} action={recordReceipt} hidden={{ id: po.id }} buttons={[{ label: "Record delivery" }]}>
+            <ActionForm key={receipts.length} action={recordReceipt} hidden={{ id: po.id }} buttons={[{ label: "Record delivery" }]}
+              keepAs={{ kind: "receipt", label: `The delivery for ${po.number}`, same: po.id, says: Object.fromEntries([["receivedOn", "Delivered on"], ["deliveryNoteNo", "Delivery note"], ...lines.flatMap((l) => [[`accepted:${l.id}`, `${l.name}, accepted`], [`rejected:${l.id}`, `${l.name}, rejected`], [`reason:${l.id}`, "Why"]]), ["note", "Notes"]]) }}>
+              <KeptNote kind="receipt" same={po.id}>A delivery for this order is kept on this phone and will be sent by itself. If you record again before that, it takes its place.</KeptNote>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Delivered on"><Input name="receivedOn" type="date" max={now} defaultValue={now} required /></Field>
                 <Field label="Delivery note no."><Input name="deliveryNoteNo" /></Field>

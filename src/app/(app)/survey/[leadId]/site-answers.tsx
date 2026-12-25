@@ -4,6 +4,8 @@ import { useEffect, useRef, useState } from "react";
 import { saveSiteAnswers } from "@/app/actions/survey";
 import { Alert, cx } from "@/components/ui";
 import { lostSignal } from "@/components/use-saving";
+import { useAllKept, useMe } from "@/components/me";
+import { KEPT_EVENT, dropSame, keep } from "@/lib/kept";
 import { siteAsk, wantsPhoto, type SiteAsk } from "@/lib/survey";
 import { PhotoSlot } from "./photo-slot";
 
@@ -14,7 +16,20 @@ export function SiteAnswers({ leadId, asks, saved, photos, locked }: { leadId: s
   const [offline, setOffline] = useState(false);
   const unsent = useRef<Record<string, string>>({});
   const busy = useRef(false);
-  const answers = { ...saved, ...mine };
+  const me = useMe();
+  const kept = useAllKept("answer").filter((k) => k.same.startsWith(`${leadId}:`));
+  const answers = { ...saved, ...Object.fromEntries(kept.map((k) => [k.same.slice(leadId.length + 1), String(k.fields.find(([n]) => n === "answer")?.[1])])), ...mine };
+  /** One by one on this phone, so a closed page loses none. */
+  async function aside(now: Record<string, string>) {
+    if (!me) return false;
+    try {
+      for (const [k, v] of Object.entries(now)) await keep({ id: crypto.randomUUID(), kind: "answer", userId: me, same: `${leadId}:${k}`, label: `The answer to “${siteAsk(k as SiteAsk).label}”`, at: Date.now(), fields: [["leadId", leadId], ["ask", k], ["answer", v]], text: siteAsk(k as SiteAsk).options?.[v] });
+      dispatchEvent(new Event(KEPT_EVENT));
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   async function send() {
     if (busy.current) return;
@@ -27,8 +42,10 @@ export function SiteAnswers({ leadId, asks, saved, photos, locked }: { leadId: s
           const r = await saveSiteAnswers(leadId, now);
           setError(r.error ?? "");
           setOffline(false);
+          if (me) for (const k of Object.keys(now)) await dropSame(me, "answer", `${leadId}:${k}`).catch(() => {});
         } catch (e) {
           if (!lostSignal(e)) throw e;
+          if (await aside(now)) continue;
           unsent.current = { ...now, ...unsent.current };
           setOffline(true);
           return;
@@ -55,6 +72,7 @@ export function SiteAnswers({ leadId, asks, saved, photos, locked }: { leadId: s
 
   return (
     <div className="space-y-4">
+      {kept.length > 0 && <p role="status" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">No signal. Your answers are kept on this phone and will be sent by themselves.</p>}
       {error && <Alert kind="error">{error}</Alert>}
       {offline && <Alert kind="error">No signal. Keep this page open, and your answers are saved when it returns.</Alert>}
       {asks.map((k) => {
@@ -73,7 +91,7 @@ export function SiteAnswers({ leadId, asks, saved, photos, locked }: { leadId: s
                 ))}
               </div>
             )}
-            {a.photo && (!a.options || answers[k]) && wantsPhoto(k, answers) && <div className="mt-4 max-w-xs"><PhotoSlot leadId={leadId} roomId={null} slot={k} label={a.photo} photoId={photos[k] ?? null} locked={locked} /></div>}
+            {a.photo && (!a.options || answers[k]) && wantsPhoto(k, answers) && <div className="mt-4 max-w-xs"><PhotoSlot leadId={leadId} roomId={null} slot={k} label={a.photo} of="the building" photoId={photos[k] ?? null} locked={locked} /></div>}
           </fieldset>
         );
       })}

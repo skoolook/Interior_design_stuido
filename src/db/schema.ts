@@ -1051,6 +1051,7 @@ export const surveyRooms = pgTable(
     doors: integer("doors"),
     windows: integer("windows"),
     note: text("note"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("survey_rooms_survey").on(t.surveyId, t.position)],
 );

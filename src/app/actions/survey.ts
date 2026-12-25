@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { requireStudio } from "@/lib/auth";
 import { formAmount, formInt, formText } from "@/lib/form-values";
+import { sentOf } from "@/lib/once";
 import * as opt from "@/lib/options-service";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
@@ -64,7 +65,7 @@ export async function saveSurveyRoom(_: FormState, fd: FormData): Promise<FormSt
     await svc.saveSurveyRoom(actor, leadId, roomId, {
       ...sizes, name: required("Name the room", 80).parse(fd.get("name")), kind: String(fd.get("kind")),
       doors: formInt("Doors", 0, 50).parse(fd.get("doors")), windows: formInt("Windows", 0, 50).parse(fd.get("windows")), note: formText.parse(fd.get("note")),
-    });
+    }, sentOf(fd));
     return "Saved";
   });
 }
@@ -72,7 +73,7 @@ export async function sendSurveyPhoto(fd: FormData) {
   return staff(async (actor) => {
     const file = fd.get("photo");
     if (!(file instanceof File) || !file.size) throw new ProcurementError("Take the photo again");
-    return svc.savePhoto(actor, id.parse(fd.get("leadId")), fd.get("roomId") ? id.parse(fd.get("roomId")) : null, String(fd.get("slot")), Buffer.from(await file.arrayBuffer()));
+    return svc.savePhoto(actor, id.parse(fd.get("leadId")), fd.get("roomId") ? id.parse(fd.get("roomId")) : null, String(fd.get("slot")), Buffer.from(await file.arrayBuffer()), sentOf(fd));
   });
 }
 export async function closeSurvey(_: FormState, fd: FormData): Promise<FormState> {

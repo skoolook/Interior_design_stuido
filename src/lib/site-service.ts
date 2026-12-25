@@ -140,10 +140,11 @@ export async function planSnag(actor: Actor, id: string, input: Omit<SnagInput, 
   });
 }
 /** Site says it is fixed. Someone who runs the job looks at it, and closes it or sends it back. */
-export async function moveSnag(actor: Actor, id: string, to: "fixed" | "closed" | "open", input: { note: string | null; photos: Buffer[] }) {
+export async function moveSnag(actor: Actor, id: string, to: "fixed" | "closed" | "open", input: { note: string | null; photos: Buffer[] }, sent?: Sent | null) {
   need(actor, to === "fixed" ? "receive_goods" : "manage_procurement");
   await db.transaction(async (tx) => {
     const { lead, snag } = await lockSnag(tx, actor, id);
+    if (!(await first(tx, actor, sent))) return;
     const from = { fixed: "open", closed: "fixed", open: "fixed" }[to];
     if (snag.status !== from) fail("Someone already changed this snag. Reload the page.");
     if (to === "open" && !input.note) fail("Say what still has to be done");

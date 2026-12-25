@@ -4,10 +4,11 @@
  * which are deleted at the end.
  */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, describe, it } from "node:test";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import {
+import { receipts,
   clients,
   leads,
   memberships,
@@ -444,7 +445,11 @@ describe("two people at once", () => {
     if (!(await svc.submitPo(pm, poId))) await svc.decidePo(A.actors.owner, poId, true, null);
     await svc.markPoSent(pm, poId);
     const [line] = await linesOf(poId);
-    const got = await Promise.allSettled([1, 2, 3].map(() => svc.recordReceipt(pm, poId, receive(line.id, 10))));
+    // The same form, sent again because its answer got lost, counts once and isn't an error.
+    const form = { id: randomUUID(), at: new Date() };
+    await Promise.all([1, 2, 3].map(() => svc.recordReceipt(pm, poId, receive(line.id, 4), form)));
+    assert.equal((await db.select().from(receipts).where(eq(receipts.poId, poId))).length, 1);
+    const got = await Promise.allSettled([1, 2, 3].map(() => svc.recordReceipt(pm, poId, receive(line.id, 6))));
     assert.equal(got.filter((t) => t.status === "fulfilled").length, 1);
     const pos = await db
       .select({ number: purchaseOrders.number })

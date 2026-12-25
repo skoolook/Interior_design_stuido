@@ -1,7 +1,8 @@
 /** The site survey: rooms, readings and photos, kept as they are taken, and let through only when complete. */
 import "server-only";
-import { and, asc, count, eq, isNull, max } from "drizzle-orm";
+import { gt, and, asc, count, eq, isNull, max } from "drizzle-orm";
 import { db } from "@/db";
+import { first, type Sent } from "./once";
 import { designSets, leads, memberships, surveyPhotos, surveyRooms, surveys, users, type Role } from "@/db/schema";
 import * as auto from "./automation-service";
 import { DOES } from "./automations";
@@ -42,14 +43,17 @@ export async function saveAnswers(actor: Actor, leadId: string, answers: Record<
 }
 
 export type RoomInput = Sizes & { name: string; kind: string; doors: number | null; windows: number | null; note: string | null };
-export async function saveSurveyRoom(actor: Actor, leadId: string, id: string | null, input: RoomInput) {
+export async function saveSurveyRoom(actor: Actor, leadId: string, id: string | null, input: RoomInput, sent?: Sent | null) {
   if (!SURVEY_KINDS.includes(input.kind as SurveyKind)) fail("Choose the kind of room");
   return db.transaction(async (tx) => {
     const { survey } = await openSurvey(tx, actor, leadId);
-    const all = await tx.select({ id: surveyRooms.id, name: surveyRooms.name }).from(surveyRooms).where(eq(surveyRooms.surveyId, survey.id));
+    if (!(await first(tx, actor, sent))) return id;
+    const all = await tx.select({ id: surveyRooms.id, name: surveyRooms.name, updatedAt: surveyRooms.updatedAt }).from(surveyRooms).where(eq(surveyRooms.surveyId, survey.id));
     if (all.some((r) => r.id !== id && r.name.toLowerCase() === input.name.toLowerCase())) fail(`There is already a room called "${input.name}"`);
     if (id) {
-      const [row] = isId(id) ? await tx.update(surveyRooms).set(input).where(and(eq(surveyRooms.id, id), eq(surveyRooms.surveyId, survey.id))).returning({ id: surveyRooms.id }) : [];
+      // Written without a signal, and someone was faster: theirs stays.
+      if (sent && all.some((r) => r.id === id && r.updatedAt > sent.at)) fail("This room was changed after you wrote its sizes. Look at them there first.");
+      const [row] = isId(id) ? await tx.update(surveyRooms).set({ ...input, updatedAt: new Date() }).where(and(eq(surveyRooms.id, id), eq(surveyRooms.surveyId, survey.id))).returning({ id: surveyRooms.id }) : [];
       if (!row) fail("Someone removed this room. Reload the page.");
       return id;
     }
@@ -66,7 +70,7 @@ export async function removeSurveyRoom(actor: Actor, leadId: string, id: string)
 }
 
 /** One picture for each thing to show. A new one takes the place of the old one. */
-export async function savePhoto(actor: Actor, leadId: string, roomId: string | null, slot: string, data: Buffer) {
+export async function savePhoto(actor: Actor, leadId: string, roomId: string | null, slot: string, data: Buffer, sent?: Sent | null) {
   if (data.length > MAX_FILE_BYTES) fail("Photos can be up to 5 MB");
   const contentType = sniffType(data);
   if (!contentType?.startsWith("image/")) fail("Photos must be JPG, PNG or WebP");
@@ -77,8 +81,12 @@ export async function savePhoto(actor: Actor, leadId: string, roomId: string | n
       if (!r) fail("Someone removed this room. Reload the page.");
       if (!Object.hasOwn(ROOM_PHOTOS, slot)) fail("Something went wrong. Reload the page and try again.");
     } else if (!asksFor(lead.projectType).some((k) => k === slot && siteAsk(k).photo)) fail("Something went wrong. Reload the page and try again.");
+    const here = and(eq(surveyPhotos.surveyId, survey.id), eq(surveyPhotos.slot, slot), roomId ? eq(surveyPhotos.roomId, roomId) : isNull(surveyPhotos.roomId));
+    // It waited for a signal, and there is a newer picture by now.
+    const [newer] = sent ? await tx.select({ id: surveyPhotos.id }).from(surveyPhotos).where(and(here, gt(surveyPhotos.createdAt, sent.at))) : [];
+    if (newer) return newer.id;
     await roomFor(tx, actor.studioId, data.length);
-    await tx.delete(surveyPhotos).where(and(eq(surveyPhotos.surveyId, survey.id), eq(surveyPhotos.slot, slot), roomId ? eq(surveyPhotos.roomId, roomId) : isNull(surveyPhotos.roomId)));
+    await tx.delete(surveyPhotos).where(here);
     return (await tx.insert(surveyPhotos).values({ studioId: actor.studioId, surveyId: survey.id, roomId, slot, contentType, data }).returning({ id: surveyPhotos.id }))[0].id;
   });
 }

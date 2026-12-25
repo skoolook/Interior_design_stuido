@@ -2,12 +2,19 @@
 
 import { useRouter } from "next/navigation";
 import { startTransition, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { addSnag, saveReport } from "@/app/actions/site";
-import { KEPT_EVENT, dropKept, formOf, keep, listKept, type Kept } from "@/lib/kept";
-import { Me } from "./me";
+import { recordReceipt } from "@/app/actions/procurement";
+import { addSnag, saveReport, snagAction } from "@/app/actions/site";
+import { saveSiteAnswers, saveSurveyRoom, sendSurveyPhoto } from "@/app/actions/survey";
+import type { FormState } from "@/app/actions/auth";
+import { KEPT_EVENT, dropKept, formOf, keep, listKept, type Kept, type KeptKind } from "@/lib/kept";
+import { Me, Rows } from "./me";
 import { lostSignal } from "./use-saving";
 
-const SEND = { report: saveReport, snag: addSnag };
+const SEND: Record<KeptKind, (s: FormState, fd: FormData) => Promise<FormState>> = {
+  report: saveReport, snag: addSnag, fixed: snagAction, room: saveSurveyRoom, receipt: recordReceipt,
+  photo: (_, fd) => sendSurveyPhoto(fd),
+  answer: (_, fd) => saveSiteAnswers(String(fd.get("leadId")), { [String(fd.get("ask"))]: String(fd.get("answer")) }),
+};
 
 /** Sends what was written without a signal, as soon as there is one, and says so. */
 export function KeptForms({ userId, children }: { userId: string; children: ReactNode }) {
@@ -25,15 +32,22 @@ export function KeptForms({ userId, children }: { userId: string; children: Reac
     do {
       again.current = false;
       try {
-        for (const k of (await listKept(userId)).filter((x) => !x.error)) {
+        const list = await listKept(userId);
+        startTransition(() => setRows(list));
+        for (const k of list.filter((x) => !x.error)) {
           if (!navigator.onLine) break;
-          const r = await SEND[k.kind](undefined, formOf(k, Date.now()));
-          if (r?.error) await keep({ ...k, error: r.error });
-          else { await dropKept(k.id); sent++; }
+          try {
+            const r = await SEND[k.kind](undefined, formOf(k, Date.now()));
+            if (r?.error) await keep({ ...k, error: r.error });
+            else { await dropKept(k.id); sent++; }
+          } catch (e) {
+            // No signal yet: all of it stays where it is. Any other trouble with one must not hold up the rest.
+            if (lostSignal(e)) break;
+            console.warn("Not sent yet");
+          }
         }
-      } catch (e) {
-        // No signal yet, or signed out: it stays where it is.
-        if (!lostSignal(e)) console.warn("Not sent yet");
+      } catch {
+        // This browser keeps nothing.
       }
     } while (again.current);
     busy.current = false;
@@ -72,7 +86,7 @@ export function KeptForms({ userId, children }: { userId: string; children: Reac
         {stuck.map((r) => (
           <div key={r.id} className="mt-2 first:mt-0">
             <p className="font-medium">{r.label} couldn&apos;t be saved: {r.error}</p>
-            <p className="mt-1 whitespace-pre-wrap">{r.fields.filter(([n, v]) => ["done", "heldUp", "place", "title"].includes(n) && v).map(([, v]) => String(v)).join("\n")}</p>
+            <p className="mt-1 whitespace-pre-wrap">{r.fields.filter(([n, v]) => ["done", "heldUp", "place", "title"].includes(n) && v).map(([, v]) => String(v)).concat(r.text ?? []).join("\n")}</p>
             <p className="mt-2 flex gap-4">
               <button type="button" className="font-medium underline" onClick={async () => { await keep({ ...r, error: undefined }); void go(); }}>Try again</button>
               <button type="button" className="font-medium underline" onClick={async () => { if (confirm("Throw away what you wrote, with its photos?")) { await dropKept(r.id); void go(); } }}>Throw away</button>
@@ -80,7 +94,7 @@ export function KeptForms({ userId, children }: { userId: string; children: Reac
           </div>
         ))}
       </div>}
-      {children}
+      <Rows.Provider value={rows}>{children}</Rows.Provider>
     </Me.Provider>
   );
 }

@@ -232,6 +232,13 @@
       "when": 1798197420581,
       "tag": "0032_closing",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798203512733,
+      "tag": "0033_rooms_when",
+      "breakpoints": true
     }
   ]
 }

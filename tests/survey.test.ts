@@ -1,5 +1,6 @@
 /** Survey, designs, quotation and the bargaining over it: one villa from tape measure to signature, with the usual trouble. */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
 import { and, eq, inArray, isNull, like } from "drizzle-orm";
 import { db } from "@/db";
@@ -78,7 +79,7 @@ it("won't let a survey through until it is complete, whoever asks", async () => 
   await survey.saveAnswers(A.surveyor, lead.id, { state: "shell", hacked: "x", walls: "nonsense" });
   const s = (await survey.surveyOf(lead.id))!;
   assert.deepEqual(s.answers, { state: "shell" });
-  const living = await survey.saveSurveyRoom(A.surveyor, lead.id, null, room({ w2: 6_300 }));
+  const living = (await survey.saveSurveyRoom(A.surveyor, lead.id, null, room({ w2: 6_300 })))!;
   await assert.rejects(survey.saveSurveyRoom(A.surveyor, lead.id, null, room({ name: "living" })), /already a room/);
   await assert.rejects(survey.finishSurvey(A.owner, lead.id), /Not complete yet/);
   // Two people fill in different parts at the same moment, and neither loses anything.
@@ -258,6 +259,22 @@ it("stops uploads when the studio's space is full, and says so", async () => {
   await db.transaction((tx) => roomFor(tx, A.owner.studioId, 100));
 });
 
+it("keeps what was written without a signal, once, and never over something newer", async () => {
+  const [c] = await db.insert(clients).values({ studioId: A.owner.studioId, name: "Away" }).returning();
+  const [far] = await db.insert(leads).values({ studioId: A.owner.studioId, clientId: c.id, title: "Away", projectType: "villa", stage: "survey", ownerId: A.surveyor.userId }).returning();
+  const sent = (ago = 0) => ({ id: randomUUID(), at: new Date(Date.now() - ago) });
+  const store = sent(60_000);
+  for (let n = 0; n < 3; n++) await survey.saveSurveyRoom(A.owner, far.id, null, room({ name: "Store" }), store);
+  const mine = async () => (await survey.surveyOf(far.id))!;
+  assert.deepEqual((await mine()).rooms.map((r) => r.name), ["Store"]);
+  const id = (await mine()).rooms[0].id;
+  await assert.rejects(survey.saveSurveyRoom(A.owner, far.id, id, room({ name: "Older" }), sent(60_000)), /changed after you wrote/);
+  await survey.saveSurveyRoom(A.owner, far.id, id, room({ name: "Newer" }), sent());
+  assert.equal((await mine()).rooms[0].name, "Newer");
+  const now = (await survey.savePhoto(A.owner, far.id, id, "door", jpg, sent()));
+  assert.equal(await survey.savePhoto(A.owner, far.id, id, "door", jpg, sent(60_000)), now);
+  assert.deepEqual((await mine()).photos.map((p) => p.id), [now]);
+});
 it("speaks both languages with the same numbers", () => {
   assert.equal(price("ar", 123_456_00), "123,456.00 درهم");
   assert.equal(words("en")("weeks", { n: 10 }), "About 10 weeks from your approval and the first payment.");

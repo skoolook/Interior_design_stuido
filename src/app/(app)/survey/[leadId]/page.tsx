@@ -19,6 +19,9 @@ import { SiteAnswers } from "./site-answers";
 
 export const metadata: Metadata = { title: "Site survey" };
 
+/** What a room says when it could not be saved. */
+const SAYS = { name: "Room", ...Object.fromEntries(SIDE_KEYS.flatMap((s) => [[s, SIDES[s]], [`${s}2`, `${SIDES[s]} again`]])), doors: "Doors", windows: "Windows", note: "Note" };
+
 export default async function SurveyPage({ params }: PageProps<"/survey/[leadId]">) {
   const ctx = await requireStudio();
   const { leadId } = await params;
@@ -105,14 +108,14 @@ export default async function SurveyPage({ params }: PageProps<"/survey/[leadId]
                   <span className={cx("shrink-0 rounded-full px-3 py-1 text-xs font-medium", left.length ? "bg-amber-100 text-amber-900" : "bg-neutral-900 text-white")}>{left.length ? `${left.length} left` : "Complete"}</span>
                 </div>
                 <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                  {Object.entries(ROOM_PHOTOS).map(([slot, label]) => <PhotoSlot key={slot} leadId={lead.id} roomId={r.id} slot={slot} label={label} photoId={photos.find((p) => p.roomId === r.id && p.slot === slot)?.id ?? null} locked={locked} />)}
+                  {Object.entries(ROOM_PHOTOS).map(([slot, label]) => <PhotoSlot key={slot} leadId={lead.id} roomId={r.id} slot={slot} label={label} of={r.name} photoId={photos.find((p) => p.roomId === r.id && p.slot === slot)?.id ?? null} locked={locked} />)}
                 </div>
                 {!locked && left.some((g) => !g.what.startsWith("Photo")) && <ul className="mt-4 space-y-1 text-sm text-red-700">{left.filter((g) => !g.what.startsWith("Photo")).map((g) => <li key={g.what}>{g.what}</li>)}</ul>}
                 {r.note && <p className="mt-3 text-sm">{r.note}</p>}
                 {!locked && (
                   <details className="mt-4 text-sm" open={left.some((g) => g.what.startsWith("Measure") || g.what.startsWith("The two"))}>
                     <summary className="font-medium">Sizes and details</summary>
-                    <ActionForm action={saveSurveyRoom} hidden={{ leadId: lead.id, id: r.id }} className="mt-4" buttons={[{ label: "Save the room" }, { label: "Remove", intent: "remove", variant: "danger", confirm: `Remove ${r.name} and its photos?` }]}>{fields(r)}</ActionForm>
+                    <ActionForm action={saveSurveyRoom} hidden={{ leadId: lead.id, id: r.id }} keepAs={{ kind: "room", label: `${r.name} with its sizes`, same: r.id, says: SAYS }} className="mt-4" buttons={[{ label: "Save the room" }, { label: "Remove", intent: "remove", variant: "danger", confirm: `Remove ${r.name} and its photos?` }]}>{fields(r)}</ActionForm>
                   </details>
                 )}
               </li>
@@ -122,7 +125,7 @@ export default async function SurveyPage({ params }: PageProps<"/survey/[leadId]
         {!locked && (
           <details className="mt-4 rounded-3xl border border-black/5 bg-white p-5 shadow-card" open={!rooms.length}>
             <summary className="font-semibold">Add a room</summary>
-            <ActionForm action={saveSurveyRoom} hidden={{ leadId: lead.id }} className="mt-4" buttons={[{ label: "Add the room" }]} resetOnOk>{fields()}</ActionForm>
+            <ActionForm action={saveSurveyRoom} hidden={{ leadId: lead.id }} keepAs={{ kind: "room", label: "A new room with its sizes", says: SAYS }} className="mt-4" buttons={[{ label: "Add the room" }]} resetOnOk>{fields()}</ActionForm>
           </details>
         )}
       </section>

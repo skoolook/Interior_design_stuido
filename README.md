@@ -120,7 +120,7 @@ After the handover the accountant sends the **final account** from Time and rete
 
 ### Without a signal
 
-A site report or a snag sent without a signal is kept in the browser with its photos (`kept.ts`, IndexedDB) and sent by `KeptForms` when the signal is back, while Fitwise is open. It belongs to the person who wrote it. Each form carries a number (`once.ts`), so one that arrives twice is saved once. A report someone else changed in the meantime is not overwritten: the writer sees their text and decides. `sw.js` shows a "No signal" page in place of the browser's error; it stores no pages. Other forms keep what was typed and ask to press again. To use it elsewhere, give an `ActionForm` a `keepAs` and its action a `Sent`.
+A site report, a snag, "It is fixed", a delivery, and the photos, answers and rooms of a survey are kept in the browser when there is no signal, with their photos (`kept.ts`, IndexedDB) and sent by `KeptForms` when the signal is back, while Fitwise is open. It belongs to the person who wrote it. Each form carries a number (`once.ts`), so one that arrives twice is saved once. A report someone else changed in the meantime is not overwritten: the writer sees their text and decides. `sw.js` shows a "No signal" page in place of the browser's error; it stores no pages. A survey photo is put there first and sent second, so closing the page while it sends loses nothing. Something newer always wins: an older photo or room size that arrives late never replaces it. Photos of a room that was added without a signal can be taken once the room has been sent. Other forms keep what was typed and ask to press again. To use it elsewhere, give an `ActionForm` a `keepAs` and its action a `Sent`.
 
 ### Floor plans and 3D
 

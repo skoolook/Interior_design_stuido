@@ -3,7 +3,7 @@
 import { startTransition, useCallback, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import type { FormState } from "@/app/actions/auth";
 import { Alert, Button, cx } from "@/components/ui";
-import { KEPT_EVENT, keep, type KeptKind } from "@/lib/kept";
+import { KEPT_EVENT, dropSame, keep, type KeptKind } from "@/lib/kept";
 import { useMe } from "./me";
 import { useSaving } from "./use-saving";
 
@@ -44,15 +44,17 @@ export function ActionForm({
   /** Clears the fields after a successful save, for forms that add records. */
   resetOnOk?: boolean;
   /** Without a signal, keep it on the phone and send it later. Only inside KeptForms. */
-  keepAs?: { kind: KeptKind; label: string; same?: string };
+  keepAs?: { kind: KeptKind; label: string; same?: string; /** Names for its fields, to show what was written if it can't be saved. */ says?: Record<string, string> };
 }) {
   const me = useMe();
   const last = useRef<{ print: string; id: string } | null>(null);
   const { kind, label, same } = keepAs ?? {};
+  const says = useRef(keepAs?.says);
+  useEffect(() => { says.current = keepAs?.says; });
   const aside = useCallback(async (fd: FormData) => {
     if (!kind || !label || !me) return false;
     const id = String(fd.get("sendId"));
-    await keep({ id, kind, label, same: same ?? id, userId: me, at: Date.now(), fields: [...fd.entries()] });
+    await keep({ id, kind, label, same: same ?? id, userId: me, at: Date.now(), fields: [...fd.entries()], text: Object.entries(says.current ?? {}).filter(([n]) => fd.get(n)).map(([n, l]) => `${l}: ${fd.get(n)}`).join("\n") || undefined });
     dispatchEvent(new Event(KEPT_EVENT));
     return true;
   }, [kind, label, same, me]);
@@ -63,8 +65,9 @@ export function ActionForm({
     fd.set("sendId", last.current.id);
     const said = await action(s, fd);
     last.current = null;
+    if (!said?.error && me && kind && same) await dropSame(me, kind, same).catch(() => {});
     return said;
-  }, [action]);
+  }, [action, me, kind, same]);
   const [state, dispatch, pending, formAction] = useSaving(kind ? send : action, aside);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {

@@ -1,5 +1,6 @@
 "use server";
 
+import { sentOf } from "@/lib/once";
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireStudio } from "@/lib/auth";
@@ -20,7 +21,6 @@ const trade = z.union([z.literal(""), z.null(), z.string().refine((v) => v in CR
 const person = z.union([z.literal(""), z.null(), id]).transform((v) => v || null);
 
 /** The number of a form that can arrive twice, and how long ago it was written. */
-const sentOf = (fd: FormData) => (fd.get("sendId") ? { id: String(fd.get("sendId")), at: new Date(Date.now() - (Number(fd.get("age")) || 0)) } : null);
 /** From a tap on the plan. Empty without one. */
 const pinOf = (fd: FormData): site.Pin | null => {
   const [kind, planId, x, y] = String(fd.get("pin") ?? "").split(":");
@@ -76,7 +76,7 @@ export async function snagAction(_: FormState, fd: FormData): Promise<FormState>
       return "Saved";
     }
     const move = z.enum(["fixed", "closed", "open"]).parse(to);
-    await site.moveSnag(actor, snag, move, { note: formText.parse(fd.get("note")), photos: await photosOf(fd) });
+    await site.moveSnag(actor, snag, move, { note: formText.parse(fd.get("note")), photos: await photosOf(fd) }, sentOf(fd));
     return { fixed: "Marked as fixed", closed: "Closed", open: "Sent back" }[move];
   });
 }
