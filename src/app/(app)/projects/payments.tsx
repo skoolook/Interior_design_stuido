@@ -8,13 +8,13 @@ import { Tag } from "../leads/badges";
 import { Empty, Section } from "../procurement/parts";
 
 /** The stages the client pays in. Whoever looks after money can invoice and record them. */
-export function Payments({ leadId, rows, contractFils, plannedFils, manage, vatPct }: { leadId: string; rows: PaymentRow[]; contractFils: number; plannedFils: number; manage: boolean; vatPct: number }) {
+export function Payments({ leadId, rows, contractFils, plannedFils, manage, vatPct, handedOver }: { handedOver: boolean; leadId: string; rows: PaymentRow[]; contractFils: number; plannedFils: number; manage: boolean; vatPct: number }) {
   const now = today();
   const paid = rows.filter((r) => r.paidOn).reduce((s, r) => s + r.netFils, 0);
   const fields = (p?: PaymentRow) => (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label="Stage"><Input name="name" required maxLength={120} defaultValue={p?.name} /></Field>
-      <Field label="Amount before VAT, AED"><Input name="amount" inputMode="decimal" required defaultValue={p ? p.netFils / 100 : ""} /></Field>
+      <Field label="Amount before VAT, AED"><Input name="amount" inputMode="decimal" required defaultValue={p ? (p.netFils + p.heldFils) / 100 : ""} /></Field>
       <Field label="Due"><Input name="dueOn" type="date" required defaultValue={p?.dueOn} /></Field>
       <Field label="VAT"><Select name="vatPct" defaultValue={p ? (p.vatFils ? "5" : "0") : String(vatPct)}><option value="5">5%</option><option value="0">No VAT</option></Select></Field>
     </div>
@@ -39,11 +39,11 @@ export function Payments({ leadId, rows, contractFils, plannedFils, manage, vatP
                       <p className="flex flex-wrap items-center gap-2 font-medium">{p.name} {p.paidOn ? <Tag tone="solid">Paid</Tag> : late ? <Tag tone="red">Late</Tag> : p.invoicedOn ? <Tag tone="outline">Invoiced</Tag> : <Tag>Planned</Tag>}</p>
                       <p className="mt-0.5 text-neutral-600">{[p.invoiceNo, p.paidOn ? `paid ${dayText(p.paidOn)}, ref ${p.paymentRef}` : `due ${dayText(p.dueOn)}`].filter(Boolean).join(" · ")}</p>
                     </div>
-                    <p className="text-right font-medium tabular-nums">{money(p.netFils + p.vatFils)}{p.vatFils > 0 && <span className="block text-xs font-normal text-neutral-600">with {money(p.vatFils)} VAT</span>}</p>
+                    <p className="text-right font-medium tabular-nums">{money(p.netFils + p.vatFils)}{p.vatFils > 0 && <span className="block text-xs font-normal text-neutral-600">with {money(p.vatFils)} VAT</span>}{p.heldFils > 0 && <span className="block text-xs font-normal text-neutral-600">{money(p.heldFils)} kept back</span>}</p>
                   </div>
                   <div className="mt-3 flex flex-wrap items-start gap-2">
                     {p.invoicedOn && <><CopyLink path={`/invoice/${p.token}`} label="Copy the client's link" /><a href={`/invoice/${p.token}`} className="press rounded-full border border-neutral-300 bg-white px-5 py-2 font-medium">Open invoice</a></>}
-                    {manage && !p.invoicedOn && <ActionForm action={paymentAction} hidden={{ id: p.id }} buttons={[{ label: "Make the invoice", intent: "invoice", confirm: `Invoice ${money(p.netFils + p.vatFils)}? The amount can't change after this.` }]} />}
+                    {manage && !p.invoicedOn && (!p.hold || handedOver) && <ActionForm action={paymentAction} hidden={{ id: p.id }} buttons={[{ label: "Make the invoice", intent: "invoice", confirm: `Invoice ${money(p.netFils + p.vatFils)}? The amount can't change after this.` }]} />}
                   </div>
                   {manage && p.invoicedOn && !p.paidOn && (
                     <details className="mt-3">
@@ -56,7 +56,7 @@ export function Payments({ leadId, rows, contractFils, plannedFils, manage, vatP
                       </ActionForm>
                     </details>
                   )}
-                  {manage && !p.invoicedOn && (
+                  {manage && !p.invoicedOn && !p.hold && (
                     <details className="mt-3">
                       <summary className="text-neutral-700">Change</summary>
                       <ActionForm action={paymentAction} hidden={{ id: p.id, leadId }} buttons={[{ label: "Save", intent: "save", variant: "secondary" }, { label: "Remove", intent: "remove", variant: "danger", confirm: `Remove "${p.name}"?` }]} className="mt-3">{fields(p)}</ActionForm>

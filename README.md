@@ -100,6 +100,12 @@ Every section is a real-looking room in daylight (`src/scenes`, our own 3D rende
 
 **Materials in the 3D room** (`engine.ts`) are drawn to real size: every plank and tile is another piece, grain and joints catch the light, stone and gloss are polished, cloth is soft.
 
+### Contract time and retention
+
+`terms.ts` holds the rules, `terms-service.ts` and `hold.ts` the work, `/projects/[id]/time` the page. Delays come from the site report, from someone's hand, or by themselves: a change unanswered for a week, a permit with an authority for three weeks, an invoice two weeks late. A notice goes on the client's page only after a person's yes; the studio's own faults never do. Agreed days move the contract finish. Retention is taken out of stages without an invoice and comes back in two halves, at the handover and after the defects period. The notice period is what the studio enters (28 days until then). It is not legal advice.
+
+The shared demo is rebuilt at night (`renewDemo`), so its button opens the studio at once.
+
 ### Floor plans and 3D
 
 `space.ts` joins ready sets into a space the way floors are built: rooms in rows along a corridor, welcome desk across from the way in, wet rooms and stores away from the street, hotel rooms with their own bathroom. `openings.ts` proposes the entrance, windows and door swings from the plan; the drawing (`plan.tsx`, `symbols.tsx`) and the 3D view (`engine.ts`) both read it, so they always agree. Nothing of it is stored: the site survey sets the real ones. In `RoomView`, a tap on a room of the drawing walks into it in 3D.

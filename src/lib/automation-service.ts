@@ -15,6 +15,8 @@ import { fire, sweepOwn } from "./own-rule-service";
 import { addDays, dayText, money, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
+import { rehold } from "./hold";
+import { sweepTerms } from "./terms-service";
 import { segmentOf } from "./segments";
 import { notify } from "./studio-service";
 import { timeText, visitText } from "./visits";
@@ -142,20 +144,25 @@ export async function planPayments(tx: Tx, lead: Lead, deal: { netFils: number; 
     }))
     .filter((p) => p.netFils > 0);
   if (rows.length) await tx.insert(clientPayments).values(rows);
+  if (rows.length) await rehold(tx, lead);
   return rows.length;
 }
 
 /** The contract got smaller. It comes off what isn't invoiced yet, the last stage first; what is left over is credited by the accountant. */
 export async function onReduced(tx: Tx, lead: Lead, netFils: number, what: string) {
   let left = netFils;
-  const stages = await tx.select().from(clientPayments).where(and(eq(clientPayments.leadId, lead.id), isNull(clientPayments.paidOn), isNull(clientPayments.invoicedOn))).orderBy(desc(clientPayments.position));
+  const stages = await tx.select().from(clientPayments).where(and(eq(clientPayments.leadId, lead.id), isNull(clientPayments.paidOn), isNull(clientPayments.invoicedOn), isNull(clientPayments.hold))).orderBy(desc(clientPayments.position));
+  // Kept money is shared out again afterwards, unless it is invoiced already.
+  const [fixed] = await tx.select({ id: clientPayments.id }).from(clientPayments).where(and(eq(clientPayments.leadId, lead.id), isNotNull(clientPayments.hold), isNotNull(clientPayments.invoicedOn))).limit(1);
   for (const p of stages) {
     if (!left) break;
-    const off = Math.min(left, p.netFils);
+    const whole = p.netFils + (fixed ? 0 : p.heldFils);
+    const off = Math.min(left, whole);
     left -= off;
-    if (off === p.netFils) await tx.delete(clientPayments).where(eq(clientPayments.id, p.id));
-    else await tx.update(clientPayments).set({ netFils: p.netFils - off, vatFils: Math.round((p.vatFils * (p.netFils - off)) / p.netFils) }).where(eq(clientPayments.id, p.id));
+    if (off === whole) await tx.delete(clientPayments).where(eq(clientPayments.id, p.id));
+    else await tx.update(clientPayments).set({ netFils: whole - off, vatFils: Math.round((p.vatFils * (whole - off)) / p.netFils), heldFils: fixed ? p.heldFils : 0 }).where(eq(clientPayments.id, p.id));
   }
+  await rehold(tx, lead);
   const any = left && (await tx.select({ id: clientPayments.id }).from(clientPayments).where(eq(clientPayments.leadId, lead.id)).limit(1)).length;
   if (any) await make(tx, lead.studioId, { key: `credit:${lead.id}:${what}`.slice(0, 200), to: await pick(tx, lead.studioId, DOES.account), title: `Credit ${(await clientOf(tx, lead)).name} ${money(left)} before VAT`, note: `${lead.title}, ${what}. Everything else is already invoiced, so it needs a credit note.`.slice(0, 500), due: addDays(today(), 2), leadId: lead.id });
 }
@@ -398,6 +405,7 @@ export async function sweep(studioId: string) {
       for (const { p, lead } of late) await make(tx, studioId, { key: `late:${p.id}:${p.dueOn}`, to: lead.ownerId ?? managers[0] ?? null, title: `Ask ${(await clientOf(tx, lead)).name} about invoice ${p.invoiceNo}`, note: `${money(p.netFils + p.vatFils)}, due ${dayText(p.dueOn)}`, due: D, leadId: lead.id, call: true });
     }
 
+    await sweepTerms(tx, studioId, r);
     await sweepOwn(tx, studioId);
     await sweepRepeats(tx, studioId);
   });

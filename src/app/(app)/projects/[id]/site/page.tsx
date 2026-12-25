@@ -10,6 +10,7 @@ import { requireStudio } from "@/lib/auth";
 import { addDays, dayText, money, today } from "@/lib/procurement";
 import { can } from "@/lib/roles";
 import { CHANGE_SAYS, CREW, CREW_KEYS, SNAG_SAYS, canWrite, changeMargin, crewText, headcount } from "@/lib/site";
+import { CAUSES, CAUSE_KEYS } from "@/lib/terms";
 import { siteOf, type Site } from "@/lib/site-service";
 import { listJobs, team } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
@@ -117,6 +118,7 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
               {!written && reports[0] && <p className="mt-2 text-xs text-neutral-600">Filled in from {dayText(reports[0].day)}. Change what is different.</p>}
             </fieldset>
             <Field label="What held you up?" hint="Only your team sees this. The owner and project manager are told right away."><Input name="heldUp" maxLength={2000} defaultValue={written?.heldUp ?? ""} /></Field>
+            <Field label="What was that down to?" hint="Choose one and it goes on the record of delays, with today as proof."><Select name="cause" defaultValue=""><option value="">Nothing to record</option>{CAUSE_KEYS.map((k) => <option key={k} value={k}>{CAUSES[k].label}</option>)}</Select></Field>
             <PhotosField />
             <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="shared" defaultChecked={written?.shared ?? true} className="h-4 w-4 accent-neutral-900" /> Show the client what was done and the photos</label>
           </ActionForm>

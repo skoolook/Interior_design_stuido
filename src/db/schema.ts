@@ -1,3 +1,4 @@
+import type { CauseKey, DelayStatus } from "@/lib/terms";
 import type { DraftNote } from "@/lib/estimate";
 import type { GateKind, PassItem, PassStatus } from "@/lib/gate";
 import type { TruckKey } from "@/lib/logistics";
@@ -1215,6 +1216,10 @@ export const clientPayments = pgTable(
     token: text("token").notNull().unique(),
     paidOn: day("paid_on"),
     paymentRef: text("payment_ref"),
+    /** What the client keeps back out of this stage. The amounts above are without it. */
+    heldFils: fils("held_fils").notNull().default(0),
+    /** The kept money itself: 1 falls due at the handover, 2 when the defects period ends. */
+    hold: integer("hold"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1222,6 +1227,62 @@ export const clientPayments = pgTable(
     index("client_payments_open").on(t.studioId, t.dueOn),
     uniqueIndex("client_payments_invoice").on(t.studioId, t.invoiceNo),
     check("client_payments_amounts", sql`${t.netFils} > 0 and ${t.vatFils} >= 0`),
+  ],
+);
+
+/** What the contract of a job says about time and about money kept back. */
+export const jobTerms = pgTable(
+  "job_terms",
+  {
+    leadId: uuid("lead_id")
+      .primaryKey()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    studioId: studioRef(),
+    finishOn: day("finish_on"),
+    noticeDays: integer("notice_days").notNull().default(28),
+    penaltyFils: fils("penalty_fils").notNull().default(0),
+    penaltyCapPct: integer("penalty_cap_pct").notNull().default(10),
+    retentionBps: integer("retention_bps").notNull().default(0),
+    defectsMonths: integer("defects_months").notNull().default(12),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("job_terms_values", sql`${t.noticeDays} between 1 and 365 and ${t.penaltyFils} >= 0 and ${t.penaltyCapPct} between 0 and 100 and ${t.retentionBps} between 0 and 2000 and ${t.defectsMonths} between 0 and 60`)],
+);
+
+/** What held a job up, from which day to which, and what the client said to it. */
+export const jobDelays = pgTable(
+  "job_delays",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    no: integer("no").notNull(),
+    cause: text("cause").$type<CauseKey>().notNull(),
+    what: text("what").notNull(),
+    startedOn: day("started_on").notNull(),
+    endedOn: day("ended_on"),
+    status: text("status").$type<DelayStatus>().notNull().default("noted"),
+    /** The days asked for, and in the end the days given. */
+    days: integer("days"),
+    /** The day the client was first told. It never moves. */
+    noticeOn: day("notice_on"),
+    /** Kept to the millisecond, because it tells the client's page which version it shows. */
+    sentAt: timestamp("sent_at", { withTimezone: true, precision: 3 }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedBy: text("decided_by"),
+    note: text("note"),
+    /** Noted by Fitwise itself: what it saw. It ends the delay when that is settled. */
+    autoKey: text("auto_key"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("job_delays_no").on(t.leadId, t.no),
+    uniqueIndex("job_delays_auto").on(t.leadId, t.autoKey),
+    index("job_delays_studio").on(t.studioId, t.status),
+    check("job_delays_values", sql`(${t.endedOn} is null or ${t.endedOn} >= ${t.startedOn}) and (${t.days} is null or ${t.days} between 1 and 730) and ${t.status} in ('noted', 'sent', 'agreed', 'discuss', 'dropped')`),
   ],
 );
 

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { acceptHandover, answerChange, clientSnag } from "@/app/actions/site";
-import { dayText, money, today } from "@/lib/procurement";
+import { answerNotice } from "@/app/actions/terms";
+import { noticesByJob } from "@/lib/terms-service";
+import { dayText, money, plural, today } from "@/lib/procurement";
 import { SNAG_SAYS } from "@/lib/site";
 import { handoverWaits, jobByToken } from "@/lib/site-service";
 import { ActionForm } from "@/components/action-form";
@@ -15,11 +17,12 @@ import { reviewOf } from "@/lib/lifecycle-service";
 
 export const metadata: Metadata = { title: "Your project", robots: { index: false, follow: false }, referrer: "no-referrer" };
 
-/** What the client sees while the job is on site. No costs, no names of workers, no reasons for delays. */
+/** What the client sees while the job is on site. No costs, no names of workers. Of delays only the notices someone sent. */
 export default async function ClientJobPage({ params }: PageProps<"/job/[token]">) {
   const { token } = await params;
   const page = await jobByToken(token);
   if (!page) notFound();
+  const notices = await noticesByJob(page.lead.id);
   const { lead, client, studio, health, steps, reports, changes, snags } = page;
   const said = lead.handedOverAt ? await reviewOf(lead.id) : null;
   const asking = changes.filter((c) => c.status === "sent");
@@ -59,6 +62,20 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
         </Card>
       ))}
 
+      {!lead.handedOverAt && notices.filter((n) => n.status === "sent").map((n) => (
+        <Card key={n.id} className="mt-6">
+          <p className="text-sm font-medium text-neutral-600">Your answer, please</p>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight">The work needs {plural(n.days, "more day")}</h2>
+          <p className="mt-2 text-neutral-600">It was held up by {n.say}, from {dayText(n.startedOn)}{n.endedOn ? ` to ${dayText(n.endedOn)}` : " until now"}.</p>
+          <p className="mt-2 whitespace-pre-wrap">{n.what}</p>
+          <a href={`/job/${token}/notice/${n.id}`} className="mt-3 inline-block text-sm font-medium underline underline-offset-4">Read the letter</a>
+          <ActionForm action={answerNotice} hidden={{ token, id: n.id, sentAt: String(n.sentAt.getTime()) }} className="mt-5" buttons={[{ label: "Agree", intent: "accept", confirm: `Agree to ${plural(n.days, "more day")}?` }, { label: "Let's talk about it", intent: "talk" }]}>
+            {name}
+            <Field label="Anything to add? (optional)"><Input name="note" maxLength={1000} /></Field>
+          </ActionForm>
+        </Card>
+      ))}
+
       {reports.length > 0 && (
         <section className="mt-10">
           <h2 className="mb-4 text-2xl font-semibold tracking-tight">From the site</h2>
@@ -79,6 +96,13 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
             ))}
           </ul>
         </section>
+      )}
+
+      {page.careUntil && (
+        <Card className="mt-8">
+          <h2 className="text-2xl font-semibold tracking-tight">{page.careUntil < today() ? "Your defects period has ended" : "We look after it"}</h2>
+          <p className="mt-1 text-neutral-600">{page.careUntil < today() ? `It ran until ${dayText(page.careUntil)}. You can still write to us below.` : `Faults in our work are put right until ${dayText(page.careUntil)}. Tell us below, and follow it until it is fixed.`}</p>
+        </Card>
       )}
 
       {lead.handedOverAt && (said ? (
@@ -126,6 +150,12 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
         <section className="mt-10">
           <h2 className="text-lg font-semibold tracking-tight">Changes you answered</h2>
           <ul className="mt-2 divide-y divide-neutral-300 text-sm">{answered.map((c) => <li key={c.id} className="flex justify-between gap-4 py-3"><span>{c.title}<span className="block text-neutral-600">{c.status === "approved" ? "Approved" : "Declined"} by {c.decidedBy} on {dayText(today(c.decidedAt!))}</span></span><span className="shrink-0 tabular-nums">{money(c.netFils + c.vatFils)}</span></li>)}</ul>
+        </section>
+      )}
+      {notices.some((n) => n.status !== "sent") && (
+        <section className="mt-10">
+          <h2 className="text-lg font-semibold tracking-tight">More time for the work</h2>
+          <ul className="mt-2 divide-y divide-neutral-300 text-sm">{notices.filter((n) => n.status !== "sent").map((n) => <li key={n.id} className="flex justify-between gap-4 py-3"><span>{n.what}<span className="block text-neutral-600">{n.status === "agreed" ? "Agreed" : "To be talked about"}, {n.decidedBy} on {dayText(today(n.decidedAt!))}</span></span><span className="shrink-0 tabular-nums">{plural(n.days, "day")}</span></li>)}</ul>
         </section>
       )}
     </main>

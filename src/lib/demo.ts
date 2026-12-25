@@ -5,7 +5,7 @@ import { saveOwnRule } from "./own-rule-service";
 import { RECIPES } from "./own-rules";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, asc, eq, inArray, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   listings,
@@ -22,6 +22,7 @@ import {
   notes,
   milestones,
   siteChanges,
+  jobDelays,
   snags,
   poLines,
   procurementItems,
@@ -44,7 +45,7 @@ import { scoreLead, type Channel } from "./leads";
 import { addDays, today, type ImportedItem } from "./procurement";
 import { saveAlly, saveProgramme } from "./ally-service";
 import { saveHandover, setCloseOn, setCommission } from "./lifecycle-service";
-import { DEMO_EMAIL } from "./demo-account";
+import { DEMO_EMAIL, demoOn } from "./demo-account";
 import { defaultPlan } from "./execution";
 import type { ApprovalStatus, Place } from "./approvals";
 import * as files from "./design-service";
@@ -70,6 +71,7 @@ import { makeOptions, shareOptions } from "./options-service";
 import type { Segment } from "./segments";
 import { saveAnswers, saveSurveyRoom } from "./survey-service";
 import * as works from "./site-service";
+import * as time from "./terms-service";
 import * as svc from "./procurement-service";
 import { removeSampleShops, seedMarket } from "./demo-market";
 import * as link from "./supplier-link";
@@ -602,6 +604,14 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
   await works.saveChange(pm, villa, null, { title: "Two more sockets by the kitchen island", reason: "For the coffee machine and a charger. The floor is still open, so now is the cheapest time.", netFils: 1_450_00, costFils: 820_00, extraDays: 1 });
   const [change] = await db.select().from(siteChanges).where(eq(siteChanges.leadId, villa));
   await works.sendChange(pm, change.id);
+  // One notice the client can answer, one whose time is running, and one that was the studio's own.
+  await time.saveTime(pm, villa, { finishOn: addDays(D, 60), noticeDays: 28, penaltyFils: 500_00, penaltyCapPct: 10 });
+  await time.saveRetention(owner, villa, { retentionBps: 1000, defectsMonths: 12 });
+  await time.addDelay(site, villa, { cause: "decision", what: "The marble for the majlis floor was chosen eight days after the date in the programme", startedOn: addDays(D, -20), endedOn: addDays(D, -13) });
+  await time.addDelay(site, villa, { cause: "access", what: "The building gave no gate pass for the marble truck", startedOn: addDays(D, -25), endedOn: null });
+  await time.addDelay(site, villa, { cause: "rework", what: "Two wardrobe doors were made again after a wrong size", startedOn: addDays(D, -9), endedOn: addDays(D, -7) });
+  const [asked] = await db.select().from(jobDelays).where(and(eq(jobDelays.leadId, villa), eq(jobDelays.no, 1)));
+  await time.sendNotice(pm, asked.id, 8);
 
   const task = (title: string, assignee: svc.Actor, due: number, leadId: string | null, kind: "task" | "follow_up" = "task") =>
     flow.createTask(owner, { title, note: null, assigneeId: assignee.userId, leadId, dueOn: addDays(D, due), kind });
@@ -619,9 +629,20 @@ const removeSamplePeople = () => db.delete(users).where(like(users.email, "%@dem
 
 let building: Promise<string> | null = null;
 
+/** Made new at night in Dubai, when the fewest people look around in it, so nobody waits for it by day. */
+export async function renewDemo(now = new Date()) {
+  if (!demoOn()) return false;
+  const [have] = await db.select({ at: studios.createdAt }).from(users).innerJoin(memberships, eq(memberships.userId, users.id)).innerJoin(studios, eq(studios.id, memberships.studioId)).where(eq(users.email, DEMO_EMAIL)).orderBy(desc(studios.createdAt)).limit(1);
+  const hours = have ? (now.getTime() - have.at.getTime()) / 3_600_000 : Infinity;
+  const night = (now.getUTCHours() + 4) % 24 === 4;
+  if (!(night && hours > 12) && hours < 36) return false;
+  await freshDemoUser(true);
+  return true;
+}
+
 /**
- * The demo account, with a studio no older than a day. However many people press
- * the button, there is one rebuild at a time and the rest wait for it.
+ * The demo account. Whoever presses the button gets the studio that is there, at once.
+ * During a rebuild, or before the first one, they wait: there is only ever one at a time.
  */
 export function freshDemoUser(rebuild = false): Promise<string> {
   building ??= prepare(rebuild).finally(() => {
@@ -644,7 +665,7 @@ async function prepare(rebuild: boolean): Promise<string> {
     .from(memberships)
     .innerJoin(studios, eq(studios.id, memberships.studioId))
     .where(eq(memberships.userId, user.id));
-  if (!rebuild && mine.some((s) => s.createdAt > ago(1))) return user.id;
+  if (!rebuild && mine.length) return user.id;
   if (mine.length) await db.delete(studios).where(inArray(studios.id, mine.map((s) => s.id)));
   await removeSamplePeople();
   await removeSampleShops();

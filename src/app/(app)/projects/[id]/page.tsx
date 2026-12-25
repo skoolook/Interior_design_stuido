@@ -59,6 +59,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
         </div>
         <div className="flex flex-wrap gap-4 text-sm">
           <Link className={linkClass} href={`/projects/${job.id}/site`}>Site work</Link>
+          <Link className={linkClass} href={`/projects/${job.id}/time`}>Time and retention</Link>
           <Link className={linkClass} href={`/design/${job.id}`}>Approvals and files</Link>
           {(can(ctx.role, "manage_procurement") || can(ctx.role, "receive_goods")) && <Link className={linkClass} href="/logistics/passes">Gate passes</Link>}
           {can(ctx.role, "view_procurement") && <Link className={linkClass} href={`/procurement/projects/${job.id}`}>Purchasing</Link>}
@@ -135,7 +136,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
         </>
       )}
 
-      {payments && <Payments leadId={job.id} {...payments} manage={managesMoney(ctx)} vatPct={ctx.studio.trn ? 5 : 0} />}
+      {payments && <Payments leadId={job.id} {...payments} handedOver={!!job.handedOverAt} manage={managesMoney(ctx)} vatPct={ctx.studio.trn ? 5 : 0} />}
 
       <Section title="Tasks">
         <TaskList rows={tasks} me={ctx.user.id} empty="No tasks on this job." />

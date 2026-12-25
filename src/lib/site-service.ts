@@ -2,7 +2,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, clients, leads, memberships, milestones, procurementProjects, siteChanges, sitePhotos, siteReports, snags, studios, users, type Role } from "@/db/schema";
+import { activities, clients, jobTerms, leads, memberships, milestones, procurementProjects, siteChanges, sitePhotos, siteReports, snags, studios, users, type Role } from "@/db/schema";
 import * as auto from "./automation-service";
 import { sniffType, MAX_FILE_BYTES } from "./files";
 import { jobHealth } from "./execution";
@@ -11,6 +11,9 @@ import { fail, need, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { MAX_SITE_PHOTOS, canWrite, changeMargin, type Crew, type CrewKey } from "./site";
 import { roomFor } from "./storage";
+import { dateHolds } from "./hold";
+import { delayFromReport } from "./terms-service";
+import { monthsLater, type CauseKey } from "./terms";
 import { leadFor, notify, ownLead } from "./studio-service";
 
 type Lead = typeof leads.$inferSelect;
@@ -44,17 +47,18 @@ async function addPhotos(tx: Tx, lead: Lead, files: Buffer[], to: { reportId: st
 
 // The daily report ------------------------------------------------------------------------
 
-export type ReportInput = { day: string; crew: Crew; done: string; heldUp: string | null; shared: boolean; photos: Buffer[] };
+export type ReportInput = { day: string; crew: Crew; done: string; heldUp: string | null; shared: boolean; photos: Buffer[]; /** What the hold-up was down to. It goes on the record of delays. */ cause?: CauseKey | null };
 export async function saveReport(actor: Actor, leadId: string, input: ReportInput) {
   need(actor, "receive_goods");
   if (!canWrite(input.day, today())) fail("Reports can be written for today and the seven days before");
   await db.transaction(async (tx) => {
     const lead = await jobFor(tx, actor, leadId);
-    const { photos, day, ...rest } = input;
+    const { photos, day, cause, ...rest } = input;
     const [before] = await tx.select().from(siteReports).where(and(eq(siteReports.leadId, leadId), eq(siteReports.day, day)));
     const set = { ...rest, authorId: actor.userId, updatedAt: new Date() };
     const [report] = before ? await tx.update(siteReports).set(set).where(eq(siteReports.id, before.id)).returning() : await tx.insert(siteReports).values({ ...set, day, studioId: actor.studioId, leadId }).returning();
     await addPhotos(tx, lead, photos, { reportId: report.id });
+    if (input.heldUp && cause) await delayFromReport(tx, actor, lead, { cause, what: input.heldUp.slice(0, 500), day });
     await auto.onReport(tx, lead.studioId, leadId);
     if (!before) await record(tx, actor, { leadId }, `Wrote the site report for ${day}`);
     if (input.heldUp && input.heldUp !== before?.heldUp) await notify(tx, lead.studioId, await withRole(tx, lead.studioId, ["owner", "project_manager"]), actor.userId, { title: "Held up on site", detail: `${lead.title}: ${input.heldUp}`, href: sitePath(leadId) });
@@ -221,7 +225,10 @@ export async function jobByToken(token: string) {
     db.select({ id: snags.id, no: snags.no, place: snags.place, title: snags.title, status: snags.status, byClient: snags.byClient }).from(snags).where(eq(snags.leadId, id)).orderBy(asc(snags.no)),
     db.select({ id: sitePhotos.id, reportId: sitePhotos.reportId }).from(sitePhotos).innerJoin(siteReports, eq(siteReports.id, sitePhotos.reportId)).where(and(eq(sitePhotos.leadId, id), eq(siteReports.shared, true))).orderBy(asc(sitePhotos.createdAt)),
   ]);
-  return { ...row, health: jobHealth(steps, today()), steps, reports: reports.map((r) => ({ ...r, photos: photos.filter((p) => p.reportId === r.id).map((p) => p.id) })), changes, snags: list };
+  // Only what the contract says: without terms entered, nothing is promised.
+  const [terms] = row.lead.handedOverAt ? await db.select({ months: jobTerms.defectsMonths }).from(jobTerms).where(eq(jobTerms.leadId, id)) : [];
+  const careUntil = terms?.months ? monthsLater(today(row.lead.handedOverAt!), terms.months) : null;
+  return { ...row, careUntil, health: jobHealth(steps, today()), steps, reports: reports.map((r) => ({ ...r, photos: photos.filter((p) => p.reportId === r.id).map((p) => p.id) })), changes, snags: list };
 }
 async function lockByToken(tx: Tx, token: string) {
   const [lead] = isId(token) ? await tx.select().from(leads).where(and(eq(leads.jobToken, token), eq(leads.stage, "won"))).for("update") : [];
@@ -246,6 +253,7 @@ export async function answerChange(token: string, id: string, answer: { accept: 
       if (c.netFils) await tx.update(leads).set({ wonValueAed: (lead.wonValueAed ?? 0) + c.netFils / 100, updatedAt: new Date() }).where(eq(leads.id, lead.id));
       await tx.insert(procurementProjects).values({ leadId: lead.id, studioId: lead.studioId, budgetFils: Math.max(0, c.costFils) }).onConflictDoUpdate({ target: procurementProjects.leadId, set: { budgetFils: sql`greatest(0, ${procurementProjects.budgetFils} + ${c.costFils})`, ...(c.extraDays && { handoverDate: sql`${procurementProjects.handoverDate} + ${c.extraDays}::int` }) } });
       if (c.extraDays) {
+        await tx.update(jobTerms).set({ finishOn: sql`${jobTerms.finishOn} + ${c.extraDays}::int`, updatedAt: new Date() }).where(and(eq(jobTerms.leadId, lead.id), isNotNull(jobTerms.finishOn)));
         const [end] = await tx.select().from(milestones).where(eq(milestones.leadId, lead.id)).orderBy(desc(milestones.dueOn), desc(milestones.startOn)).limit(1);
         if (end && end.progress < 100) await tx.update(milestones).set({ dueOn: addDays(end.dueOn, c.extraDays), updatedAt: new Date() }).where(eq(milestones.id, end.id));
       }
@@ -273,7 +281,9 @@ export async function acceptHandover(token: string, name: string) {
     if (lead.handedOverAt) fail("The handover is already confirmed");
     const why = handoverWaits(await tx.select({ progress: milestones.progress }).from(milestones).where(eq(milestones.leadId, lead.id)), await tx.select({ status: snags.status }).from(snags).where(eq(snags.leadId, lead.id)));
     if (why) fail(why);
-    await tx.update(leads).set({ handedOverAt: new Date(), handedOverBy: name, updatedAt: new Date() }).where(eq(leads.id, lead.id));
+    const handedOverAt = new Date();
+    await tx.update(leads).set({ handedOverAt, handedOverBy: name, updatedAt: handedOverAt }).where(eq(leads.id, lead.id));
+    await dateHolds(tx, { ...lead, handedOverAt });
     await record(tx, { studioId: lead.studioId, name }, { leadId: lead.id }, "Confirmed the handover");
     await tx.insert(activities).values({ studioId: lead.studioId, leadId: lead.id, type: "system", body: `${name} confirmed the handover` });
     await notify(tx, lead.studioId, [lead.ownerId, ...(await withRole(tx, lead.studioId, ["owner", "project_manager", "accountant"]))], null, { title: "The client confirmed the handover", detail: lead.title, href: `/projects/${lead.id}` });

@@ -1,12 +1,13 @@
 import "server-only";
-import { and, asc, eq, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { clientPayments, clients, leads, quotations, studios } from "@/db/schema";
 import { planPayments, seesPayments } from "./automation-service";
 import type { StudioContext } from "./auth";
 import { fire } from "./own-rule-service";
-import { isId, today } from "./procurement";
+import { addDays, dayText, isId, today } from "./procurement";
 import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
+import { rehold } from "./hold";
 import { leadFor } from "./studio-service";
 import { can } from "./roles";
 
@@ -26,7 +27,7 @@ export async function toCollect(studioId: string) {
   const month = today().slice(0, 7);
   const [rows, [got]] = await Promise.all([
     db
-      .select({ p: clientPayments, title: leads.title, client: clients.name, phone: clients.phone, ownerId: leads.ownerId })
+      .select({ p: clientPayments, title: leads.title, handedOver: isNotNull(leads.handedOverAt).mapWith(Boolean), client: clients.name, phone: clients.phone, ownerId: leads.ownerId })
       .from(clientPayments)
       .innerJoin(leads, eq(leads.id, clientPayments.leadId))
       .innerJoin(clients, eq(clients.id, leads.clientId))
@@ -63,6 +64,11 @@ export async function startPayments(actor: Actor, leadId: string) {
   });
 }
 
+async function keptOpen(tx: Tx, payment: PaymentRow) {
+  if (!payment.heldFils) return;
+  const [done] = await tx.select({ id: clientPayments.id }).from(clientPayments).where(and(eq(clientPayments.leadId, payment.leadId), isNotNull(clientPayments.hold), isNotNull(clientPayments.invoicedOn))).limit(1);
+  if (done) fail("The retention is already invoiced, so this stage can't change");
+}
 export type PaymentInput = { name: string; netFils: number; vatPct: number; dueOn: string };
 export async function savePayment(actor: Actor, leadId: string, id: string | null, input: PaymentInput) {
   need(actor, "manage_money");
@@ -71,24 +77,32 @@ export async function savePayment(actor: Actor, leadId: string, id: string | nul
   void vatPct;
   await db.transaction(async (tx) => {
     if (id) {
-      const { payment } = await lockPayment(tx, actor, id);
+      const { payment, lead } = await lockPayment(tx, actor, id);
       if (payment.invoicedOn) fail("This stage is already invoiced, so its amount can't change");
-      await tx.update(clientPayments).set({ ...set, updatedAt: new Date() }).where(eq(clientPayments.id, id));
+      if (payment.hold) fail("This is worked out from the retention. Change that under Time and retention.");
+      await keptOpen(tx, payment);
+      // The amount is the whole stage. What the client keeps back is taken off again.
+      await tx.update(clientPayments).set({ ...set, heldFils: 0, updatedAt: new Date() }).where(eq(clientPayments.id, id));
+      await rehold(tx, lead);
       return;
     }
     const lead = await leadFor(tx, actor, leadId);
     if (lead.stage !== "won") fail("Mark the lead as won first");
     const [{ last }] = await tx.select({ last: sql<number | null>`max(${clientPayments.position})` }).from(clientPayments).where(eq(clientPayments.leadId, leadId));
     await tx.insert(clientPayments).values({ ...set, studioId: actor.studioId, leadId, position: Number(last ?? -1) + 1, token: newToken() });
+    await rehold(tx, lead);
     await record(tx, actor, { leadId }, `Added the payment stage "${input.name}"`);
   });
 }
 export async function removePayment(actor: Actor, id: string) {
   need(actor, "manage_money");
   await db.transaction(async (tx) => {
-    const { payment } = await lockPayment(tx, actor, id);
+    const { payment, lead } = await lockPayment(tx, actor, id);
     if (payment.invoicedOn) fail("This stage is already invoiced, so it can't be removed");
+    if (payment.hold) fail("This is worked out from the retention. Change that under Time and retention.");
+    await keptOpen(tx, payment);
     await tx.delete(clientPayments).where(eq(clientPayments.id, id));
+    await rehold(tx, lead);
     await record(tx, actor, { leadId: payment.leadId }, `Removed the payment stage "${payment.name}"`);
   });
 }
@@ -99,6 +113,8 @@ export async function invoicePayment(actor: Actor, id: string) {
     const { payment, lead } = await lockPayment(tx, actor, id);
     if (payment.invoicedOn) fail("This stage is already invoiced");
     if (lead.stage !== "won") fail("This job isn't won");
+    if (payment.hold && !lead.handedOverAt) fail("The retention falls due after the client has confirmed the handover");
+    if (payment.hold === 2 && payment.dueOn > addDays(today(), 30)) fail(`The defects period ends on ${dayText(payment.dueOn)}`);
     const invoiceNo = await nextNumber(tx, actor.studioId, "inv");
     await tx.update(clientPayments).set({ invoiceNo, invoicedOn: today(), updatedAt: new Date() }).where(eq(clientPayments.id, id));
     await record(tx, actor, { leadId: payment.leadId }, `Invoiced the client for "${payment.name}" (${invoiceNo})`);

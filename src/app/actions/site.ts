@@ -8,6 +8,7 @@ import { today } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { CREW, type Crew, type CrewKey } from "@/lib/site";
+import { isCause, type CauseKey } from "@/lib/terms";
 import * as site from "@/lib/site-service";
 import type { FormState } from "./auth";
 
@@ -42,7 +43,7 @@ export async function saveReport(_: FormState, fd: FormData): Promise<FormState>
     }
     await site.saveReport(actor, id.parse(fd.get("leadId")), {
       day: formDay("date").parse(fd.get("day")) ?? today(), crew, done: required("Say what was done today", 4_000).parse(fd.get("done")),
-      heldUp: formText.parse(fd.get("heldUp")), shared: fd.get("shared") === "on", photos: await photosOf(fd),
+      heldUp: formText.parse(fd.get("heldUp")), shared: fd.get("shared") === "on", photos: await photosOf(fd), cause: isCause(fd.get("cause")) ? (fd.get("cause") as CauseKey) : null,
     });
     return "Report saved";
   });

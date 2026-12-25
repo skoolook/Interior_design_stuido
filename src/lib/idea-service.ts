@@ -18,6 +18,7 @@ import { moveRulesOf, passesOf } from "./move-service";
 import { sendPass } from "./pass-service";
 import { makeOptions } from "./options-service";
 import { canDraft, draftQuote } from "./estimate-service";
+import { noticesDue, sendNotice } from "./terms-service";
 import { sendNote } from "./note-service";
 import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "./procurement";
 import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procurement-data";
@@ -61,7 +62,7 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
     }
   }
   if (can(role, "manage_money"))
-    for (const p of (day.collect?.rows ?? []).filter((x) => !x.invoiceNo && x.dueOn <= addDays(D, 5)))
+    for (const p of (day.collect?.rows ?? []).filter((x) => !x.invoiceNo && (!x.hold || x.handedOver) && x.dueOn <= addDays(D, 5)))
       out.push({ key: `idea:invoice:${p.id}:${p.grossFils}`, say: `Invoice ${p.client} for ${moneyShort(p.grossFils)}`, why: `${p.name}, ${p.dueOn < D ? "was due" : "due"} ${dayText(p.dueOn)}. The amount can't be changed afterwards.`, yes: "Make the invoice", href: `/projects/${p.leadId}#payments`, must: true, covers: `invoice-${p.id}`, run: (a) => invoicePayment(a, p.id) });
   if (canAssign(role)) {
     const sales = people.filter((p) => p.role === "salesperson").sort((a, b) => a.leads - b.leads);
@@ -71,6 +72,10 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
   if (can(role, "manage_procurement"))
     for (const j of day.jobs.filter((x) => !x.over && !x.health))
       out.push({ key: `idea:plan:${j.id}`, say: `Make the site programme for ${j.title}`, why: "The job is won, but no dates are set. You can change every step afterwards.", yes: "Make it", href: `/projects/${j.id}`, must: false, auto: "site", run: (a) => startPlan(a, j.id) });
+
+  if (can(role, "manage_procurement"))
+    for (const d of (await noticesDue(ctx.studio.id)).filter((x) => x.by <= addDays(D, 21)).slice(0, 5))
+      out.push({ key: `idea:notice:${d.id}:${d.days}`, say: `Tell the client about ${plural(d.days, "day")} lost: ${d.title}`, why: `${d.what}. ${d.by < D ? `The time for a notice ended on ${dayText(d.by)}.` : `The last day for a notice is ${dayText(d.by)}.`} It goes on the client's page, for them to agree.`, yes: "Put it on their page", href: `/projects/${d.leadId}/time`, must: true, run: (a) => sendNotice(a, d.id, d.days) });
 
   if (DOES.design.includes(role)) {
     // A size is enough to start: measured rooms are used when the survey has them.

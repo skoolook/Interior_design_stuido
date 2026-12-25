@@ -204,6 +204,13 @@
       "when": 1798178248941,
       "tag": "0028_brand",
       "breakpoints": true
+    },
+    {
+      "idx": 29,
+      "version": "7",
+      "when": 1798188543334,
+      "tag": "0029_terms",
+      "breakpoints": true
     }
   ]
 }

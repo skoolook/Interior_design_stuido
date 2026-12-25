@@ -4,6 +4,7 @@ export async function register() {
   const { sweepAll } = await import("./lib/automation-service");
   const { movesAll } = await import("./lib/move-service");
   const { autopilotAll } = await import("./lib/autopilot");
+  const { renewDemo } = await import("./lib/demo");
   const { assist } = await import("./lib/assistant-service");
   let busy = false;
   const go = () => {
@@ -12,6 +13,7 @@ export async function register() {
     sweepAll()
       .then(movesAll)
       .then(autopilotAll)
+      .then(() => renewDemo())
       .catch((e) => console.error("Automations failed:", e instanceof Error ? e.message : e))
       .finally(() => (busy = false));
   };
