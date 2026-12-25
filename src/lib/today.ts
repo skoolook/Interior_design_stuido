@@ -47,6 +47,8 @@ export function tasksFor(i: {
   payments?: PaymentIn[];
   permits?: PermitIn[];
   today: string;
+  /** The whole studio's work, not only this person's. */
+  all?: boolean;
 }): Task[] {
   const { me } = i;
   const out: Task[] = [];
@@ -55,7 +57,7 @@ export function tasksFor(i: {
       if (l.stage !== "new" || l.firstContactAt) continue;
       const late = isOverdue(l, i.minutes);
       // Someone else's lead only becomes yours to worry about once they have missed the target.
-      if (l.ownerId && l.ownerId !== me.id && !late) continue;
+      if (!i.all && l.ownerId && l.ownerId !== me.id && !late) continue;
       out.push({
         key: `call-${l.id}`, kind: "call", late, href: `/leads/${l.id}`, phone: l.phone ?? undefined, leadId: l.id, talk: true,
         title: `Call ${l.clientName}`,
@@ -99,16 +101,16 @@ export function tasksFor(i: {
       else if (p.invoiceNo && p.dueOn < i.today) out.push({ key: `collect-${p.id}`, leadId: p.leadId, kind: "collect", late: true, href, phone: p.phone ?? undefined, title: `Collect ${p.invoiceNo} from ${p.client}`, detail: `${money(p.grossFils)} · was due ${dayText(p.dueOn)}` });
     }
   for (const a of i.permits ?? [])
-    if (a.status === "changes" && a.assigneeId === me.id) out.push({ key: `permit-${a.id}`, kind: "fix", late: false, href: `/design/${a.leadId}`, title: `Correct "${a.name}"`, detail: [a.title, a.note].filter(Boolean).join(" · ") });
+    if (a.status === "changes" && (i.all || a.assigneeId === me.id)) out.push({ key: `permit-${a.id}`, kind: "fix", late: false, href: `/design/${a.leadId}`, title: `Correct "${a.name}"`, detail: [a.title, a.note].filter(Boolean).join(" · ") });
   for (const q of i.quotes ?? []) {
     const href = `/quotes/${q.id}`;
-    if ((q.status === "requested" || q.status === "pricing") && can(me.role, "price_quotes") && (q.estimatorId === me.id || !q.estimatorId))
+    if ((q.status === "requested" || q.status === "pricing") && can(me.role, "price_quotes") && (i.all || q.estimatorId === me.id || !q.estimatorId))
       out.push({ key: `price-${q.id}`, kind: "price", late: !!q.neededOn && q.neededOn < i.today, href, title: `Price ${q.number}`, detail: [q.client, q.neededOn && `needed ${dayText(q.neededOn)}`].filter(Boolean).join(" · ") });
     if (q.status === "review" && can(me.role, "approve_spend"))
       out.push({ key: `quote-${q.id}`, kind: "approve", late: false, href, title: `Approve ${q.number}`, detail: `${q.client} · below your minimum margin` });
     if (coordinates && (q.status === "requested" || q.status === "pricing") && q.neededOn && q.neededOn <= i.today)
       out.push({ key: `ask-${q.id}`, kind: "chase", late: q.neededOn < i.today, href, title: `Ask ${q.estimator ?? "estimation"} about ${q.number}`, detail: `${q.client} needs it ${q.neededOn === i.today ? "today" : `since ${dayText(q.neededOn)}`}` });
-    if (q.status === "ready" && SALES_DESK.includes(me.role) && (coordinates || q.leadOwnerId === me.id || !q.leadOwnerId))
+    if (q.status === "ready" && SALES_DESK.includes(me.role) && (i.all || coordinates || q.leadOwnerId === me.id || !q.leadOwnerId))
       out.push({ key: `deliver-${q.id}`, kind: "deliver", late: false, href, title: `Send ${q.number} to ${q.client}`, detail: "Priced and ready" });
   }
   for (const t of i.todos ?? [])

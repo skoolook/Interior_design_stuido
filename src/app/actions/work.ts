@@ -8,6 +8,8 @@ import { db } from "@/db";
 import { memberships, users } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { saveRule, sweep } from "@/lib/automation-service";
+import { autopilot } from "@/lib/autopilot";
+import { saveDept } from "@/lib/department-service";
 import * as money from "@/lib/client-money";
 import { isDemo } from "@/lib/demo-account";
 import { formAmount, formDay } from "@/lib/form-values";
@@ -40,6 +42,22 @@ export async function saveAutomation(_: FormState, fd: FormData): Promise<FormSt
     await saveRule(actor, String(fd.get("key")), { on, days: days ? z.coerce.number({ error: "Enter a number of days" }).int("Enter whole days").parse(days) : null });
     if (on) await sweep(actor.studioId);
   });
+}
+
+/** Who does a department's work, and whether Fitwise does its routine steps alone. */
+export async function saveDepartment(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireStudio();
+  const actor = actorOf(ctx);
+  const who = String(fd.get("who") ?? "team");
+  const auto = fd.get("auto") === "on";
+  let moved = 0, did = 0;
+  const state = await save("Saved", async () => {
+    moved = await saveDept(actor, String(fd.get("dept")), { closed: who !== "team", coverId: who === "team" || who === "share" ? null : id.parse(who), auto });
+    if (auto) did = await autopilot(actor.studioId);
+  });
+  if (!state?.ok) return state;
+  if (moved || did) revalidatePath("/", "layout");
+  return { ok: ["Saved.", moved && `${moved} open ${moved === 1 ? "thing" : "things"} handed over.`, did && `Fitwise did ${did} ${did === 1 ? "step" : "steps"} just now.`].filter(Boolean).join(" ") };
 }
 
 export async function saveTarget(_: FormState, fd: FormData): Promise<FormState> {

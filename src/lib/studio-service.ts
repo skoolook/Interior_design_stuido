@@ -27,6 +27,7 @@ import { addDays, money, moneyShort, qtyText, roundQty, today } from "./procurem
 import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 import { defaultPlan } from "./execution";
 import * as auto from "./automation-service";
+import { coverOf } from "./cover";
 import { EDITABLE, quoteTotals, worstMargin } from "./quotes";
 import { can } from "./roles";
 
@@ -90,6 +91,8 @@ export const touch = (tx: Tx, id: string, set: Partial<typeof quotations.$inferI
 
 /** The estimator with the least on their desk, or a manager in a studio that has none. */
 async function pickEstimator(tx: Tx, studioId: string) {
+  const cover = await coverOf(tx, studioId, "estimation");
+  if (cover !== undefined) return cover;
   const people = await membersWith(tx, studioId, ["estimator", "sales_manager", "owner"]);
   for (const role of ["estimator", "sales_manager", "owner"] as Role[]) {
     const pool = people.filter((p) => p.role === role);

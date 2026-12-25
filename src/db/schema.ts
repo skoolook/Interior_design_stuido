@@ -1116,6 +1116,41 @@ export const tasks = pgTable(
   (t) => [uniqueIndex("tasks_auto").on(t.studioId, t.autoKey), index("tasks_assignee").on(t.studioId, t.assigneeId, t.doneAt), index("tasks_lead").on(t.leadId), index("tasks_quotation").on(t.quotationId)],
 );
 
+/** How a studio runs a department. Without a row its own people do the work, and Fitwise asks before every step. */
+export const deptRules = pgTable(
+  "department_rules",
+  {
+    studioId: studioRef(),
+    dept: text("dept").notNull(),
+    /** Its work goes to others: to one person, or to whoever is free. */
+    closed: boolean("is_closed").notNull().default(false),
+    coverId: uuid("cover_id").references(() => users.id, { onDelete: "set null" }),
+    /** Fitwise does the routine steps without asking. */
+    auto: boolean("is_auto").notNull().default(false),
+    setById: uuid("set_by_id").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [primaryKey({ columns: [t.studioId, t.dept] })],
+);
+
+/** Routine steps that were done, by Fitwise alone or after someone's yes. The key holds the facts, so nothing is ever done twice. */
+export const autoRuns = pgTable(
+  "auto_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    dept: text("dept").notNull(),
+    key: text("key").notNull(),
+    say: text("say").notNull(),
+    href: text("href").notNull(),
+    /** Who said yes. Empty: Fitwise did it by itself. */
+    byId: uuid("by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Why it couldn't. A person is asked instead. */
+    problem: text("problem"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("auto_runs_key").on(t.studioId, t.key), index("auto_runs_time").on(t.studioId, t.createdAt)],
+);
+
 /** What a studio changed about an automation. Those without a row run as they come. */
 export const automations = pgTable(
   "automations",

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db";
+import { ActionForm } from "@/components/action-form";
 import { invitations, memberships, users } from "@/db/schema";
 import { changeRole, removeMember, revokeInvite } from "@/app/actions/team";
 import { requireStudio } from "@/lib/auth";
@@ -72,10 +73,7 @@ export default async function TeamPage() {
                       </Select>
                       <Button variant="ghost" className="px-3">Save</Button>
                     </form>
-                    <form action={removeMember}>
-                      <input type="hidden" name="membershipId" value={m.id} />
-                      <Button variant="danger" className="px-3">Remove</Button>
-                    </form>
+                    <ActionForm action={removeMember} hidden={{ membershipId: m.id }} buttons={[{ label: "Remove", variant: "danger", confirm: `Remove ${m.name} from the team? Their open leads, tasks and quotations go to colleagues.` }]} />
                   </div>
                 ) : (
                   <span className="text-neutral-600">{ROLE_LABELS[m.role]}</span>

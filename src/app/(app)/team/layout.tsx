@@ -13,6 +13,7 @@ export default async function TeamLayout({ children }: LayoutProps<"/team">) {
         label="Team"
         tabs={[
           { href: "/team", label: "People" },
+          ...(manage ? [{ href: "/team/departments", label: "Departments" }] : []),
           { href: "/team/day", label: manage ? "Daily reports" : "My daily report" },
           ...(manage || SELLING_ROLES.includes(role) ? [{ href: "/team/results", label: manage ? "Sales results" : "My results" }] : []),
           ...(manage ? [{ href: "/team/targets", label: "Targets" }] : []),

@@ -52,7 +52,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     ...items,
     ...(can(role, "manage_settings") ? [{ href: "/settings/backup", label: "Backup: save or restore a copy" }] : []),
     ...(can(role, "view_catalogue") ? [{ href: "/materials/prices", label: "UAE market prices" }, { href: "/experience/plan", label: "Plan a space" }, { href: "/experience/sets", label: "Ready sets" }, { href: "/experience/sets/space", label: "Join sets into a space" }] : []),
-    ...(can(role, "manage_team") ? [{ href: "/automations/own", label: "Make your own automation" }, { href: "/automations/messages", label: "Ready messages" }, { href: "/automations/enquiries", label: "Enquiry page and visits" }] : []),
+    ...(can(role, "manage_team") ? [{ href: "/team/departments", label: "Departments: what waits, and who does it" }, { href: "/automations/own", label: "Make your own automation" }, { href: "/automations/messages", label: "Ready messages" }, { href: "/automations/enquiries", label: "Enquiry page and visits" }] : []),
     ...(SALES_DESK.includes(role) ? [{ href: "/customers/calls", label: "My call list" }, { href: "/customers/funnel", label: "Sales funnel by kind of customer" }, { href: "/customers/forecast", label: "Sales forecast" }, { href: "/customers/partners", label: "Building managers, brokers and referrals" }] : []),
     ...(can(role, "manage_team") ? [{ href: "/customers/campaigns", label: "Campaigns and lead pages" }, { href: "/customers/plans", label: "Follow-up plans" }, { href: "/team/targets", label: "Sales targets and commission" }, { href: "/customers/reviews", label: "Client reviews" }] : []),
     ...(sells ? [{ href: "/leads/new", label: "Add lead" }] : []),

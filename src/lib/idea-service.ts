@@ -1,15 +1,19 @@
 import "server-only";
-import { and, eq, gte, inArray, isNull, lt, like } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, isNull, lt, like, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { habitsOff, notes, quotationLines, tasks } from "@/db/schema";
+import { autoRuns, deptRules, designSets, habitsOff, leads, notes, quotationLines, tasks } from "@/db/schema";
 import type { StudioContext } from "./auth";
 import { DOES } from "./automations";
 import { analyse, askSuppliers } from "./bargain-service";
 import { listOf } from "./buy-plan";
 import { invoicePayment } from "./client-money";
 import { dayOf } from "./day";
+import { setAuto } from "./department-service";
+import { DEPTS, deptOf, isDept, type DeptKey } from "./depts";
+import { visibleLeads } from "./lead-data";
 import { giveLead } from "./lead-service";
 import { SELLING_ROLES, canAssign } from "./leads";
+import { makeOptions } from "./options-service";
 import { sendNote } from "./note-service";
 import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "./procurement";
 import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procurement-data";
@@ -22,7 +26,7 @@ import { notify, reviewQuote, startPlan } from "./studio-service";
  * Work that is ready and only waits for a yes. Each idea names everything it would do.
  * Its key holds the facts it was shown with, so a yes to one amount is never a yes to another.
  */
-export type Idea = { key: string; say: string; why: string; yes: string; href: string; /** Money and approvals can't be waved away, only looked at. */ must: boolean; /** The line on today's list that this answers. */ covers?: string; run: (actor: Actor) => Promise<unknown> };
+export type Idea = { key: string; say: string; why: string; yes: string; href: string; /** Money and approvals can't be waved away, only looked at. */ must: boolean; /** The line on today's list that this answers. */ covers?: string; /** The department where Fitwise may do this without asking, once that is switched on. */ auto?: DeptKey; run: (actor: Actor) => Promise<unknown> };
 
 const short = (name: string) => name.replace(/ \(sample\)$/, "").split(" ")[0];
 
@@ -58,11 +62,18 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
   if (canAssign(role)) {
     const sales = people.filter((p) => p.role === "salesperson").sort((a, b) => a.leads - b.leads);
     if (sales.length) for (const l of day.open.filter((x) => !x.ownerId))
-      out.push({ key: `idea:give:${l.id}:${sales[0].id}`, say: `Give ${l.clientName} to ${short(sales[0].name)}`, why: `Nobody looks after this lead. ${short(sales[0].name)} has the fewest open leads, ${sales[0].leads}.`, yes: "Yes", href: `/leads/${l.id}`, must: false, covers: `assign-${l.id}`, run: (a) => giveLead(a, l.id, sales[0].id) });
+      out.push({ key: `idea:give:${l.id}:${sales[0].id}`, say: `Give ${l.clientName} to ${short(sales[0].name)}`, why: `Nobody looks after this lead. ${short(sales[0].name)} has the fewest open leads, ${sales[0].leads}.`, yes: "Yes", href: `/leads/${l.id}`, must: false, covers: `assign-${l.id}`, auto: "sales", run: (a) => giveLead(a, l.id, sales[0].id) });
   }
   if (can(role, "manage_procurement"))
     for (const j of day.jobs.filter((x) => !x.over && !x.health))
-      out.push({ key: `idea:plan:${j.id}`, say: `Make the site programme for ${j.title}`, why: "The job is won, but no dates are set. You can change every step afterwards.", yes: "Make it", href: `/projects/${j.id}`, must: false, run: (a) => startPlan(a, j.id) });
+      out.push({ key: `idea:plan:${j.id}`, say: `Make the site programme for ${j.title}`, why: "The job is won, but no dates are set. You can change every step afterwards.", yes: "Make it", href: `/projects/${j.id}`, must: false, auto: "site", run: (a) => startPlan(a, j.id) });
+
+  if (DOES.design.includes(role)) {
+    // A size is enough to start: measured rooms are used when the survey has them.
+    const bare = await db.select({ id: leads.id, title: leads.title, areaSqft: leads.areaSqft }).from(leads).leftJoin(designSets, eq(designSets.leadId, leads.id)).where(and(visibleLeads(ctx), eq(leads.stage, "design"), isNull(designSets.id), isNotNull(leads.areaSqft))).orderBy(leads.stageAt, leads.id).limit(5);
+    for (const l of bare)
+      out.push({ key: `idea:options:${l.id}:${l.areaSqft}`, say: `Make the first design options for ${l.title}`, why: "Two or three, within the budget, from your own catalogue. The client sees nothing until you share them.", yes: "Make them", href: `/leads/${l.id}/design`, must: false, auto: "design", run: (a) => makeOptions(a, l.id) });
+  }
 
   if (can(role, "manage_procurement")) {
     const requests = (await listRfqs(ctx.studio.id, { open: true })).filter((r) => r.quoted > 0);
@@ -73,7 +84,7 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
         key: `idea:rfq:${r.leadId}:${r.trade}:${r.items.map((i) => i.id.slice(0, 8)).join("+")}:${r.suppliers.map((s) => s.id.slice(0, 8)).join("+")}`,
         say: `Ask ${r.suppliers.map((s) => s.name).join(", ").replace(/, ([^,]+)$/, " and $1")} to price ${what}`,
         why: `For ${r.job}. ${r.orderOn < D ? `It should have been ordered by ${dayText(r.orderOn)}` : `It has to be ordered by ${dayText(r.orderOn)}`} to arrive in time.${r.suppliers.length < day.settings.minQuotes ? ` You have only ${plural(r.suppliers.length, "supplier")} for this; your studio asks for ${day.settings.minQuotes} quotes.` : ""} Then send each one their link.`,
-        yes: "Ask for prices", href: `/procurement/projects/${r.leadId}`, must: false,
+        yes: "Ask for prices", href: `/procurement/projects/${r.leadId}`, must: false, auto: "buying",
         run: (x) => createRfq(x, r.leadId, { title: what.slice(0, 200), dueOn: r.quotesOn, notes: null, itemIds: r.items.map((i) => i.id), supplierIds: r.suppliers.map((s) => s.id), once: true }),
       });
     }
@@ -86,7 +97,7 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
       const { advice, asks } = a;
       if (r.dueOn >= D && asks.length && a.couldSaveFils && !a.asked.length) {
         const first = asks[0], item = a.items.find((i) => i.id === first.itemId)!;
-        out.push({ key: `idea:bargain:${r.id}:${asks.map((x) => x.targetFils).join("+")}`, say: `Ask for better prices on ${r.title}, to save up to ${moneyShort(a.couldSaveFils)}`, why: `${plural(asks.length, "price")} above what you paid before, your budget or another quote. For example ${item.name}: ${money(first.rateFils)} from ${name(first.quoteId)}, ask ${money(first.targetFils)}. Then send each supplier their link.`, yes: "Ask them", href, must: false, run: (x) => askSuppliers(x, r.id, asks) });
+        out.push({ key: `idea:bargain:${r.id}:${asks.map((x) => x.targetFils).join("+")}`, say: `Ask for better prices on ${r.title}, to save up to ${moneyShort(a.couldSaveFils)}`, why: `${plural(asks.length, "price")} above what you paid before, your budget or another quote. For example ${item.name}: ${money(first.rateFils)} from ${name(first.quoteId)}, ask ${money(first.targetFils)}. Then send each supplier their link.`, yes: "Ask them", href, must: false, auto: "buying", run: (x) => askSuppliers(x, r.id, asks) });
         continue;
       }
       // Still talking: give them until the deadline, or three days.
@@ -105,8 +116,19 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
       const helper = people.filter((x) => x.role === p.role && x.id !== p.id && !x.late && x.tasks + 2 < p.tasks).sort((a, b) => a.tasks - b.tasks)[0];
       if (!helper) continue;
       const move = await db.select({ id: tasks.id, title: tasks.title }).from(tasks).where(and(eq(tasks.studioId, ctx.studio.id), eq(tasks.assigneeId, p.id), isNull(tasks.doneAt), lt(tasks.dueOn, D))).orderBy(tasks.dueOn, tasks.id).limit(2);
-      out.push({ key: `idea:share:${move.map((t) => t.id).join("+")}:${helper.id}`, say: `Move ${plural(move.length, "late task")} from ${short(p.name)} to ${short(helper.name)}`, why: `${move.map((t) => `“${t.title}”`).join(" and ")}. ${short(p.name)} has ${p.late} late, ${short(helper.name)} none.`, yes: "Move them", href: "/tasks", must: false, run: (a) => share(a, move.map((t) => t.id), p.id, helper.id) });
+      out.push({ key: `idea:share:${move.map((t) => t.id).join("+")}:${helper.id}`, say: `Move ${plural(move.length, "late task")} from ${short(p.name)} to ${short(helper.name)}`, why: `${move.map((t) => `“${t.title}”`).join(" and ")}. ${short(p.name)} has ${p.late} late, ${short(helper.name)} none.`, yes: "Move them", href: "/tasks", must: false, auto: deptOf(p.role) ?? undefined, run: (a) => share(a, move.map((t) => t.id), p.id, helper.id) });
     }
+
+  // The same thing was waved through again and again: offer to stop asking.
+  if (can(role, "manage_team")) {
+    const [done, rules] = await Promise.all([
+      db.select({ dept: autoRuns.dept, n: sql<string>`count(*)` }).from(autoRuns).where(and(eq(autoRuns.studioId, ctx.studio.id), isNotNull(autoRuns.byId), gte(autoRuns.createdAt, new Date(Date.now() - 30 * 86_400_000)))).groupBy(autoRuns.dept),
+      db.select().from(deptRules).where(eq(deptRules.studioId, ctx.studio.id)),
+    ]);
+    for (const { dept, n } of done)
+      if (isDept(dept) && Number(n) >= 5 && !rules.some((r) => r.dept === dept && r.auto))
+        out.push({ key: `idea:auto:${dept}`, say: `Let Fitwise do the routine steps in ${DEPTS[dept].label}`, why: `You and your team said yes ${n} times in 30 days. ${DEPTS[dept].routine.join(". ")}. Money and anything a client sees still waits for you.`, yes: "Switch it on", href: `/team/departments#${dept}`, must: false, run: (a) => setAuto(a, dept, true) });
+  }
 
   // Asking the person who knows, instead of finding out too late.
   const asks: { key: string; to: string; leadId: string; say: string; why: string; body: string; href: string }[] = [];
@@ -142,6 +164,8 @@ export async function doIdea(ctx: StudioContext, key: string) {
   const idea = (await ideasOf(ctx)).find((i) => i.key === key);
   if (!idea) fail("This has changed since you saw it. Reload the page.");
   await idea.run(actorOf(ctx));
+  // Remembered, so Fitwise can offer to take over what is waved through every time.
+  if (idea.auto) await db.insert(autoRuns).values({ studioId: ctx.studio.id, dept: idea.auto, key: idea.key, say: idea.say, href: idea.href, byId: ctx.user.id }).onConflictDoUpdate({ target: [autoRuns.studioId, autoRuns.key], set: { byId: ctx.user.id, problem: null } });
 }
 export type IdeaCard = Omit<Idea, "run">;
 export const cardOf = (i: Idea): IdeaCard => ({ key: i.key, say: i.say, why: i.why, yes: i.yes, href: i.href, must: i.must, covers: i.covers });

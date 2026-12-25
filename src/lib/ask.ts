@@ -9,7 +9,7 @@ import { STAGES } from "./leads";
 import { readLead, readTask } from "./read-text";
 
 export type Who = { leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean };
-export const SHOWS = ["today", "buy", "late", "unpaid", "quotes", "new", "month", "jobs"] as const;
+export const SHOWS = ["today", "teams", "buy", "late", "unpaid", "quotes", "new", "month", "jobs"] as const;
 export type Show = (typeof SHOWS)[number];
 type On = { leadId: string; name: string };
 export type Intent =
@@ -47,6 +47,7 @@ export function findLeads(text: string, leads: Who["leads"]) {
 
 const STAGE_WORDS: [LeadStage, RegExp][] = [["negotiation", /\bnegotiat\w*/], ["quoted", /\bquot(ed|ation|e)\b/], ["design", /\bdesign\b/], ["survey", /\b(site )?survey\b/], ["qualified", /\bqualified\b/], ["won", /\bwon\b/], ["lost", /\blost\b/], ["new", /\bnew\b/]];
 const SHOW: [Show, RegExp][] = [
+  ["teams", /\b(departments?|pending (work|tasks?|things)|who is (busy|behind|free|late)|how (is|are) (the team|the teams|everyone|everybody)( doing)?|what is (everyone|everybody|the team) doing)\b/],
   ["buy", /\b(what (should|do|must|to)( i| we)?( have to| need to)? (order|buy)|what needs (ordering|buying)|to (order|buy)( next| soon)?\s*\??$)/],
   ["unpaid", /\b(who (hasn't|has not|didn't) paid|unpaid|who owes|owed|money due|late payments?|outstanding)\b/],
   ["late", /\b(what('s| is| are)? late|overdue|show( me)? late|late (jobs|tasks|things|work)|behind)\b/],
@@ -152,8 +153,8 @@ export const stageName = (s: LeadStage) => STAGES.find((x) => x.id === s)!.label
 
 /** What each role is offered to try first. */
 export const CHIPS: Partial<Record<Role, string[]>> = {
-  owner: ["What is late?", "Who hasn't paid?", "This month", "Order fruit every Monday"],
-  sales_manager: ["New leads", "What is late?", "This month", "Open quotations"],
+  owner: ["How are the departments?", "What is late?", "Who hasn't paid?", "Order fruit every Monday"],
+  sales_manager: ["New leads", "How are the departments?", "What is late?", "Open quotations"],
   salesperson: ["What's next?", "New leads", "This month", "Call my best client tomorrow"],
   sales_coordinator: ["New leads", "Open quotations", "What is late?"],
   designer: ["What's next?", "Jobs", "Order samples tomorrow"],

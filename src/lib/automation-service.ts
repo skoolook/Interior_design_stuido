@@ -3,6 +3,8 @@ import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne,
 import { db } from "@/db";
 import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, rfqQuotes, rfqs, siteChanges, snags, studioSettings, studios, suppliers, tasks, type LeadStage, type Role } from "@/db/schema";
 import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
+import { coverOf, leastBusy } from "./cover";
+import { deptOf } from "./depts";
 import { HOW, planOf } from "./funnel";
 import { pickAssignee } from "./lead-data";
 import { rewardFor } from "./allies";
@@ -37,13 +39,11 @@ export async function saveRule(actor: Actor, key: string, input: { on: boolean; 
 
 /** The person for a kind of work with the fewest open tasks. */
 export async function pick(tx: Tx, studioId: string, work: Role[]): Promise<string | null> {
+  const cover = await coverOf(tx, studioId, deptOf(work[0]));
+  if (cover !== undefined) return cover;
   const people = await tx.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, work)));
   const role = work.find((r) => people.some((p) => p.role === r));
-  const pool = people.filter((p) => p.role === role);
-  if (pool.length < 2) return pool[0]?.id ?? null;
-  const busy = await tx.select({ id: tasks.assigneeId, n: sql<string>`count(*)` }).from(tasks).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), inArray(tasks.assigneeId, pool.map((p) => p.id)))).groupBy(tasks.assigneeId);
-  const load = new Map(busy.map((b) => [b.id, Number(b.n)]));
-  return pool.sort((a, b) => (load.get(a.id) ?? 0) - (load.get(b.id) ?? 0) || a.id.localeCompare(b.id))[0].id;
+  return leastBusy(tx, studioId, people.filter((p) => p.role === role).map((p) => p.id));
 }
 export const managersOf = async (tx: Tx, studioId: string) => (await tx.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, ["owner", "sales_manager"])))).map((m) => m.id);
 

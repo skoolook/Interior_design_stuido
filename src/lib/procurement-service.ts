@@ -60,7 +60,8 @@ import { roomFor } from "./storage";
  * studio, and runs in one transaction with its audit entry.
  */
 
-export type Actor = { studioId: string; userId: string; name: string; role: Role };
+export type Actor = { studioId: string; userId: string; name: string; role: Role; /** Fitwise itself, with the rights of whoever switched it on. The history must not name that person. */ auto?: boolean };
+export const byWhom = (a: Actor) => (a.auto ? null : a.userId);
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
 /** A problem the user can fix. The message is shown to them as is. */
@@ -77,10 +78,10 @@ export function need(actor: Actor, permission: Permission) {
 export const newToken = () => randomBytes(24).toString("base64url");
 
 type EventRef = { leadId?: string; rfqId?: string; poId?: string };
-export async function record(tx: Tx, actor: Pick<Actor, "studioId" | "name"> & { userId?: string }, ref: EventRef, body: string) {
+export async function record(tx: Tx, actor: Pick<Actor, "studioId" | "name" | "auto"> & { userId?: string }, ref: EventRef, body: string) {
   await tx
     .insert(procurementEvents)
-    .values({ studioId: actor.studioId, userId: actor.userId ?? null, actor: actor.name, body, ...ref });
+    .values({ studioId: actor.studioId, userId: actor.auto ? null : (actor.userId ?? null), actor: actor.name, body, ...ref });
 }
 
 export async function nextNumber(tx: Tx, studioId: string, kind: "rfq" | "po" | "grn" | "qt" | "inv") {

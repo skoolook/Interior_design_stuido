@@ -169,6 +169,13 @@
       "when": 1798146871415,
       "tag": "0023_rfq_asks",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798165229049,
+      "tag": "0024_departments",
+      "breakpoints": true
     }
   ]
 }

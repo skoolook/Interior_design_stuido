@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { requireStudio } from "@/lib/auth";
 import { dayOf } from "@/lib/day";
 import { SALES_DESK, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
-import { plural, today } from "@/lib/procurement";
+import { addDays, plural, today } from "@/lib/procurement";
 import { workLog } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { board, sellers } from "@/lib/team-data";
@@ -19,6 +19,8 @@ import { cardOf, ideasOf } from "@/lib/idea-service";
 import { CHIPS } from "@/lib/ask";
 import { Ask } from "./ask";
 import { Ideas } from "./ideas";
+import { departments } from "@/lib/department-service";
+import { Departments } from "./departments";
 import { Doors } from "./doors";
 import { HabitCard } from "./habit-card";
 import { Rooms } from "./rooms";
@@ -40,7 +42,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const desk = SALES_DESK.includes(role);
   const [day, habits, people, moves] = await Promise.all([dayOf(ctx), habitsOf(actorOf(ctx)), can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [], board(ctx)]);
   const { settings, orders, quotes, jobs, collect, rows, open, later, now } = day;
-  const ideas = (await ideasOf(ctx, day)).map(cardOf);
+  const [ideas, depts] = await Promise.all([ideasOf(ctx, day).then((l) => l.map(cardOf)), can(role, "manage_team") ? departments(ctx, day) : null]);
   // What a yes settles isn't listed a second time.
   const tasks = day.tasks.filter((t) => !ideas.some((i) => i.covers === t.key));
   const days = weekOf(now);
@@ -76,6 +78,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
       <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
 
+      {depts && <Departments rows={depts.rows} runs={depts.runs.filter((r) => !r.problem && r.dept !== "all" && r.createdAt >= new Date(`${addDays(now, -6)}T00:00:00+04:00`)).length} />}
       {role === "salesperson" && panels}
       {desk && open.length > 0 && <Street deals={open} />}
       {role !== "salesperson" && role !== "sales_coordinator" && role !== "accountant" && role !== "estimator" && <Rooms jobs={jobs} />}

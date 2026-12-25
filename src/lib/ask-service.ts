@@ -5,6 +5,7 @@ import { activities, clients, leads } from "@/db/schema";
 import { stageName, understand, type Intent, type Show, type Who } from "./ask";
 import type { StudioContext } from "./auth";
 import { afterCall, dayOf } from "./day";
+import { departments } from "./department-service";
 import { addRepeat } from "./habit-service";
 import { everyText } from "./habits";
 import { visibleLeads } from "./lead-data";
@@ -77,6 +78,15 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
     if (!can(role, "manage_procurement")) return { say: "Buying is with your procurement team." };
     const asks = await toRequest(ctx.studio.id);
     return { say: asks.length ? `${plural(asks.length, "price request")} to send` : "Nothing has to be ordered in the next two weeks.", detail: asks.length ? "They are ready for your yes on the first page." : undefined, rows: asks.slice(0, 8).map((r) => ({ title: listOf(r.items.map((x) => x.name)), detail: `Order by ${dayText(r.orderOn)}`, href: `/procurement/projects/${r.leadId}`, hot: r.orderOn < today() })) };
+  }
+  if (what === "teams") {
+    if (!can(role, "manage_team")) return { say: "Only a manager sees every department." };
+    const { rows } = await departments(ctx);
+    const bad = rows.filter((r) => r.health.state !== "good").length;
+    return {
+      say: bad ? `${plural(bad, "department needs", "departments need")} a look` : "Every department is on track.", detail: `${rows.reduce((n, r) => n + r.open, 0)} things waiting, ${rows.reduce((n, r) => n + r.late, 0)} of them late.`,
+      rows: rows.map((r) => ({ title: `${r.label}: ${r.health.label.toLowerCase()}`, detail: `${r.open} waiting. ${r.health.why}`, href: `/team/departments#${r.key}`, hot: r.health.state === "bad" })),
+    };
   }
   const day = await dayOf(ctx);
   const jobs = day.jobs.filter((j) => !j.over);

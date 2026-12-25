@@ -50,6 +50,8 @@ import { libraryMaterials, libraryProducts } from "./library-full";
 import { shapeObj } from "./obj";
 import * as design from "./room-service";
 import * as auto from "./automation-service";
+import { autopilot } from "./autopilot";
+import { setAuto } from "./department-service";
 import * as collect from "./client-money";
 import * as flow from "./studio-service";
 import { setEnquiryPage } from "./lead-service";
@@ -315,6 +317,17 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
   // Written by hand every week: the kind of thing the app offers to take over.
   for (const [who, title] of [[p.owner, "Look through the week's numbers"], [p.sales, "Refill the sample boxes"], [p.designer, "Put new samples on the shelf"]] as const)
     await db.insert(tasks).values([22, 15, 8].map((d) => ({ studioId, title, assigneeId: who.userId, createdById: who.userId, dueOn: addDays(D, -d), doneAt: new Date(Date.now() - d * 86_400_000), createdAt: new Date(Date.now() - d * 86_400_000 - 3_600_000) })));
+  // Three weeks of finished work, so each department has a past to be judged on.
+  const crew = await db.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(eq(memberships.studioId, studioId));
+  const did: Partial<Record<Role, string[]>> = {
+    salesperson: ["Send the proposal again", "Call back about the budget", "Bring the fabric samples", "Confirm the visit"], designer: ["Correct the lighting plan", "Pick the wall colours", "Draw the counter", "Update the mood board"],
+    estimator: ["Check the joinery rates", "Price the extra partition", "Compare the tile quotes", "Update the paint rate"], buyer: ["Chase the glass delivery", "Order the skirting", "Check the hinges", "Return the wrong handles"],
+    project_manager: ["Book the lift", "Walk the site with the client", "Renew the permit", "Plan the painters"], accountant: ["File the supplier bills", "Send the statement", "Match the bank transfers", "Pay the courier"],
+  };
+  await db.insert(tasks).values(crew.flatMap(({ id, role }, n) => (did[role] ?? []).flatMap((title, k) => [2, 9].map((back, w) => {
+      const d = back + k + (n % 2);
+      return { studioId, title: w ? `${title}, first round` : title, assigneeId: id, createdById: p.owner.userId, dueOn: addDays(D, -d - ((k + n + w) % 4 === 0 ? 2 : -1)), doneAt: new Date(Date.now() - d * 86_400_000), createdAt: new Date(Date.now() - (d + 4) * 86_400_000) };
+    }))));
   const [bistro] = await db.select({ id: leads.id }).from(leads).where(and(eq(leads.studioId, studioId), like(leads.title, "Cove Café%")));
   await db.insert(notes).values(([
     [p.designer, p.owner, "The three options for Cove Café are ready. The middle one fits their budget best.", 95],
@@ -323,6 +336,9 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
     [p.designer, p.sales, "Samples for Cove Café are on your desk.", 50],
   ] as const).map(([from, to, body, min]) => ({ studioId, fromId: from.userId, toId: to.userId, leadId: body.includes("Cove") ? (bistro?.id ?? null) : null, body, createdAt: new Date(Date.now() - min * 60_000), readAt: from === p.owner ? new Date() : null })));
   await auto.sweep(studioId);
+  // Design already runs by itself, so the owner sees what that looks like.
+  await setAuto(p.owner, "design", true);
+  await autopilot(studioId);
 }
 
 /** A year of leads for the funnel, a customer database, campaigns, targets, a half-done survey, design options and a client who bargains. */

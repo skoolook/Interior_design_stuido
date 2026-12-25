@@ -9,7 +9,7 @@ import { NAMES, draft, guessRooms, plans, shareFor, within, type DesignOption, t
 import { availability, replaceItem, type Alts } from "./levels";
 import type { Mats } from "./materials";
 import { isId, moneyShort } from "./procurement";
-import { fail, newToken, type Actor, type Tx } from "./procurement-service";
+import { byWhom, fail, newToken, type Actor, type Tx } from "./procurement-service";
 import { canDesign, latestRates, roomLines, sellingMaterials, setKit, standIns } from "./room-service";
 import { levelFor, segmentInfo, segmentOf } from "./segments";
 import { freeName } from "./space";
@@ -80,7 +80,7 @@ export async function makeOptions(actor: Actor, leadId: string, input: { targetF
     await leadFor(tx, actor, leadId);
     const set = { options, targetFils: target, note: input.note ?? null, sharedAt: null, viewedAt: null, chosen: null, chosenAt: null, chosenBy: null, comment: null, createdById: actor.userId, madeAt: new Date() };
     await tx.insert(designSets).values({ ...set, studioId: actor.studioId, leadId, token: newToken() }).onConflictDoUpdate({ target: designSets.leadId, set });
-    await log(tx, actor.studioId, leadId, actor.userId, `Made ${options.length} design options, ${moneyShort(options[0].priceFils)} to ${moneyShort(options.at(-1)!.priceFils)}`);
+    await log(tx, actor.studioId, leadId, byWhom(actor), `${actor.auto ? "Fitwise made" : "Made"} ${options.length} design options, ${moneyShort(options[0].priceFils)} to ${moneyShort(options.at(-1)!.priceFils)}`);
   });
   return options.length;
 }

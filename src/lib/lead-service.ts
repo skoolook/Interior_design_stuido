@@ -9,7 +9,7 @@ import { pickAssignee, sameClient } from "./lead-data";
 import { SELLING_ROLES, canAssign, canEditLead, scoreLead } from "./leads";
 import { isId } from "./procurement";
 import { MESSAGE_KEYS, type Lang, type MessageKey } from "./messages";
-import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
+import { byWhom, fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { notify } from "./studio-service";
 import { freeSlots, visitText } from "./visits";
 
@@ -162,7 +162,7 @@ export async function giveLead(actor: Actor, leadId: string, ownerId: string) {
     if (!m || !SELLING_ROLES.includes(m.role)) return false;
     const [lead] = await tx.update(leads).set({ ownerId, assignedAt: new Date(), updatedAt: new Date() }).where(and(eq(leads.id, leadId), eq(leads.studioId, actor.studioId))).returning();
     if (!lead) return false;
-    await tx.insert(activities).values({ studioId: actor.studioId, leadId, userId: actor.userId, type: "assignment", body: "Lead reassigned" });
+    await tx.insert(activities).values({ studioId: actor.studioId, leadId, userId: byWhom(actor), type: "assignment", body: actor.auto ? "Fitwise gave this lead to the salesperson with the fewest" : "Lead reassigned" });
     return true;
   });
 }
