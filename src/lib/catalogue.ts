@@ -28,6 +28,12 @@ const plain = (v: string) => v.toLowerCase().replace(/^\uFEFF/, "").replace(/[^a
 export const codeFrom = (name: string, unit: string) =>
   `${name} ${unit}`.toUpperCase().replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "").slice(0, 80);
 
+/** A heading row of a full product list, whose every column can be used as it is. */
+export function isProductHead(row: string[]) {
+  const has = new Set(row.map((h) => ALIASES[plain(h)]));
+  return has.has("name") && ((has.has("cost") && has.has("price")) || (has.has("code") && (has.has("cost") || has.has("price"))));
+}
+
 export function readProducts(text: string): { items: ProductInput[]; errors: string[] } {
   const rows = parseDelimited(text);
   if (rows.length === 0) return { items: [], errors: ["There is nothing to read"] };

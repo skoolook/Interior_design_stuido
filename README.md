@@ -149,6 +149,10 @@ A supplier sends a bill on the order link they already have, with its file (`bil
 
 `estimate.ts` and `estimate-service.ts`. A new price request gets a first draft: furniture from the rooms and numbers in the brief or the survey, building work from the measured or given size, work that keeps coming back in the studio's own similar jobs, and costs from the last real order. Each line says where it comes from, and open points are listed first. A draft stays "Requested": a person finishes it, and sales sees no numbers until it has been saved. The rules are fixed (for example a light for every 5 m²) and meant as a start, not a bill of quantities.
 
+### Price lists from Excel
+
+Catalogue → Import a price list reads `.xlsx` and CSV files in the browser, without sending the file anywhere (`src/lib/xlsx.ts`, no extra package). A full product list goes straight in. Anything looser, such as an old quotation with a letterhead, sections and long descriptions, is searched for its rates (`src/lib/price-sheet.ts`): the heading row is found, names are shortened, sections become collections, and rows without a rate are counted and left out. People see the result first and say whether the prices are what they charge or what they pay, and their usual margin. Codes are the same each time, so importing twice updates instead of doubling.
+
 ### The list of works
 
 `boq.ts`, `boq-service.ts`, and the page `/quotes/[id]/list`. A pre-filled bill of quantities for an office, shop, restaurant, clinic, school, home or warehouse office: approvals and fees, partitions, glass, floors, ceilings, plumbing, power, AC, fire systems, signs and handover. Each quantity comes from a handful of numbers (floor area, ceiling height, metres of partition, sprinklers to move). What nobody has given is worked out from the rest and marked as assumed. The page shows which share of the price rests on real numbers, what to find out first, and who measures gets that as a task, without any prices.

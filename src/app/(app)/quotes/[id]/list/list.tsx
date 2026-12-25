@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { fillFromBoq } from "@/app/actions/studio";
 import { AUTHORITIES, AUTHORITY_KEYS, KINDS, KIND_KEYS, fact, factsFor, linesFor, surety, twoPrices, usualFor, valuesOf, type Authority, type FactKey, type Given, type Hints, type Job, type Kind, type Line, type Priced, type Rate } from "@/lib/boq";
@@ -140,7 +141,8 @@ export function BoqList({ id, seen, hints, rates, start, given, counted: before,
           {total > 0 && (
             <>
               <Meter label="Rests on real numbers" pct={s.known} note={s.next.length ? `Find out next: ${s.next.slice(0, 3).map((x) => fact(x.key).label.toLowerCase()).join(", ")}.` : "Nothing is assumed any more."} />
-              <Meter label="Your own rates" pct={s.own} note={s.own < 100 ? "The rest uses guide prices from the ready-made library. Import your price list to replace them." : "Every rate comes from your catalogue."} />
+              <Meter label="Your own rates" pct={s.own} note={s.own < 100 ? "The rest uses guide prices from the ready-made library. Your own price list replaces them." : "Every rate comes from your catalogue."} />
+              {s.own < 100 && <Link href="/catalogue#import" className="text-sm font-medium underline underline-offset-4">Import a price list from Excel</Link>}
             </>
           )}
           {none > 0 && <p className="text-sm text-neutral-600">{none === 1 ? "One row has" : `${none} rows have`} no rate. Type one, or it is left out and noted for the estimator.</p>}

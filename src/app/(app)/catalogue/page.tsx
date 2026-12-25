@@ -35,7 +35,7 @@ export default async function CataloguePage({ searchParams }: PageProps<"/catalo
 
   return (
     <>
-      <PageHeader title="Catalogue" description="Furniture, finishes and labour with your rates, and what you have in stock." />
+      <PageHeader title="Catalogue" description="Furniture, finishes and labour with your rates, and what you have in stock." actions={manage && <a href="#import" className="press rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-medium hover:bg-neutral-50">Import a price list</a>} />
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label={filtered ? "Matching products" : "Products"} value={total} />
         <Stat label="Kept in stock" value={String(stock.count)} />
@@ -84,7 +84,7 @@ export default async function CataloguePage({ searchParams }: PageProps<"/catalo
       )}
       {manage && (
         <>
-          <Section title="Import a price list"><div className="p-5"><Importer /></div></Section>
+          <Section title="Import a price list" id="import"><div className="p-5"><Importer /></div></Section>
           <Section title="Add one product">
             <details className="p-5">
               <summary className="text-sm font-medium">New product</summary>
