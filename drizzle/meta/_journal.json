@@ -253,6 +253,13 @@
       "when": 1798214163031,
       "tag": "0035_goods_instead",
       "breakpoints": true
+    },
+    {
+      "idx": 36,
+      "version": "7",
+      "when": 1798215374160,
+      "tag": "0036_owner_reports",
+      "breakpoints": true
     }
   ]
 }

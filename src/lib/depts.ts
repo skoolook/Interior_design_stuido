@@ -32,7 +32,7 @@ const ABOUT: [RegExp, DeptKey][] = [
 export const deptOfTask = (autoKey: string | null, role: Role | undefined | null) => ABOUT.find(([re]) => autoKey && re.test(autoKey))?.[1] ?? deptOf(role);
 
 const BY_KIND: Partial<Record<Task["kind"], DeptKey>> = { call: "sales", assign: "sales", deliver: "sales", price: "estimation", fix: "design", chase: "buying", send: "buying", receive: "site", unblock: "site", pay: "accounts", invoice: "accounts", collect: "accounts", review: "accounts" };
-export type Pending = { key: string; dept: DeptKey | null; title: string; detail: string; href: string; late: boolean; /** The person, or who it falls to. */ who: string };
+export type Pending = { key: string; dept: DeptKey | null; title: string; detail: string; href: string; late: boolean; /** The person, or who it falls to. */ who: string; whoId?: string | null };
 /** Puts a line of work in its department. A manager's own decisions belong to none. */
 export const placeOf = (t: Pick<Task, "kind">, todo?: { autoKey: string | null; role?: Role | null }) => (t.kind === "todo" ? deptOfTask(todo?.autoKey ?? null, todo?.role) : (BY_KIND[t.kind] ?? null));
 

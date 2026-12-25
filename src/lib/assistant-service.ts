@@ -1,10 +1,11 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, notifications, pushDevices, studios, tasks, users } from "@/db/schema";
 import { CHASE, briefText, clockOf, isTime, restDay, type Brief } from "./assistant";
 import type { StudioContext } from "./auth";
 import { dayOf } from "./day";
+import { morning } from "./coach-service";
 import { ideasOf } from "./idea-service";
 import { addDays, dayText, plural, today } from "./procurement";
 import { fail, type Actor } from "./procurement-service";
@@ -17,6 +18,8 @@ import { notify } from "./studio-service";
  * says what the day holds, asks colleagues for what they promised, and looks back in the evening.
  * It only reminds: nothing here changes money, a client or anyone's work.
  */
+/** What a person gave someone, by hand or as one of the day's moves. An automation's own tasks aren't chased. */
+const given = or(isNull(tasks.autoKey), like(tasks.autoKey, "track:%"), like(tasks.autoKey, "weekly:%"));
 const plain = (s: string) => s.replace(/ \(sample\)$/, "");
 
 /** What someone gave to others and hasn't come back. */
@@ -24,7 +27,7 @@ export async function waitingFor(actor: Pick<Actor, "studioId" | "userId">) {
   const rows = await db
     .select({ id: tasks.id, title: tasks.title, dueOn: tasks.dueOn, chased: tasks.chased, chasedOn: tasks.chasedOn, who: users.name, to: users.id })
     .from(tasks).innerJoin(users, eq(users.id, tasks.assigneeId))
-    .where(and(eq(tasks.studioId, actor.studioId), eq(tasks.createdById, actor.userId), ne(tasks.assigneeId, actor.userId), isNull(tasks.doneAt), isNull(tasks.autoKey)))
+    .where(and(eq(tasks.studioId, actor.studioId), eq(tasks.createdById, actor.userId), ne(tasks.assigneeId, actor.userId), isNull(tasks.doneAt), given))
     .orderBy(sql`${tasks.dueOn} asc nulls last`).limit(100);
   return rows.map((r) => ({ ...r, who: plain(r.who), late: !!r.dueOn && r.dueOn < today() }));
 }
@@ -89,12 +92,15 @@ export async function assist(now = new Date(), call: typeof fetch = fetch, /** O
     const late = await db
       .select({ id: tasks.id, title: tasks.title, dueOn: tasks.dueOn, chased: tasks.chased, to: users.id, who: users.name, studioId: tasks.studioId, makerId: makers.id, maker: makers.name })
       .from(tasks).innerJoin(users, eq(users.id, tasks.assigneeId)).innerJoin(makers, eq(makers.id, tasks.createdById))
-      .where(and(only ? eq(tasks.studioId, only) : undefined, isNull(tasks.doneAt), isNull(tasks.autoKey), ne(tasks.assigneeId, tasks.createdById), lt(tasks.dueOn, day), gt(tasks.dueOn, addDays(day, -30)), lt(tasks.chased, CHASE.most), or(isNull(tasks.chasedOn), lte(tasks.chasedOn, addDays(day, -CHASE.every)))))
+      .where(and(only ? eq(tasks.studioId, only) : undefined, isNull(tasks.doneAt), given, ne(tasks.assigneeId, tasks.createdById), lt(tasks.dueOn, day), gt(tasks.dueOn, addDays(day, -30)), lt(tasks.chased, CHASE.most), or(isNull(tasks.chasedOn), lte(tasks.chasedOn, addDays(day, -CHASE.every)))))
       .limit(500);
     await chase(late);
   }
   if (!restDay(day) && isTime("brief", hour)) await everyone("briefedOn", day, only, async (ctx) => {
+    // First the company: what it gives out belongs in everyone's day.
+    const company = await morning(ctx, day);
     const b = await briefOf(ctx);
+    if (company) await notify(db, ctx.studio.id, [ctx.user.id], null, company);
     if (!b.tasks.length && !b.ready && !b.reminders.length && !b.waiting.length) return null;
     const [first, ...rest] = briefText(b);
     return { title: b.tasks.length ? `Your day: ${plural(b.tasks.length, "thing")}` : "Your day", detail: [first, ...rest].join(" "), href: "/dashboard" };

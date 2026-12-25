@@ -60,6 +60,8 @@ import { PDFDocument } from "pdf-lib";
 import { saveMoveRules, saveTruck } from "./move-service";
 import * as passes from "./pass-service";
 import { autopilot } from "./autopilot";
+import * as coach from "./coach-service";
+import { weekOf } from "./today";
 import { setAuto } from "./department-service";
 import * as collect from "./client-money";
 import * as flow from "./studio-service";
@@ -414,6 +416,11 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
   await setAuto(p.owner, "design", true);
   await setAuto(p.owner, "estimation", true);
   await autopilot(studioId);
+  // Two weekly reports are in, one with a problem. The others were asked and still have to send theirs.
+  await coach.askReports(p.owner, null);
+  const week = weekOf(today())[0];
+  await coach.sendReport(p.designer, { week, held: "The client of Cove Café hasn't chosen between the options, so the drawings can't start.", next: "Finish the drawings for Cove Café." });
+  await coach.sendReport(p.sales, { week, held: null, next: "Two site visits, and an answer on the quotation for Hills Villa." });
 }
 
 /** A year of leads for the funnel, a customer database, campaigns, targets, a half-done survey, design options and a client who bargains. */

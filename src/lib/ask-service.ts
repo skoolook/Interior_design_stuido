@@ -5,6 +5,8 @@ import { activities, clients, leads } from "@/db/schema";
 import { KINDS, stageName, understand, type Intent, type Kind, type Show, type Who } from "./ask";
 import type { StudioContext } from "./auth";
 import { afterCall, dayOf } from "./day";
+import { adviceOf } from "./coach";
+import { askReports, companyOf, giveOut, saveCoach, type CompanyMove } from "./coach-service";
 import { departments } from "./department-service";
 import { addRepeat } from "./habit-service";
 import { everyText } from "./habits";
@@ -30,7 +32,7 @@ export type AnswerRow = { title: string; detail: string; href: string; hot?: boo
 /** What the box says back. `plan` is only a proposal: nothing has happened yet. */
 export type Reply = { say: string; detail?: string; plan?: Intent; yes?: string; choices?: { leadId: string; name: string }[]; rows?: AnswerRow[]; go?: { href: string; label: string }; /** Work that is ready. Each one waits for its own yes. */ ideas?: IdeaCard[]; /** What "them" means next. */ near?: string };
 
-const CAN = "I can draft prices and design options, prepare orders and invoices for your yes, put things on your list, remember what comes back, log a call, move a lead, add a lead from a message, and tell you what is late, unpaid or next.";
+const CAN = "I can tell you who is off track, how to earn more, and give out the work that puts it right. I draft prices and design options, prepare orders and invoices for your yes, put things on your list, remember what comes back, log a call, move a lead, add a lead from a message, and tell you what is late, unpaid or next.";
 const on = (day: string) => (day === today() ? "today" : dayText(day));
 
 export async function whoIs(ctx: StudioContext): Promise<Who> {
@@ -70,11 +72,48 @@ async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply
       // Winning needs a price and losing a reason: the lead's own page asks for them.
       if (i.stage === "won" || i.stage === "lost") return { say: i.stage === "won" ? `Well done. What is ${i.lead.name} worth?` : `Why did ${i.lead.name} say no?`, detail: "The lead's page asks for one more thing.", go: { href: `/leads/${i.lead.leadId}`, label: "Open the lead" } };
       return { say: `${i.lead.name} goes to ${stageName(i.stage)}`, detail: `It is in ${stageName(i.from)} now.`, plan: i, yes: "Move it" };
+    case "review": return review(ctx, i.who);
+    case "report": {
+      if (!can(ctx.role, "manage_team")) return { say: "Your own report is ready to check.", go: { href: "/team/week", label: "Open it" } };
+      return { say: i.to ? `Ask ${i.to.name} for this week's report?` : "Ask everyone for this week's report?", detail: `The numbers are filled in already. They add what held them up, and what comes next.${i.every ? " I'll ask again every Friday." : ""}`, plan: i, yes: i.every ? "Ask every week" : "Ask now" };
+    }
+    case "track": {
+      if (!can(ctx.role, "manage_team")) return { say: "Only a manager gives out work." };
+      const c = await companyOf(ctx);
+      const go = c.moves.filter((m) => !m.given || m.given === "done");
+      if (!go.length) return { say: c.given.open ? "Everything important is already with someone." : "Nothing is off track.", detail: c.given.open ? `${plural(c.given.open, "task")} given out, ${c.given.late} late. I keep asking for them.` : undefined, rows: c.moves.slice(0, 8).map(moveRow) };
+      return { say: `Give out ${plural(go.length, "task")}?`, detail: `To ${[...new Set(go.map((m) => m.who?.split(" ")[0] ?? "you"))].join(", ")}. I follow up until each is done.`, rows: go.map(moveRow), plan: i, yes: "Give them out" };
+    }
     case "price": return priceOf(ctx, i.item);
     case "offer": return offers(ctx, i.kind, i.about, text);
     case "show": return show(ctx, i.what);
     case "none": return { say: "I didn't catch that.", detail: CAN };
   }
+}
+
+const moveRow = (m: CompanyMove): AnswerRow => ({ title: m.task, detail: [m.who?.split(" ")[0], m.worthFils && moneyShort(m.worthFils)].filter(Boolean).join(", "), href: m.href, hot: m.given === "late" });
+/** One person's work, always with the reason. Whoever doesn't manage the team hears only about their own. */
+async function review(ctx: StudioContext, who: { id: string; name: string }): Promise<Reply> {
+  if (!can(ctx.role, "manage_team")) {
+    if (who.id !== ctx.user.id) return { say: "Only a manager sees how a colleague is doing." };
+    const mine = await dayOf(ctx);
+    const late = mine.tasks.filter((t) => t.late).length;
+    return { say: late ? `${late} of your ${plural(mine.tasks.length, "thing")} ${late === 1 ? "is" : "are"} late.` : "You are on track. Nothing is late.", go: { href: "/team/week", label: "See your week" } };
+  }
+  const c = await companyOf(ctx);
+  const p = c.people.find((x) => x.id === who.id);
+  if (!p) return show(ctx, "company");
+  const { work: w, verdict: v } = p, s = w.sells;
+  const rows: AnswerRow[] = [
+    { title: `${w.now} done this week`, detail: `${w.before} the week before`, href: "/team/day" },
+    { title: `${w.open} waiting`, detail: w.late ? `${w.late} late` : "None late", href: "/team/departments", hot: w.late > 0 },
+    ...(s?.targetAed ? [{ title: "Target this month", detail: `${aed(s.wonAed)} of ${aed(s.targetAed)}`, href: "/team/results", part: Math.round((s.wonAed / s.targetAed) * 100) }] : []),
+    ...(s ? [{ title: "Calls and visits this month", detail: `${s.talks}, and ${plural(s.quotes, "quotation")} sent`, href: "/team/results" }] : []),
+  ];
+  return {
+    say: `${p.name}: ${v.label.toLowerCase()}`, detail: [`${v.why}.`, v.help].filter(Boolean).join(" "), rows,
+    ...(v.ask && !p.asked && { plan: { do: "task" as const, title: v.ask, dueOn: today(), lead: null, to: { id: p.id, name: p.name }, call: false }, yes: `Ask ${p.name.split(" ")[0]} today` }),
+  };
 }
 
 /** Work Fitwise can do right now. It only happens after a yes to that one thing. */
@@ -125,6 +164,30 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
       say: `${plural(m.trips.length, "trip")} planned, ${plural(passes.length, "gate pass", "gate passes")} open`,
       rows: [...m.trips.slice(0, 4).map((t) => ({ title: `${dayText(t.trip.day)}: ${TRUCKS[t.trip.kind].label}`, detail: t.stops.map((s) => s.name).join(", "), href: `/logistics#${t.trip.id}`, hot: !t.driver.plate })), ...passes.slice(0, 4).map((x) => ({ title: `${x.number}, ${x.direction} on ${dayText(x.day)}`, detail: x.missing.length ? `Needs ${x.missing.join(", ")}` : x.job, href: `/logistics/passes/${x.id}`, hot: x.missing.length > 0 }))],
     };
+  }
+  if (what === "week") return { say: can(role, "manage_team") ? "This week's reports" : "Your report is filled in.", go: { href: "/team/week", label: "Open" } };
+  if (what === "company" || what === "people" || what === "grow" || what === "lost") {
+    if (!can(role, "manage_team")) return what === "people" ? review(ctx, { id: ctx.user.id, name: ctx.user.name }) : { say: "Only a manager sees the whole company." };
+    const c = await companyOf(ctx);
+    if (what === "people") {
+      const bad = c.people.filter((p) => p.verdict.state !== "good");
+      return { say: !c.people.length ? "Invite your team, and I'll tell you how it goes." : bad.length ? `${bad.length} of ${plural(c.people.length, "person", "people")} ${bad.length === 1 ? "needs" : "need"} a look` : "Everyone is on track.", detail: bad.length ? "Say “get the team on track” and I give out what puts it right." : undefined, rows: c.people.map((p) => ({ title: `${p.name}: ${p.verdict.label.toLowerCase()}`, detail: p.verdict.why, href: "/overview#people", hot: p.verdict.state === "bad" })) };
+    }
+    if (what === "lost") {
+      const m = c.market, [r] = m.reasons;
+      if (!m.closed) return { say: "No lead has been won or lost yet." };
+      return {
+        say: r ? `Most often: ${r.name.toLowerCase()}` : "Nobody wrote down why leads were lost.", detail: `${m.lost} of ${plural(m.closed, "closed lead")} lost in a year.${m.best ? ` You win most with ${m.best.group.toLowerCase()}, ${m.best.rate}%.` : ""}`,
+        rows: [...m.reasons.slice(0, 4).map((x) => ({ title: x.name, detail: plural(x.n, "lead"), href: "/overview#grow", part: Math.round((x.n / m.lost) * 100) })), ...m.rivals.slice(0, 2).map((x) => ({ title: `To ${x.name}`, detail: plural(x.n, "lead"), href: "/overview#grow" }))],
+      };
+    }
+    const go = c.moves.filter((m) => !m.given);
+    const offer = go.length ? { plan: { do: "track" as const }, yes: `Give out ${plural(go.length, "task")}` } : {};
+    if (what === "grow") {
+      const tips = adviceOf(c.market, c.pace);
+      return { say: tips[0]?.say ?? "Start with what is already on the table.", detail: tips[0] ? `${tips[0].why}.` : undefined, rows: [...c.moves.filter((m) => m.area !== "time").slice(0, 4).map(moveRow), ...tips.slice(1).map((x) => ({ title: x.say, detail: "", href: "/overview#grow" }))], ...offer };
+    }
+    return { say: c.lines[0], detail: c.lines.slice(1).join(" "), rows: c.moves.slice(0, 5).map(moveRow), ...offer };
   }
   if (what === "teams") {
     if (!can(role, "manage_team")) return { say: "Only a manager sees every department." };
@@ -191,8 +254,14 @@ async function how(ctx: StudioContext, lead: { leadId: string; name: string }): 
 }
 
 /** Does what was agreed. Every service checks the rights again, whatever the page sent. */
-export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" | "tell" | "shift" | "chase" }>): Promise<{ ok: string; taskId?: string }> {
+export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" | "tell" | "shift" | "chase" | "track" | "report" }>): Promise<{ ok: string; taskId?: string }> {
   const actor = actorOf(ctx);
+  if (plan.do === "track") { const g = await giveOut(ctx, null); return { ok: g.n ? `${plural(g.n, "task")} given to ${g.who.join(", ")}. I'll follow up.` : "Everything is already with someone." }; }
+  if (plan.do === "report") {
+    const n = await askReports(actor, plan.to?.id ?? null);
+    if (plan.every) await saveCoach(actor, { weeklyReports: true });
+    return { ok: `${n ? `Asked ${plan.to?.name ?? plural(n, "person", "people")}.` : "They have been asked already, or sent it."}${plan.every ? " From now on every Friday." : ""}` };
+  }
   if (plan.do === "shift") { const n = await shiftToday(actor); return { ok: n ? `${plural(n, "thing")} moved to tomorrow.` : "Nothing was left." }; }
   if (plan.do === "chase") { const n = await chaseNow(actor); return { ok: n ? `${plural(n, "person", "people")} reminded.` : "They all heard it today already." }; }
   if (plan.do === "task") {

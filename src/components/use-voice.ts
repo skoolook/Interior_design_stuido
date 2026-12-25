@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { pauseAfter } from "@/lib/voice";
 
 /** The browser's own ears and voice. Nothing is recorded or kept here. */
 type Result = { isFinal: boolean; 0: { transcript: string } };
@@ -42,10 +43,17 @@ export function useVoice() {
     ear.current = e;
     e.lang = navigator.language.startsWith("en") ? navigator.language : "en-GB";
     e.interimResults = true; e.continuous = false; e.maxAlternatives = 1;
-    let text = "", problem = "";
-    e.onresult = (x) => { text = Array.from(x.results).map((r) => r[0].transcript).join(" ").trim(); setWords(text); };
+    let text = "", problem = "", still: ReturnType<typeof setTimeout> | undefined;
+    e.onresult = (x) => {
+      const said = Array.from(x.results).map((r) => r[0].transcript).join(" ").trim();
+      // Browsers wait long before they decide that someone has finished. A sentence that stops changing is finished.
+      if (said !== text) { clearTimeout(still); if (said) still = setTimeout(() => e.stop(), pauseAfter(said)); }
+      text = said;
+      setWords(text);
+    };
     e.onerror = (x) => { problem = x.error; };
     e.onend = () => {
+      clearTimeout(still);
       ear.current = null;
       if (problem === "not-allowed" || problem === "service-not-allowed" || problem === "audio-capture") fail(new NoMic("Allow the microphone for this site in your browser, then try again."));
       else if (problem === "network") fail(new NoMic("Your browser couldn't turn speech into text just now. Type it instead."));

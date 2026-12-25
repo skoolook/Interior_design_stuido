@@ -6,29 +6,27 @@ import { timeAgo } from "@/lib/leads";
 import { moneyShort, plural, today } from "@/lib/procurement";
 import { forecastJobs, getOverview, procurementContext } from "@/lib/procurement-data";
 import { auditBills } from "@/lib/procurement-service";
-import { ROLE_LABELS } from "@/lib/roles";
-import { feed, listJobs, listQuotes, stockSummary, workload } from "@/lib/studio-data";
+import { feed, listJobs, listQuotes, stockSummary } from "@/lib/studio-data";
 import { buyingWins } from "@/lib/bargain-service";
 import { cashWeeks } from "@/lib/cash";
 import { toCollect } from "@/lib/client-money";
-import { weekOf } from "@/lib/today";
 import { PageHeader, cx } from "@/components/ui";
-import { Tag } from "../leads/badges";
-import { Section, Stat, Table, linkClass, num, td } from "../procurement/parts";
+import { Section, Stat, linkClass } from "../procurement/parts";
 import { Rooms } from "../dashboard/rooms";
+import { companyOf } from "@/lib/coach-service";
 import { Tide } from "./tide";
+import { Grow, Moves, People } from "./track";
 
 export const metadata: Metadata = { title: "Owner view" };
 
 export default async function OverviewPage() {
   const { ctx, studioId } = await procurementContext("approve_spend");
   const now = today();
-  const monday = weekOf(now)[0];
-  const [buying, quotes, jobs, people, events, bills, stock, collect, wins] = await Promise.all([
+  const [company, buying, quotes, jobs, events, bills, stock, collect, wins] = await Promise.all([
+    companyOf(ctx),
     getOverview(studioId),
     listQuotes(ctx),
     listJobs(ctx),
-    workload(studioId, new Date(`${monday}T00:00:00+04:00`)),
     feed(studioId),
     auditBills(db, studioId),
     stockSummary(studioId),
@@ -49,13 +47,12 @@ export default async function OverviewPage() {
   const live = jobs.filter((j) => !j.over);
   const waiting = live.filter((j) => !j.health);
   const cash = cashWeeks(collect.rows.map((p) => ({ dueOn: p.dueOn, fils: p.grossFils })), owed.map((b) => ({ dueOn: b.dueOn, fils: b.netFils + b.vatFils })), now);
-  const busiest = Math.max(1, ...people.map((p) => p.done));
   const slow = live.filter((j) => j.health?.state === "late" || j.health?.state === "risk");
   const thin = forecast.filter((j) => j.belowMinimum);
 
   return (
     <>
-      <PageHeader title="Owner view" description="The whole studio on one page, live." />
+      <PageHeader title="Owner view" description={company.lines[0]} />
       <section aria-label="Profit" className="paper mb-6 border border-black/5 rounded-[2.25rem] shadow-card">
         <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
@@ -78,6 +75,9 @@ export default async function OverviewPage() {
         <Stat label="Owed to suppliers" value={moneyShort(owed.reduce((s, b) => s + b.netFils + b.vatFils, 0))} hint={`${owed.filter((b) => b.dueOn && b.dueOn < now).length} overdue`} />
       </div>
 
+      <Moves c={company} />
+      <People people={company.people} />
+      <Grow c={company} />
       <Tide cash={cash} />
       <Section title="Quotations" aside={<Link className={`${linkClass} text-sm`} href="/quotes">All quotations</Link>}>
         <ol className="grid grid-cols-2 gap-x-4 gap-y-6 p-5 sm:grid-cols-3 lg:grid-cols-6">
@@ -95,20 +95,6 @@ export default async function OverviewPage() {
       <Rooms jobs={live} margin={(id) => { const f = forecast.find((x) => x.leadId === id); return f ? { pct: f.marginPct, low: f.belowMinimum } : null; }} />
       {waiting.length > 0 && <p className="mb-8 text-sm text-neutral-600">Won, but without a site programme: {waiting.map((j, n) => <span key={j.id}>{n > 0 && ", "}<Link href={`/projects/${j.id}`} className={linkClass}>{j.title}</Link></span>)}</p>}
 
-      <div className="grid items-start gap-6 *:min-w-0 xl:grid-cols-[1.4fr_1fr]">
-        <Section title="Your team" aside={<Link className={`${linkClass} text-sm`} href="/tasks">Assign a task</Link>}>
-          <Table label="Team workload" head={["Person", { label: "Tasks", right: true }, { label: "Leads", right: true }, { label: "Pricing", right: true }, { label: "Done this week", right: true }]}>
-            {people.map((p) => (
-              <tr key={p.id}>
-                <td className={td}><span className="font-medium">{p.name}</span><span className="block text-xs text-neutral-600">{ROLE_LABELS[p.role]}</span></td>
-                <td className={num}>{p.late > 0 && <Tag tone="red">{p.late} late</Tag>} {p.tasks}</td>
-                <td className={num}>{p.leads || "—"}</td>
-                <td className={num}>{p.quotes || "—"}</td>
-                <td className={num}><span className="flex items-center justify-end gap-3"><span aria-hidden className="hidden h-2 w-20 shrink-0 sm:block"><span className="grow-x ml-auto block h-2 rounded-l-[4px] bg-[var(--cash-in)]" style={{ width: `${(p.done / busiest) * 100}%` }} /></span>{p.done}</span></td>
-              </tr>
-            ))}
-          </Table>
-        </Section>
         <Section title="Happening now" aside={<span className="flex items-center gap-2 text-sm text-neutral-600"><span aria-hidden className="h-2 w-2 animate-pulse rounded-full bg-neutral-900" />Live</span>}>
           <ol className="space-y-4 p-5 text-sm">
             {events.slice(0, 10).map((e) => (
@@ -119,7 +105,6 @@ export default async function OverviewPage() {
             ))}
           </ol>
         </Section>
-      </div>
     </>
   );
 }

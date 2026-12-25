@@ -204,6 +204,10 @@ export const studioSettings = pgTable("studio_settings", {
   visitDays: integer("visit_days").array().notNull().default([1, 2, 3, 4, 5, 6]),
   visitFrom: integer("visit_from").notNull().default(9),
   visitTo: integer("visit_to").notNull().default(18),
+  /** Fitwise gives out each morning's most important moves by itself. */
+  giveOut: boolean("give_out").notNull().default(false),
+  /** Everyone is asked for a weekly report on Friday morning. */
+  weeklyReports: boolean("weekly_reports").notNull().default(false),
 });
 
 
@@ -1152,6 +1156,26 @@ export const tasks = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("tasks_auto").on(t.studioId, t.autoKey), index("tasks_assignee").on(t.studioId, t.assigneeId, t.doneAt), index("tasks_lead").on(t.leadId), index("tasks_quotation").on(t.quotationId)],
+);
+
+/** Someone's week in their own words, with the numbers as they were when it was sent. */
+export const weeklyReports = pgTable(
+  "weekly_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** The Monday it began. */
+    weekOn: day("week_on").notNull(),
+    facts: jsonb("facts").$type<{ done: number; late: number; open: number; wonAed: number | null; list: string[] }>().notNull(),
+    held: text("held"),
+    next: text("next"),
+    /** What the owner or manager answered. */
+    reply: text("reply"),
+    repliedById: uuid("replied_by_id").references(() => users.id, { onDelete: "set null" }),
+    sentAt: timestamp("sent_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("weekly_reports_once").on(t.studioId, t.userId, t.weekOn)],
 );
 
 /** Phones and computers that ring for someone. A browser belongs to whoever signed in on it last. */

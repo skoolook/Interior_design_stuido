@@ -9,7 +9,7 @@ import { STAGES } from "./leads";
 import { readLead, readTask } from "./read-text";
 
 export type Who = { leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean; /** The time now, "14:05". */ clock?: string };
-export const SHOWS = ["brief", "waiting", "yes", "today", "teams", "trips", "buy", "late", "unpaid", "quotes", "new", "month", "jobs"] as const;
+export const SHOWS = ["brief", "waiting", "yes", "today", "teams", "trips", "buy", "late", "unpaid", "quotes", "new", "month", "jobs", "company", "people", "grow", "lost", "week"] as const;
 export type Show = (typeof SHOWS)[number];
 /** The kinds of ready work someone can ask for by name. The key starts of the ideas each one means. */
 export const KINDS = { price: ["draft", "quote"], bill: ["bill"], order: ["po", "submit", "award"], invoice: ["invoice"], design: ["options"], plan: ["plan"], any: [] } as const;
@@ -28,6 +28,12 @@ export type Intent =
   | { do: "chase" }
   | { do: "repeat"; title: string; every: "day" | "week" | "month"; from: string }
   | { do: "tell"; to: { id: string; name: string } | null; /** No name: the whole team. */ body: string; lead: On | null }
+  /** How one person's work is going. */
+  | { do: "review"; who: { id: string; name: string } }
+  /** The day's most important moves, given to the people whose job they are. */
+  | { do: "track" }
+  /** Ask for the weekly report: one person, or everyone. */
+  | { do: "report"; to: { id: string; name: string } | null; every: boolean }
   | { do: "price"; item: string }
   | { do: "how"; lead: On }
   /** Work Fitwise can do now, for one client or for a kind of work. */
@@ -54,6 +60,15 @@ export function findLeads(text: string, leads: Who["leads"]) {
 }
 
 const STAGE_WORDS: [LeadStage, RegExp][] = [["negotiation", /\bnegotiat\w*/], ["quoted", /\bquot(ed|ation|e)\b/], ["design", /\bdesign\b/], ["survey", /\b(site )?survey\b/], ["qualified", /\bqualified\b/], ["won", /\bwon\b/], ["lost", /\blost\b/], ["new", /\bnew\b/]];
+/** What an owner asks about the company. Only questions and wishes: "send the sales report to Noor" is a task. */
+const TEAM = String.raw`(?:my |the |our |all |each |every )*(?:team|staff|people|sales ?(?:people|persons?|team|guys|men)?|employees?|everyone|everybody|colleagues?)`;
+const OWNER: [Show, RegExp][] = [
+  ["lost", /\bwhy (do|did|are|were) (we|i|they|clients?|customers?) (not )?(lose|losing|leave|leaving|say(ing)? no|win|winning)|\bwhere (do|are|did) (we|i) (win|lose|losing|winning)|\b(lost|losing) (leads?|clients?|customers?|jobs?|deals?)\b/],
+  ["grow", /\b(increase|grow|growing|improve|raise|boost|maximi[sz]e|make|earn|get|need|want|bring)\b.*\b(profits?|profitab\w*|revenue|turnover|margins?|market share|more (sales|money|business|income|clients|customers|jobs)|earn more)\b|\bearn more\b|\b(increase|grow|improve|boost)\b.*\b(sales|business|company|income)\b|\bmarket share\b|\bhow (much )?profit|\bare we (making money|profitable)/],
+  ["people", new RegExp(String.raw`\bproductiv\w*|\bunder ?perform\w*|\bwho('s| is| are)?( the)?( not)?( \w+)? (lagging|slow|slacking|falling behind|off track|out of track|doing (well|best|worst|good|bad)|performing|working|best|worst|top|on track)|\bwho (needs help|is not|isn't)|\bhow('s| is| are| was) ${TEAM}( team)?( doing| performing| going| working)|\b(analy[sz]e|review|check|compare|rate) ${TEAM}\b|\b(team|staff|people|sales ?\w*|employees?|everyone|individual)('s)? (performance|results|review|analysis)\b`)],
+  ["company", /\bhow('s| is| are) (my |the |our )?(company|business|studio|firm|we)( (doing|going|running|performing))?\b|\b(daily|company|owner|ceo|full|business|status|today's|this morning's) report\b|^report( to me)?$|\b(audit|analy[sz]e|review|check) (my |the |our |this )?(whole |entire )?(company|business|studio|firm|everything|departments and people)\b|\b(what|where|who)('s| is| are|)( we| it| things?| they)? (lacking|slipping|going wrong|off track|out of track|getting out of track|losing money)|\b(off|out of) track\b|\bfull picture\b|\beverything (that is |that's )?(going on|happening)|\bwhat('s| is) (going on|happening|the problem|wrong)( in| with)?( (my|the|our) (company|business|studio))?$|\bwhat (should|must|do) i (worry about|look at|fix|know)( first| today)?/],
+  ["week", /^(show |read |open |see )?(me )?(the |my |all |this week's )*weekly reports?\b|\bwho (sent|hasn't sent|has sent|didn't send) .*reports?\b/],
+];
 const SHOW: [Show, RegExp][] = [
   ["brief", /^((please )?(give me |read( me)? )?(a |my |the )?(daily |morning )?brief(ing)?( me)?|good (morning|afternoon|evening)|how (does|is) my day( look(ing)?)?( like)?|what did i miss|catch me up)\s*[?!.]*$/],
   ["waiting", /\b(who owes me( something| work)?|(what|who) am i waiting (for|on)|waiting for others|what did i (ask|give) (for|others|out)|with others)\b/],
@@ -90,6 +105,11 @@ export function understand(input: string, now: string, who: Who, chosen?: string
 
   if (/^(move|push|put|shift|leave) (everything|it all|all( of (it|them))?|the rest|my (day|list|tasks))( off)?( to| till| until| for)? tomorrow$/.test(t)) return { do: "shift" };
   if (/^(chase|remind|nudge|push) (them|everyone|everybody|all)( all)?( now| again)?$/.test(t) && !(near && /them$/.test(t))) return { do: "chase" };
+  if (/\bweekly reports?\b/.test(t) && /^(ask|get|tell|assign|give|request|collect|send|i need|i want|make|have|let|remind)\b/.test(t)) {
+    const to = who.people.filter((p) => p.id !== who.me && (has(t, plain(p.name)) || has(t, plain(p.name).split(" ")[0])));
+    return { do: "report", to: to.length === 1 ? to[0] : null, every: /\b(every|each) (week|friday)\b|\bfrom now on\b|\bautomatic/.test(t) };
+  }
+  if (/^(get|bring|put|keep|pull|push) (the |my |our |all )*(team|staff|everyone|everybody|them|company|business|people|things|us|departments?|sales ?\w*)( all| everyone)? (back )?(on|in|into|to|onto)( the)? (right )?track( again)?$|^(assign|give out|hand out|share out|distribute) (the |these |those |all |today's |out )*(tasks?|work|moves|them|jobs)( all)?( to (the |my )?(team|everyone|everybody|them|departments?|right people))?$|^(fix|solve|sort) (it|them|this|these|that|everything|the problems?)( all)?$/.test(t)) return { do: "track" };
   const every = t.match(/\bevery (day|morning|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/);
   if (every) {
     const day = /day$/.test(every[1]) && every[1] !== "day";
@@ -112,7 +132,17 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   if (who.sells && /^(i )?(just )?(talked|spoke|called|met)( to| with)?\b/.test(t)) return needsOne((l) => ({ do: "said", lead: on(l), talked: true, note: note(/[,:.]\s*(.+)$/), again }));
   if (who.sells && /^note\b/.test(t)) return needsOne((l) => { const body = note(/[:,]\s*(.+)$/); return body ? { do: "note", lead: on(l), note: body } : { do: "none" }; });
 
-  if (/^(how('s| is| are|s)|status|state|update on|where are we|what about|what's happening|news)\b/.test(t) && (found.length || close.length)) return needsOne((l) => ({ do: "how", lead: on(l) }));
+  // A colleague, when no client has that name: "how is Omar doing", "review Lina".
+  const mate = /^(how('s| is| are|s| am| was)|review|analy[sz]e|check on|what('s| is)|is|show me|tell me about|status of|audit)\b/.test(t) && !named.length
+    ? /^how('s| is| am) (i|am i)\b|^how am i\b/.test(t) ? who.people.find((p) => p.id === who.me) : ((l) => (l.length === 1 ? l[0] : undefined))(who.people.filter((p) => has(t, plain(p.name)) || (plain(p.name).split(" ")[0].length > 2 && has(t, plain(p.name).split(" ")[0]))))
+    : undefined;
+  if (mate) return { do: "review", who: { id: mate.id, name: mate.name } };
+  if (/^(how('s| is| are|s)|status|state|update on|where are we|what about|what's happening|news)\b/.test(t) && (named.length || close.length)) return needsOne((l) => ({ do: "how", lead: on(l) }));
+
+  if (!named.length && !/^(call|phone|ring|whatsapp|email|send|order|book|buy|visit|draft|remind|ask|tell)\b/.test(t)) {
+    const about = OWNER.find(([, re]) => re.test(t));
+    if (about) return { do: "show", what: about[0] };
+  }
 
   // "Last price of porcelain tiles", "what did we pay for marble?"
   if (/^((the )?(last|best|lowest|cheapest) (price|rate|cost)|cheapest|what (did|do|have) (we|i|you) (usually )?(pay|paid)|(what('s| is| was) )?the (last |best |lowest )?(price|rate|cost) (of|for)|(price|rate|cost) (of|for)|who sells)\b/.test(t)) {
@@ -136,7 +166,9 @@ export function understand(input: string, now: string, who: Who, chosen?: string
 
   // "Ask Omar to send the samples tomorrow", "give Omar a task: …"
   const others = who.people.filter((p) => p.id !== who.me);
-  const asks = text.match(/^(?:ask|tell|remind|get|message)\s+(.+?)\s+to\s+(.+)$/i) ?? text.match(/^(?:give|assign)\s+(.+?)\s+(?:a |the )?task:?\s+(?:to\s+)?(.+)$/i);
+  const asks = text.match(/^(?:ask|tell|remind|get|message)\s+(.+?)\s+to\s+(.+)$/i) ?? text.match(/^(?:give|assign)\s+(.+?)\s+(?:a |the )?task:?\s+(?:to\s+)?(.+)$/i)
+    // "Assign the tile order to Omar by Thursday"
+    ?? ((m) => (m && others.some((p) => plain(p.name) === plain(m[2]) || plain(p.name).split(" ")[0] === plain(m[2])) ? [m[0], m[2], `${m[1].replace(/^(?:a |the )?task(?: of| to|:)?\s+/i, "")}${m[3]}`] : null))(text.match(/^(?:assign|give|hand)\s+(.+)\s+to\s+(\p{L}+)((?:\s+.*)?)$/iu));
   if (asks && plain(asks[1]) !== "me") {
     const name = plain(asks[1]);
     const to = others.filter((p) => plain(p.name) === name || plain(p.name).split(" ")[0] === name);
@@ -171,14 +203,24 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   }
   if (found.length === 1) return { do: "open", lead: on(found[0]) };
   if (found.length > 1) return { do: "which", leads: found.slice(0, 6).map((l) => ({ leadId: l.id, name: l.title })) };
+  // Said in a way nobody foresaw: a question about something it knows still gets that answer. It only shows, so a wrong guess costs nothing.
+  if (/\?$|^(what|who|how|where|why|when|which|is|are|do|does|did|can|could|should|show|tell|give|any|i want to (know|see)|let me (know|see)|explain|analy[sz]e|check)\b/.test(t)) {
+    const topic = TOPICS.find(([, re]) => re.test(t));
+    if (topic) return { do: "show", what: topic[0] };
+  }
   return { do: "none" };
 }
+const TOPICS: [Show, RegExp][] = [
+  ["unpaid", /\b(paid|pay|payments?|invoices?|cash|collect\w*|owes?)\b/], ["quotes", /\b(quot\w+|estimat\w+|proposals?)\b/], ["new", /\b(new (clients?|customers?|enquir\w+)|enquir\w+)\b/],
+  ["trips", /\b(deliver\w*|trucks?|gates?|logistics)\b/], ["buy", /\b(materials?|suppliers?|vendors?|purchas\w+|procurement)\b/], ["month", /\b(targets?|sold|won)\b/], ["people", /\b(team|staff|employees?|salesp\w+|colleagues?)\b/],
+  ["teams", /\bdepartments?\b/], ["grow", /\b(profits?|revenue|margins?|market|money|sales|loss(es)?|losing)\b/], ["jobs", /\b(projects?|sites?|handovers?|jobs?)\b/], ["today", /\b(tasks?|to ?do|today|next|pending)\b/], ["company", /\b(company|business|studio|problems?|wrong|issues?|risks?)\b/],
+];
 export const stageName = (s: LeadStage) => STAGES.find((x) => x.id === s)!.label;
 
 /** What each role is offered to try first. */
 export const CHIPS: Partial<Record<Role, string[]>> = {
-  owner: ["Brief me", "What needs my yes?", "How are the departments?", "What is late?", "Who hasn't paid?"],
-  sales_manager: ["Brief me", "What needs my yes?", "New leads", "What is late?", "Open quotations"],
+  owner: ["Brief me", "How is my company?", "Who is off track?", "How do we earn more?", "Get the team on track", "What needs my yes?"],
+  sales_manager: ["Brief me", "Who is off track?", "How do we earn more?", "Get the team on track", "What needs my yes?"],
   salesperson: ["Brief me", "What's next?", "New leads", "This month", "Call my best client tomorrow"],
   sales_coordinator: ["Brief me", "New leads", "Open quotations", "What is late?"],
   designer: ["Brief me", "What's next?", "Jobs", "Order samples tomorrow"],

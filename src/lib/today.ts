@@ -34,6 +34,11 @@ type TodoIn = { autoKey?: string | null; id: string; title: string; note: string
 type JobIn = { id: string; title: string; steps: { id: string; name: string; dueOn: string; progress: number; blocker: string | null }[] };
 
 const days = (n: number) => `${n} ${n === 1 ? "day" : "days"}`;
+/** Where a move that was given out gets done. */
+function trackHref(t: TodoIn) {
+  const [, , kind, id] = t.autoKey!.split(":");
+  return kind === "margin" ? `/procurement/projects/${id}` : kind === "job" ? `/projects/${id}` : kind === "pay" && t.leadId ? `/projects/${t.leadId}#payments` : t.quotationId ? `/quotes/${t.quotationId}` : t.leadId && t.sees ? `/leads/${t.leadId}` : "/tasks";
+}
 
 export function tasksFor(i: {
   me: { id: string; role: Role };
@@ -116,7 +121,7 @@ export function tasksFor(i: {
   for (const t of i.todos ?? [])
     out.push({
       key: `todo-${t.id}`, taskId: t.id, leadId: t.leadId ?? undefined, talk: t.kind === "follow_up", kind: "todo", late: !!t.dueOn && t.dueOn < i.today, title: t.title,
-      href: t.autoKey?.startsWith("buy:") ? `/procurement/rfqs/${t.autoKey.split(":")[1]}` : t.quotationId ? `/quotes/${t.quotationId}` : t.leadId && t.sees ? `/leads/${t.leadId}` : "/tasks",
+      href: t.autoKey?.startsWith("weekly:") ? "/team/week" : t.autoKey?.startsWith("track:") ? trackHref(t) : t.autoKey?.startsWith("buy:") ? `/procurement/rfqs/${t.autoKey.split(":")[1]}` : t.quotationId ? `/quotes/${t.quotationId}` : t.leadId && t.sees ? `/leads/${t.leadId}` : "/tasks",
       phone: t.kind === "follow_up" ? (t.phone ?? undefined) : undefined,
       detail: [t.job ?? t.note, t.dueOn && t.dueOn !== i.today && `due ${dayText(t.dueOn)}`, t.maker && `from ${t.maker}`].filter(Boolean).join(" · "),
     });

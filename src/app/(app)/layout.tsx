@@ -65,7 +65,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     ...(can(role, "view_costs") ? [{ href: "/procurement/suppliers", label: "Suppliers" }, { href: "/procurement/invoices", label: "Invoices" }] : []),
     ...(can(role, "approve_spend") ? [{ href: "/sell", label: "My shop" }, { href: "/procurement/profit", label: "Profit" }] : []),
     ...(can(role, "manage_money") ? [{ href: "/accounts/audit", label: "Bill audit" }, { href: "/accounts/rewards", label: "Referral rewards" }] : []),
-    ...(role !== "partner" ? [{ href: "/focus", label: "One by one: work through my day" }, { href: "/tasks/helpers", label: "Done for you: habits and tasks that come back" }, { href: "/team/day", label: "Daily report" }] : []),
+    ...(role !== "partner" ? [{ href: "/focus", label: "One by one: work through my day" }, { href: "/tasks/helpers", label: "Done for you: habits and tasks that come back" }, { href: "/team/day", label: "Daily report" }, { href: "/team/week", label: "Weekly report" }] : []),
     ...(can(role, "manage_team") || SELLING_ROLES.includes(role) ? [{ href: "/team/results", label: "Sales results" }] : []),
   ];
 

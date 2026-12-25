@@ -137,6 +137,19 @@ Education has three kinds of space (`nursery`, `school`, `college`) and three ki
 - **Morning and evening:** one brief from 7 am and, from 5 pm, what is left, with one tap to move it to tomorrow. Not on Sundays.
 - **On the phone:** "Ring on this device" sends notifications also when Fitwise is closed (`push.ts`, `public/sw.js`). No account or key is needed: the server's push identity comes from `SESSION_PASSWORD`, so changing that means switching it on again. Messages are sealed; Google, Apple, Mozilla or Microsoft carry them without being able to read them. Signing out silences the device. An iPhone needs Fitwise on its home screen. Nothing but chosen reminders rings between 9 pm and 7 am.
 
+## The owner's view
+
+`src/lib/coach.ts` holds the rules, without a database. `src/lib/coach-service.ts` reads the studio and acts.
+
+- **People.** Each person gets a verdict with its reason: late work, too much on one desk, leads nobody called, behind the target, slowing down. Someone with far more open work than colleagues is "too much on one desk", never "slow".
+- **Moves.** What brings or saves the most money now: uncalled leads, quotations gone quiet, late payments, prices that wait, jobs under the minimum margin, jobs held up. Each goes to the person whose job it is, never more than three to one person. "Give out" makes a task (`track:<week>:<what>`), which is chased like one given by hand, and ticked off by itself once the thing is settled.
+- **The month and the market.** Won against the targets, what the open quotations usually bring, where the studio wins, and why leads say no. It can't see the size of the whole market, and says so.
+- **Every morning** owners and sales managers hear how the company stands. With the switch on, the moves are given out first. These are tasks for the team only: money, and anything a client sees, still needs a yes.
+- **Weekly reports** (`/team/week`) fill themselves in. People add what held them up and what comes next. A hold-up reaches the managers at once. With the switch on, everyone is asked on Fridays.
+- **By voice:** "How is my company?", "Who is off track?", "How is Omar doing?", "How do we earn more?", "Why are we losing clients?", "Get the team on track", "Ask everyone for a weekly report every week", "Assign the tile order to Omar by Monday".
+
+Only owners and sales managers see any of this. Everyone else sees their own week.
+
 ## The voice agent
 
 The microphone next to the box starts a conversation (`voice.ts`, `use-voice.ts`). Spoken words go through the same rules as typed ones, the answer is read out, and nothing happens before a plain "yes". Money and approvals always need a tap, because words can be misheard. It uses the browser's own speech recognition and voice, so it needs no key; browsers without it (Firefox, for example) don't show the microphone. Fitwise never receives sound, only words.

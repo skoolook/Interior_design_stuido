@@ -38,11 +38,12 @@ export async function departments(ctx: StudioContext, given?: Awaited<ReturnType
   const nameOf = (id: string | null | undefined) => { const p = people.find((x) => x.id === id); return p ? clean(p.name) : null; };
   /** Work without a name on it: the one person who has that job, or everyone who does. */
   const fallsTo = (dept: DeptKey | null) => {
-    if (!dept) return "A manager";
+    if (!dept) return { name: "A manager", id: null };
     const rule = rules.find((r) => r.dept === dept && r.closed);
     const staff = rule ? people.filter((p) => p.id === rule.coverId) : people.filter((p) => DEPTS[dept].roles.includes(p.role));
     const lead = staff.filter((p) => p.role === DEPTS[dept].roles[0]);
-    return staff.length === 1 ? clean(staff[0].name) : lead.length === 1 ? clean(lead[0].name) : staff.length ? "Whoever is free" : "A manager";
+    const one = staff.length === 1 ? staff[0] : lead.length === 1 ? lead[0] : null;
+    return one ? { name: clean(one.name), id: one.id } : { name: staff.length ? "Whoever is free" : "A manager", id: null };
   };
   const open = todos.filter((t) => !t.doneAt);
   const lines = tasksFor({
@@ -54,7 +55,7 @@ export async function departments(ctx: StudioContext, given?: Awaited<ReturnType
     const todo = open.find((x) => x.id === t.taskId);
     const who = todo ? todo.assigneeId : t.kind === "call" ? day.open.find((l) => l.id === id)?.ownerId : t.kind === "price" ? day.quotes.find((q) => q.id === id)?.estimatorId : t.kind === "deliver" ? day.quotes.find((q) => q.id === id)?.leadOwnerId : t.kind === "fix" ? permits.find((p) => p.id === id)?.assigneeId : null;
     const dept = placeOf(t, todo && { autoKey: todo.autoKey, role: roleOf(todo.assigneeId) });
-    return { key: t.key, dept, title: t.title, detail: t.detail, href: t.href, late: t.late, who: nameOf(who) ?? fallsTo(dept) };
+    return { key: t.key, dept, title: t.title, detail: t.detail, href: t.href, late: t.late, ...(nameOf(who) ? { who: nameOf(who)!, whoId: who } : (({ name, id }) => ({ who: name, whoId: id }))(fallsTo(dept))) };
   });
 
   const week = addDays(D, -6);
@@ -81,7 +82,17 @@ export async function departments(ctx: StudioContext, given?: Awaited<ReturnType
       runs: runs.filter((r) => r.dept === key),
     };
   });
-  return { rows, yours: pending.filter((p) => !p.dept), runs };
+  /** The same, for each person: what they finished, and how much of it on time. */
+  const team_ = people.filter((p) => p.role !== "partner").map((p) => {
+    const mine = finished.filter((f) => f.who === p.id), dated = mine.filter((f) => f.dueOn);
+    const counts = new Map<string, number>();
+    for (const f of mine) counts.set(f.day, (counts.get(f.day) ?? 0) + 1);
+    for (const e of [...a, ...b]) if (e.who === p.id) counts.set(e.day, (counts.get(e.day) ?? 0) + Number(e.n));
+    const days = daysBack(counts, D, DAYS), list = pending.filter((x) => x.whoId === p.id);
+    const sum = (test: (day: string) => boolean) => days.filter((x) => test(x.day)).reduce((n, x) => n + x.count, 0);
+    return { id: p.id, name: clean(p.name), role: p.role, list, days, now: sum((x) => x >= week), before: sum((x) => x < week), dated: dated.length, onTime: dated.filter((f) => f.day <= f.dueOn!).length };
+  });
+  return { rows, yours: pending.filter((p) => !p.dept), runs, people: team_ };
 }
 export type DeptRow = Awaited<ReturnType<typeof departments>>["rows"][number];
 

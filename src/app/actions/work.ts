@@ -9,6 +9,7 @@ import { memberships, users } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { saveRule, sweep } from "@/lib/automation-service";
 import { autopilot } from "@/lib/autopilot";
+import * as coach from "@/lib/coach-service";
 import { saveDept, setAutoAll } from "@/lib/department-service";
 import * as money from "@/lib/client-money";
 import { isDemo } from "@/lib/demo-account";
@@ -114,4 +115,35 @@ export async function viewAs(fd: FormData) {
   await setSession({ userId: m.userId, studioId: ctx.studio.id });
   revalidatePath("/", "layout");
   redirect("/dashboard");
+}
+
+// The company at a glance ---------------------------------------------------------------
+
+/** Gives one move, or all that are shown, to the people whose job they are. */
+export async function giveMoves(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireStudio();
+  const key = fd.get("key") ? z.string().max(200).parse(fd.get("key")) : null;
+  let got = { n: 0, who: [] as string[] };
+  const r = await save("", async () => { got = await coach.giveOut(ctx, key ? [key] : null); });
+  return r?.error ? r : { ok: got.n ? `Given to ${got.who.join(", ")}` : "Already with someone" };
+}
+export async function askPerson(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireStudio();
+  return save("Asked, for today", () => coach.askPerson(ctx, id.parse(fd.get("userId"))));
+}
+export async function coachSwitch(_: FormState, fd: FormData): Promise<FormState> {
+  const on = fd.get("intent") === "on";
+  return save(on ? "On" : "Off", (actor) => coach.saveCoach(actor, fd.get("what") === "weekly" ? { weeklyReports: on } : { giveOut: on }));
+}
+const line = z.string().trim().max(1500, "Keep it under 1,500 letters").transform((v) => v || null);
+export async function sendWeekly(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Sent", (actor) => coach.sendReport(actor, { week: z.iso.date().parse(fd.get("week")), held: line.parse(fd.get("held") ?? ""), next: line.parse(fd.get("next") ?? "") }));
+}
+export async function askWeekly(): Promise<FormState> {
+  let n = 0;
+  const r = await save("", async (actor) => { n = await coach.askReports(actor, null); });
+  return r?.error ? r : { ok: n ? `Asked ${n} ${n === 1 ? "person" : "people"}` : "Everyone was asked already" };
+}
+export async function answerWeekly(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Sent", (actor) => coach.replyReport(actor, id.parse(fd.get("id")), z.string().trim().min(1, "Write something first").max(1000, "Keep it under 1,000 letters").parse(fd.get("body") ?? "")));
 }

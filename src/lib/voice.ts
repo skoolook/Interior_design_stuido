@@ -8,6 +8,9 @@ export const heard = (text: string) =>
     .replace(/^(?:(?:please|can you|could you|would you|will you|i (?:want|need|would like) (?:you )?to|i'd like (?:you )?to)[, ]+)+/i, "")
     .replace(/[, ]+please[.!?]?$/i, "").replace(/[.!]+$/, "").trim();
 
+/** How long to wait for more, in thousandths of a second. A short answer is complete at once; one that ends on "to" isn't. */
+export const pauseAfter = (text: string) => (verdict(text) ? 500 : /\b(to|the|a|an|and|or|for|of|with|that|my|on|at|in|about|is|by|um|uh)$/i.test(text.trim()) ? 2_200 : 1_000);
+
 export type Verdict = "yes" | "no" | "next" | "stop" | null;
 /** Only a short, plain answer counts. "Yes, but on Thursday" is not a yes. */
 export function verdict(text: string): Verdict {

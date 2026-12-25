@@ -229,7 +229,7 @@ html, body { overflow-x: clip; }
 .tower { transform-origin: bottom; animation: tower 800ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
 @keyframes tower { from { transform: scaleY(0); } }
 .tide-out { transform-origin: top; animation: tower 800ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
-:root { --cash-in: #2a78c2; --cash-out: #cc6236; --desk-line: #4b4b52; --desk-sheet: #cfcfd6; }
+:root { --cash-in: #2a78c2; --cash-out: #cc6236; --cash-in-soft: #8fbbe3; --desk-line: #4b4b52; --desk-sheet: #cfcfd6; }
 .room-part { animation: room-part 520ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
 @keyframes room-part { from { opacity: 0; transform: translateY(-10px); } }
 .street { background: linear-gradient(transparent, rgb(240 200 150 / 0.22)); }

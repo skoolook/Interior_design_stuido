@@ -21,6 +21,8 @@ import { Ask } from "./ask";
 import { Ideas } from "./ideas";
 import { departments } from "@/lib/department-service";
 import { Departments } from "./departments";
+import { companyOf } from "@/lib/coach-service";
+import { CompanyCard } from "../overview/track";
 import { visitsAhead } from "@/lib/move-service";
 import { RouteCard } from "../logistics/route-card";
 import { Doors } from "./doors";
@@ -49,6 +51,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const { settings, orders, quotes, jobs, collect, rows, open, later, now } = day;
   const routes = SELLING_ROLES.includes(role) ? await visitsAhead(ctx) : [];
   const [ideas, depts] = await Promise.all([ideasOf(ctx, day).then((l) => l.map(cardOf)), can(role, "manage_team") ? departments(ctx, day) : null]);
+  const company = depts ? await companyOf(ctx, { day, depts }) : null;
   const assistant = await deskOf(ctx, { tasks: day.tasks.filter((t) => !ideas.some((i) => i.covers === t.key)), ready: ideas.length });
   // What a yes settles isn't listed a second time.
   const tasks = day.tasks.filter((t) => !ideas.some((i) => i.covers === t.key));
@@ -85,6 +88,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       )}
 
       {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
+      {company && (company.people.length > 0 || company.moves.length > 0) && <CompanyCard c={company} />}
       <Assistant desk={assistant} />
       <Ideas ideas={ideas} />
       {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}

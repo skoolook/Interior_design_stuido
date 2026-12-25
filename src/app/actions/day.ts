@@ -93,6 +93,8 @@ const planShape = z.discriminatedUnion("do", [
   z.object({ do: z.literal("task"), title: short.max(200), dueOn: z.iso.date(), lead: lead.nullable(), to: z.object({ id, name: z.string().max(200) }).nullable(), call: z.boolean(), at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullish() }),
   z.object({ do: z.literal("shift") }),
   z.object({ do: z.literal("chase") }),
+  z.object({ do: z.literal("track") }),
+  z.object({ do: z.literal("report"), to: z.object({ id, name: z.string().max(200) }).nullable(), every: z.boolean() }),
   z.object({ do: z.literal("repeat"), title: short.max(200), every: z.enum(["day", "week", "month"]), from: z.iso.date() }),
   z.object({ do: z.literal("said"), lead, talked: z.boolean(), note: short.nullable(), again: later.nullable() }),
   z.object({ do: z.literal("note"), lead, note: short }),
