@@ -12,6 +12,7 @@ export function TaskForm({ people, me, jobs, leadId }: { people: { id: string; n
           <Select name="assigneeId" defaultValue={me}>{people.map((p) => <option key={p.id} value={p.id}>{p.id === me ? `${p.name} (me)` : p.name}</option>)}</Select>
         </Field>
         <Field label="By"><Input name="dueOn" type="date" min={today()} defaultValue={today()} /></Field>
+        <Field label="Ring at (optional)"><Input name="at" type="time" /></Field>
         <Field label="Type"><Select name="kind"><option value="task">Task</option><option value="follow_up">Client follow-up</option></Select></Field>
         {jobs && (
           <Field label="Job or lead"><Select name="leadId" defaultValue=""><option value="">None</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</Select></Field>

@@ -17,6 +17,7 @@ import * as own from "@/lib/own-rule-service";
 import { dayText, today } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
+import { clockOf, momentOf, spokenTime } from "@/lib/assistant";
 import { readTask } from "@/lib/read-text";
 import { can } from "@/lib/roles";
 import { createTask, setTaskDone } from "@/lib/studio-service";
@@ -65,10 +66,10 @@ export async function logCall(_: FormState, fd: FormData): Promise<FormState> {
 
 /** A task in one line, from the search box. */
 export async function addQuickTask(text: string): Promise<{ ok?: string; error?: string }> {
-  const t = readTask(String(text).slice(0, 400), today());
+  const t = readTask(String(text).slice(0, 400), today(), clockOf(new Date()));
   if (t.title.length < 3) return { error: "Say what needs doing" };
-  const done = await save("", (actor) => createTask(actor, { title: t.title, note: null, assigneeId: actor.userId, leadId: null, dueOn: t.dueOn, kind: "task" }));
-  return done?.error ? { error: done.error } : { ok: `On your list for ${t.dueOn === today() ? "today" : dayText(t.dueOn)}: ${t.title}` };
+  const done = await save("", (actor) => createTask(actor, { title: t.title, note: null, assigneeId: actor.userId, leadId: null, dueOn: t.dueOn, kind: "task", remindAt: t.at ? momentOf(t.dueOn, t.at) : null }));
+  return done?.error ? { error: done.error } : { ok: `On your list for ${t.dueOn === today() ? "today" : dayText(t.dueOn)}${t.at ? ` at ${spokenTime(t.at)}` : ""}: ${t.title}` };
 }
 
 /** Do we know this person already? Whoever may not open the lead only hears who looks after it. */
@@ -89,7 +90,9 @@ export async function knownClient(phone: string, email: string): Promise<{ title
 const short = z.string().trim().min(1).max(2000);
 const lead = z.object({ leadId: id, name: z.string().max(400) });
 const planShape = z.discriminatedUnion("do", [
-  z.object({ do: z.literal("task"), title: short.max(200), dueOn: z.iso.date(), lead: lead.nullable(), to: z.object({ id, name: z.string().max(200) }).nullable(), call: z.boolean() }),
+  z.object({ do: z.literal("task"), title: short.max(200), dueOn: z.iso.date(), lead: lead.nullable(), to: z.object({ id, name: z.string().max(200) }).nullable(), call: z.boolean(), at: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/).nullish() }),
+  z.object({ do: z.literal("shift") }),
+  z.object({ do: z.literal("chase") }),
   z.object({ do: z.literal("repeat"), title: short.max(200), every: z.enum(["day", "week", "month"]), from: z.iso.date() }),
   z.object({ do: z.literal("said"), lead, talked: z.boolean(), note: short.nullable(), again: later.nullable() }),
   z.object({ do: z.literal("note"), lead, note: short }),

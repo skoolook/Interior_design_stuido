@@ -22,6 +22,8 @@ import { can } from "./roles";
 import { sendNote } from "./note-service";
 import { listJobs, listQuotes, listTasks, team } from "./studio-data";
 import { createTask } from "./studio-service";
+import { briefText, clockOf, momentOf, spokenTime } from "./assistant";
+import { briefOf, chaseNow, shiftToday, waitingFor } from "./assistant-service";
 import { sellers } from "./team-data";
 
 export type AnswerRow = { title: string; detail: string; href: string; hot?: boolean; /** Percent, drawn as a bar. */ part?: number };
@@ -36,7 +38,7 @@ export async function whoIs(ctx: StudioContext): Promise<Who> {
     db.select({ id: leads.id, client: clients.name, title: leads.title, stage: leads.stage }).from(leads).innerJoin(clients, eq(clients.id, leads.clientId)).where(and(visibleLeads(ctx), ne(leads.stage, "lost"))).orderBy(desc(leads.updatedAt)).limit(2000),
     team(ctx.studio.id),
   ]);
-  return { leads: rows, people: people.filter((p) => p.role !== "partner").map((p) => ({ id: p.id, name: p.name.replace(/ \(sample\)$/, "") })), me: ctx.user.id, sells: SALES_DESK.includes(ctx.role) };
+  return { leads: rows, people: people.filter((p) => p.role !== "partner").map((p) => ({ id: p.id, name: p.name.replace(/ \(sample\)$/, "") })), me: ctx.user.id, sells: SALES_DESK.includes(ctx.role), clock: clockOf(new Date()) };
 }
 
 export async function answer(ctx: StudioContext, text: string, chosen?: string, near?: string): Promise<Reply> {
@@ -52,7 +54,12 @@ async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply
     case "lead": return { say: "Shall I fill in a new lead?", detail: "You check it before it is saved.", go: { href: `/leads/new?${new URLSearchParams({ text: text.slice(0, 1500) })}`, label: "Fill it in" } };
     case "open": return { say: i.lead.name, go: { href: `/leads/${i.lead.leadId}`, label: "Open the lead" } };
     case "which": return { say: "Which one do you mean?", choices: i.leads };
-    case "task": return { say: i.title, detail: [i.to ? `On ${i.to.name}'s list` : "On your list", `for ${on(i.dueOn)}`, i.lead && `for ${i.lead.name}`].filter(Boolean).join(", "), plan: i, yes: "Put it there" };
+    case "task": return { say: i.title, detail: [i.to ? `On ${i.to.name}'s list` : "On your list", `for ${on(i.dueOn)}${i.at ? ` at ${spokenTime(i.at)}` : ""}`, i.lead && `for ${i.lead.name}`].filter(Boolean).join(", "), plan: i, yes: "Put it there" };
+    case "shift": return { say: "Move what is left today to tomorrow?", detail: "Only your own list. Times you set are taken off.", plan: i, yes: "Move it" };
+    case "chase": {
+      const w = await waitingFor(actorOf(ctx));
+      return w.length ? { say: `Remind ${[...new Set(w.map((x) => x.who))].slice(0, 4).join(", ")} now?`, detail: plural(w.length, "thing") + " you gave to others.", plan: i, yes: "Remind them" } : { say: "Nobody owes you anything." };
+    }
     case "repeat": return { say: i.title, detail: `On your list ${everyText(i.every, i.from)}, starting ${on(i.from)}`, plan: i, yes: "Yes, every time" };
     case "tell": return { say: `“${i.body}”`, detail: [i.to ? `To ${i.to.name}` : "To everyone in the team", about(i.lead)].filter(Boolean).join(", "), plan: i, yes: "Send it" };
     case "how": return how(ctx, i.lead);
@@ -89,6 +96,15 @@ async function offers(ctx: StudioContext, kind: Kind, about: { leadId: string; n
 async function show(ctx: StudioContext, what: Show): Promise<Reply> {
   if (what === "yes") return offers(ctx, "any", null);
   const { role } = ctx;
+  if (what === "brief") {
+    const b = await briefOf(ctx);
+    const [say, ...rest] = briefText(b);
+    return { say, detail: rest.join(" ") || undefined };
+  }
+  if (what === "waiting") {
+    const w = await waitingFor(actorOf(ctx));
+    return { say: w.length ? `${plural(w.length, "thing")} with others` : "Nobody owes you anything.", detail: w.length ? "I remind them every second day once it is late. Shall I do it now?" : undefined, rows: w.slice(0, 8).map((x) => ({ title: `${x.who}: ${x.title}`, detail: [x.dueOn && `Due ${on(x.dueOn)}`, x.chased && `reminded ${x.chased === 1 ? "once" : `${x.chased} times`}`].filter(Boolean).join(", "), href: "/tasks", hot: x.late })), ...(w.length && { plan: { do: "chase" as const }, yes: "Remind them now" }) };
+  }
   if (what === "month") {
     if (!SALES_DESK.includes(role)) return { say: "Sales results are with your sales team." };
     const people = (await sellers(ctx.studio.id, can(role, "manage_team") || role === "sales_coordinator" ? undefined : ctx.user.id)).filter((p) => p.wonAed || p.targetAed);
@@ -175,11 +191,15 @@ async function how(ctx: StudioContext, lead: { leadId: string; name: string }): 
 }
 
 /** Does what was agreed. Every service checks the rights again, whatever the page sent. */
-export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" | "tell" }>): Promise<{ ok: string; taskId?: string }> {
+export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" | "tell" | "shift" | "chase" }>): Promise<{ ok: string; taskId?: string }> {
   const actor = actorOf(ctx);
+  if (plan.do === "shift") { const n = await shiftToday(actor); return { ok: n ? `${plural(n, "thing")} moved to tomorrow.` : "Nothing was left." }; }
+  if (plan.do === "chase") { const n = await chaseNow(actor); return { ok: n ? `${plural(n, "person", "people")} reminded.` : "They all heard it today already." }; }
   if (plan.do === "task") {
-    const taskId = await createTask(actor, { title: plan.title, note: null, assigneeId: plan.to?.id ?? actor.userId, leadId: plan.lead?.leadId ?? null, dueOn: plan.dueOn, kind: plan.call && plan.lead ? "follow_up" : "task" });
-    return { ok: plan.to ? `${plan.to.name} has it.` : `On your list for ${on(plan.dueOn)}.`, taskId };
+    const remindAt = plan.at ? momentOf(plan.dueOn, plan.at) : null;
+    if (remindAt && remindAt.getTime() < Date.now() - 60_000) fail("That time has passed. Say another one.");
+    const taskId = await createTask(actor, { title: plan.title, note: null, assigneeId: plan.to?.id ?? actor.userId, leadId: plan.lead?.leadId ?? null, dueOn: plan.dueOn, kind: plan.call && plan.lead ? "follow_up" : "task", remindAt });
+    return { ok: plan.to ? `${plan.to.name} has it.` : plan.at ? `I'll remind you ${on(plan.dueOn)} at ${spokenTime(plan.at)}.` : `On your list for ${on(plan.dueOn)}.`, taskId };
   }
   if (plan.do === "repeat") {
     await addRepeat(actor, plan);

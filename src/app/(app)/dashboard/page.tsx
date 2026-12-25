@@ -32,6 +32,8 @@ import { ScoreBadge } from "../leads/badges";
 import { RolePanels } from "./panels";
 import { Setup } from "./setup";
 import { Today } from "./today";
+import { Assistant } from "./assistant";
+import { deskOf } from "@/lib/assistant-service";
 
 export const metadata: Metadata = { title: "My day" };
 
@@ -46,6 +48,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const { settings, orders, quotes, jobs, collect, rows, open, later, now } = day;
   const routes = SELLING_ROLES.includes(role) ? await visitsAhead(ctx) : [];
   const [ideas, depts] = await Promise.all([ideasOf(ctx, day).then((l) => l.map(cardOf)), can(role, "manage_team") ? departments(ctx, day) : null]);
+  const assistant = await deskOf(ctx, { tasks: day.tasks.filter((t) => !ideas.some((i) => i.covers === t.key)), ready: ideas.length });
   // What a yes settles isn't listed a second time.
   const tasks = day.tasks.filter((t) => !ideas.some((i) => i.covers === t.key));
   const days = weekOf(now);
@@ -66,7 +69,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       <WindowScene hour={hourNow()}>
         <p className="font-medium text-[var(--soft)]">{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date())}</p>
         <h1 className="mt-2 text-balance text-4xl font-semibold leading-[1.02] tracking-[-0.035em] sm:text-6xl">{greeting()}, {user.name.split(" ")[0]}</h1>
-        <p className="mt-4 max-w-sm text-pretty text-lg text-[var(--soft)]">{tasks.length ? <>{plural(tasks.length, "thing")} for you today. First: {tasks[0].title.charAt(0).toLowerCase() + tasks[0].title.slice(1)}.</> : ideas.length ? "Only your yes is needed below." : "Nothing is waiting for you."}</p>
+        <p className="mt-4 max-w-sm text-pretty text-lg text-[var(--soft)]">{tasks.length ? "I went through everything for you. Here is where to start." : ideas.length ? "Only your yes is needed below." : "Nothing is waiting for you."}</p>
         {tasks[0] && <Link href="/focus" className="press mt-6 inline-flex rounded-full bg-[var(--ink)] px-6 py-3 text-sm font-medium text-[var(--wall)] hover:opacity-85">{tasks.length > 1 ? "Go through them one by one" : "Start with this"}</Link>}
       </WindowScene>
       <Ask chips={CHIPS[role] ?? CHIPS.salesperson!} />
@@ -77,6 +80,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       )}
 
       {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
+      <Assistant desk={assistant} />
       <Ideas ideas={ideas} />
       {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
       <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />

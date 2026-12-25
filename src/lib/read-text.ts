@@ -93,10 +93,37 @@ export function readLead(input: string): ReadLead {
 
 const WEEK = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
 const DAY = "sun(?:day)?|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:r(?:s(?:day)?)?)?|fri(?:day)?|sat(?:urday)?";
+const pad = (n: number) => String(n).padStart(2, "0");
+/** Takes "at 4 pm", "at noon" or "in 20 minutes" out of a sentence. "At 12 Marina Road" is no time. */
+export function readClock(text: string, clock: string): { text: string; at: string | null; /** Past midnight. */ next: boolean } {
+  const out = (cut: string, at: string, next = false) => ({ text: text.replace(cut, " ").replace(/\s+/g, " ").trim(), at, next });
+  const soon = text.match(/\s*\bin (?:about )?(\d{1,3}|an?|half an) (min(?:ute)?s?|hours?|hrs?)\b/i);
+  if (soon) {
+    const n = /half/i.test(soon[1]) ? 30 : (Number(soon[1]) || 1) * (/^h/i.test(soon[2]) ? 60 : 1);
+    const [h, m] = clock.split(":").map(Number);
+    const at = h * 60 + m + Math.min(n, 24 * 60);
+    return out(soon[0], `${pad(Math.floor(at / 60) % 24)}:${pad(at % 60)}`, at >= 1440);
+  }
+  const word = text.match(/\s*\bat (noon|midday)\b/i);
+  if (word) return out(word[0], "12:00");
+  const m = text.match(/\s*\b(?:at|by|@) ?(\d{1,2})(?:[:.](\d{2}))?(?: ?([ap])\.?m\b\.?| o'?clock\b)?(?: in the (morning|afternoon|evening))?(?=$|[,.!?]| (?:to|today|tomorrow|on|by|this|next|the day|about|that|every|and|sun|mon|tue|wed|thu|fri|sat)[a-z]*\b)/i)
+    ?? text.match(/\s*\b(\d{1,2})(?:[:.](\d{2}))? ?([ap])\.?m\b\.?/i);
+  if (!m) return { text, at: null, next: false };
+  let h = Number(m[1]);
+  const min = Number(m[2] ?? 0);
+  if (h > 23 || min > 59 || (m[3] && (h < 1 || h > 12)) || (/by/i.test(m[0]) && !m[2] && !m[3] && !/o'?clock/i.test(m[0]))) return { text, at: null, next: false };
+  const half = m[3]?.toLowerCase() ?? (m[4] ? (m[4].toLowerCase() === "morning" ? "a" : "p") : null);
+  if (half) h = (h % 12) + (half === "p" ? 12 : 0);
+  // Nobody means four in the night.
+  else if (h >= 1 && h <= 6) h += 12;
+  return out(m[0], `${pad(h)}:${pad(min)}`);
+}
 /** "Call Noor on Thursday" is a task for Thursday. Without a day it is for today. */
-export function readTask(input: string, now: string): { title: string; dueOn: string; call: boolean } {
-  const text = western(input).replace(/\s+/g, " ").trim().replace(/^(?:remind me to|remember to|todo:?|task:?)\s+/i, "");
-  let dueOn = now;
+export function readTask(input: string, now: string, /** The time now, "14:05". */ clock = "00:00"): { title: string; dueOn: string; call: boolean; /** A time to ring, "16:00". */ at: string | null } {
+  const whole = western(input).replace(/\s+/g, " ").trim();
+  const timed = readClock(whole, clock);
+  const text = timed.text.replace(/^(?:remind me|remember|todo:?|task:?)\s+(?:(?:to|about|that)\s+)?/i, "");
+  let dueOn = timed.next ? addDays(now, 1) : now;
   let cut = "";
   const hit = (re: RegExp, day: (m: RegExpMatchArray) => string) => {
     const m = !cut && text.match(re);
@@ -114,7 +141,9 @@ export function readTask(input: string, now: string): { title: string; dueOn: st
   };
   hit(new RegExp(`\\s*\\b(?:on|by|next|this) (${DAY})\\b`, "i"), onDay);
   hit(new RegExp(`\\s*\\b(${WEEK.join("|")})\\b`, "i"), onDay);
-  const left = cut ? text.replace(cut, " ").replace(/\s+/g, " ").trim() : text;
+  const left = (cut ? text.replace(cut, " ").replace(/\s+/g, " ").trim() : text).replace(timed.at ? /^(?:to|about|that) /i : /^\0/, "");
+  // "At 9" said in the afternoon, without a day, means tomorrow.
+  if (timed.at && !cut && !timed.next && timed.at <= clock) dueOn = addDays(now, 1);
   const title = (left || text).slice(0, 200);
-  return { title: title[0] ? title[0].toUpperCase() + title.slice(1) : "", dueOn, call: /^(call|phone|ring|whatsapp|message)\b/i.test(title) };
+  return { title: title[0] ? title[0].toUpperCase() + title.slice(1) : "", dueOn, at: timed.at, call: /^(call|phone|ring|whatsapp|message)\b/i.test(title) };
 }

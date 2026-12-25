@@ -98,5 +98,5 @@ export async function putOff(ctx: StudioContext, id: string, days: number) {
   const [task] = await db.select().from(tasks).where(and(eq(tasks.id, id), eq(tasks.studioId, ctx.studio.id)));
   if (!task || task.doneAt) fail("This task is already done");
   if (task.assigneeId !== ctx.user.id && task.createdById !== ctx.user.id && !can(ctx.role, "manage_team")) fail("This task belongs to someone else");
-  await db.update(tasks).set({ dueOn: addDays(today(), days) }).where(eq(tasks.id, id));
+  await db.update(tasks).set({ dueOn: addDays(today(), days), remindAt: null }).where(eq(tasks.id, id));
 }

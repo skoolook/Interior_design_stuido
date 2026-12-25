@@ -160,6 +160,38 @@
 .deal { animation: deal 420ms cubic-bezier(0.2, 0.9, 0.25, 1); }
 @keyframes deal { from { opacity: 0; transform: translateY(18px) scale(0.965); } }
 
+/* The room at the top of each page. */
+.scene-wall { background: var(--w); }
+.scene-sway, .scene-hang { transform-box: fill-box; transform-origin: 50% 100%; animation: scene-sway 5s ease-in-out infinite alternate; }
+.scene-hang { transform-origin: 50% 0; }
+.scene-glow { animation: scene-glow 4s ease-in-out infinite alternate; }
+.scene-door { transform-box: view-box; transform-origin: 118px 0; animation: scene-door 1.4s 0.35s cubic-bezier(0.3, 0.7, 0.2, 1) both; }
+.scene-fan { transform-box: view-box; transform-origin: 223px 104px; animation: scene-fan 0.9s 0.2s cubic-bezier(0.3, 1.4, 0.5, 1) both; }
+.scene-note, .scene-drop { animation: scene-drop 0.8s 0.3s cubic-bezier(0.3, 1.3, 0.5, 1) both; }
+.scene-say { transform-box: fill-box; transform-origin: 30% 100%; animation: scene-say 0.5s 0.3s cubic-bezier(0.3, 1.5, 0.5, 1) both; }
+.scene-late { animation-delay: 0.8s; }
+.scene-truck { animation: scene-truck 1.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.scene-lane { animation: scene-lane 1.5s cubic-bezier(0.2, 0.7, 0.2, 1) both; }
+.scene-paint { transform-box: fill-box; transform-origin: 0 0; animation: scene-paint 1.4s 0.2s ease-out both; }
+.scene-roll { animation: scene-roll 1.4s 0.2s ease-out both; }
+.scene-draw { stroke-dasharray: 1; animation: scene-draw 1.8s 0.2s ease-out both; }
+.scene-robot { animation: scene-robot 9s ease-in-out infinite alternate; }
+.scene-steam { animation: scene-steam 3s ease-in-out infinite alternate; }
+@keyframes scene-sway { from { rotate: -2deg; } to { rotate: 2.5deg; } }
+@keyframes scene-glow { from { opacity: 0.55; } to { opacity: 1; } }
+@keyframes scene-door { from { transform: none; } to { transform: scaleX(0.62) skewY(-5deg); } }
+@keyframes scene-fan { from { transform: rotate(-26deg); } to { transform: none; } }
+@keyframes scene-drop { from { transform: translateY(-26px); opacity: 0; } to { transform: none; opacity: 1; } }
+@keyframes scene-say { from { transform: scale(0); } to { transform: none; } }
+@keyframes scene-truck { from { transform: translateX(-260px); } to { transform: none; } }
+@keyframes scene-lane { from { stroke-dashoffset: -260px; } to { stroke-dashoffset: 0; } }
+@keyframes scene-paint { from { transform: scaleX(0.1); } to { transform: none; } }
+@keyframes scene-roll { from { transform: translateX(-128px); } to { transform: none; } }
+@keyframes scene-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@keyframes scene-robot { from { transform: translateX(-46px); } to { transform: translateX(34px); } }
+@keyframes scene-steam { from { transform: translateY(4px); opacity: 0.5; } to { transform: translateY(-4px); opacity: 1; } }
+@media screen and (prefers-color-scheme: dark) { .scene-wall { background: color-mix(in srgb, var(--w) 20%, #161618); } .scene-art { filter: brightness(0.86); } }
+
 /* The voice: three veils of clay, brass and sage that turn, breathe while it listens and beat while it speaks. */
 .orb { position: relative; isolation: isolate; overflow: hidden; background: #f3e7dc; box-shadow: 0 0 34px -6px rgb(227 194 122 / 0.6); animation: orb-breathe 2.6s ease-in-out infinite; }
 .orb > span { position: absolute; inset: -30%; border-radius: 42% 58% 55% 45%; mix-blend-mode: multiply; filter: blur(6px); animation: orb-turn 7s linear infinite; }

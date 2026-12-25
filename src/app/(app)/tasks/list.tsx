@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { setTaskDone } from "@/app/actions/studio";
+import { clockOf, spokenTime } from "@/lib/assistant";
 import { timeAgo } from "@/lib/leads";
 import { dayText, today } from "@/lib/procurement";
 import type { TaskRow } from "@/lib/studio-data";
@@ -32,6 +33,8 @@ export function TaskList({ rows, me, empty }: { rows: TaskRow[]; me: string; emp
             {t.note && t.note !== t.job && <p className="whitespace-pre-wrap text-neutral-600">{t.note}</p>}
             <p className="mt-0.5 text-xs text-neutral-600">
               {t.doneAt ? `Done ${timeAgo(t.doneAt)}` : t.dueOn ? (t.dueOn === now ? "Due today" : `Due ${dayText(t.dueOn)}`) : "No date"}
+              {!t.doneAt && t.remindAt && ` at ${spokenTime(clockOf(t.remindAt))}`}
+              {!t.doneAt && t.chased > 0 && ` · reminded ${t.chased === 1 ? "once" : `${t.chased} times`}`}
               {t.assigneeId !== me && ` · ${t.assignee ?? "Nobody"}`}
               {t.createdById !== me && t.maker && ` · from ${t.maker}`}
               {t.job && t.leadId && <> · <Link className="hover:underline" href={t.stage === "won" ? `/projects/${t.leadId}` : `/leads/${t.leadId}`}>{t.job}</Link></>}

@@ -1,3 +1,4 @@
+import { SceneHeader } from "./page-scene";
 import type { ComponentProps, ReactNode } from "react";
 
 export function cx(...parts: (string | false | null | undefined)[]) {
@@ -73,13 +74,11 @@ export function Alert({ kind, children }: { kind: "error" | "ok"; children: Reac
 
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
-    <div className="mb-8 flex flex-wrap items-end justify-between gap-4 md:mb-10 md:pr-6 xl:pr-0">
-      <div>
-        <h1 className="text-balance text-4xl font-semibold tracking-[-0.035em] text-neutral-900 md:text-5xl">{title}</h1>
-        {description && <p className="mt-3 max-w-2xl text-pretty text-lg text-neutral-600">{description}</p>}
-      </div>
-      {actions}
-    </div>
+    <SceneHeader>
+      <h1 className="text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] text-neutral-900 md:text-5xl">{title}</h1>
+      {description && <p className="mt-3 max-w-2xl text-pretty text-neutral-700 md:text-lg">{description}</p>}
+      {actions && <div className="mt-6 flex flex-wrap items-center gap-3">{actions}</div>}
+    </SceneHeader>
   );
 }
 

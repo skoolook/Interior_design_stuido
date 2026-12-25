@@ -1,4 +1,6 @@
 import "server-only";
+import { hourNow } from "./today";
+import { momentOf } from "./assistant";
 import { saveOwnRule } from "./own-rule-service";
 import { RECIPES } from "./own-rules";
 import { randomBytes } from "node:crypto";
@@ -604,6 +606,10 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
   const task = (title: string, assignee: svc.Actor, due: number, leadId: string | null, kind: "task" | "follow_up" = "task") =>
     flow.createTask(owner, { title, note: null, assigneeId: assignee.userId, leadId, dueOn: addDays(D, due), kind });
   await task("Get the gate pass renewed", pm, 0, villa);
+  await task("Send me photos of the tile samples", site, -1, villa);
+  // Something that rings: later today, or tomorrow morning.
+  const hour = hourNow(), day = hour < 17 ? D : addDays(D, 1);
+  await flow.createTask(owner, { title: "Call the landlord about the service lift", note: null, assigneeId: owner.userId, leadId: null, dueOn: day, kind: "task", remindAt: momentOf(day, `${String(hour < 17 ? hour + 2 : 9).padStart(2, "0")}:30`) });
   await task("Photograph the finished ceiling", site, 1, villa);
   await task("Confirm paint colours with the client", sales, 2, villa);
   await flow.createTask(pm, { title: "Choose the wardrobe handles", note: "Samples are on your desk", assigneeId: owner.userId, leadId: villa, dueOn: D, kind: "task" });

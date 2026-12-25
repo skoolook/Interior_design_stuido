@@ -4,6 +4,7 @@ export async function register() {
   const { sweepAll } = await import("./lib/automation-service");
   const { movesAll } = await import("./lib/move-service");
   const { autopilotAll } = await import("./lib/autopilot");
+  const { assist } = await import("./lib/assistant-service");
   let busy = false;
   const go = () => {
     if (busy) return;
@@ -14,6 +15,14 @@ export async function register() {
       .catch((e) => console.error("Automations failed:", e instanceof Error ? e.message : e))
       .finally(() => (busy = false));
   };
+  // Reminders have to be on the minute.
+  let late = false;
+  const tick = () => {
+    if (late) return;
+    late = true;
+    assist().catch((e) => console.error("Reminders failed:", e instanceof Error ? e.message : e)).finally(() => (late = false));
+  };
+  setInterval(tick, 20_000).unref();
   setTimeout(go, 20_000).unref();
   setInterval(go, 10 * 60_000).unref();
 }

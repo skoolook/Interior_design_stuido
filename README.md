@@ -92,6 +92,15 @@ This covers the buying side. Client invoices, bank reconciliation and payroll ar
 
 `src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, for one department or all at once, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.
 
+## Everyone's own assistant
+
+`assistant.ts` and `assistant-service.ts` run every 20 seconds (`instrumentation.ts`). They only remind; they never change money, clients or work.
+
+- **On the minute:** "Remind me at 4 to call Noor", "in 20 minutes", "tomorrow 9am".
+- **Follow-ups:** a task given to a colleague is asked for once it is late, every second day and three times at most. After the second time whoever gave it hears so. "Who owes me something?" lists it, "Chase them" does it now.
+- **Morning and evening:** one brief from 7 am and, from 5 pm, what is left, with one tap to move it to tomorrow. Not on Sundays.
+- **On the phone:** "Ring on this device" sends notifications also when Fitwise is closed (`push.ts`, `public/sw.js`). No account or key is needed: the server's push identity comes from `SESSION_PASSWORD`, so changing that means switching it on again. Messages are sealed; Google, Apple, Mozilla or Microsoft carry them without being able to read them. Signing out silences the device. An iPhone needs Fitwise on its home screen. Nothing but chosen reminders rings between 9 pm and 7 am.
+
 ## The voice agent
 
 The microphone next to the box starts a conversation (`voice.ts`, `use-voice.ts`). Spoken words go through the same rules as typed ones, the answer is read out, and nothing happens before a plain "yes". Money and approvals always need a tap, because words can be misheard. It uses the browser's own speech recognition and voice, so it needs no key; browsers without it (Firefox, for example) don't show the microphone. Fitwise never receives sound, only words.

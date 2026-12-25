@@ -46,7 +46,7 @@ export async function membersWith(tx: Tx, studioId: string, roles: Role[]) {
 }
 
 /** Tells people something happened. The person who did it is left out. */
-export async function notify(tx: Tx, studioId: string, to: (string | null | undefined)[], byId: string | null, n: { title: string; detail?: string; href: string }) {
+export async function notify(tx: Pick<Tx, "insert">, studioId: string, to: (string | null | undefined)[], byId: string | null, n: { title: string; detail?: string; href: string; urgent?: boolean }) {
   const ids = [...new Set(to.filter((id): id is string => !!id && id !== byId))];
   if (ids.length) await tx.insert(notifications).values(ids.map((userId) => ({ studioId, userId, ...n })));
 }
@@ -504,7 +504,7 @@ export async function reportStep(actor: Actor, id: string, input: { progress: nu
 // Tasks
 // ---------------------------------------------------------------------------
 
-export type TaskInput = { title: string; note: string | null; assigneeId: string; leadId: string | null; dueOn: string | null; kind: "task" | "follow_up" };
+export type TaskInput = { title: string; note: string | null; assigneeId: string; leadId: string | null; dueOn: string | null; kind: "task" | "follow_up"; remindAt?: Date | null };
 
 export async function createTask(actor: Actor, input: TaskInput) {
   if (actor.role === "partner") fail("Your role can't do that");

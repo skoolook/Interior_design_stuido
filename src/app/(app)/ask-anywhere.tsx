@@ -12,8 +12,8 @@ export function AskAnywhere({ chips }: { chips: string[] }) {
   const near = path.match(/^\/(?:leads|projects|design)\/([0-9a-f-]{36})/)?.[1];
   return (
     <>
-      <button type="button" popoverTarget="ask" aria-label="Ask Fitwise" className="press fixed right-14 top-2 z-20 grid h-10 w-10 place-items-center rounded-full bg-neutral-900 text-white shadow-card md:bottom-6 md:right-6 md:top-auto md:h-14 md:w-14 print:hidden">
-        <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5 md:h-6 md:w-6" fill="currentColor"><path d="M12 2.500l2.100 6.400 6.400 2.100-6.400 2.100L12 19.500l-2.100-6.400L3.500 11l6.400-2.100zM19 16l.9 2.600 2.600.9-2.600.9L19 23l-.9-2.600-2.600-.9 2.600-.9z" /></svg>
+      <button type="button" popoverTarget="ask" aria-label="Ask Fitwise" className="press fixed right-14 top-2 z-20 grid h-10 w-10 place-items-center rounded-full orb-button bg-[#1d1d1f] text-[#fff] shadow-card md:bottom-6 md:right-6 md:top-auto md:h-14 md:w-14 print:hidden">
+        <span aria-hidden className="orb h-7 w-7 rounded-full md:h-10 md:w-10"><span /><span /><span /></span>
       </button>
       <div
         ref={ref} id="ask" popover="auto" role="dialog" aria-label="Ask Fitwise"

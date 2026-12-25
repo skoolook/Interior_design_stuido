@@ -8,7 +8,8 @@ import { isDemo } from "@/lib/demo-account";
 import { db } from "@/db";
 import { invitations, memberships, studios, users } from "@/db/schema";
 import { getCurrentUser, isPlatformAdminEmail, switchStudio } from "@/lib/auth";
-import { clearSession, setSession } from "@/lib/session";
+import { forgetDevice } from "@/lib/assistant-service";
+import { clearSession, getSession, setSession } from "@/lib/session";
 import { clearFailures, isThrottled, recordFailure } from "@/lib/throttle";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -91,6 +92,7 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
 }
 
 export async function logout() {
+  await forgetDevice((await getSession()).device);
   await clearSession();
   redirect("/login");
 }

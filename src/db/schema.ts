@@ -74,6 +74,8 @@ export const studios = pgTable("studios", {
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+const day = (name: string) => date(name, { mode: "string" });
+
 export const memberships = pgTable(
   "memberships",
   {
@@ -85,6 +87,9 @@ export const memberships = pgTable(
       .notNull()
       .references(() => studios.id, { onDelete: "cascade" }),
     role: roleEnum("role").notNull(),
+    /** The last days the assistant said good morning and looked back. */
+    briefedOn: day("briefed_on"),
+    wrappedOn: day("wrapped_on"),
     /** Sales to win each month, before VAT. For people who sell. */
     monthlyTargetAed: integer("monthly_target_aed"),
     /** Commission on what they sell, in hundredths of a percent, earned as the client pays. */
@@ -376,7 +381,6 @@ export const docKindEnum = pgEnum("doc_kind", ["rfq", "po", "grn", "qt", "inv", 
 
 const fils = (name: string) => bigint(name, { mode: "number" });
 const qty = (name: string) => numeric(name, { precision: 14, scale: 3, mode: "number" });
-const day = (name: string) => date(name, { mode: "string" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const studioRef = () =>
   uuid("studio_id")
@@ -1116,11 +1120,31 @@ export const tasks = pgTable(
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     dueOn: day("due_on"),
     doneAt: timestamp("done_at", { withTimezone: true }),
+    /** The minute to ring, and when that was done. */
+    remindAt: timestamp("remind_at", { withTimezone: true }),
+    remindedAt: timestamp("reminded_at", { withTimezone: true }),
+    /** How often the assistant asked for it on behalf of whoever gave it, and when last. */
+    chased: integer("chased").notNull().default(0),
+    chasedOn: day("chased_on"),
     /** Which automation made it, and for what. One task per key, so nothing is ever made twice. */
     autoKey: text("auto_key"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("tasks_auto").on(t.studioId, t.autoKey), index("tasks_assignee").on(t.studioId, t.assigneeId, t.doneAt), index("tasks_lead").on(t.leadId), index("tasks_quotation").on(t.quotationId)],
+);
+
+/** Phones and computers that ring for someone. A browser belongs to whoever signed in on it last. */
+export const pushDevices = pgTable(
+  "push_devices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    endpoint: text("endpoint").notNull().unique(),
+    p256dh: text("p256dh").notNull(),
+    auth: text("auth").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("push_devices_user").on(t.userId)],
 );
 
 /** How a studio runs a department. Without a row its own people do the work, and Fitwise asks before every step. */
@@ -1237,6 +1261,10 @@ export const notifications = pgTable(
     detail: text("detail"),
     href: text("href").notNull(),
     readAt: timestamp("read_at", { withTimezone: true }),
+    /** A reminder at a time someone chose rings at any hour. The rest waits for the morning. */
+    urgent: boolean("is_urgent").notNull().default(false),
+    /** Handed to the person's devices. */
+    pushedAt: timestamp("pushed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
   (t) => [index("notifications_user").on(t.userId, t.studioId, t.createdAt)],

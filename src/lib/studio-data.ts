@@ -182,7 +182,7 @@ export async function listTasks(ctx: StudioContext, filter: { mine?: boolean; le
   const mine = or(eq(tasks.assigneeId, ctx.user.id), eq(tasks.createdById, ctx.user.id));
   return db
     .select({
-      id: tasks.id, title: tasks.title, note: tasks.note, kind: tasks.kind, dueOn: tasks.dueOn, doneAt: tasks.doneAt, leadId: tasks.leadId, quotationId: tasks.quotationId,
+      id: tasks.id, title: tasks.title, note: tasks.note, kind: tasks.kind, dueOn: tasks.dueOn, doneAt: tasks.doneAt, leadId: tasks.leadId, quotationId: tasks.quotationId, remindAt: tasks.remindAt, chased: tasks.chased,
       autoKey: tasks.autoKey, assigneeId: tasks.assigneeId, assignee: users.name, createdById: tasks.createdById, maker: makers.name, job: leads.title, stage: leads.stage, phone: clients.phone,
     })
     .from(tasks)

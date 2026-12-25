@@ -1,5 +1,6 @@
 "use server";
 
+import { momentOf } from "@/lib/assistant";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
@@ -185,6 +186,7 @@ export async function addTask(_: FormState, fd: FormData): Promise<FormState> {
       leadId: optionalId.parse(fd.get("leadId")),
       dueOn: formDay("date").parse(fd.get("dueOn")),
       kind: fd.get("kind") === "follow_up" ? "follow_up" : "task",
+      remindAt: fd.get("dueOn") && /^([01]\d|2[0-3]):[0-5]\d$/.test(String(fd.get("at"))) ? momentOf(formDay("date").parse(fd.get("dueOn"))!, String(fd.get("at"))) : null,
     }),
   );
 }

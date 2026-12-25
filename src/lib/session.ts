@@ -2,7 +2,7 @@ import "server-only";
 import { cookies } from "next/headers";
 import { sealData, unsealData } from "iron-session";
 
-export type SessionData = { userId?: string; studioId?: string };
+export type SessionData = { userId?: string; studioId?: string; /** The browser that rings for this person. Signing out silences it. */ device?: string };
 
 const COOKIE_NAME = "fitwise_session";
 const MAX_AGE = 60 * 60 * 24 * 14; // 14 days
@@ -23,7 +23,9 @@ export async function getSession(): Promise<SessionData> {
   }
 }
 
-export async function setSession(data: SessionData) {
+export async function setSession(next: SessionData) {
+  // The device stays known when someone else signs in on it, so signing out still silences it.
+  const data = "device" in next ? next : { ...next, device: (await getSession()).device };
   const sealed = await sealData(data, { password: password(), ttl: MAX_AGE });
   (await cookies()).set(COOKIE_NAME, sealed, {
     httpOnly: true,
