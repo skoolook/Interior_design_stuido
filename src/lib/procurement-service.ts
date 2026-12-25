@@ -1,6 +1,6 @@
 import "server-only";
 import { randomBytes } from "node:crypto";
-import { and, asc, count, eq, gt, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, ne, sql, desc } from "drizzle-orm";
 import { db } from "@/db";
 import {
   docCounters,
@@ -27,6 +27,7 @@ import {
   type PurchaseOrder,
   type Role,
   type Supplier,
+  jobQuestions,
 } from "@/db/schema";
 import {
   COMMITTED,
@@ -737,6 +738,10 @@ export async function submitPo(actor: Actor, poId: string) {
     const unpriced = lines.find((l) => l.rateFils <= 0);
     if (unpriced) fail(`Enter a rate for ${unpriced.name}`);
     if (!po.expectedOn) fail("Set the delivery date you need");
+    // The last word of the client on each material counts: a yes to the second choice settles a no to the first.
+    const asked = await tx.selectDistinctOn([jobQuestions.itemId], { title: jobQuestions.title, status: jobQuestions.status }).from(jobQuestions).where(and(inArray(jobQuestions.itemId, lines.map((l) => l.itemId)), ne(jobQuestions.status, "withdrawn"))).orderBy(jobQuestions.itemId, desc(jobQuestions.no));
+    const held = asked.find((q) => q.status !== "approved");
+    if (held) fail(held.status === "sent" ? `The client hasn't approved "${held.title}" yet` : `The client said no to "${held.title}"`);
     const [settings] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
     const recent = await tx
       .select({ netFils: purchaseOrders.netFils })

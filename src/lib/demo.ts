@@ -73,6 +73,8 @@ import { makeOptions, shareOptions } from "./options-service";
 import type { Segment } from "./segments";
 import { saveAnswers, saveSurveyRoom } from "./survey-service";
 import { backupTables } from "./backup-service";
+import * as questions from "./question-service";
+import { briefFor } from "./planner";
 import * as works from "./site-service";
 import * as time from "./terms-service";
 import * as svc from "./procurement-service";
@@ -600,10 +602,21 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
   await wrote(site, villa, 1, "Gypsum ceiling closed in the majlis. Light points marked with the electrician.", { supervision: 1, gypsum: 4, electrical: 2, helpers: 2 }, "The gate pass for the marble truck hasn't come");
   await wrote(site, villa, 0, "Ceiling jointed and sanded. Kitchen carcasses levelled.", { supervision: 1, gypsum: 3, joinery: 4, helpers: 2 });
   await wrote(pm, office, 1, "Old partitions out. Floor marked for the new meeting rooms.", { supervision: 1, civil: 5, helpers: 3 });
-  const snag = (place: string, title: string, trade: CrewKey, due: number) => works.addSnag(pm, villa, { place, title, trade, assigneeId: site.userId, dueOn: addDays(D, due) }, []);
-  await snag("Master bathroom", "Chipped tile behind the door", "tiling", 2);
-  await snag("Majlis", "Paint marks on the window frame", "painting", 1);
-  await snag("Entrance", "Door closes too fast", "joinery", 3);
+  // The floor plan of the job, shared with the client, to pin things on.
+  const floor = await design.createRoom(owner, { name: "Ground floor", leadId: villa, scene: "living", brief: briefFor("luxury_villa", 150), look: "luxe", level: "premium" });
+  await db.update(roomsTable).set({ sharedAt: new Date() }).where(eq(roomsTable.id, floor));
+  const [{ data: laid }] = await db.select({ data: roomsTable.data }).from(roomsTable).where(eq(roomsTable.id, floor));
+  // Near a corner of the first room of a kind, where such things are found.
+  const at = (kind: string): works.Pin => {
+    const z = (laid.zones ?? []).find((x) => x.kind === kind) ?? { x: 0, z: 0, w: laid.room.w, d: laid.room.d };
+    return { kind: "room", id: floor, x: Math.round(((z.x + z.w * 0.85) / laid.room.w) * 10_000), y: Math.round(((z.z + z.d * 0.8) / laid.room.d) * 10_000) };
+  };
+  const snag = (place: string, title: string, trade: CrewKey, due: number, kind: string) => works.addSnag(pm, villa, { place, title, trade, assigneeId: site.userId, dueOn: addDays(D, due), pin: at(kind) }, []);
+  await questions.ask(pm, villa, { kind: "material", title: "Light oak veneer for the bedroom wardrobes", detail: "The same oak as in your 3D room, matt lacquer. The workshop starts as soon as you approve.", itemId: null, dueOn: addDays(D, 2) }, []);
+  await questions.ask(pm, villa, { kind: "question", title: "Which side should the kitchen fridge open to?", detail: null, itemId: null, dueOn: addDays(D, 4) }, []);
+  await snag("Bathroom 1", "Chipped tile behind the door", "tiling", 2, "washroom");
+  await snag("Bedroom 1", "Paint marks on the window frame", "painting", 1, "bedroom");
+  await snag("Kitchen", "Cabinet door closes too fast", "joinery", 3, "homekitchen");
   const [first] = await db.select().from(snags).where(eq(snags.leadId, villa)).orderBy(asc(snags.no));
   await works.moveSnag(site, first.id, "fixed", { note: null, photos: [] });
   await works.saveChange(pm, villa, null, { title: "Two more sockets by the kitchen island", reason: "For the coffee machine and a charger. The floor is still open, so now is the cheapest time.", netFils: 1_450_00, costFils: 820_00, extraDays: 1 });

@@ -2,7 +2,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, approvals, clientPayments, clients, jobDelays, jobTerms, leads, memberships, milestones, siteChanges, siteReports, studios, tasks, type Role } from "@/db/schema";
+import { activities, approvals, clientPayments, clients, jobDelays, jobQuestions, jobTerms, leads, memberships, milestones, siteChanges, siteReports, studios, tasks, type Role } from "@/db/schema";
 import type { Rules } from "./automations";
 import { DOES } from "./automations";
 import { make, pick, clientOf } from "./automation-service";
@@ -195,15 +195,17 @@ export async function sweepTerms(tx: Tx, studioId: string, r: Rules) {
   const D = today();
   if (r.notice.on) {
     const live = and(eq(leads.studioId, studioId), eq(leads.stage, "won"), isNull(leads.handedOverAt));
-    const [changes, permits, unpaid] = await Promise.all([
+    const [changes, permits, unpaid, asked] = await Promise.all([
       tx.select({ x: siteChanges, lead: leads }).from(siteChanges).innerJoin(leads, eq(leads.id, siteChanges.leadId)).where(and(live, eq(siteChanges.status, "sent"), lt(siteChanges.sentAt, new Date(Date.now() - 7 * 86_400_000)))),
       tx.select({ x: approvals, lead: leads }).from(approvals).innerJoin(leads, eq(leads.id, approvals.leadId)).where(and(live, eq(approvals.stage, "start"), eq(approvals.status, "submitted"), lt(approvals.submittedOn, addDays(D, -21)))),
       tx.select({ x: clientPayments, lead: leads }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(live, isNull(clientPayments.paidOn), isNotNull(clientPayments.invoicedOn), lt(clientPayments.dueOn, addDays(D, -14)))),
+      tx.select({ x: jobQuestions, lead: leads }).from(jobQuestions).innerJoin(leads, eq(leads.id, jobQuestions.leadId)).where(and(live, eq(jobQuestions.status, "sent"), lt(jobQuestions.dueOn, D))),
     ]);
     const seen = [
       ...changes.map(({ x, lead }) => ({ lead, autoKey: `change:${x.id}:${x.sentAt!.getTime()}`, cause: "decision" as const, what: `Change ${x.no} is waiting for an answer: ${x.title}`, startedOn: addDays(today(x.sentAt!), 7) })),
       ...permits.map(({ x, lead }) => ({ lead, autoKey: `permit:${x.id}:${x.submittedOn}`, cause: "authority" as const, what: `${x.name} was sent to ${x.authority} on ${dayText(x.submittedOn)} and isn't approved`, startedOn: addDays(x.submittedOn!, 21) })),
       ...unpaid.map(({ x, lead }) => ({ lead, autoKey: `pay:${x.id}`, cause: "payment" as const, what: `Invoice ${x.invoiceNo} was due on ${dayText(x.dueOn)}`, startedOn: addDays(x.dueOn, 14) })),
+      ...asked.map(({ x, lead }) => ({ lead, autoKey: `ask:${x.id}`, cause: "decision" as const, what: `${x.kind === "material" ? "The approval of" : "The answer to"} "${x.title}" was due on ${dayText(x.dueOn)}`, startedOn: addDays(x.dueOn, 1) })),
     ];
     const known = await tx.select({ d: jobDelays }).from(jobDelays).where(and(eq(jobDelays.studioId, studioId), isNotNull(jobDelays.autoKey)));
     const run = seen.length ? await pick(tx, studioId, DOES.run) : null;

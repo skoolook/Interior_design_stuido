@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addSnag, changeAction, removePhoto, saveReport, snagAction } from "@/app/actions/site";
+import { addSnag, askClient, changeAction, removePhoto, saveReport, snagAction, takeBackQuestion } from "@/app/actions/site";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { leads } from "@/db/schema";
@@ -13,6 +13,10 @@ import { CHANGE_SAYS, CREW, CREW_KEYS, SNAG_SAYS, canWrite, changeMargin, crewTe
 import { CAUSES, CAUSE_KEYS } from "@/lib/terms";
 import { siteOf, type Site } from "@/lib/site-service";
 import { listJobs, team } from "@/lib/studio-data";
+import { PinPlan } from "@/components/pin-plan";
+import { actorOf } from "@/lib/procurement-data";
+import { canAsk, itemsToApprove, plansOf, questionsOf } from "@/lib/question-service";
+import { KIND_SAYS, QUESTION_SAYS } from "@/lib/questions";
 import { ActionForm } from "@/components/action-form";
 import { CopyLink } from "@/components/copy-link";
 import { PhotosField } from "@/components/photos-field";
@@ -47,7 +51,9 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
   const now = today();
   const asked = (await searchParams).day;
   const day = typeof asked === "string" && canWrite(asked, now) ? asked : now;
-  const [{ reports, snags, changes }, people, [sold]] = await Promise.all([siteOf(job.id), team(ctx.studio.id), db.select({ said: leads.handover }).from(leads).where(eq(leads.id, job.id))]);
+  const actor = actorOf(ctx);
+  const mayAsk = canAsk(actor);
+  const [plans, questions, items, { reports, snags, changes }, people, [sold]] = await Promise.all([plansOf(actor, job.id), questionsOf(job.id), mayAsk ? itemsToApprove(job.id) : [], siteOf(job.id), team(ctx.studio.id), db.select({ said: leads.handover }).from(leads).where(eq(leads.id, job.id))]);
   const write = can(ctx.role, "receive_goods");
   const run = can(ctx.role, "manage_procurement");
   // Site staff don't see money.
@@ -127,12 +133,16 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
       )}
 
       <Section id="snags" title="Snag list" aside={<span className="text-sm text-neutral-600">{open.length} open, {snags.length - open.length} closed</span>}>
+        <PinPlan plans={plans} pins={snags.flatMap((s) => (s.pinX == null || !(s.roomId ?? s.fileId) ? [] : [{ no: s.no, title: `${s.place}: ${s.title}`, plan: (s.roomId ?? s.fileId)!, x: s.pinX, y: s.pinY!, done: s.status === "closed", check: s.status === "fixed", late: s.status === "open" && !!s.dueOn && s.dueOn < now }]))} action={addSnag} hidden={{ leadId: job.id }} buttons={[{ label: "Add to the list" }]} summary="Add a snag">
+          {who()}
+          <PhotosField />
+        </PinPlan>
         {snags.length === 0 && <Empty>Nothing to put right. Walk the site with your phone and add what you see.</Empty>}
         <ul className="divide-y divide-neutral-100">
           {[...open, ...snags.filter((s) => s.status === "closed")].map((s) => {
             const late = s.status === "open" && !!s.dueOn && s.dueOn < now;
             return (
-              <li key={s.id} className="p-5 text-sm">
+              <li key={s.id} id={`snag-${s.no}`} className="scroll-mt-24 p-5 text-sm target:bg-amber-50">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <p className="font-medium"><span className="tabular-nums text-neutral-600">{s.no}.</span> {s.title}</p>
                   {late ? <Tag tone="red">Late</Tag> : <Tag tone={s.status === "closed" ? "solid" : s.status === "fixed" ? "amber" : "outline"}>{SNAG_SAYS[s.status]}</Tag>}
@@ -158,17 +168,40 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
             );
           })}
         </ul>
-        <details className="border-t border-neutral-200 p-5" open={snags.length === 0}>
-          <summary className="text-sm font-semibold">Add a snag</summary>
-          <ActionForm action={addSnag} hidden={{ leadId: job.id }} className="mt-4" buttons={[{ label: "Add to the list" }]} resetOnOk>
-            <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
-              <Field label="Where"><Input name="place" required maxLength={120} placeholder="Master bathroom" /></Field>
-              <Field label="What is wrong"><Input name="title" required maxLength={300} placeholder="Chipped tile behind the door" /></Field>
-            </div>
-            {who()}
-            <PhotosField />
-          </ActionForm>
-        </details>
+      </Section>
+
+      <Section id="questions" title="Questions for the client" aside={<span className="text-sm text-neutral-600">{questions.filter((q) => q.status === "sent").length} waiting</span>}>
+        {questions.length === 0 && <Empty>Nothing asked. Choices with a day to answer by keep the job moving, and a late answer is noted as a delay by itself.</Empty>}
+        <ul className="divide-y divide-neutral-100">
+          {questions.map((q) => {
+            const late = q.status === "sent" && q.dueOn < now;
+            return (
+              <li key={q.id} className="p-5 text-sm">
+                <p className="flex flex-wrap items-center gap-2 font-medium">{q.no}. {q.title} <Tag tone={late ? "red" : q.status === "sent" ? "amber" : q.status === "declined" ? "red" : q.status === "withdrawn" ? undefined : "solid"}>{late ? "Answer is late" : QUESTION_SAYS[q.status]}</Tag></p>
+                <p className="mt-0.5 text-neutral-600">{[KIND_SAYS[q.kind], `by ${dayText(q.dueOn)}`, q.item && (q.status === "approved" ? `${q.item} can be ordered` : `holds back the order of ${q.item}`)].filter(Boolean).join(" · ")}</p>
+                {q.detail && <p className="mt-1 whitespace-pre-wrap">{q.detail}</p>}
+                {q.decidedAt && <p className="mt-1"><span className="font-medium">{q.decidedBy}</span>, {dayText(today(q.decidedAt))}{q.answer && `: ${q.answer}`}</p>}
+                <Photos rows={q.photos.map((id) => ({ id, reportId: null, snagId: null, after: false }))} removable={false} />
+                {mayAsk && (q.status === "sent" || q.status === "declined") && <ActionForm action={takeBackQuestion} hidden={{ id: q.id }} className="mt-3" buttons={[{ label: "Take it back", variant: "ghost", confirm: q.item ? "The order won't wait for this any more." : "It goes off the client's page." }]} />}
+              </li>
+            );
+          })}
+        </ul>
+        {mayAsk && !job.handedOverAt && (
+          <details className="border-t border-neutral-200 p-5">
+            <summary className="text-sm font-semibold">Ask the client</summary>
+            <ActionForm action={askClient} hidden={{ leadId: job.id }} className="mt-4" buttons={[{ label: "Put it on their page" }]} resetOnOk>
+              <div className="grid gap-4 sm:grid-cols-2">
+                <Field label="What do you need?"><Select name="kind" defaultValue="question"><option value="question">An answer</option><option value="material">A material approved</option></Select></Field>
+                <Field label="Answer by" hint="After this day it counts as a delay"><Input name="dueOn" type="date" required min={now} defaultValue={addDays(now, 3)} /></Field>
+              </div>
+              <Field label="The question, or the material"><Input name="title" required maxLength={300} placeholder="Oak veneer, light, for the bedroom wardrobes" /></Field>
+              <Field label="More about it (optional)"><Textarea name="detail" rows={2} maxLength={2000} /></Field>
+              {items.length > 0 && <Field label="Don't order this before the yes (optional)" hint="Only for a material"><Select name="itemId" defaultValue=""><option value="">Nothing waits for it</option>{items.map((i) => <option key={i.id} value={i.id}>{[i.name, i.room].filter(Boolean).join(", ")}</option>)}</Select></Field>}
+              <PhotosField max={4} />
+            </ActionForm>
+          </details>
+        )}
       </Section>
 
       <Section id="changes" title="Changes" aside={<span className="text-sm text-neutral-600">Approved before the work starts</span>}>

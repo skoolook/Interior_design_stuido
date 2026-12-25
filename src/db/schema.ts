@@ -1,3 +1,4 @@
+import type { QuestionKind, QuestionStatus } from "@/lib/questions";
 import type { CauseKey, DelayStatus } from "@/lib/terms";
 import type { DraftNote } from "@/lib/estimate";
 import type { GateKind, PassItem, PassStatus } from "@/lib/gate";
@@ -1447,6 +1448,11 @@ export const snags = pgTable(
     status: text("status").$type<SnagStatus>().notNull().default("open"),
     /** What still has to be done, when it was sent back. */
     note: text("note"),
+    /** Where it is on a floor plan: of a 3D space or of an uploaded drawing, in ten-thousandths from the top left. */
+    roomId: uuid("room_id").references((): AnyPgColumn => rooms.id, { onDelete: "set null" }),
+    fileId: uuid("file_id").references((): AnyPgColumn => designFiles.id, { onDelete: "set null" }),
+    pinX: integer("pin_x"),
+    pinY: integer("pin_y"),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     /** Name of the client who reported it. */
     byClient: text("by_client"),
@@ -1489,6 +1495,38 @@ export const siteChanges = pgTable(
   ],
 );
 
+/** Something the client has to answer, or a material they have to approve, by a certain day. */
+export const jobQuestions = pgTable(
+  "job_questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    no: integer("no").notNull(),
+    kind: text("kind").$type<QuestionKind>().notNull(),
+    title: text("title").notNull(),
+    detail: text("detail"),
+    /** Nothing with this on it is ordered before the client's yes. */
+    itemId: uuid("item_id").references((): AnyPgColumn => procurementItems.id, { onDelete: "set null" }),
+    dueOn: day("due_on").notNull(),
+    status: text("status").$type<QuestionStatus>().notNull().default("sent"),
+    sentAt: timestamp("sent_at", { withTimezone: true, precision: 3 }).notNull(),
+    answer: text("answer"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedBy: text("decided_by"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("job_questions_no").on(t.leadId, t.no),
+    index("job_questions_studio").on(t.studioId, t.status),
+    index("job_questions_item").on(t.itemId),
+    check("job_questions_values", sql`${t.kind} in ('question', 'material') and ${t.status} in ('sent', 'answered', 'approved', 'declined', 'withdrawn')`),
+  ],
+);
+
 export const sitePhotos = pgTable(
   "site_photos",
   {
@@ -1499,13 +1537,14 @@ export const sitePhotos = pgTable(
       .references(() => leads.id, { onDelete: "cascade" }),
     reportId: uuid("report_id").references(() => siteReports.id, { onDelete: "cascade" }),
     snagId: uuid("snag_id").references(() => snags.id, { onDelete: "cascade" }),
+    questionId: uuid("question_id").references(() => jobQuestions.id, { onDelete: "cascade" }),
     /** Taken once the snag was fixed. */
     after: boolean("after").notNull().default(false),
     contentType: text("content_type").notNull(),
     data: bytea("data").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("site_photos_lead").on(t.leadId, t.createdAt), index("site_photos_report").on(t.reportId), index("site_photos_snag").on(t.snagId), index("site_photos_studio").on(t.studioId)],
+  (t) => [index("site_photos_lead").on(t.leadId, t.createdAt), index("site_photos_report").on(t.reportId), index("site_photos_snag").on(t.snagId), index("site_photos_question").on(t.questionId), index("site_photos_studio").on(t.studioId)],
 );
 
 /** Rooms in the experience centre. Cut list, drawings and price are all worked out from `data`. */

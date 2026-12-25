@@ -16,6 +16,7 @@ import { addDays, dayText, money, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { rehold } from "./hold";
+import { sweepQuestions } from "./question-service";
 import { sweepTerms } from "./terms-service";
 import { segmentOf } from "./segments";
 import { notify } from "./studio-service";
@@ -406,6 +407,7 @@ export async function sweep(studioId: string) {
     }
 
     await sweepTerms(tx, studioId, r);
+    if (r.change_wait.on) await sweepQuestions(tx, studioId);
     await sweepOwn(tx, studioId);
     await sweepRepeats(tx, studioId);
   });

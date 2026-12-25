@@ -1,11 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { acceptHandover, answerChange, clientSnag } from "@/app/actions/site";
+import { acceptHandover, answerChange, answerQuestion, clientSnag } from "@/app/actions/site";
 import { answerNotice } from "@/app/actions/terms";
 import { noticesByJob } from "@/lib/terms-service";
 import { dayText, money, plural, today } from "@/lib/procurement";
 import { SNAG_SAYS } from "@/lib/site";
 import { handoverWaits, jobByToken } from "@/lib/site-service";
+import { PinPlan } from "@/components/pin-plan";
+import { plansOf, questionsForClient } from "@/lib/question-service";
 import { ActionForm } from "@/components/action-form";
 import { PhotosField } from "@/components/photos-field";
 import { CopyLink } from "@/components/copy-link";
@@ -22,7 +24,7 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
   const { token } = await params;
   const page = await jobByToken(token);
   if (!page) notFound();
-  const notices = await noticesByJob(page.lead.id);
+  const [notices, questions, plans] = await Promise.all([noticesByJob(page.lead.id), questionsForClient(page.lead.id), plansOf({ studioId: page.studio.id }, page.lead.id, true)]);
   const { lead, client, studio, health, steps, reports, changes, snags } = page;
   const said = lead.handedOverAt ? await reviewOf(lead.id) : null;
   const asking = changes.filter((c) => c.status === "sent");
@@ -47,6 +49,20 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
           </details>
         </Card>
       )}
+
+      {!lead.handedOverAt && questions.filter((q) => q.status === "sent").map((q) => (
+        <Card key={q.id} className="mt-6">
+          <p className="text-sm font-medium text-neutral-600">{q.kind === "material" ? "Please approve" : "A question for you"}, by {dayText(q.dueOn)}</p>
+          <h2 className="mt-1 text-2xl font-semibold tracking-tight">{q.title}</h2>
+          {q.detail && <p className="mt-2 whitespace-pre-wrap text-neutral-600">{q.detail}</p>}
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          {q.photos.length > 0 && <ul className="mt-4 grid grid-cols-2 gap-2">{q.photos.map((p, n) => <li key={p}><img src={`/site-photo/${p}?k=${token}`} alt={`${q.title}, photo ${n + 1}`} loading="lazy" className="aspect-square w-full rounded-2xl object-cover" /></li>)}</ul>}
+          <ActionForm action={answerQuestion} hidden={{ token, id: q.id, sentAt: String(q.sentAt) }} className="mt-5" buttons={q.kind === "material" ? [{ label: "Approve", intent: "accept", confirm: "Approve this material? We order it as shown." }, { label: "Not this one", intent: "decline" }] : [{ label: "Send my answer", intent: "accept" }]}>
+            {q.kind === "material" ? <Field label="Anything to add? (optional)"><Input name="answer" maxLength={1000} /></Field> : <Field label="Your answer"><Textarea name="answer" rows={3} required maxLength={2000} /></Field>}
+            {name}
+          </ActionForm>
+        </Card>
+      ))}
 
       {asking.map((c) => (
         <Card key={c.id} className="mt-6">
@@ -126,16 +142,13 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
       <Card className="mt-10">
         <h2 className="text-2xl font-semibold tracking-tight">Something not right?</h2>
         <p className="mt-1 text-sm text-neutral-600">Tell us here, and follow it until it is fixed.</p>
-        {snags.length > 0 && <ul className="mt-4 divide-y divide-neutral-200 text-sm">{snags.map((s) => <li key={s.id} className="flex justify-between gap-4 py-3"><span>{s.title}<span className="block text-neutral-600">{s.place}</span></span><span className="shrink-0 text-neutral-600">{s.status === "closed" ? "Done" : s.status === "fixed" ? "Fixed, being checked" : SNAG_SAYS.open}</span></li>)}</ul>}
-        <details className="mt-4">
-          <summary className="font-medium">Report something</summary>
-          <ActionForm action={clientSnag} hidden={{ token }} className="mt-4" buttons={[{ label: "Send" }]} resetOnOk>
-            <Field label="Where is it?"><Input name="place" required maxLength={120} placeholder="Kitchen" /></Field>
-            <Field label="What did you notice?"><Input name="title" required maxLength={300} /></Field>
+        {snags.length > 0 && <ul className="mt-4 divide-y divide-neutral-200 text-sm">{snags.map((s) => <li key={s.id} id={`snag-${s.no}`} className="flex justify-between gap-4 py-3"><span>{s.no}. {s.title}<span className="block text-neutral-600">{s.place}</span></span><span className="shrink-0 text-neutral-600">{s.status === "closed" ? "Done" : s.status === "fixed" ? "Fixed, being checked" : SNAG_SAYS.open}</span></li>)}</ul>}
+        <div className="-mx-5 mt-2 sm:-mx-6">
+          <PinPlan plans={plans} pins={snags.flatMap((s) => (s.pinX == null || !s.roomId ? [] : [{ no: s.no, title: `${s.place}: ${s.title}`, plan: s.roomId, x: s.pinX, y: s.pinY!, done: s.status === "closed", check: s.status === "fixed" }]))} action={clientSnag} hidden={{ token }} buttons={[{ label: "Send" }]} summary="Report something">
             <PhotosField max={3} />
             {name}
-          </ActionForm>
-        </details>
+          </PinPlan>
+        </div>
       </Card>
 
       {!lead.handedOverAt && steps.length > 0 && !waits && (
@@ -144,6 +157,13 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
           <p className="mt-1 text-sm text-neutral-600">The work is finished and every point on the list is closed. You can still report things afterwards.</p>
           <ActionForm action={acceptHandover} hidden={{ token }} className="mt-4" buttons={[{ label: "Confirm the handover", confirm: "Confirm that you take over the finished space?" }]}>{name}</ActionForm>
         </Card>
+      )}
+
+      {questions.some((q) => q.status !== "sent") && (
+        <section className="mt-10">
+          <h2 className="text-lg font-semibold tracking-tight">What you told us</h2>
+          <ul className="mt-2 divide-y divide-neutral-300 text-sm">{questions.filter((q) => q.status !== "sent").map((q) => <li key={q.id} className="py-3">{q.title}<span className="block text-neutral-600">{q.kind === "material" ? `${q.status === "approved" ? "Approved" : "Not this one"}, ` : ""}{q.decidedBy} on {dayText(today(q.decidedAt!))}{q.answer && `: ${q.answer}`}</span></li>)}</ul>
+        </section>
       )}
 
       {answered.length > 0 && (

@@ -2,7 +2,7 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, clients, jobTerms, leads, memberships, milestones, procurementProjects, siteChanges, sitePhotos, siteReports, snags, studios, users, type Role } from "@/db/schema";
+import { activities, clients, designFiles, jobTerms, leads, rooms, memberships, milestones, procurementProjects, siteChanges, sitePhotos, siteReports, snags, studios, users, type Role } from "@/db/schema";
 import * as auto from "./automation-service";
 import { sniffType, MAX_FILE_BYTES } from "./files";
 import { jobHealth } from "./execution";
@@ -10,6 +10,7 @@ import { addDays, isId, money, today } from "./procurement";
 import { fail, need, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { MAX_SITE_PHOTOS, canWrite, changeMargin, type Crew, type CrewKey } from "./site";
+import { isPin } from "./questions";
 import { roomFor } from "./storage";
 import { dateHolds } from "./hold";
 import { delayFromReport } from "./terms-service";
@@ -21,7 +22,7 @@ const MAX_JOB_PHOTOS = 400;
 
 const seesJob = (actor: Actor, lead: Lead) => actor.role !== "partner" && (can(actor.role, "view_procurement") || can(actor.role, "view_all_leads") || ownLead(actor, lead));
 /** The job, locked, if it is won and this person works on it. */
-async function jobFor(tx: Tx, actor: Actor, leadId: string) {
+export async function jobFor(tx: Tx, actor: Actor, leadId: string) {
   if (!isId(leadId)) fail("Job not found");
   const lead = await leadFor(tx, actor, leadId);
   if (!seesJob(actor, lead)) fail("Job not found");
@@ -31,7 +32,7 @@ async function jobFor(tx: Tx, actor: Actor, leadId: string) {
 const withRole = async (tx: Tx, studioId: string, roles: Role[]) => (await tx.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, roles)))).map((m) => m.id);
 const sitePath = (leadId: string) => `/projects/${leadId}/site`;
 
-async function addPhotos(tx: Tx, lead: Lead, files: Buffer[], to: { reportId: string } | { snagId: string; after?: boolean }) {
+export async function addPhotos(tx: Tx, lead: Lead, files: Buffer[], to: { reportId: string } | { questionId: string } | { snagId: string; after?: boolean }) {
   if (!files.length) return;
   if (files.length > MAX_SITE_PHOTOS) fail(`Add up to ${MAX_SITE_PHOTOS} photos at a time`);
   const [{ n }] = await tx.select({ n: count() }).from(sitePhotos).where(eq(sitePhotos.leadId, lead.id));
@@ -82,10 +83,21 @@ export async function removePhoto(actor: Actor, id: string) {
 
 // Snags ---------------------------------------------------------------------------------------
 
-export type SnagInput = { place: string; title: string; trade: CrewKey | null; assigneeId: string | null; dueOn: string | null };
-async function insertSnag(tx: Tx, lead: Lead, v: Partial<SnagInput> & { place: string; title: string; byClient?: string; createdById?: string }, photos: Buffer[]) {
+export type SnagInput = { place: string; title: string; trade: CrewKey | null; assigneeId: string | null; dueOn: string | null; pin?: Pin | null };
+/** A point on one of the job's plans. */
+export type Pin = { kind: "room" | "file"; id: string; x: number; y: number };
+async function pinned(tx: Tx, lead: Lead, p: Pin | null | undefined, byClient: boolean) {
+  if (!p) return {};
+  if (!isId(p.id) || !isPin(p.x) || !isPin(p.y)) fail("Tap the plan again");
+  const [plan] = p.kind === "room"
+    ? await tx.select({ id: rooms.id }).from(rooms).where(and(eq(rooms.id, p.id), eq(rooms.leadId, lead.id), byClient ? isNotNull(rooms.sharedAt) : undefined))
+    : byClient ? [] : await tx.select({ id: designFiles.id }).from(designFiles).where(and(eq(designFiles.id, p.id), eq(designFiles.leadId, lead.id)));
+  if (!plan) fail("That plan isn't part of this job any more. Reload the page.");
+  return { ...(p.kind === "room" ? { roomId: p.id } : { fileId: p.id }), pinX: p.x, pinY: p.y };
+}
+async function insertSnag(tx: Tx, lead: Lead, { pin, ...v }: Partial<SnagInput> & { place: string; title: string; byClient?: string; createdById?: string }, photos: Buffer[]) {
   const [{ last }] = await tx.select({ last: sql<number | null>`max(${snags.no})` }).from(snags).where(eq(snags.leadId, lead.id));
-  const [row] = await tx.insert(snags).values({ ...v, studioId: lead.studioId, leadId: lead.id, no: Number(last ?? 0) + 1 }).returning();
+  const [row] = await tx.insert(snags).values({ ...v, ...(await pinned(tx, lead, pin, !!v.byClient)), studioId: lead.studioId, leadId: lead.id, no: Number(last ?? 0) + 1 }).returning();
   await addPhotos(tx, lead, photos, { snagId: row.id });
   return row;
 }
@@ -222,7 +234,7 @@ export async function jobByToken(token: string) {
     db.select({ id: siteReports.id, day: siteReports.day, done: siteReports.done }).from(siteReports).where(and(eq(siteReports.leadId, id), eq(siteReports.shared, true))).orderBy(desc(siteReports.day)).limit(8),
     // The studio's cost never leaves the studio.
     db.select({ id: siteChanges.id, no: siteChanges.no, title: siteChanges.title, reason: siteChanges.reason, netFils: siteChanges.netFils, vatFils: siteChanges.vatFils, extraDays: siteChanges.extraDays, status: siteChanges.status, sentAt: siteChanges.sentAt, decidedAt: siteChanges.decidedAt, decidedBy: siteChanges.decidedBy }).from(siteChanges).where(and(eq(siteChanges.leadId, id), ne(siteChanges.status, "draft"))).orderBy(desc(siteChanges.no)),
-    db.select({ id: snags.id, no: snags.no, place: snags.place, title: snags.title, status: snags.status, byClient: snags.byClient }).from(snags).where(eq(snags.leadId, id)).orderBy(asc(snags.no)),
+    db.select({ id: snags.id, no: snags.no, place: snags.place, title: snags.title, status: snags.status, byClient: snags.byClient, roomId: snags.roomId, pinX: snags.pinX, pinY: snags.pinY }).from(snags).where(eq(snags.leadId, id)).orderBy(asc(snags.no)),
     db.select({ id: sitePhotos.id, reportId: sitePhotos.reportId }).from(sitePhotos).innerJoin(siteReports, eq(siteReports.id, sitePhotos.reportId)).where(and(eq(sitePhotos.leadId, id), eq(siteReports.shared, true))).orderBy(asc(sitePhotos.createdAt)),
   ]);
   // Only what the contract says: without terms entered, nothing is promised.
@@ -230,7 +242,7 @@ export async function jobByToken(token: string) {
   const careUntil = terms?.months ? monthsLater(today(row.lead.handedOverAt!), terms.months) : null;
   return { ...row, careUntil, health: jobHealth(steps, today()), steps, reports: reports.map((r) => ({ ...r, photos: photos.filter((p) => p.reportId === r.id).map((p) => p.id) })), changes, snags: list };
 }
-async function lockByToken(tx: Tx, token: string) {
+export async function lockByToken(tx: Tx, token: string) {
   const [lead] = isId(token) ? await tx.select().from(leads).where(and(eq(leads.jobToken, token), eq(leads.stage, "won"))).for("update") : [];
   if (!lead) fail("This link is no longer in use. Please contact the studio.");
   return lead;
@@ -263,13 +275,13 @@ export async function answerChange(token: string, id: string, answer: { accept: 
     await notify(tx, lead.studioId, [lead.ownerId, c.createdById, ...(await withRole(tx, lead.studioId, ["owner", "sales_manager", "project_manager", "accountant"]))], null, { title: `Change ${answer.accept ? "approved" : "declined"}: ${c.title}`, detail: answer.note ?? lead.title, href: sitePath(lead.id) });
   });
 }
-export async function clientSnag(token: string, input: { name: string; place: string; title: string }, photos: Buffer[]) {
+export async function clientSnag(token: string, input: { name: string; place: string; title: string; pin?: Pin | null }, photos: Buffer[]) {
   await db.transaction(async (tx) => {
     const lead = await lockByToken(tx, token);
     const [{ n }] = await tx.select({ n: count() }).from(snags).where(and(eq(snags.leadId, lead.id), isNotNull(snags.byClient), ne(snags.status, "closed")));
     if (n >= 50) fail("There are many open points already. Please call the studio.");
     if (photos.length > 3) fail("Add up to 3 photos");
-    const row = await insertSnag(tx, lead, { place: input.place, title: input.title, byClient: input.name }, photos);
+    const row = await insertSnag(tx, lead, { place: input.place, title: input.title, byClient: input.name, pin: input.pin }, photos);
     await record(tx, { studioId: lead.studioId, name: input.name }, { leadId: lead.id }, `Reported snag ${row.no}: ${row.title}`);
     await notify(tx, lead.studioId, [lead.ownerId, ...(await withRole(tx, lead.studioId, ["project_manager", "owner"]))], null, { title: `The client reported: ${row.title}`, detail: `${lead.title}, ${row.place}`, href: sitePath(lead.id) });
   });
@@ -335,9 +347,9 @@ export async function siteCounts(leadIds: string[]) {
 /** A site photo for the team, or for the client whose page shows it. */
 export async function sitePhoto(id: string, who: { token: string } | { userId: string }) {
   if (!isId(id)) return null;
-  const [p] = await db.select({ contentType: sitePhotos.contentType, data: sitePhotos.data, lead: leads, shared: siteReports.shared }).from(sitePhotos).innerJoin(leads, eq(leads.id, sitePhotos.leadId)).leftJoin(siteReports, eq(siteReports.id, sitePhotos.reportId)).where(eq(sitePhotos.id, id));
+  const [p] = await db.select({ contentType: sitePhotos.contentType, data: sitePhotos.data, lead: leads, shared: siteReports.shared, asked: sql<boolean>`${sitePhotos.questionId} is not null and exists (select 1 from job_questions q where q.id = ${sitePhotos.questionId} and q.status <> 'withdrawn')` }).from(sitePhotos).innerJoin(leads, eq(leads.id, sitePhotos.leadId)).leftJoin(siteReports, eq(siteReports.id, sitePhotos.reportId)).where(eq(sitePhotos.id, id));
   if (!p) return null;
-  if ("token" in who) return p.lead.jobToken === who.token && p.lead.stage === "won" && p.shared ? p : null;
+  if ("token" in who) return p.lead.jobToken === who.token && p.lead.stage === "won" && (p.shared || p.asked) ? p : null;
   const [m] = await db.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.userId, who.userId), eq(memberships.studioId, p.lead.studioId)));
   return m && seesJob({ studioId: p.lead.studioId, userId: who.userId, name: "", role: m.role }, p.lead) ? p : null;
 }

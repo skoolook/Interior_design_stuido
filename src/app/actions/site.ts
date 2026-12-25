@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireStudio } from "@/lib/auth";
 import { formAmount, formDay, formInt, formText, numberedFields } from "@/lib/form-values";
-import { today } from "@/lib/procurement";
+import { addDays, today } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { CREW, type Crew, type CrewKey } from "@/lib/site";
 import { isCause, type CauseKey } from "@/lib/terms";
+import * as questions from "@/lib/question-service";
 import * as site from "@/lib/site-service";
 import type { FormState } from "./auth";
 
@@ -17,6 +18,12 @@ const required = (message: string, max = 300) => z.string({ error: message }).tr
 const photosOf = (fd: FormData) => Promise.all(fd.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0).slice(0, 12).map(async (f) => Buffer.from(await f.arrayBuffer())));
 const trade = z.union([z.literal(""), z.null(), z.string().refine((v) => v in CREW, "Choose a trade")]).transform((v) => (v || null) as CrewKey | null);
 const person = z.union([z.literal(""), z.null(), id]).transform((v) => v || null);
+
+/** From a tap on the plan. Empty without one. */
+const pinOf = (fd: FormData): site.Pin | null => {
+  const [kind, planId, x, y] = String(fd.get("pin") ?? "").split(":");
+  return planId ? { kind: kind === "file" ? "file" : "room", id: planId, x: Number(x), y: Number(y) } : null;
+};
 
 async function answer(work: () => Promise<string>): Promise<FormState> {
   try {
@@ -54,7 +61,7 @@ export async function removePhoto(_: FormState, fd: FormData): Promise<FormState
 
 export async function addSnag(_: FormState, fd: FormData): Promise<FormState> {
   return staff(async (actor) => {
-    const input = { place: required("Where is it?", 120).parse(fd.get("place")), title: required("What is wrong?").parse(fd.get("title")), trade: trade.parse(fd.get("trade")), assigneeId: person.parse(fd.get("assigneeId")), dueOn: formDay("date").parse(fd.get("dueOn")) };
+    const input = { place: required("Where is it?", 120).parse(fd.get("place")), title: required("What is wrong?").parse(fd.get("title")), trade: trade.parse(fd.get("trade")), assigneeId: person.parse(fd.get("assigneeId")), dueOn: formDay("date").parse(fd.get("dueOn")), pin: pinOf(fd) };
     await site.addSnag(actor, id.parse(fd.get("leadId")), input, await photosOf(fd));
     return "Added to the list";
   });
@@ -113,10 +120,30 @@ export async function answerChange(_: FormState, fd: FormData): Promise<FormStat
 }
 export async function clientSnag(_: FormState, fd: FormData): Promise<FormState> {
   return client(fd, async (token, name) => {
-    await site.clientSnag(token, { name, place: required("Where is it?", 120).parse(fd.get("place")), title: required("What did you notice?").parse(fd.get("title")) }, await photosOf(fd));
+    await site.clientSnag(token, { name, place: required("Where is it?", 120).parse(fd.get("place")), title: required("What did you notice?").parse(fd.get("title")), pin: pinOf(fd) }, await photosOf(fd));
     return "Thank you. It is on our list.";
   });
 }
 export async function acceptHandover(_: FormState, fd: FormData): Promise<FormState> {
   return client(fd, async (token, name) => (await site.acceptHandover(token, name), "Thank you. Enjoy your new space."));
+}
+
+export async function askClient(_: FormState, fd: FormData): Promise<FormState> {
+  return staff(async (actor) => {
+    const kind = fd.get("kind") === "material" ? "material" as const : "question" as const;
+    await questions.ask(actor, id.parse(fd.get("leadId")), {
+      kind, title: required(kind === "material" ? "Which material?" : "What do you want to know?").parse(fd.get("title")), detail: formText.parse(fd.get("detail")),
+      itemId: kind === "material" ? person.parse(fd.get("itemId")) : null, dueOn: formDay("day").parse(fd.get("dueOn")) ?? addDays(today(), 3),
+    }, await photosOf(fd));
+    return "On the client's page now";
+  });
+}
+export async function takeBackQuestion(_: FormState, fd: FormData): Promise<FormState> {
+  return staff(async (actor) => (await questions.takeBack(actor, id.parse(fd.get("id"))), "Taken back"));
+}
+export async function answerQuestion(_: FormState, fd: FormData): Promise<FormState> {
+  return client(fd, async (token, name) => {
+    await questions.answerQuestion(token, id.parse(fd.get("id")), { accept: fd.get("intent") === "accept", name, answer: formText.parse(fd.get("answer")), sentAt: Number(fd.get("sentAt")) });
+    return "Thank you. The team has your answer.";
+  });
 }

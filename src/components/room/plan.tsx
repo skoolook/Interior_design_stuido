@@ -51,6 +51,15 @@ function label(z: Zone, stands: Box[], size: number) {
   return best;
 }
 
+/** The paper around the room, in mm. Pins on a plan need it too. */
+export function paper(data: RoomData, small = false) {
+  const { w, d } = data.room;
+  const size = Math.max(w, d) / 38;
+  const wall = data.zones?.length ? 200 : 120;
+  const edge = small ? wall + size * 0.5 : size * 3.4;
+  return { size, wall, edge, below: small ? edge : size * 3.6 };
+}
+
 const INK = "#2b2623";
 /**
  * The room from above, to scale, drawn the way an architect does it: solid
@@ -60,11 +69,8 @@ const INK = "#2b2623";
  */
 export function Plan({ data, mats, className, small, safety, onZone, zone }: { data: RoomData; mats: Mats; className?: string; small?: boolean; safety?: boolean; onZone?: (z: Zone) => void; zone?: string | null }) {
   const { w, d } = data.room;
-  const size = Math.max(w, d) / 38;
   const thin = Math.max(w, d) / (small ? 260 : 900);
-  const wall = data.zones?.length ? 200 : 120;
-  const edge = small ? wall + size * 0.5 : size * 3.4;
-  const below = small ? edge : size * 3.6;
+  const { size, wall, edge, below } = paper(data, small);
   const tint = (id: string | null) => (id && mats[id]?.colour) || "#e9dfcf";
   const marked = data.items.filter((i) => SAFETY[i.shape]);
   const shown = data.items.filter((i) => !SAFETY[i.shape] && onPlan(i.shape)).sort((a, b) => Number(FLAT.has(b.shape)) - Number(FLAT.has(a.shape)) || a.y - b.y);

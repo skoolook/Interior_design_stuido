@@ -106,6 +106,12 @@ Every section is a real-looking room in daylight (`src/scenes`, our own 3D rende
 
 The shared demo is rebuilt at night (`renewDemo`), so its button opens the studio at once. Its library of 26,000 products stays; only what visitors touched is written again. `scripts/migrate.ts` first gives back disk space that Postgres no longer needs.
 
+### Questions to the client and snags on the plan
+
+On the site page (`question-service.ts`) the project manager or designer puts a question or a material on the client's page with a day to answer by. Pressing the button is the yes that shows it to the client. On that day someone gets a task to call; after it, the wait is noted as a delay. A material can hold back an order: `submitPo` refuses it until the client's last word on that item is yes.
+
+`PinPlan` shows the job's floor plan, from a 3D space or an uploaded picture of a drawing. A tap says where a snag is and fills in the room's name. Places are kept in ten-thousandths of the floor (`toPin`), so they fit any screen. The client sees only spaces that were shared with them.
+
 ### Floor plans and 3D
 
 `space.ts` joins ready sets into a space the way floors are built: rooms in rows along a corridor, welcome desk across from the way in, wet rooms and stores away from the street, hotel rooms with their own bathroom. `openings.ts` proposes the entrance, windows and door swings from the plan; the drawing (`plan.tsx`, `symbols.tsx`) and the 3D view (`engine.ts`) both read it, so they always agree. Nothing of it is stored: the site survey sets the real ones. In `RoomView`, a tap on a room of the drawing walks into it in 3D.
