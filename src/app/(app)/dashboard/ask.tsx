@@ -168,7 +168,7 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
                 {reply.rows.map((r, n) => (
                   <li key={n}>
                     <Link href={r.href} className="block rounded-2xl px-2 py-2.5 hover:bg-neutral-50">
-                      <span className="flex items-baseline justify-between gap-4"><span className="min-w-0 truncate font-medium">{r.title}</span><span className={cx("shrink-0 text-sm tabular-nums", r.hot ? "font-medium text-red-700" : "text-neutral-600")}>{r.detail}</span></span>
+                      <span className="flex flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:items-baseline sm:justify-between"><span className="min-w-0 text-pretty font-medium">{r.title}</span><span className={cx("text-sm tabular-nums sm:max-w-[60%] sm:shrink-0 sm:text-right", r.hot ? "font-medium text-red-700" : "text-neutral-600")}>{r.detail}</span></span>
                       {r.part != null && <span aria-hidden className="mt-2 block h-1.5 overflow-hidden rounded-full bg-neutral-200"><span className="grow-x block h-full rounded-full bg-neutral-900" style={{ width: `${Math.min(100, r.part)}%` }} /></span>}
                     </Link>
                   </li>
