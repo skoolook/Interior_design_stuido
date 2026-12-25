@@ -13,12 +13,13 @@ export default async function SettingsPage() {
   const settings = await getStudioSettings(studio.id);
   return (
     <>
-      <PageHeader title="Studio settings" description="Branding and commercial defaults for your studio." />
+      <PageHeader title="Studio settings" description="Your brand, your rules for money, and your data." />
       <Card className="max-w-xl">
         <SettingsForm
           name={studio.name}
           trn={studio.trn}
           address={studio.address}
+          logoUrl={studio.logoUrl}
           brandColor={studio.brandColor}
           minMarginPct={studio.minMarginPct}
           paymentTerms={studio.paymentTerms}

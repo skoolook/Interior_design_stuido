@@ -64,7 +64,7 @@ export const studios = pgTable("studios", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   kind: studioKindEnum("kind").notNull().default("studio"),
-  brandColor: text("brand_color").notNull().default("#1d1d1f"),
+  brandColor: text("brand_color").notNull().default("#ab4727"),
   logoUrl: text("logo_url"),
   /** UAE tax registration number and address, printed on purchase orders. */
   trn: text("trn"),

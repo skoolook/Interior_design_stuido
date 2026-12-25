@@ -1,9 +1,10 @@
+import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { chooseOption } from "@/app/actions/survey";
 import { ActionForm } from "@/components/action-form";
 import { OptionView } from "@/components/option-view";
-import { Alert, Card, Field, Input, Textarea } from "@/components/ui";
+import { Alert, Card, Field, Input, Textarea, StudioMark } from "@/components/ui";
 import { moneyShort } from "@/lib/procurement";
 import { finishesOf, optionsByToken } from "@/lib/options-service";
 import { MarkOpened } from "./mark-opened";
@@ -20,11 +21,10 @@ export default async function ClientOptionsPage({ params }: PageProps<"/options/
   const hidden = { token, madeAt: String(set.madeAt.getTime()) };
   const name = <Field label="Your name"><Input name="name" required maxLength={200} autoComplete="name" defaultValue={client.name} /></Field>;
   return (
-    <main className="mx-auto max-w-5xl px-4 py-10 sm:py-16">
+    <main style={brandStyle(studio.brandColor, studio.name)} className="mx-auto max-w-5xl px-4 py-10 sm:py-16">
       {!chosen && <MarkOpened token={token} />}
-      <header className="border-t-4 pt-6" style={{ borderColor: studio.brandColor }}>
-        <p className="text-sm font-medium text-neutral-600">{studio.name}</p>
-        <h1 className="mt-2 text-balance text-4xl font-semibold tracking-tight sm:text-6xl">{chosen ? "Your design." : "Which one feels like yours?"}</h1>
+      <header className="letterhead"><div className="letterhead-mark"><StudioMark studio={studio} className="h-12 w-12 text-base" /><span>{studio.name}</span></div>
+        <h1 className="text-balance text-4xl font-semibold tracking-tight sm:text-6xl">{chosen ? "Your design." : "Which one feels like yours?"}</h1>
         <p className="mt-3 text-lg text-neutral-600">{lead.title}</p>
         {set.note && <p className="mt-4 max-w-2xl whitespace-pre-wrap">{set.note}</p>}
       </header>

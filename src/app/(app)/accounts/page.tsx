@@ -35,10 +35,10 @@ export default async function AccountsPage() {
   return (
     <>
       <PageHeader title="Accounts" description="What clients owe you, what you owe suppliers, and the VAT." />
-      <section aria-label="Next 30 days" className="mb-6 rounded-3xl bg-neutral-900 p-6 text-white shadow-card sm:p-8">
-        <p className="text-neutral-300">Next 30 days, if everyone pays on time</p>
+      <section aria-label="Next 30 days" className="mb-6 rounded-3xl paper border border-black/5 p-6 shadow-card sm:p-8">
+        <p className="text-neutral-600">Next 30 days, if everyone pays on time</p>
         <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-6xl">{inSoon - outSoon < 0 ? "−" : ""}{moneyShort(Math.abs(inSoon - outSoon))}</p>
-        <p className="mt-2 text-neutral-300">{moneyShort(inSoon)} in from clients, {moneyShort(outSoon)} out to suppliers</p>
+        <p className="mt-2 text-neutral-600">{moneyShort(inSoon)} in from clients, {moneyShort(outSoon)} out to suppliers</p>
       </section>
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Clients owe you" value={moneyShort(sum(billed))} hint={`${billed.length} unpaid ${billed.length === 1 ? "invoice" : "invoices"}`} />

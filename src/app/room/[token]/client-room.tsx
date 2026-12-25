@@ -6,6 +6,8 @@ import { chooseRoom, openedRoom } from "@/app/actions/rooms";
 import type { RoomData } from "@/lib/cabinet";
 import { moneyShort } from "@/lib/procurement";
 import type { RoomView } from "@/lib/room-service";
+import type { Mat } from "@/lib/materials";
+import { Plan } from "@/components/room/plan";
 import { RoomStudio } from "@/components/room/studio";
 import { Alert, Button, Card, Field, Input } from "@/components/ui";
 
@@ -24,14 +26,27 @@ export function ClientRoom({ token, chosenBy, ...room }: Props) {
       <>
         <div className="mb-4"><Alert kind="ok">Chosen by {chosenBy}. Thank you. Your quotation is on its way.</Alert></div>
         <RoomStudio key="chosen" {...room} token={token} readOnly />
+        <Drawing data={room.data} mats={room.view.mats} />
       </>
     );
   return (
     <RoomStudio
       {...room}
       token={token}
-      footer={({ data, total, blocked }) => <Choose token={token} data={data} total={total} blocked={blocked} onDone={() => router.refresh()} />}
+      footer={({ data, total, blocked }) => <><Drawing data={data} mats={room.view.mats} /><Choose token={token} data={data} total={total} blocked={blocked} onDone={() => router.refresh()} /></>}
     />
+  );
+}
+
+/** The same space as a drawing, when it is more than one room. */
+function Drawing({ data, mats }: { data: RoomData; mats: Mat[] }) {
+  if ((data.zones?.length ?? 0) < 2) return null;
+  return (
+    <Card className="mt-6">
+      <h2 className="text-2xl font-semibold tracking-tight">Your floor plan</h2>
+      <p className="mb-4 mt-1 text-neutral-600">A first layout to scale. We measure the site before anything is built, so windows, doors and walls can still move.</p>
+      <Plan data={data} mats={Object.fromEntries(mats.map((m) => [m.id, m]))} className="max-h-[40rem]" />
+    </Card>
   );
 }
 

@@ -37,7 +37,7 @@ export default async function TargetsPage({ searchParams }: PageProps<"/team/tar
         <Card className="bg-neutral-900 text-white">
           <p className="text-sm text-neutral-300">The team, {monthName(month)}</p>
           <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums">{aed(total)}</p>
-          <dl className="mt-6 grid grid-cols-3 gap-4 text-sm [&_dd]:text-2xl [&_dd]:font-semibold [&_dd]:tabular-nums [&_dt]:text-neutral-300"><div><dt>Jobs to win</dt><dd>{it.wins}</dd></div><div><dt>Quotations</dt><dd>{it.quotes}</dd></div><div><dt>New leads</dt><dd>{it.leads}</dd></div></dl>
+          <dl className="mt-6 grid grid-cols-3 gap-4 text-sm [&_dd]:text-2xl [&_dd]:font-semibold [&_dd]:tabular-nums [&_dt]:text-current"><div><dt>Jobs to win</dt><dd>{it.wins}</dd></div><div><dt>Quotations</dt><dd>{it.quotes}</dd></div><div><dt>New leads</dt><dd>{it.leads}</dd></div></dl>
           <p className="mt-5 text-sm text-neutral-300">{it.guess ? "Counted with usual figures: one lead in five is won. Your own take over after ten finished leads with three wins." : `Counted from your last 12 months: ${all.winRate}% of finished leads were won, at ${aed(it.average)} each.`}</p>
         </Card>
         <Card>

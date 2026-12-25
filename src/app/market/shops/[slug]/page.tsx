@@ -1,3 +1,4 @@
+import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -22,7 +23,7 @@ export default async function ShopPage({ params, searchParams }: PageProps<"/mar
   const to = (x: Record<string, string>) => `/market/shops/${slug}?${new URLSearchParams(Object.entries({ q, category, ...x }).filter(([, v]) => v))}`;
   return (
     <>
-      <header className="mb-8 border-t-4 pt-6" style={{ borderColor: shop.brandColor }}>
+      <header className="letterhead mb-8" style={brandStyle(shop.brandColor, shop.name)}>
         <h1 className="text-4xl font-semibold tracking-tight sm:text-5xl">{shop.name}</h1>
         <p className="mt-2"><Stars stars={shop.stars} reviews={shop.reviews} /></p>
         {shop.about && <p className="mt-4 max-w-2xl text-lg text-pretty text-neutral-700">{shop.about}</p>}

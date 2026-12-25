@@ -33,6 +33,7 @@ import { RolePanels } from "./panels";
 import { Setup } from "./setup";
 import { Today } from "./today";
 import { Assistant } from "./assistant";
+import { Hear } from "./hear";
 import { deskOf } from "@/lib/assistant-service";
 
 export const metadata: Metadata = { title: "My day" };
@@ -68,9 +69,13 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     <>
       <WindowScene hour={hourNow()}>
         <p className="font-medium text-[var(--soft)]">{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date())}</p>
-        <h1 className="mt-2 text-balance text-4xl font-semibold leading-[1.02] tracking-[-0.035em] sm:text-6xl">{greeting()}, {user.name.split(" ")[0]}</h1>
-        <p className="mt-4 max-w-sm text-pretty text-lg text-[var(--soft)]">{tasks.length ? "I went through everything for you. Here is where to start." : ideas.length ? "Only your yes is needed below." : "Nothing is waiting for you."}</p>
-        {tasks[0] && <Link href="/focus" className="press mt-6 inline-flex rounded-full bg-[var(--ink)] px-6 py-3 text-sm font-medium text-[var(--wall)] hover:opacity-85">{tasks.length > 1 ? "Go through them one by one" : "Start with this"}</Link>}
+        <h1 className="mt-2 text-balance text-4xl font-medium leading-[1.02] tracking-[-0.04em] sm:text-6xl">{greeting()}, {user.name.split(" ")[0]}</h1>
+        <p className="mt-5 max-w-md text-pretty text-xl font-medium leading-snug">{assistant.lines[0]}</p>
+        {assistant.lines.length > 1 && <p className="mt-2 max-w-md text-pretty text-[var(--soft)]">{assistant.lines.slice(1).join(" ")}</p>}
+        <div className="mt-6 flex flex-wrap gap-2.5">
+          {tasks[0] && <Link href="/focus" className="press inline-flex rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white">{tasks.length > 1 ? "Go through them one by one" : "Start with this"}</Link>}
+          <Hear text={assistant.lines.join(" ")} />
+        </div>
       </WindowScene>
       <Ask chips={CHIPS[role] ?? CHIPS.salesperson!} />
       {denied && (

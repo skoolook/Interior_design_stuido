@@ -12,11 +12,9 @@ import type { Kit } from "@/lib/room-service";
 import { choice, counted, setInfo, setRoom, type SetKey } from "@/lib/sets";
 import { ActionForm } from "@/components/action-form";
 import { Stepper } from "@/components/stepper";
-import { Plan } from "@/components/room/plan";
 import { RoomView } from "@/components/room/room-view";
 import { Card, Field, Input, Select, cx } from "@/components/ui";
 
-const pill = "press rounded-full border px-4 py-2 text-sm font-medium";
 const on = (yes: boolean) => (yes ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white hover:bg-neutral-100");
 type Option = { id: string; label: string };
 
@@ -26,7 +24,6 @@ export function SetBuilder({ set, kit, leads, leadId, rooms, roomId, quotes }: {
   const [c, setC] = useState(() => choice(set));
   const [look, setLook] = useState<LookKey>("oak");
   const [copies, setCopies] = useState(1);
-  const [show, setShow] = useState<"3d" | "plan">("3d");
   const mats: Mats = useMemo(() => Object.fromEntries(kit.mats.map((m) => [m.id, m])), [kit.mats]);
   const find = useMemo(() => finisher(kit.mats), [kit.mats]);
   const asked = useDeferredValue(c);
@@ -79,8 +76,7 @@ export function SetBuilder({ set, kit, leads, leadId, rooms, roomId, quotes }: {
         </div>
 
         <div className="order-1 min-w-0 space-y-4 lg:order-none lg:col-start-2 lg:row-start-1">
-          <div className="flex gap-2">{([["3d", "In 3D"], ["plan", "Floor plan"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={cx(pill, on(show === k))}>{label}</button>)}</div>
-          {show === "3d" ? <RoomView data={data} mats={mats} className="h-[46vh] min-h-72 lg:h-[30rem]" fallback={<Plan data={data} mats={mats} />} /> : <div className="rounded-3xl bg-white p-4 shadow-card"><Plan data={data} mats={mats} className="max-h-[30rem]" /></div>}
+          <RoomView data={data} mats={mats} priceOf={(id) => { const p = kit.prices[id]; return p ? moneyShort(p.priceFils) : null; }} className="h-[46vh] min-h-72 lg:h-[30rem]" />
         </div>
         <div className="order-3 min-w-0 space-y-4 lg:order-none lg:col-start-2 lg:row-start-2">
           <Card className="p-5">

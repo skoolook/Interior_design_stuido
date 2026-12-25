@@ -1,3 +1,4 @@
+import { Morph } from "@/components/morph";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
@@ -170,7 +171,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
                         r.overdue ? "border-red-300" : "border-black/5",
                       )}
                     >
-                      <Material id={r.id} className="h-10" />
+                      <Morph name={`lead-${r.id}`}><Material id={r.id} className="h-14" /></Morph>
                       <div className="p-3">
                       <div className="flex items-start justify-between gap-2">
                         <p className="text-sm font-medium leading-snug">{r.clientName}</p>

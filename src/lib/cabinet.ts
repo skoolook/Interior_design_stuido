@@ -78,6 +78,8 @@ export type RoomData = {
   /** Only in spaces made by the planner. */
   partitions?: Partition[];
   zones?: Zone[];
+  /** The middle of the main entrance in the front wall, in mm from the left. */
+  entry?: number;
   /** The answers the plan was made from, so it can be planned again. */
   brief?: Brief;
   floor: Finish | null;

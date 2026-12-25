@@ -21,7 +21,7 @@ export const ROOMS = {
   cabin: { label: "Manager's cabin", many: "Manager's cabins", max: 8 }, meeting: { label: "Meeting room", many: "Meeting rooms", max: 4 }, pantry: { label: "Pantry", many: "Pantries", max: 1 },
   fitting: { label: "Fitting room", many: "Fitting rooms", max: 6 }, consult: { label: "Consultation room", many: "Consultation rooms", max: 8 }, treatment: { label: "Treatment room", many: "Treatment rooms", max: 6 },
   bedroom: { label: "Bedroom", many: "Bedrooms", max: 6 }, majlis: { label: "Majlis", many: "Majlis", max: 2 }, homekitchen: { label: "Kitchen", many: "Kitchens", max: 1 }, study: { label: "Study", many: "Studies", max: 2 },
-  classroom: { label: "Classroom", many: "Classrooms", max: 6 }, prayer: { label: "Prayer room", many: "Prayer rooms", max: 1 }, washroom: { label: "Washroom", many: "Washrooms", max: 5 }, store: { label: "Store room", many: "Store rooms", max: 2 },
+  classroom: { label: "Classroom", many: "Classrooms", max: 6 }, playroom: { label: "Nursery room", many: "Nursery rooms", max: 6 }, nap: { label: "Sleeping room", many: "Sleeping rooms", max: 2 }, lab: { label: "Science lab", many: "Science labs", max: 2 }, computers: { label: "Computer lab", many: "Computer labs", max: 2 }, lecture: { label: "Lecture hall", many: "Lecture halls", max: 2 }, nurse: { label: "Nurse's room", many: "Nurse's rooms", max: 1 }, prayer: { label: "Prayer room", many: "Prayer rooms", max: 1 }, washroom: { label: "Washroom", many: "Washrooms", max: 5 }, store: { label: "Store room", many: "Store rooms", max: 2 },
 } satisfies Record<string, Ask>;
 export type RoomKind = keyof typeof ROOMS;
 type Counts = Partial<Record<RoomKind, number>>;
@@ -52,9 +52,17 @@ export const SPACES = {
     label: "Hotel room or suite", main: "Bedroom", size: [8_000, 6_500], share: 0.45, rooms: { washroom: 1, bedroom: 0, store: 0 },
     styles: { room: { label: "Guest room", hint: "Bed, desk, wardrobe and minibar" }, suite: { label: "Suite", hint: "Lounge in the main space, beds in their own rooms" } },
   },
+  nursery: {
+    label: "Nursery or kindergarten", main: "Play hall", size: [19_000, 14_000], share: 0.24, rooms: { playroom: 3, nap: 1, nurse: 1, cabin: 1, washroom: 2, pantry: 0 },
+    styles: { play: { label: "Play hall", hint: "Mats, soft seats and toys in the middle" }, quiet: { label: "Reading hall", hint: "Low shelves, small tables and soft corners" } },
+  },
   school: {
-    label: "School or nursery", main: "Shared hall", size: [18_000, 12_000], share: 0.25, rooms: { classroom: 3, cabin: 1, washroom: 2, store: 0, prayer: 0 },
+    label: "School", main: "Shared hall", size: [22_000, 15_000], share: 0.2, rooms: { classroom: 4, lab: 1, computers: 0, nurse: 1, cabin: 1, washroom: 2, prayer: 0, store: 0 },
     styles: { rows: { label: "Desks in rows", hint: "Everyone faces the board" }, groups: { label: "Group tables", hint: "Children sit together around tables" } },
+  },
+  college: {
+    label: "University or training centre", main: "Student lounge", size: [22_000, 14_000], share: 0.24, rooms: { lecture: 1, classroom: 2, computers: 1, lab: 0, cabin: 2, washroom: 2, prayer: 0, store: 0 },
+    styles: { lounge: { label: "Study lounge", hint: "Soft seats and shared tables between classes" }, exam: { label: "Study tables", hint: "Rows of tables for quiet work" } },
   },
   community: {
     label: "Majlis or community hall", main: "Main majlis", size: [13_000, 10_000], share: 0.42, rooms: { meeting: 1, prayer: 1, pantry: 1, washroom: 1, store: 0 },
@@ -65,7 +73,7 @@ export type SpaceKind = keyof typeof SPACES;
 export const SPACE_KEYS = Object.keys(SPACES) as SpaceKind[];
 export const spaceInfo = (k: SpaceKind): SpaceInfo => SPACES[k];
 export const SPACE_OF: Record<Segment, SpaceKind> = {
-  luxury_villa: "home", family_home: "home", apartment: "home", rental: "home", small_office: "office", corporate: "office", shop: "shop", restaurant: "restaurant", hotel: "hotel", clinic: "clinic", school: "school", developer: "home", government: "community",
+  luxury_villa: "home", family_home: "home", apartment: "home", rental: "home", small_office: "office", corporate: "office", shop: "shop", restaurant: "restaurant", hotel: "hotel", clinic: "clinic", nursery: "nursery", school: "school", university: "college", developer: "home", government: "community",
 };
 
 export type Brief = { kind: SpaceKind; style: string; w: number; d: number; h: number; cut: Corner | null; entrance: "left" | "middle" | "right"; rooms: Counts; dividers: Dividers; curved: boolean };
@@ -109,7 +117,7 @@ type Need = { area: number; min: number; deep: number; /** Always behind a solid
 const NEEDS: Record<RoomKind, Need> = {
   kitchen: { area: 26, min: 2_800, deep: 2_600, shut: true }, private: { area: 14, min: 3_000, deep: 2_900 }, cabin: { area: 11, min: 2_700, deep: 2_700 }, meeting: { area: 17, min: 3_100, deep: 3_000 }, pantry: { area: 9, min: 2_300, deep: 2_100 },
   fitting: { area: 1.9, min: 1_150, deep: 1_300, shut: true }, consult: { area: 12, min: 2_800, deep: 3_000, shut: true }, treatment: { area: 10, min: 2_500, deep: 2_900, shut: true }, bedroom: { area: 17, min: 3_100, deep: 3_300, shut: true },
-  majlis: { area: 24, min: 3_800, deep: 3_800 }, homekitchen: { area: 13, min: 2_500, deep: 2_400 }, study: { area: 9, min: 2_400, deep: 2_500 }, classroom: { area: 40, min: 5_000, deep: 4_800 }, prayer: { area: 12, min: 2_700, deep: 2_600 },
+  majlis: { area: 24, min: 3_800, deep: 3_800 }, homekitchen: { area: 13, min: 2_500, deep: 2_400 }, study: { area: 9, min: 2_400, deep: 2_500 }, classroom: { area: 40, min: 5_000, deep: 4_800 }, playroom: { area: 38, min: 4_800, deep: 4_800, shut: true }, nap: { area: 18, min: 3_000, deep: 3_400, shut: true }, lab: { area: 48, min: 5_600, deep: 5_600, shut: true }, computers: { area: 42, min: 5_200, deep: 5_200 }, lecture: { area: 70, min: 6_500, deep: 6_500, shut: true }, nurse: { area: 11, min: 2_700, deep: 3_000, shut: true }, prayer: { area: 12, min: 2_700, deep: 2_600 },
   washroom: { area: 4.5, min: 1_600, deep: 1_900, shut: true }, store: { area: 6, min: 1_700, deep: 1_900, shut: true },
 };
 const WALL = 100;
@@ -206,7 +214,8 @@ function divide(b: Brief): Split {
 type Turn = number;
 export type Bit = [codes: string | string[], u: number, v: number, turn?: Turn, y?: number];
 /** A group that belongs together, measured from its back left corner. */
-export type Group = { w: number; d: number; bits: Bit[] };
+/** `inner` are walls that belong to the group itself, such as the bathroom of a hotel room. Points at Infinity end at the wall of the room. */
+export type Group = { w: number; d: number; bits: Bit[]; inner?: { path: [number, number][]; door?: boolean }[]; zones?: { name: string; kind: string; x: number; z: number; w: number; d: number }[] };
 type Face = { x: number; z: number; len: number; turn: 0 | 90 | -90 | 180 };
 type Out = { p: Piece; x: number; z: number; turn: number; y?: number };
 /** Turned like the furniture: 0 looks to the front, 90 to the right. */
@@ -365,7 +374,10 @@ const FURNISH: Record<RoomKind, (f: Floor, b: Brief) => void> = {
   },
   cabin(f) {
     const desk = f.piece("EXE-MGR-1600", "EXE-MGR-1400", "EXE-DSK-1800");
-    if (desk) f.against({ w: desk.w + 200, d: 850 + desk.d + 650, bits: [[["CHR-EXE", "CHR-ERG"], desk.w / 2 + 100, 450, 0], [desk.code, desk.w / 2 + 100, 850 + desk.d / 2], [VISITOR, desk.w / 2 - 300, 850 + desk.d + 260, 180], [VISITOR, desk.w / 2 + 500, 850 + desk.d + 260, 180]] }, f.faces().slice(0, 3), { max: 1, middle: true });
+    const full = !!desk && f.against({ w: desk.w + 200, d: 850 + desk.d + 650, bits: [[["CHR-EXE", "CHR-ERG"], desk.w / 2 + 100, 450, 0], [desk.code, desk.w / 2 + 100, 850 + desk.d / 2], [VISITOR, desk.w / 2 - 300, 850 + desk.d + 260, 180], [VISITOR, desk.w / 2 + 500, 850 + desk.d + 260, 180]] }, f.faces().slice(0, 3), { max: 1, middle: true });
+    // A small cabin still gets its desk: a shorter one with one visitor's chair, then none.
+    const short = f.piece("EXE-MGR-1400", "EXE-MGR-1600");
+    if (!full && short) for (const [deep, guest] of [[2_050, true], [1_500, false]] as const) if (f.against({ w: short.w + 60, d: deep, bits: [[["CHR-ERG", "CHR-EXE"], short.w / 2 + 30, 400, 0], [short.code, short.w / 2 + 30, 1_080], ...(guest ? [[VISITOR, short.w / 2 + 30, 1_720, 180] as Bit] : [])] }, f.faces(), { max: 1 })) break;
     f.against(alone(f, ["EXE-CRD-1600", "STO-LOW-1200"]), f.faces().slice(0, 3), { max: 1 });
     f.against(alone(f, PLANT), f.faces(), { max: 1 });
     f.add([["LGT-LIN-1200", f.W / 2, f.V / 2], ["DEC-ART-1200", f.W / 2, 25]]);
@@ -431,6 +443,37 @@ const FURNISH: Record<RoomKind, (f: Floor, b: Brief) => void> = {
     f.against({ w: 1_600, d: 1_500, bits: [[["EXE-MGR-1400", "WKS-1-1400"], 800, 400], [["CHR-TSK"], 800, 1_100, 180]] }, f.faces().slice(0, 3), { max: 1, middle: true });
     f.against(alone(f, ["STO-SHL-1400", "STO-SHL-900"]), f.faces(), { max: 1 });
     f.against(alone(f, ["ARM-LNG", "ARM-TUB"]), f.faces(), { max: 1, gap: 100 });
+  },
+  playroom(f) {
+    f.against(alone(f, ["EDU-CUB-1500", "EDU-CUB-1200"], 700), f.faces().slice(1), { max: 1 });
+    f.against(alone(f, ["KID-TOY-1600x800", "KID-TOY-1200x800"], 400), f.faces(), { max: 2, each: 1, gap: 100 });
+    f.put(alone(f, ["EDU-MAT-3000", "DEC-RUG-3000"]), 300, 700, 0, 0);
+    f.fill(round(f, ["EDU-NUR-1000", "EDU-NUR-1200"], ["EDU-CHR"], 5), { gap: 450, edge: 350, max: 3, from: 1_200 });
+    f.against(alone(f, ["EDU-LIB-1200x1200"], 300), f.faces(), { max: 1, gap: 100 });
+  },
+  nap(f) {
+    f.fill(alone(f, ["EDU-NAP"]), { gap: 450, edge: 250, max: 16 });
+  },
+  lab(f) {
+    f.add([["EDU-WBD-2400x1200", f.W / 2, 25]]);
+    f.put({ w: 1_400, d: 1_200, bits: [[["CHR-TSK"], 700, 300, 0], [["EDU-TCH-1400"], 700, 850]] }, 500, 350, 0, 0);
+    f.against(alone(f, ["EDU-LAB-1800", "EDU-LAB-1500"], 600), f.faces().slice(1), { max: 3 });
+    f.fill({ w: 1_800, d: 1_270, bits: [[["EDU-LAB-1800"], 900, 375], [["CAF-LOW", "CAF-650"], 450, 1_010, 180], [["CAF-LOW", "CAF-650"], 1_350, 1_010, 180]] }, { gap: 550, edge: 500, max: 12, from: 2_200 });
+  },
+  computers(f) {
+    f.add([["APL-TVS-1670", f.W / 2, 30], ["LGT-LIN-1800", f.W / 2, f.V / 2]]);
+    f.put({ w: 1_400, d: 1_200, bits: [[["CHR-TSK"], 700, 300, 0], [["EDU-TCH-1400"], 700, 850]] }, 500, 350, 0, 0);
+    f.fill({ w: 2_400, d: 1_350, bits: [["EDU-CMP-1200", 600, 350], ["EDU-CMP-1200", 1_800, 350], [["CHR-TSN", "CHR-TSK"], 600, 1_000, 180], [["CHR-TSN", "CHR-TSK"], 1_800, 1_000, 180]] }, { gap: 350, edge: 500, max: 12, from: 2_100 });
+  },
+  lecture(f) {
+    f.add([["EDU-WBD-3000x1200", f.W / 2, 25]]);
+    f.put(alone(f, ["EDU-LCT"]), Math.max(300, f.W / 2 - 2_200), 900, 0, 0);
+    f.fill({ w: 2_400, d: 700, bits: [0, 1, 2, 3].map((n): Bit => [["EDU-AUD", "CHR-TAB"], 300 + n * 600, 350, 180]) }, { gap: 420, edge: 700, max: 28, from: 2_400 });
+  },
+  nurse(f) {
+    f.against({ w: 1_500, d: 2_000, bits: [[["CHR-TSK"], 750, 420], [["EXE-MGR-1400"], 750, 1_100], [["CHR-VIS", "CHR-STK"], 750, 1_720, 180]] }, f.faces().slice(0, 3), { max: 1 });
+    f.against(alone(f, ["CLN-CCH-650"], 400), f.faces(), { max: 1 });
+    f.against(alone(f, ["CLN-MED-1200"], 500), f.faces(), { max: 1 });
   },
   classroom(f, b) {
     f.add([["EDU-WBD-3000x1200", f.W / 2, 25], ["LGT-LIN-1800", f.W / 3, f.V / 2], ["LGT-LIN-1800", (f.W * 2) / 3, f.V / 2]]);
@@ -591,6 +634,23 @@ const MAIN: Record<SpaceKind, (f: Floor, b: Brief, walls: Face[]) => void> = {
     f.against({ w: 1_300, d: 1_300, bits: [["HTL-DSK-1200", 650, 275], ["HTL-CHR", 650, 900, 180]] }, sides, { max: 1 });
     f.against(rowOf(f, [["HTL-MIN-1000x900"], ["HTL-LUG-1000"]], 300), sides, { max: 1 });
     f.fill({ w: 1_900, d: 900, bits: [["ARM-TUB", 400, 450, 90], ["COF-SID", 950, 450], ["ARM-TUB", 1_500, 450, -90]] }, { gap: 300, edge: 200, max: 1 });
+  },
+  nursery(f, b, walls) {
+    const sides = walls.filter((w) => w.turn !== 180);
+    f.against(welcome(f, true), sides, { max: 1, middle: true });
+    f.against(alone(f, ["EDU-CUB-1500", "EDU-CUB-1200"], 700), sides, { max: 4, gap: 50 });
+    f.against(alone(f, ["EDU-LIB-1200x1200"], 500), sides, { max: 2 });
+    if (b.style === "play") f.fill({ w: 3_000, d: 2_000, bits: [[["EDU-MAT-3000", "DEC-RUG-3000"], 1_500, 1_000], ["KID-PUF-450", 700, 700], ["KID-PUF-350", 1_700, 1_300], ["KID-PUF-450", 2_300, 650]] }, { gap: 1_200, edge: 900, max: 3 });
+    f.fill(round(f, ["EDU-NUR-1000", "EDU-NUR-1200"], ["EDU-CHR"], 5), { gap: 1_100, edge: 900, max: b.style === "play" ? 2 : 6 });
+    f.against(alone(f, PLANT), walls, { max: 3, each: 1 });
+  },
+  college(f, b, walls) {
+    const sides = walls.filter((w) => w.turn !== 180);
+    f.against(welcome(f, true), sides, { max: 1, middle: true });
+    f.against(alone(f, ["EDU-LIB-1200x1800", "EDU-LIB-1200x1500"], 600), sides, { max: 5 });
+    if (b.style === "lounge") f.fill({ w: 2_400, d: 2_100, bits: [["ARM-TUB", 500, 450], ["ARM-TUB", 1_900, 450], ["COF-RND-800", 1_200, 1_050], ["ARM-TUB", 500, 1_650, 180], ["ARM-TUB", 1_900, 1_650, 180]] }, { gap: 1_100, edge: 800, max: 3 });
+    f.fill(dining(f, ["DIN-REC-1600", "DIN-REC-2000"], ["CHR-STK", "CHR-VIS"], 2), { gap: 900, edge: 700, max: 6 });
+    f.against(alone(f, PLANT), walls, { max: 3, each: 1 });
   },
   school(f, _b, walls) {
     const sides = walls.filter((w) => w.turn !== 180);
@@ -753,7 +813,7 @@ BED-KG-1900 BED-QN BTH-BSN-450 BTH-MRD-800 BTH-SCR-800 BTH-SCR-900 BTH-TUB-1500 
 CAF-COM-2000 CAF-COM-2400 CAF-CRV-2000 CAF-CRV-2600 CAF-DSP-1500 CAF-DSP-1800 CAF-HST CAF-RND-700 CAF-RND-900 CAF-SQ CAF-STL CAF-STN-1200x700 CAF-STN-1200x800 CAF-WTR-1000x950
 CAF-WTR-1200x950 CHR-CNF CHR-DRF CHR-ERG CHR-EXE CHR-LNK-1800 CHR-LNK-2400 CHR-MTG CHR-STK CHR-TSK CHR-VIS CLN-BRB CLN-CCH-650 CLN-CCH-750 CLN-DOC-1600 CLN-MED-1200 CLN-MED-1800 CLN-MNC-1100
 CLN-SHM CLN-SOF-1400 CLN-SOF-1900 CLN-STN-900 CLN-STY COF-REC-1100 COF-REC-1300 COF-RND-1000 COF-RND-800 COF-SID DCH-CNE DCH-UPH DCH-WSH DEC-ART-1200 DEC-MIR DEC-RUG-3000 DEC-RUG-4000
-DIN-REC-1600 DIN-REC-2000 DIN-REC-2400 DIN-RND-1200 DIN-RND-1500 DOR-FLS-900x2100 DOR-PNL-900x2100 EDU-CHR EDU-DS2-1200 EDU-LIB-1200x1500 EDU-LIB-1800x1200 EDU-LIB-1800x1500 EDU-NUR-1000
+DIN-REC-1600 DIN-REC-2000 DIN-REC-2400 DIN-RND-1200 DIN-RND-1500 DOR-FLS-900x2100 DOR-PNL-900x2100 EDU-CHR EDU-DS2-1200 EDU-CUB-1200 EDU-CUB-1500 EDU-MAT-3000 EDU-NAP EDU-LAB-1500 EDU-LAB-1800 EDU-CMP-1200 EDU-LCT EDU-AUD EDU-WBD-2400x1200 EDU-LIB-1200x1200 EDU-LIB-1200x1800 KID-TOY-1600x800 KID-PUF-350 KID-PUF-450 CHR-TAB CHR-TSN CLN-CCH-650 CLN-MED-1200 CAF-LOW COF-RND-800 APL-TVS-1670 EDU-LIB-1200x1500 EDU-LIB-1800x1200 EDU-LIB-1800x1500 EDU-NUR-1000
 EDU-NUR-1200 EDU-TCH-1400 EDU-WBD-3000x1200 EXE-CRD-1600 EXE-DSK-1800 EXE-MGR-1400 EXE-MGR-1600 FIR-BLK FIR-DCP-6 FIR-EXT FIR-SMK FIR-WET-6 HTL-BCH HTL-BNQ-1200 HTL-BNQ-1500 HTL-BNQ-1800
 HTL-CHR HTL-DSK-1000 HTL-DSK-1200 HTL-LUG-1000 HTL-MIN-1000x900 HTL-WRD-1500x2400 KID-DSK-1000 KID-TOY-1200x800 KIT-BAS-600 KIT-BAS-900 KIT-DRW-900 KIT-ISL-1800 KIT-ISL-2400 KIT-TAL
 LGT-CHN-1200 LGT-CHN-800 LGT-DOM-400 LGT-DOM-600 LGT-LIN-1200 LGT-LIN-1800 MAJ-STR-2400 MAJ-STR-3200 MAJ-STR-4000 MTG-BOT-2400 MTG-BOT-3000 MTG-BOT-3600 MTG-BOT-4200 MTG-BOT-4800 MTG-REC-2000

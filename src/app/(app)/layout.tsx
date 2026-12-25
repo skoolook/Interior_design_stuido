@@ -1,3 +1,4 @@
+import { brandStyle } from "@/lib/brand";
 import { logout, selectStudio } from "@/app/actions/auth";
 import { requireStudio } from "@/lib/auth";
 import { CHIPS } from "@/lib/ask";
@@ -5,7 +6,7 @@ import { isDemo } from "@/lib/demo-account";
 import { SALES_DESK, SELLING_ROLES } from "@/lib/leads";
 import { ROLE_LABELS, can } from "@/lib/roles";
 import { team } from "@/lib/studio-data";
-import { Logo } from "@/components/ui";
+import { StudioMark, FitwiseMark } from "@/components/ui";
 import { AskAnywhere } from "./ask-anywhere";
 import { Live } from "./live";
 import { Nav, SearchButton, TabBar, type NavItem } from "./nav";
@@ -68,18 +69,16 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   ];
 
   return (
-    <div className="flex min-h-screen">
+    <div className="app flex min-h-screen" style={brandStyle(studio.brandColor, studio.name)}>
       <a href="#main" className="sr-only z-10 rounded-xl bg-white px-4 py-2 font-medium shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
       </a>
-      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-black/5 bg-white/60 p-4 backdrop-blur-xl md:flex print:hidden">
-        <Logo className="px-2 pt-1" />
-        <div className="mt-6 rounded-2xl bg-neutral-200/50 p-3">
-          <div className="flex items-center gap-2">
-            <span className="h-3 w-3 rounded-full" style={{ background: studio.brandColor }} />
-            <span className="truncate text-sm font-semibold">{studio.name}</span>
+      <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-black/5 bg-white/45 p-4 backdrop-blur-2xl md:flex print:hidden">
+        <div className="px-1 pt-1">
+          <div className="flex items-center gap-3">
+            <StudioMark studio={studio} className="h-11 w-11 text-[15px]" />
+            <span className="min-w-0"><span className="block truncate font-semibold tracking-tight">{studio.name}</span><span className="block truncate text-xs text-neutral-600">{ROLE_LABELS[role]}</span></span>
           </div>
-          <p className="mt-0.5 text-xs text-neutral-500">{ROLE_LABELS[role]}</p>
           {studios.length > 1 && (
             <form action={selectStudio} className="mt-2 flex gap-1">
               <select
@@ -110,12 +109,12 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
               Sign out
             </button>
           </form>
+          <p className="mt-2 flex items-center gap-2 px-2 text-xs text-neutral-600"><FitwiseMark className="h-5 w-5" />Runs on Fitwise</p>
         </div>
       </aside>
       <div className="min-w-0 flex-1">
         <header className="sticky top-0 z-10 flex items-center justify-between border-b border-black/5 bg-white/80 px-4 py-2.5 backdrop-blur-xl md:hidden">
-          <Logo />
-          <span className="mr-24 max-w-[35%] truncate text-sm text-neutral-600">{studio.name}</span>
+          <span className="mr-24 flex min-w-0 items-center gap-2.5"><StudioMark studio={studio} className="h-9 w-9 text-[13px]" /><span className="truncate font-semibold tracking-tight">{studio.name}</span></span>
         </header>
         <main id="main" className="mx-auto max-w-6xl has-[.room-stage]:max-w-[110rem] px-4 pb-32 pt-8 md:px-10 md:py-12">
           {viewers.length > 1 && <ViewAs people={viewers} me={user.id} />}

@@ -26,6 +26,7 @@ export function levelsOf(mats: Mat[], surface: Surface): Map<string, Level> {
 type Tone = [colour: string, pattern: Pattern];
 export type Look = { label: string; hint: string; floor: Tone; walls: Tone; ceiling: Tone; front: Tone; accent: Tone; worktop: Tone; soft: Tone; softAccent: Tone; metal: Tone };
 const L = (label: string, hint: string, floor: Tone, walls: Tone, front: Tone, accent: Tone, worktop: Tone, soft: Tone, softAccent: Tone, metal: Tone, ceiling: Tone = ["#f7f6f2", "plain"]): Look => ({ label, hint, floor, walls, ceiling, front, accent, worktop, soft, softAccent, metal });
+const STEEL = new Set(["fridge", "appliance", "hood", "washer", "whiteboard"]);
 export const LOOKS = {
   oak: L("Warm oak", "Light wood, cream and brass", ["#cda878", "planks"], ["#f3eee2", "plain"], ["#cda878", "wood"], ["#f7f7f4", "plain"], ["#f0f0ee", "marble"], ["#ece0c5", "weave"], ["#b7613f", "plain"], ["#bd9a5a", "metal"]),
   neutral: L("Soft neutral", "Greige, stone and linen", ["#d4c8b2", "tile"], ["#efeae0", "plain"], ["#b9afa1", "plain"], ["#dcc09a", "wood"], ["#d4c8b2", "marble"], ["#efeae0", "weave"], ["#9a8a7a", "weave"], ["#d2bf9d", "metal"]),
@@ -79,7 +80,8 @@ export function applyLook(d: RoomData, look: Look, level: Level, find: Finisher)
     units: d.units.map((u) => ({ ...u, finish: find("cabinet", u.kind === "wall" || u.kind === "shelves" ? look.accent : look.front, level) ?? u.finish })),
     items: d.items.map((i) => {
       const takes = SHAPES[i.shape]?.takes;
-      if (!takes) return i;
+      // Fridges and ovens stay steel, whatever the taps and lamps are made of.
+      if (!takes || STEEL.has(i.shape)) return i;
       const tone = takes === "soft" ? (ACCENT_SEATS.has(i.shape) ? look.softAccent : look.soft) : takes === "metal" ? look.metal : look.front;
       // Cushions chosen for the old covering would clash with the new one. Legs stay.
       return { ...i, finish: find(takes, tone, level, kindsFor(i.shape)) ?? i.finish, ...(i.extras && { extras: { legs: i.extras.legs ?? null } }) };

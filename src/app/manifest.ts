@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "The back office for interior design and fit-out studios.",
     start_url: "/dashboard",
     display: "standalone",
-    background_color: "#f5f5f7",
+    background_color: "#fbf3ea",
     theme_color: "#f5f5f7",
     shortcuts: [
       { name: "One by one", url: "/focus" },

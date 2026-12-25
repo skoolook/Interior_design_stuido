@@ -1,5 +1,7 @@
 "use client";
 
+import Image from "next/image";
+import living from "@/scenes/day.webp";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
@@ -156,11 +158,7 @@ const Big = (props: React.ComponentProps<typeof Button>) => <Button {...props} c
 function Finished({ done, skipped, heading, again, any }: { done: number; skipped: number; heading: React.RefObject<HTMLHeadingElement | null>; again: () => void; any: boolean }) {
   return (
     <div className="deal overflow-hidden rounded-[2rem] border border-black/5 bg-white text-center shadow-card">
-      <svg aria-hidden viewBox="0 0 640 220" className="w-full">
-        <rect width="640" height="220" fill="#f4e7d6" /><circle cx="320" cy="150" r="58" fill="#f0a878" className="window-sun" /><rect y="150" width="640" height="70" fill="#d3a883" />
-        <path d="M70 150V60h90v90M500 150V40h84v110" fill="#e6d3bc" /><path d="M250 150v-22q0-14 14-14h112q14 0 14 14v22zM240 150q0-12 12-12t12 12v30h112v-30q0-12 12-12t12 12v44H240z" fill="#6f8668" /><path d="M256 194v12M384 194v12" stroke="#4a3527" strokeWidth="6" strokeLinecap="round" />
-        <path d="M456 206V108M440 206h32" stroke="#2a2522" strokeWidth="4" strokeLinecap="round" /><path d="M434 108l9-30h26l9 30z" fill="#fff8ea" />
-      </svg>
+      <Image src={living} alt="" unoptimized placeholder="blur" className="scene-still h-64 w-full object-cover" />
       <div className="p-8 sm:p-10">
         <h1 ref={heading} tabIndex={-1} className="text-4xl font-semibold tracking-[-0.03em] outline-none">{!any ? "Nothing waits for you." : skipped ? "That was the list." : "All done. Sit down for a minute."}</h1>
         <p className="mt-3 text-lg text-neutral-600">{!any ? "New work shows up here by itself." : <>{done} done{skipped > 0 && `, ${skipped} for later`}.</>}</p>

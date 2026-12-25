@@ -22,7 +22,7 @@ export function OrderTalk({ events, me }: { events: (typeof marketEvents.$inferS
     <ol className="space-y-2 text-sm">
       {events.map((e) => (
         <li key={e.id} className={e.message ? `max-w-[85%] rounded-2xl px-4 py-2.5 ${e.by === me ? "ml-auto bg-neutral-900 text-white" : "bg-neutral-100"}` : "text-neutral-600"}>
-          {e.message && <span className="block text-xs opacity-80">{e.by === me ? "You" : WHO[e.by]}, {timeAgo(e.createdAt)}</span>}
+          {e.message && <span className="block text-xs">{e.by === me ? "You" : WHO[e.by]}, {timeAgo(e.createdAt)}</span>}
           <span className="whitespace-pre-wrap break-words">{e.body}</span>{!e.message && `, ${timeAgo(e.createdAt)}`}
         </li>
       ))}

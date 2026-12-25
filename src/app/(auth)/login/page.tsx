@@ -13,7 +13,7 @@ export default async function LoginPage({ searchParams }: PageProps<"/login">) {
       {demoOn() && (
         <div className="mt-6 text-center">
           <DemoButton />
-          <p className="mt-2 text-xs text-neutral-500">Sample data. No account needed.</p>
+          <p className="mt-2 text-xs text-neutral-600">Sample data. No account needed.</p>
         </div>
       )}
     </>

@@ -1,12 +1,13 @@
 "use client";
 
+import { BrandField } from "./brand-field";
 import { saveAccountsSettings, saveProcurementSettings, setAccountsKey, updateStudio } from "@/app/actions/settings";
 import { saveSpeedToLead } from "@/app/actions/leads";
 import { ActionForm, keepValues } from "@/components/action-form";
 import { Alert, Button, Field, Input, Textarea } from "@/components/ui";
 import { useSaving } from "@/components/use-saving";
 
-type Props = { trn: string | null; address: string | null; name: string; brandColor: string; minMarginPct: number; paymentTerms: string };
+type Props = { trn: string | null; address: string | null; name: string; brandColor: string; logoUrl: string | null; minMarginPct: number; paymentTerms: string };
 
 export function SettingsForm(props: Props) {
   const [state, action, pending, formAction] = useSaving(updateStudio);
@@ -15,9 +16,7 @@ export function SettingsForm(props: Props) {
       <Field label="Studio name">
         <Input name="name" defaultValue={props.name} required />
       </Field>
-      <Field label="Brand colour" hint="Used on proposals and quotations.">
-        <Input name="brandColor" type="color" defaultValue={props.brandColor} className="h-10 w-24 p-1" />
-      </Field>
+      <BrandField value={props.brandColor} studio={props} />
       <Field label="VAT number (TRN)" hint="15 digits. Printed on purchase orders with your address.">
         <Input name="trn" inputMode="numeric" defaultValue={props.trn ?? ""} />
       </Field>

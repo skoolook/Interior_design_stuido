@@ -25,6 +25,8 @@ const HEAD: Record<Segment, [string, string]> = {
   restaurant: ["Your restaurant, from shell to first cover.", "Kitchen, seating and approvals, worked back from your opening date."],
   hotel: ["Rooms your guests come back to.", "Renovated floor by floor, while you stay open."],
   clinic: ["A calm place that passes inspection.", "Layouts with the licence in mind, and surfaces that clean easily."],
+  nursery: ["A place children run into.", "Soft corners, washable surfaces and layouts with the licence in mind."],
+  university: ["Rooms people want to learn in.", "Lecture halls, labs and lounges, built between terms."],
   school: ["Ready before the bell rings.", "Work planned into the holidays, with safe, hard-wearing materials."],
   developer: ["Units that sell themselves.", "From the show unit to the last handover, at a price per unit."],
   government: ["Delivered to the specification.", "Clear documents, approved materials and a programme you can check."],

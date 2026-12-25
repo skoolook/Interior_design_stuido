@@ -148,6 +148,7 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
   const saving = useAutosave(save, { name, data, rates }, !!save && !locked);
   const unit = data.units.find((u) => u.id === selected);
   const item = data.items.find((i) => i.id === selected);
+  const rooms = (data.zones ?? []).filter((z) => z.kind !== "main");
   const camera = (v: ViewName) => engine.current?.view(v);
 
   const [kept, setKept] = useState<string | null>(null);
@@ -193,6 +194,12 @@ export function RoomStudio({ view, data: initial, name: firstName, categories, s
           {ready !== "yes" && <p className="absolute inset-0 grid place-items-center p-8 text-center text-neutral-700">{ready === "no" ? "This browser can't show 3D. Everything else on the page still works." : "Opening the room…"}</p>}
           <div className="absolute left-3 top-3 flex flex-wrap gap-1.5 text-sm">
             {([["corner", "Overview"], ["inside", "Stand inside"], ["front", "Front"], ["top", "Plan"]] as const).map(([v, label]) => <Chip key={v} onClick={() => camera(v)}>{label}</Chip>)}
+            {rooms.length > 1 && (
+              <select aria-label="Walk into a room" value="" onChange={(e) => { const z = rooms.find((x) => x.name === e.target.value); if (z) engine.current?.enter(z); }} className="press max-w-44 rounded-full bg-white/90 px-3 py-1.5 font-medium text-neutral-900 shadow-card backdrop-blur hover:bg-white">
+                <option value="">Walk into a room</option>
+                {rooms.map((z) => <option key={z.name}>{z.name}</option>)}
+              </select>
+            )}
           </div>
           <div className="absolute inset-x-3 bottom-3 flex items-end justify-between gap-2 text-sm">
             <div className="flex min-w-0 flex-1 flex-wrap gap-1.5">

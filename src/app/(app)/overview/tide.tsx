@@ -31,7 +31,7 @@ export function Tide({ cash }: { cash: ReturnType<typeof cashWeeks> }) {
           {cash.rows.map((r, n) => (
             <li key={r.key} tabIndex={0} aria-label={`${r.label}: ${moneyShort(r.in)} in, ${moneyShort(r.out)} out`} className="group relative flex h-full flex-col items-stretch px-[2px] sm:px-1.5 rounded-xl outline-offset-2 transition-colors hover:bg-neutral-100">
               <span className="flex items-end justify-center" style={{ height: `${share * 100}%` }}><span className="tower block w-full max-w-9 rounded-t-[4px] bg-[var(--cash-in)]" style={{ height: part(r.in, share), animationDelay: `${n * 50}ms` }} /></span>
-              <span aria-hidden className="-mx-[2px] h-[2px] shrink-0 bg-neutral-900 sm:-mx-1.5" />
+              <span aria-hidden className="-mx-[2px] h-[2px] shrink-0 bg-neutral-400 sm:-mx-1.5" />
               <span className="flex flex-1 items-start justify-center"><span className="tide-out block w-full max-w-9 rounded-b-[4px] bg-[var(--cash-out)]" style={{ height: part(r.out, 1 - share), animationDelay: `${n * 50}ms` }} /></span>
               <span aria-hidden className={cx("pointer-events-none absolute -top-9 z-10 hidden whitespace-nowrap rounded-full bg-neutral-900 px-3 py-1.5 text-xs font-medium text-white group-hover:block group-focus:block", n < 3 ? "left-0" : n > 5 ? "right-0" : "left-1/2 -translate-x-1/2")}>{moneyShort(r.in)} in, {moneyShort(r.out)} out</span>
             </li>

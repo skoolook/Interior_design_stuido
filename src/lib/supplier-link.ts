@@ -139,7 +139,7 @@ export async function saidOf(studioId: string, ids: string[]): Promise<Record<st
 export async function byToken(token: string) {
   if (!/^[\w-]{20,100}$/.test(token)) return null;
   const [row] = await db
-    .select({ supplier: suppliers, studio: { id: studios.id, name: studios.name, brandColor: studios.brandColor } })
+    .select({ supplier: suppliers, studio: { id: studios.id, name: studios.name, brandColor: studios.brandColor, logoUrl: studios.logoUrl } })
     .from(suppliers)
     .innerJoin(studios, eq(studios.id, suppliers.studioId))
     .where(eq(suppliers.token, token));

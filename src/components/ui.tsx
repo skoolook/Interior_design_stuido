@@ -75,17 +75,39 @@ export function Alert({ kind, children }: { kind: "error" | "ok"; children: Reac
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
     <SceneHeader>
-      <h1 className="text-balance text-4xl font-semibold leading-[1.05] tracking-[-0.035em] text-neutral-900 md:text-5xl">{title}</h1>
-      {description && <p className="mt-3 max-w-2xl text-pretty text-neutral-700 md:text-lg">{description}</p>}
+      <h1 className="text-balance text-[2.6rem] font-medium leading-[1.02] tracking-[-0.04em] md:text-6xl">{title}</h1>
+      {description && <p className="mt-3 max-w-2xl text-pretty md:text-lg">{description}</p>}
       {actions && <div className="mt-6 flex flex-wrap items-center gap-3">{actions}</div>}
     </SceneHeader>
   );
 }
 
+/** Fitwise's sign: an arch in two pieces, ivory and brass on terracotta, cut to fit each other. */
+export const FitwiseMark = ({ className }: { className?: string }) => (
+  <svg aria-hidden viewBox="0 0 48 48" className={cx("shrink-0", className)}>
+    <rect width="48" height="48" rx="13" fill="#ab4727" />
+    <path d="M10.5 38V22.5C10.5 16.5 18.5 15 23.2 8.5V18.5H28V28H23.2V38Z" fill="#fff6ea" />
+    <path d="M24.8 8.5C29.5 15 37.5 16.5 37.5 22.5V38H24.8V29.6H29.6V16.9H24.8Z" fill="#f6c77c" />
+  </svg>
+);
+
+/** The studio's own logo, or its first letters when it hasn't added one. */
+export function StudioMark({ studio, className }: { studio: { name: string; logoUrl?: string | null }; className?: string }) {
+  if (!studio.logoUrl || !/^\/photo\/[0-9a-f-]{36}$/.test(studio.logoUrl)) return <Monogram name={studio.name} className={className} />;
+  // eslint-disable-next-line @next/next/no-img-element -- a small stored picture
+  return <span className={cx("grid shrink-0 place-items-center overflow-hidden rounded-[28%] border border-black/5 bg-[#fff] p-[3px]", className)}><img src={studio.logoUrl} alt="" className="h-full w-full object-contain" /></span>;
+}
+
+/** The studio's own sign: its first letters on its own colour. */
+export function Monogram({ name, className }: { name: string; className?: string }) {
+  const words = name.split(/[^\p{L}\d]+/u).filter(Boolean);
+  return <span aria-hidden className={cx("monogram grid shrink-0 place-items-center rounded-[28%] font-semibold text-[#fff]", className)}>{(words.length > 1 ? words[0][0] + words[1][0] : (words[0] ?? "F").slice(0, 2)).toUpperCase()}</span>;
+}
+
 export function Logo({ className }: { className?: string }) {
   return (
     <span className={cx("inline-flex items-center gap-2 font-semibold tracking-tight text-neutral-900", className)}>
-      <span className="grid h-8 w-8 place-items-center rounded-[10px] bg-neutral-900 text-[13px] text-white">Fw</span>
+      <FitwiseMark className="h-9 w-9" />
       Fitwise
     </span>
   );

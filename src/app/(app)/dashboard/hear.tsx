@@ -21,7 +21,7 @@ export function Hear({ text }: { text: string }) {
     window.speechSynthesis.speak(u);
     setOn(true);
   };
-  return <button type="button" onClick={go} aria-pressed={on} className={`${pill} bg-[#fff] text-[#1d1d1f]`}>{on ? "Stop" : "Hear my day"}</button>;
+  return <button type="button" onClick={go} aria-pressed={on} className="press rounded-full border border-[color-mix(in_srgb,var(--ink)_35%,transparent)] px-6 py-3 text-sm font-medium">{on ? "Stop" : "Hear my day"}</button>;
 }
 
 const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
@@ -64,11 +64,11 @@ export function RingHere() {
     setBusy(false);
   };
   if (state === "?" || state === "no") return null;
-  if (state === "home") return <p className="self-center text-sm text-[#c7c7cc]">For reminders on this phone, add Fitwise to your home screen first: Share, then Add to Home Screen.</p>;
+  if (state === "home") return <p className="self-center text-sm text-neutral-600">For reminders on this phone, add Fitwise to your home screen first: Share, then Add to Home Screen.</p>;
   return (
     <>
-      <button type="button" onClick={flip} disabled={busy} aria-pressed={state === "on"} className={`${pill} border border-[#8e8e93] text-[#fff]`}>{state === "on" ? "This device rings: switch off" : "Ring on this device"}</button>
-      {error && <p role="alert" className="basis-full text-sm text-[#ffb0ab]">{error}</p>}
+      <button type="button" onClick={flip} disabled={busy} aria-pressed={state === "on"} className={`${pill} border border-neutral-300 bg-white hover:bg-neutral-50`}>{state === "on" ? "This device rings: switch off" : "Ring on this device"}</button>
+      {error && <p role="alert" className="basis-full text-sm text-red-700">{error}</p>}
     </>
   );
 }

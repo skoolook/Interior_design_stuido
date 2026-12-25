@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { getBasket, viewer } from "@/lib/market-viewer";
-import { cx } from "@/components/ui";
+import { FitwiseMark, cx } from "@/components/ui";
 
 const link = "press shrink-0 rounded-full px-3 py-2 font-medium text-neutral-700 hover:bg-neutral-200/70";
 
@@ -13,7 +13,7 @@ export async function MarketShell({ children }: { children: React.ReactNode }) {
       <a href="#main" className="sr-only z-20 rounded-xl bg-white px-4 py-2 font-medium shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">Skip to content</a>
       <header className="z-10 border-b md:sticky md:top-0 border-black/5 bg-white/85 backdrop-blur-xl">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 sm:px-6">
-          <Link href="/market" className="flex items-center gap-2 font-semibold tracking-tight"><span className="grid h-8 w-8 place-items-center rounded-[10px] bg-neutral-900 text-[13px] text-white">Fw</span>Market</Link>
+          <Link href="/market" className="flex items-center gap-2 font-semibold tracking-tight"><FitwiseMark className="h-9 w-9" />Market</Link>
           <form action="/market" role="search" className="order-last w-full md:order-none md:w-auto md:flex-1">
             <input type="search" name="q" aria-label="Search the marketplace" placeholder="Search sofas, tiles, handles, services" className="w-full rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm placeholder:text-neutral-500 md:max-w-lg" />
           </form>

@@ -1,3 +1,4 @@
+import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -7,7 +8,7 @@ import { moneyShort, qtyText } from "@/lib/procurement";
 import { getSession } from "@/lib/session";
 import { byToken, categoryNames, markSeen, supplierPage, type Listed } from "@/lib/supplier-link";
 import { KeepFresh } from "@/components/keep-fresh";
-import { Button, Card, Input, cx } from "@/components/ui";
+import { Button, Card, Input, cx, StudioMark } from "@/components/ui";
 import { AddForm, ListForm, StockForm } from "./stock-form";
 
 export const metadata: Metadata = { title: "Your products", robots: { index: false, follow: false } };
@@ -40,11 +41,10 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
   const list = type === "finish" && find.show !== "finish" ? await supplierPage(supplier.id, { q, page, type }) : first;
   const to = (x: Record<string, string>) => `?${new URLSearchParams({ show: type, ...(q && { q }), ...x })}#list`;
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
+    <main style={brandStyle(studio.brandColor, studio.name)} className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
       <KeepFresh />
-      <header className="mb-8 border-t-4 pt-6" style={{ borderColor: studio.brandColor }}>
-        <p className="font-semibold">{studio.name}</p>
-        <h1 className="mt-4 text-balance text-3xl font-semibold tracking-tight sm:text-5xl">{supplier.name}</h1>
+      <header className="letterhead mb-8"><div className="letterhead-mark"><StudioMark studio={studio} className="h-12 w-12 text-base" /><span>{studio.name}</span></div>
+        <h1 className="text-balance text-3xl font-semibold tracking-tight sm:text-5xl">{supplier.name}</h1>
         <p className="mt-2 max-w-xl text-neutral-600">Tell {studio.name} what you have. Your answer reaches their designers and salespeople straight away.</p>
       </header>
 

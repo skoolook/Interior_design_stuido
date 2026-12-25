@@ -24,6 +24,7 @@ const at = z.number().finite().min(-1_000).max(31_000);
 export const roomSchema: z.ZodType<RoomData> = z
   .object({
     room: z.object({ w: mm(1_500, 30_000), d: mm(1_500, 30_000), h: mm(2_000, 6_000), cut: cut.optional() }).refine((r) => !r.cut || (r.cut.w < r.w && r.cut.d < r.d)),
+    entry: z.number().min(0).max(100_000).optional(),
     partitions: z.array(z.object({ id: z.string().regex(/^w\d{1,4}$/), kind: z.enum(["solid", "glass", "slats"]), door: z.boolean(), path: z.array(z.tuple([at, at])).min(2).max(40), productId: z.string().uuid().nullable(), name: label, piece: z.object({ w: mm(100, 10_000), h: mm(500, 6_000) }) })).max(150).optional(),
     zones: z.array(z.object({ name: label, kind: z.string().max(20), x: at, z: at, w: at, d: at })).max(60).optional(),
     brief: briefSchema.optional(),

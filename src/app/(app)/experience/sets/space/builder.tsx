@@ -11,7 +11,6 @@ import type { Kit } from "@/lib/room-service";
 import { PARTS, SET_KEYS, choice, setInfo, setRoom, type SetKey } from "@/lib/sets";
 import { STARTERS, canClose, freeName, joinSets, spaceRow, type SpaceRow } from "@/lib/space";
 import { ActionForm } from "@/components/action-form";
-import { Plan } from "@/components/room/plan";
 import { RoomView } from "@/components/room/room-view";
 import { Stepper } from "@/components/stepper";
 import { Alert, Button, Card, Field, Input, Select, cx } from "@/components/ui";
@@ -29,7 +28,6 @@ export function SpaceBuilder({ kit, space: start, first, leads, leadId, quotes }
   const [level, setLevel] = useState<Level>("mid");
   const [look, setLook] = useState<LookKey>("oak");
   const [sides, setSides] = useState({ w: "", d: "" });
-  const [show, setShow] = useState<"3d" | "plan">("plan");
   const s = STARTERS[space];
   const begin = (k: SpaceKind, n: number) => { setSpace(k); setSize(n); setRows(withIds(STARTERS[k].rows(n))); };
   const change = (id: number, patch: Partial<SpaceRow>) => setRows((all) => all.map((r) => (r.id === id ? { ...r, ...patch } : r)));
@@ -82,7 +80,7 @@ export function SpaceBuilder({ kit, space: start, first, leads, leadId, quotes }
           </Card>
         </section>
 
-        <div className="min-w-0 space-y-4 lg:sticky lg:top-6">
+        <div className="min-w-0 space-y-4 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:rounded-3xl">
           <Card className="p-5">
             <dl className="grid grid-cols-2 gap-4 sm:grid-cols-3 [&_dd]:text-xl [&_dd]:font-semibold [&_dd]:tabular-nums [&_dt]:text-sm [&_dt]:text-neutral-600">
               <div><dt>Floor it needs</dt><dd>{area ? `${area.toFixed(0)} m²` : "Over 900 m²"}{area && <span className="block text-sm font-normal text-neutral-600">{Math.round(area * 10.764).toLocaleString("en")} sq ft</span>}</dd></div>
@@ -108,8 +106,7 @@ export function SpaceBuilder({ kit, space: start, first, leads, leadId, quotes }
           </Card>
           {made.data ? (
             <>
-              <div className="flex gap-2">{([["plan", "Floor plan"], ["3d", "In 3D"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={cx(pill, on(show === k))}>{label}</button>)}</div>
-              {show === "3d" ? <RoomView data={made.data} mats={mats} className="h-[46vh] min-h-72 lg:h-[30rem]" fallback={<Plan data={made.data} mats={mats} />} /> : <div className="rounded-3xl bg-white p-4 shadow-card"><Plan data={made.data} mats={mats} className="max-h-[34rem]" /></div>}
+              <RoomView data={made.data} mats={mats} priceOf={(id) => { const p = kit.prices[id]; return p ? moneyShort(p.priceFils) : null; }} className="h-[46vh] min-h-72 lg:h-[30rem]" />
             </>
           ) : <Card className="p-5 text-neutral-600">{made.why}</Card>}
           {rows.length > 0 && (

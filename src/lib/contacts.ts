@@ -15,7 +15,7 @@ export type ContactInput = { name: string; company: string | null; phone: string
 
 const WORDS: [Segment, RegExp][] = [
   ["luxury_villa", /luxury|palace|mansion/i], ["rental", /rental|holiday|airbnb|investor/i], ["developer", /develop|contract(or|ing)|builder/i], ["government", /gov|mosque|municipal|ministry|community/i], ["restaurant", /restaurant|caf[eé]|coffee|f\s*&\s*b|food|bakery/i],
-  ["hotel", /hotel|hospitality|resort|serviced/i], ["clinic", /clinic|salon|spa|dental|medical|beauty/i], ["school", /school|nursery|education|college|university/i], ["shop", /shop|retail|showroom|store|boutique/i], ["small_office", /start-?up|small office|sme/i],
+  ["hotel", /hotel|hospitality|resort|serviced/i], ["clinic", /clinic|salon|spa|dental|medical|beauty/i], ["nursery", /nursery|kindergarten|preschool|early (childhood|learning)|day ?care/i], ["university", /college|university|training|institute|academy/i], ["school", /school|education/i], ["shop", /shop|retail|showroom|store|boutique/i], ["small_office", /start-?up|small office|sme/i],
   ["corporate", /office|corporate|company|bank/i], ["apartment", /apartment|flat|studio/i], ["family_home", /villa|townhouse|home|family|house/i],
 ];
 export const guessSegment = (text: string): Segment | null => SEGMENT_KEYS.find((k) => k === text.trim() || SEGMENTS[k].label.toLowerCase() === text.trim().toLowerCase()) ?? WORDS.find(([, re]) => re.test(text))?.[0] ?? null;

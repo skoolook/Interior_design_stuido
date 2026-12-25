@@ -1,8 +1,9 @@
+import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { invoiceByToken } from "@/lib/client-money";
 import { dayText, money, today } from "@/lib/procurement";
-import { Alert, Card } from "@/components/ui";
+import { Alert, Card, StudioMark } from "@/components/ui";
 import { PrintButton } from "../../po/[token]/print-button";
 
 export const metadata: Metadata = { title: "Invoice", robots: { index: false, follow: false } };
@@ -15,13 +16,13 @@ export default async function InvoicePage({ params }: PageProps<"/invoice/[token
   const total = p.netFils + p.vatFils;
   const taxed = !!studio.trn && p.vatFils > 0;
   return (
-    <main className="mx-auto max-w-3xl px-4 py-8 sm:py-12 print:p-0">
+    <main style={brandStyle(studio.brandColor, studio.name)} className="mx-auto max-w-3xl px-4 py-8 sm:py-12 print:p-0">
       <div className="mb-6 space-y-3 print:hidden">
         {p.paidOn ? <Alert kind="ok">Paid on {dayText(p.paidOn)}. Thank you.</Alert> : p.dueOn < today() && <Alert kind="error">This invoice was due on {dayText(p.dueOn)}.</Alert>}
         <PrintButton />
       </div>
       <Card className="p-6 sm:p-10 print:border-0 print:shadow-none">
-        <header className="flex flex-wrap justify-between gap-6 border-t-4 pt-6" style={{ borderColor: studio.brandColor }}>
+        <header className="letterhead flex flex-wrap justify-between gap-6"><div className="letterhead-mark"><StudioMark studio={studio} className="h-12 w-12 text-base" /><span aria-hidden>{studio.name}</span></div>
           <div className="text-sm text-neutral-600">
             <strong className="block text-lg text-neutral-900">{studio.name}</strong>
             <span className="whitespace-pre-line">{studio.address}</span>

@@ -66,11 +66,11 @@ export function Section({ title, aside, children, id }: { title: string; aside?:
 
 export function Stat({ label, value, hint, alert }: { label: string; value: string; hint?: string; alert?: boolean }) {
   return (
-    <Card className={cx("p-4 sm:p-5", alert && "border-red-200")}>
-      <p className="text-sm text-neutral-600">{label}</p>
-      <p className={cx("mt-1 text-lg font-semibold tracking-tight tabular-nums sm:text-2xl", alert && "text-red-700")}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
-    </Card>
+    <div className={cx("stat min-w-0 rounded-[1.75rem] border p-4 shadow-card backdrop-blur-xl sm:p-6", alert ? "stat-hot border-transparent" : "border-white/60 bg-white/75")}>
+      <p className={cx("text-sm font-medium", alert ? "" : "text-neutral-600")}>{label}</p>
+      <p className="mt-2 text-xl font-semibold tracking-[-0.03em] tabular-nums sm:text-2xl xl:text-[1.7rem]">{value}</p>
+      {hint && <p className={cx("mt-1.5 text-xs", alert ? "" : "text-neutral-600")}>{hint}</p>}
+    </div>
   );
 }
 

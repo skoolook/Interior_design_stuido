@@ -92,6 +92,20 @@ This covers the buying side. Client invoices, bank reconciliation and payroll ar
 
 `src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, for one department or all at once, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.
 
+## The look
+
+Every section is a real-looking room in daylight (`src/scenes`, our own 3D renders, no photos from others). `page-scene.tsx` shows it at the top of each page: the words stand on a plain panel in the colour of the room's wall (`.panel`), and nothing ever lies under words or numbers. Jobs carry a material (`.mat`), numbers a strip of one (`.stat`), and a project's picture furnishes itself as the job moves on (`room-progress.tsx`). Pages glide into each other with React's `ViewTransition` (`morph.tsx`); a lead's card grows into its page. The lead page has three parts, Now, Client and Design (`tabs.tsx`), and the address remembers which one (`#design`). People who ask their device for less motion get none. The look is bright; a device set to dark gets its own dark look and an evening room.
+
+**One colour makes the theme.** A studio picks its brand colour in Settings, or adds its logo and the colour is read from it; `brand.ts` works out buttons, soft walls and the dark look, and keeps text readable whatever is picked (tested for 216 colours). The app and the pages clients and suppliers open wear logo and colour (`.letterhead`). Fitwise's own is terracotta with ivory and brass. Red stays reserved for what is late or wrong, and charts keep their own checked colours.
+
+**Materials in the 3D room** (`engine.ts`) are drawn to real size: every plank and tile is another piece, grain and joints catch the light, stone and gloss are polished, cloth is soft.
+
+### Floor plans and 3D
+
+`space.ts` joins ready sets into a space the way floors are built: rooms in rows along a corridor, welcome desk across from the way in, wet rooms and stores away from the street, hotel rooms with their own bathroom. `openings.ts` proposes the entrance, windows and door swings from the plan; the drawing (`plan.tsx`, `symbols.tsx`) and the 3D view (`engine.ts`) both read it, so they always agree. Nothing of it is stored: the site survey sets the real ones. In `RoomView`, a tap on a room of the drawing walks into it in 3D.
+
+Education has three kinds of space (`nursery`, `school`, `college`) and three kinds of customer (`nursery`, `school`, `university`), each with its own rooms, questions and follow-ups.
+
 ## Everyone's own assistant
 
 `assistant.ts` and `assistant-service.ts` run every 20 seconds (`instrumentation.ts`). They only remind; they never change money, clients or work.

@@ -1,3 +1,4 @@
+import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
@@ -8,7 +9,7 @@ import { openAsks } from "@/lib/bargain-service";
 import { dayText, today } from "@/lib/procurement";
 import { ActionForm } from "@/components/action-form";
 import { QuoteFields } from "@/components/quote-fields";
-import { Alert, Card } from "@/components/ui";
+import { Alert, Card, StudioMark } from "@/components/ui";
 import { BetterPrice } from "./better-price";
 import { MarkViewed } from "./mark-viewed";
 
@@ -20,7 +21,7 @@ export default async function SupplierQuotePage({ params }: PageProps<"/rfq/[tok
     .select({
       quote: rfqQuotes,
       supplier: suppliers.name,
-      studio: { name: studios.name, brandColor: studios.brandColor },
+      studio: { name: studios.name, brandColor: studios.brandColor, logoUrl: studios.logoUrl },
       // Only what a supplier may see: no job title, client or budget.
       rfq: { id: rfqs.id, number: rfqs.number, title: rfqs.title, dueOn: rfqs.dueOn, notes: rfqs.notes, status: rfqs.status },
     })
@@ -42,11 +43,10 @@ export default async function SupplierQuotePage({ params }: PageProps<"/rfq/[tok
     openAsks(quote.id),
   ]);
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
+    <main style={brandStyle(studio.brandColor, studio.name)} className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
       <MarkViewed token={token} />
-      <header className="mb-6 border-t-4 pt-6" style={{ borderColor: studio.brandColor }}>
-        <p className="font-semibold">{studio.name}</p>
-        <h1 className="mt-4 text-2xl font-semibold tracking-tight">Quote request {rfq.number}: {rfq.title}</h1>
+      <header className="letterhead mb-6"><div className="letterhead-mark"><StudioMark studio={studio} className="h-12 w-12 text-base" /><span>{studio.name}</span></div>
+        <h1 className="text-2xl font-semibold tracking-tight">Quote request {rfq.number}: {rfq.title}</h1>
         <p className="mt-1 text-neutral-600">For {supplier}. Please answer by {dayText(rfq.dueOn)}.</p>
         {rfq.notes && <p className="mt-4 whitespace-pre-wrap">{rfq.notes}</p>}
       </header>

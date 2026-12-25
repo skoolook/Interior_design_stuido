@@ -16,7 +16,7 @@ export type SetInfo = {
   label: string; hint: string; part: PartName; fits: SpaceKind[]; types: Record<string, { label: string; hint: string }>; asks: Record<string, Ask>;
   /** Free floor in front of the set, in mm. */ front?: number; make: (m: Make) => Group;
 };
-export const PARTS = ["Arriving and waiting", "Working", "Meeting and learning", "Eating and serving", "Living", "Sleeping and dressing", "Selling", "Care and beauty", "Dividing and storing", "Prayer, washing and outdoors"] as const;
+export const PARTS = ["Arriving and waiting", "Working", "Meeting and training", "Teaching and learning", "Eating and serving", "Living", "Sleeping and dressing", "Selling", "Care and beauty", "Dividing and storing", "Prayer, washing and outdoors"] as const;
 export type PartName = (typeof PARTS)[number];
 
 // Putting groups together ------------------------------------------------------------
@@ -109,15 +109,31 @@ function desk(f: Shelf, codes: string[], chair: string[], back = 850): Group {
 }
 const chairs = (f: Shelf, n: number, codes: string[], gap = 150): Group => beside(gap, ...times(n, one(f, ...codes)));
 
-const everyone: SpaceKind[] = ["office", "restaurant", "shop", "clinic", "home", "hotel", "school", "community"];
+const teaching: SpaceKind[] = ["nursery", "school", "college"];
+const everyone: SpaceKind[] = ["office", "restaurant", "shop", "clinic", "home", "hotel", ...teaching, "community"];
 const count = (label: string, usual: number, max: number, min = 1, step = 1): Ask => ({ label, usual, max, min, step });
 const tick = (label: string, usual = 1): Ask => ({ label, usual, min: 0, max: 1 });
+
+/** Bed, side tables, lamps, and what stands along the side wall. */
+function sleeping(m: Make): Group {
+  const { f, n, type } = m;
+  const bed = one(f, { king: "BED-KG-1900", queen: "BED-QN", twin: "BED-SG", storage: "BED-STO-1900", wing: "BED-WNG-1950" }[type]!, "BED-KG-1900");
+  if (isEmpty(bed)) return bed;
+  const side = one(f, "BDR-SID");
+  const sleep = beside(50, side, bed, ...(type === "twin" ? [side, bed] : []), side);
+  const lamps = [side.w / 2, sleep.w - side.w / 2].map((u): Bit => ["LGT-DOM-400", u, 220]);
+  const g = before(120, over(sleep, lamps), n.bench ? one(f, "ARM-BEN-1600", "ARM-BEN-1200") : NOTHING);
+  const laid = n.rug ? { ...g, bits: [["DEC-RUG-3000", g.w / 2, 1_600] as Bit, ...g.bits] } : g;
+  const robe = n.wardrobe ? run(f, n.wardrobe, ...m.at("BDR-WRD-2000", "BDR-SLD-2000x2400", "BDR-GLS-2000x2400"), ...m.at("BDR-WRD-1000", "BDR-WRD-1000", "BDR-GLS-1000x2400")) : NOTHING;
+  const dress: Group = n.dresser ? { w: 1_200, d: 1_100, bits: [["BDR-DLT-1200", 600, 225], [["ARM-POF-500"], 600, 750]] } : NOTHING;
+  return beside(800, laid, isEmpty(robe) && isEmpty(dress) ? NOTHING : turned(beside(250, robe, dress), -90));
+}
 
 // The sets -------------------------------------------------------------------------------
 
 export const SETS = {
   reception: {
-    label: "Reception desk", hint: "Counter, staff chairs and seats for visitors", part: "Arriving and waiting", fits: ["office", "clinic", "hotel", "school", "shop", "community"],
+    label: "Reception desk", hint: "Counter, staff chairs and seats for visitors", part: "Arriving and waiting", fits: ["office", "clinic", "hotel", ...teaching, "shop", "community"],
     types: {
       straight: { label: "Straight", hint: "Plain front, fits most offices" }, fluted: { label: "Fluted", hint: "Ribbed front, warmer look" }, curved: { label: "Curved", hint: "Round front for a wide lobby" }, stone: { label: "Stone", hint: "Stone face, for hotels and head offices" },
       access: { label: "With a low section", hint: "One part at wheelchair height" }, compact: { label: "Compact", hint: "One person, small shops and clinics" },
@@ -144,7 +160,7 @@ export const SETS = {
   },
 
   manager: {
-    label: "Manager's cabin", hint: "Desk, chair, visitors and storage", part: "Working", fits: ["office", "shop", "clinic", "school", "hotel", "restaurant"],
+    label: "Manager's cabin", hint: "Desk, chair, visitors and storage", part: "Working", fits: ["office", "shop", "clinic", ...teaching, "hotel", "restaurant"],
     types: { manager: { label: "Manager", hint: "Straight desk, 1.6 to 1.8 m" }, executive: { label: "Director", hint: "Executive desk with a side unit" }, lshape: { label: "L-shaped", hint: "Desk with a return for a second screen" }, leather: { label: "Chairman", hint: "Leather-topped desk and a wall unit" } },
     asks: { visitors: count("Visitor chairs", 2, 4, 0), sofa: tick("Sofa corner", 0), storage: tick("Storage behind the desk"), plant: tick("Plant") },
     make(m) {
@@ -160,7 +176,7 @@ export const SETS = {
     },
   },
   desks: {
-    label: "Workstations", hint: "Desks and chairs for a team of any size", part: "Working", fits: ["office", "school", "clinic", "community"],
+    label: "Workstations", hint: "Desks and chairs for a team of any size", part: "Working", fits: ["office", ...teaching, "clinic", "community"],
     types: { bench: { label: "Shared benches", hint: "2 to 10 people face each other" }, own: { label: "Own desks", hint: "One desk each" }, sitstand: { label: "Sit-stand", hint: "Desks that go up and down" }, corner: { label: "Corner desks", hint: "More surface for each person" }, calls: { label: "Call centre", hint: "Rows of four with high screens" } },
     asks: { people: count("People", 8, 60), drawers: tick("Drawers for each person"), lights: tick("Lights above") },
     make(m) {
@@ -203,7 +219,7 @@ export const SETS = {
     },
   },
   quiet: {
-    label: "Phone booths and pods", hint: "Quiet places for calls and small talks", part: "Working", fits: ["office", "hotel", "school", "community"],
+    label: "Phone booths and pods", hint: "Quiet places for calls and small talks", part: "Working", fits: ["office", "hotel", ...teaching, "community"],
     types: { one: { label: "Booth for 1", hint: "Closed, for calls" }, two: { label: "Booth for 2", hint: "Closed, two seats" }, four: { label: "Pod for 4", hint: "Closed meeting box" }, sofa: { label: "High-back sofas", hint: "Two facing sofas and a table" } },
     asks: { many: count("How many", 2, 6) },
     make({ f, n, type, at }) {
@@ -213,7 +229,7 @@ export const SETS = {
   },
 
   meeting: {
-    label: "Meeting room", hint: "Table, chairs and screen for 4 to 20 people", part: "Meeting and learning", fits: ["office", "hotel", "school", "clinic", "community", "home"],
+    label: "Meeting room", hint: "Table, chairs and screen for 4 to 20 people", part: "Meeting and training", fits: ["office", "hotel", ...teaching, "clinic", "community", "home"],
     types: { straight: { label: "Straight table", hint: "The usual choice" }, boat: { label: "Boardroom", hint: "Boat-shaped, everyone sees the screen" }, round: { label: "Round table", hint: "Up to 6, for easy talks" }, stone: { label: "Stone-look table", hint: "For board and client rooms" }, high: { label: "High table", hint: "Short meetings on stools" } },
     asks: { people: count("People", 8, 20, 2), screen: tick("Screen"), side: tick("Side cabinet", 0) },
     make(m) {
@@ -245,7 +261,7 @@ export const SETS = {
     },
   },
   training: {
-    label: "Training room", hint: "Tables in rows, trainer's desk and board", part: "Meeting and learning", fits: ["office", "school", "hotel", "community"],
+    label: "Training room", hint: "Tables in rows, trainer's desk and board", part: "Meeting and training", fits: ["office", ...teaching, "hotel", "community"],
     types: { tables: { label: "Fixed tables", hint: "Two people at each table" }, folding: { label: "Folding tables", hint: "Clear the room for events" }, tablet: { label: "Writing-tablet chairs", hint: "No tables, most seats" } },
     asks: { people: count("People", 16, 48, 4), screen: tick("Screen") },
     make(m) {
@@ -258,7 +274,7 @@ export const SETS = {
     },
   },
   classroom: {
-    label: "Classroom", hint: "Student desks, teacher's desk, board and shelves", part: "Meeting and learning", fits: ["school", "community"],
+    label: "Classroom", hint: "Student desks, teacher's desk, board and shelves", part: "Teaching and learning", fits: [...teaching, "community"],
     types: { rows: { label: "Desks in rows", hint: "Two at each desk, facing the board" }, groups: { label: "Group tables", hint: "Five children at each round table" }, lab: { label: "Science lab", hint: "Lab benches with stools" } },
     asks: { students: count("Students", 20, 40, 4), shelves: count("Shelf units", 2, 5, 0) },
     make(m) {
@@ -277,8 +293,107 @@ export const SETS = {
     },
   },
 
+  playroom: {
+    label: "Nursery room", hint: "Low tables, play corners, mat and cubbies", part: "Teaching and learning", fits: ["nursery", "community"],
+    types: { mixed: { label: "Tables and play", hint: "Half for sitting, half for playing" }, play: { label: "Mostly play", hint: "For the youngest children" } },
+    asks: { children: count("Children", 16, 24, 6), reading: tick("Reading corner"), sand: tick("Sand and water table") },
+    make({ f, n, type }) {
+      const back = beside(150, run(f, Math.min(4.5, n.children * 0.2), "EDU-CUB-1500", "EDU-CUB-1200"), one(f, "KID-TOY-1600x800", "KID-TOY-1200x800"), n.reading ? before(250, one(f, "EDU-LIB-1200x1200"), one(f, "KID-RDG-1200")) : NOTHING);
+      const mat = one(f, "EDU-MAT-3000", "DEC-RUG-3000");
+      const play = before(500, over(mat, [["KID-PUF-450", mat.w * 0.3, mat.d * 0.35], ["KID-PUF-350", mat.w * 0.68, mat.d * 0.6]]), beside(500, n.sand ? one(f, "EDU-SND") : NOTHING, one(f, "EDU-EAS")));
+      const sit = Math.ceil((type === "play" ? n.children / 2 : n.children) / 5);
+      return before(650, back, beside(650, play, rows(Array.from({ length: sit }, () => round(f, ["EDU-NUR-1000", "EDU-NUR-1200"], ["EDU-CHR"], 5)), 450, 450)));
+    },
+  },
+  nap: {
+    label: "Sleeping room", hint: "Low cots in rows for the afternoon nap", part: "Teaching and learning", fits: ["nursery"],
+    types: { cots: { label: "Stacking cots", hint: "From about two years" }, baby: { label: "Baby cots", hint: "With rails, for babies" } },
+    asks: { children: count("Children", 12, 24, 4), store: tick("Bedding cupboard") },
+    make({ f, n, type }) {
+      return beside(500, rows(times(n.children, one(f, type === "baby" ? "KID-COT" : "EDU-NAP")), 450, 600), n.store ? one(f, "STO-TAL-800") : NOTHING);
+    },
+  },
+  lab: {
+    label: "Science lab", hint: "Benches with stools, a wet bench and storage", part: "Teaching and learning", fits: ["school", "college"],
+    types: { islands: { label: "Island benches", hint: "Groups of four around a bench" }, rows: { label: "Benches in rows", hint: "Everyone faces the teacher" } },
+    asks: { students: count("Students", 24, 32, 8), wet: count("Wall bench in metres", 5, 10, 0) },
+    make({ f, n, type }) {
+      const p = f.piece("EDU-LAB-1800");
+      if (!p) return NOTHING;
+      const stool = (k: number, v: number, turn: number): Bit => [["CAF-LOW", "CAF-650"], ((k + 0.5) * p.w) / 2, v, turn];
+      const island: Group = { w: p.w, d: 2 * p.d + 1_000, bits: [[p.code, p.w / 2, 500 + p.d / 2, 180], [p.code, p.w / 2, 500 + p.d * 1.5], stool(0, 240, 0), stool(1, 240, 0), stool(0, 2 * p.d + 760, 180), stool(1, 2 * p.d + 760, 180)] };
+      const line: Group = { w: p.w, d: p.d + 520, bits: [[p.code, p.w / 2, p.d / 2], stool(0, p.d + 260, 180), stool(1, p.d + 260, 180)] };
+      const all = before(1_200, beside(700, desk(f, ["EDU-TCH-1400"], ["CHR-TSK"], 800), run(f, n.wet, "EDU-LAB-1800", "EDU-LAB-1500"), one(f, "STO-TAL-800")), rows(times(Math.ceil(n.students / (type === "rows" ? 2 : 4)), type === "rows" ? line : island), 900, type === "rows" ? 500 : 900));
+      return over(all, [["EDU-WBD-2400x1200", 1_200, 25]]);
+    },
+  },
+  computers: {
+    label: "Computer lab", hint: "Computer desks facing the front, with a screen", part: "Teaching and learning", fits: ["school", "college", "office"],
+    types: { rows: { label: "Rows", hint: "Everyone sees the screen" }, pairs: { label: "Back to back", hint: "Shorter cables, easier to help" } },
+    asks: { seats: count("Computers", 20, 30, 6, 2) },
+    make({ f, n, type }) {
+      const p = f.piece("EDU-CMP-1200", "WKS-1-1200");
+      if (!p) return NOTHING;
+      const place = (turn: 0 | 180): Group => { const g: Group = { w: p.w, d: p.d + 650, bits: [[p.code, p.w / 2, p.d / 2], [["CHR-TSN", "CHR-TSK"], p.w / 2, p.d + 300, 180]] }; return turn ? turned(g, 180) : g; };
+      const line = (k: number, turn: 0 | 180) => beside(0, ...times(k, place(turn)));
+      const each = 5;
+      const list = Array.from({ length: Math.ceil(n.seats / each) }, (_, i) => Math.min(each, n.seats - i * each));
+      const desks = type === "pairs" ? before(700, ...Array.from({ length: Math.ceil(list.length / 2) }, (_, i) => before(0, line(list[i * 2], 180), list[i * 2 + 1] ? line(list[i * 2 + 1], 0) : NOTHING))) : before(450, ...list.map((k) => line(k, 0)));
+      const all = before(1_100, desk(f, ["EDU-TCH-1400"], ["CHR-TSK"], 800), desks);
+      return over(all, [["APL-TVS-1900", all.w / 2, 30]]);
+    },
+  },
+  library: {
+    label: "Library", hint: "Book shelves, reading tables and soft seats", part: "Teaching and learning", fits: ["school", "college", "nursery", "community"],
+    types: { reading: { label: "Reading tables", hint: "Four at each table" }, lounge: { label: "Soft seating", hint: "Low chairs between the shelves" } },
+    asks: { readers: count("Readers", 16, 40, 4, 4), shelves: count("Shelf units", 6, 14, 2), desk: tick("Librarian's desk") },
+    make({ f, n, type }) {
+      const shelves = beside(0, ...times(n.shelves, one(f, "EDU-LIB-1200x1800", "EDU-LIB-1200x1200")));
+      const seats = type === "lounge" ? rows(times(Math.ceil(n.readers / 4), before(350, beside(150, ...times(2, one(f, "ARM-TUB"))), one(f, "COF-RND-800"), turned(beside(150, ...times(2, one(f, "ARM-TUB"))), 180))), 800) : rows(times(Math.ceil(n.readers / 4), (() => { const t = f.piece("DIN-REC-1600", "MTG-REC-2000"); return t ? around(f, t, ["CHR-STK", "EDU-CHR"], 4, 600) : NOTHING; })()), 900);
+      return before(1_200, shelves, beside(900, n.desk ? desk(f, ["EDU-TCH-1400"], ["CHR-TSK"], 800) : NOTHING, seats));
+    },
+  },
+  art: {
+    label: "Art and craft room", hint: "Big tables, a wash trough and drying shelves", part: "Teaching and learning", fits: ["school", "nursery", "college", "community"],
+    types: { tables: { label: "Shared tables", hint: "Six around each table" } },
+    asks: { students: count("Students", 18, 30, 6, 6), easels: count("Easels", 3, 8, 0) },
+    make({ f, n }) {
+      const t = f.piece("EDU-ART-1800", "EDU-ART-1500");
+      if (!t) return NOTHING;
+      return before(900, beside(400, one(f, "EDU-WSH-1800"), run(f, 2.4, "EDU-LIB-1200x1200"), beside(250, ...times(n.easels, one(f, "EDU-EAS")))), rows(times(Math.ceil(n.students / 6), around(f, t, ["CAF-LOW", "EDU-CHR"], 6, 600)), 800));
+    },
+  },
+  lecture: {
+    label: "Lecture hall or auditorium", hint: "Fixed seats in rows, stage side, screen and lectern", part: "Teaching and learning", fits: ["college", "school", "community", "hotel"],
+    types: { fixed: { label: "Fixed seats", hint: "Tip-up seats with a middle aisle" }, tablet: { label: "Writing-tablet chairs", hint: "Seats with a small table, easy to clear" } },
+    asks: { seats: count("Seats", 60, 160, 20, 10), lectern: tick("Lectern") },
+    make({ f, n, type }) {
+      const s = type === "tablet" ? "CHR-TAB" : "EDU-AUD";
+      const p = f.piece(s);
+      if (!p) return NOTHING;
+      // Two blocks with a 1.2 m aisle, never more than eight seats from it.
+      const half = Math.min(8, Math.max(3, Math.round(Math.sqrt(n.seats * 0.42))));
+      const row = beside(1_200, ...times(2, turned(beside(20, ...times(half, one(f, s))), 180)));
+      const seats = before(p.d > 600 ? 350 : 420, ...times(Math.ceil(n.seats / (2 * half)), row));
+      const all = before(2_200, beside(1_500, n.lectern ? one(f, "EDU-LCT") : NOTHING, one(f, "EDU-LAB-1800", "EDU-TCH-1400")), seats);
+      return over(all, [["EDU-WBD-3000x1200", all.w / 2, 25]]);
+    },
+  },
+  canteen: {
+    label: "Canteen", hint: "Long tables with benches and a serving counter", part: "Eating and serving", fits: [...teaching, "office", "community"],
+    types: { benches: { label: "Benches", hint: "Most seats, easy to clean under" }, chairs: { label: "Chairs", hint: "Easier for small children and guests" } },
+    asks: { seats: count("Seats", 48, 160, 12, 6), counter: count("Serving counter in metres", 4, 8, 0) },
+    make({ f, n, type }) {
+      const t = f.piece("EDU-CAN-1800", "DIN-REC-2000");
+      if (!t) return NOTHING;
+      const b = f.piece("EDU-BNC-1800");
+      const table: Group = type === "chairs" || !b ? around(f, t, ["CHR-STK", "EDU-CHR"], 6, 600) : { w: t.w, d: t.d + 2 * (b.d + 60), bits: [[b.code, t.w / 2, b.d / 2], [t.code, t.w / 2, b.d + 60 + t.d / 2], [b.code, t.w / 2, b.d * 1.5 + 120 + t.d]] };
+      return before(1_500, run(f, n.counter, "CAF-CNT-3000", "CAF-CNT-2000"), rows(times(Math.ceil(n.seats / 6), table), 900, 750));
+    },
+  },
+
   dining: {
-    label: "Restaurant tables", hint: "Tables and chairs, as many as fit the floor", part: "Eating and serving", fits: ["restaurant", "hotel", "office", "school", "community"],
+    label: "Restaurant tables", hint: "Tables and chairs, as many as fit the floor", part: "Eating and serving", fits: ["restaurant", "hotel", "office", ...teaching, "community"],
     types: { two: { label: "For 2, square", hint: "Join two for a table of four" }, four: { label: "For 4, stone top", hint: "The usual restaurant table" }, round: { label: "For 4, round", hint: "Softer look, needs more floor" }, long: { label: "Shared table", hint: "Eight people on stools" }, high: { label: "High table", hint: "Two people, standing height" } },
     asks: { tables: count("Tables", 6, 24), lamps: tick("Lamp above each table", 0) },
     make(m) {
@@ -347,7 +462,7 @@ export const SETS = {
     },
   },
   pantry: {
-    label: "Pantry or break room", hint: "Small kitchen with tables", part: "Eating and serving", fits: ["office", "school", "clinic", "community", "shop"],
+    label: "Pantry or break room", hint: "Small kitchen with tables", part: "Eating and serving", fits: ["office", ...teaching, "clinic", "community", "shop"],
     types: { tables: { label: "Round tables", hint: "Three or four at each" }, high: { label: "High table", hint: "Quick coffee, less floor" } },
     asks: { metres: count("Kitchen units in metres", 3, 6, 1), seats: count("Seats", 8, 24, 0), fridge: tick("Fridge") },
     make(m) {
@@ -459,18 +574,26 @@ export const SETS = {
     label: "Bedroom set", hint: "Bed, side tables, lamps and wardrobe", part: "Sleeping and dressing", fits: ["home", "hotel"],
     types: { king: { label: "King", hint: "180 cm mattress" }, queen: { label: "Queen", hint: "160 cm mattress" }, twin: { label: "Two singles", hint: "For guests and hotels" }, storage: { label: "King with storage", hint: "Mattress lifts up" }, wing: { label: "Wingback king", hint: "Tall padded headboard" } },
     asks: { wardrobe: count("Wardrobe in metres", 2, 5, 0), bench: tick("Bench at the foot", 0), rug: tick("Rug"), dresser: tick("Dressing table", 0) },
+    make: sleeping,
+  },
+  suite: {
+    label: "Bedroom with bathroom", hint: "Bed, wardrobe, and its own bathroom by the door", part: "Sleeping and dressing", fits: ["hotel", "home"],
+    types: { king: { label: "King", hint: "180 cm mattress" }, queen: { label: "Queen", hint: "160 cm mattress" }, twin: { label: "Two singles", hint: "For guests and hotels" } },
+    asks: { wardrobe: count("Wardrobe in metres", 2, 4, 1), bench: tick("Bench at the foot", 0), rug: tick("Rug"), dresser: tick("Dressing table", 0) },
     make(m) {
-      const { f, n, type } = m;
-      const bed = one(f, { king: "BED-KG-1900", queen: "BED-QN", twin: "BED-SG", storage: "BED-STO-1900", wing: "BED-WNG-1950" }[type]!, "BED-KG-1900");
-      if (isEmpty(bed)) return bed;
-      const side = one(f, "BDR-SID");
-      const sleep = beside(50, side, bed, ...(type === "twin" ? [side, bed] : []), side);
-      const lamps = [side.w / 2, sleep.w - side.w / 2].map((u): Bit => ["LGT-DOM-400", u, 220]);
-      const g = before(120, over(sleep, lamps), n.bench ? one(f, "ARM-BEN-1600", "ARM-BEN-1200") : NOTHING);
-      const laid = n.rug ? { ...g, bits: [["DEC-RUG-3000", g.w / 2, 1_600] as Bit, ...g.bits] } : g;
-      const robe = n.wardrobe ? run(f, n.wardrobe, ...m.at("BDR-WRD-2000", "BDR-SLD-2000x2400", "BDR-GLS-2000x2400"), ...m.at("BDR-WRD-1000", "BDR-WRD-1000", "BDR-GLS-1000x2400")) : NOTHING;
-      const dress: Group = n.dresser ? { w: 1_200, d: 1_100, bits: [["BDR-DLT-1200", 600, 225], [["ARM-POF-500"], 600, 750]] } : NOTHING;
-      return beside(800, laid, isEmpty(robe) && isEmpty(dress) ? NOTHING : turned(beside(250, robe, dress), -90));
+      const bed = sleeping(m);
+      const v = m.f.piece(...m.at("BTH-VFL-800", "BTH-VAN-800", "BTH-VFL-1000"));
+      if (isEmpty(bed) || !v) return bed;
+      const wet = beside(150, over(one(m.f, v.code), [["BTH-MRD-800", v.w / 2, 25, 0, 1_150]]), one(m.f, ...m.at("BTH-CCW", "BTH-WHC", "BTH-WHC")), one(m.f, ...m.at("BTH-SCR-800", "BTH-SCR-900", "BTH-SHW-1200")));
+      const across = 1_350;
+      const w = Math.max(bed.w, wet.w + across + 100);
+      const [back, right, d] = [bed.d + 750, wet.w + 250, bed.d + 750 + 2_150];
+      const far = Infinity;
+      return {
+        w, d, bits: [...move(bed, w - bed.w, 0), ...move(turned(wet, 180), 100, d - wet.d)],
+        inner: [{ path: [[-far, back], [right, back]] }, { path: [[right, back], [right, back + 150]] }, { path: [[right, back + 150], [right, back + 950]], door: true }, { path: [[right, back + 950], [right, far]] }],
+        zones: [{ name: "Bedroom", kind: "bed", x: -far, z: 0, w: far, d: back }, { name: "Bathroom", kind: "bathroom", x: -far, z: back, w: right, d: far }],
+      };
     },
   },
   wardrobe: {
@@ -535,7 +658,7 @@ export const SETS = {
   },
 
   consult: {
-    label: "Doctor's room", hint: "Desk, visitors, couch and medical cabinet", part: "Care and beauty", fits: ["clinic", "school", "hotel"],
+    label: "Doctor's room", hint: "Desk, visitors, couch and medical cabinet", part: "Care and beauty", fits: ["clinic", ...teaching, "hotel"],
     types: { doctor: { label: "Doctor", hint: "L-shaped desk and an examination couch" }, simple: { label: "Advice room", hint: "Desk and visitors only" } },
     asks: { visitors: count("Visitor chairs", 2, 4, 1), cabinet: tick("Medical cabinet") },
     make(m) {
@@ -603,6 +726,16 @@ export const SETS = {
       if (!v) return NOTHING;
       const basins = over(beside(100, ...times(n.basins, one(f, v.code))), Array.from({ length: n.basins }, (_, i): Bit => ["BTH-MRD-800", i * (v.w + 100) + v.w / 2, 25, 0, 1_150]));
       return beside(250, basins, one(f, ...at("BTH-CCW", "BTH-WHC", "BTH-WHC")), type === "shower" || type === "full" ? one(f, ...at("BTH-SCR-800", "BTH-SCR-900", "BTH-SHW-1200")) : NOTHING, type === "bath" || type === "full" ? one(f, ...at("BTH-TUB-1500", "BTH-TUB-1700", "BTH-TUB-1700")) : NOTHING);
+    },
+  },
+  washrooms: {
+    label: "Washroom with cubicles", hint: "A row of cubicles and a wash trough", part: "Prayer, washing and outdoors", fits: ["office", "restaurant", "shop", "clinic", "hotel", ...teaching, "community"],
+    types: { cubicles: { label: "Cubicles", hint: "One wash trough across from them" } },
+    asks: { cubicles: count("Cubicles", 3, 10, 1), mirror: tick("Mirrors") },
+    make({ f, n }) {
+      const c = beside(0, ...times(n.cubicles, one(f, "EDU-WCC")));
+      const t = run(f, Math.max(1.2, n.cubicles * 0.65), "EDU-WSH-2400", "EDU-WSH-1800", "EDU-WSH-1200");
+      return beside(1_100, c, turned(over(t, n.mirror ? Array.from({ length: Math.max(1, Math.floor(t.w / 900)) }, (_, i, ): Bit => ["BTH-MRD-800", (t.w / Math.max(1, Math.floor(t.w / 900))) * (i + 0.5), 25, 0, 1_150]) : []), -90));
     },
   },
   outdoor: {
@@ -694,6 +827,11 @@ export function setRoom(c: Choice, pieces: Piece[]): { data: RoomData; size: { w
     const i = newItem(data, p, { x: u + dx, z: v, turn: ((((Math.round(turn) + 180) % 360) + 360) % 360) - 180, ...(y != null && { y }) });
     data.items.push({ ...i, label: i.label.slice(0, 120), id: `p${data.items.length + 1}` });
   }
+  if (g.inner) {
+    const at = ([u, v]: [number, number]): [number, number] => [u === -Infinity ? 0 : u === Infinity ? w : Math.round(u + dx), v === Infinity ? d : Math.round(v)];
+    data.partitions = g.inner.map(({ path, door = false }, n) => { const p = f.piece(door ? "DOR-FLS-900x2100" : "RPT-GYP-3600x3000"); return { id: `w${n + 1}`, kind: "solid", door, path: path.map(at), productId: p?.id ?? null, name: p?.name ?? "Partition", piece: { w: p?.w ?? 1_000, h: p?.h ?? 3_000 } }; });
+    data.zones = g.zones?.map((q) => { const [x, z] = at([q.x, q.z]); return { ...q, x, z, w: q.w === Infinity ? w : Math.round(q.w + dx), d: q.d === Infinity ? d - z : Math.round(q.d) }; });
+  }
   return { data, size: { w: Math.round(g.w), d: Math.round(g.d) } };
 }
 
@@ -740,7 +878,7 @@ CAF-WTR-800x1200 CAF-WTR-800x950 CHR-CNF CHR-DRF CHR-ERG CHR-EXE CHR-EXM CHR-LNK
 CLN-CCH-750 CLN-DOC-1600 CLN-DOC-1800 CLN-MED-1200 CLN-MED-1800 CLN-MNC-1100 CLN-MNC-1300 CLN-MNC-900 CLN-SHM CLN-STN-1200 CLN-STN-900 CLN-STY COF-MRB-1200 COF-REC-1100 COF-REC-1300
 COF-RND-1000 COF-RND-800 COF-SID DCH-STK DCH-UPH DCH-VLV DCH-WSH DEC-MAR-900x2100 DEC-RUG-3000 DEC-RUG-4000 DEC-WOL-3500 DIN-EXT-1400 DIN-EXT-1600 DIN-EXT-2000 DIN-REC-1600 DIN-REC-2000
 DIN-REC-2400 DIN-REC-3000 DIN-RLG-1800 DIN-RLG-2000 DIN-RND-1200 DIN-RND-1500 DIN-STN-1600 DIN-STN-2000 DIN-STN-2400 DIN-STN-2800 EDU-CHR EDU-DS2-1200 EDU-LAB-1800 EDU-LIB-1200x1200
-EDU-NUR-1200 EDU-TCH-1200 EDU-TCH-1400 EDU-WBD-2400x1200 EDU-WBD-3000x1200 EXE-CDR-1600 EXE-CDR-2000 EXE-CRD-1600 EXE-DSK-1800 EXE-DSK-2200 EXE-LTH-1800 EXE-LTH-2200 EXE-LTH-2800
+EDU-NUR-1200 EDU-NUR-1000 EDU-TCH-1200 EDU-TCH-1400 EDU-WBD-2400x1200 EDU-WBD-3000x1200 EXE-CDR-1600 EXE-CDR-2000 EXE-CRD-1600 EXE-DSK-1800 EXE-DSK-2200 EXE-LTH-1800 EXE-LTH-2200 EXE-LTH-2800
 EXE-MGR-1400 EXE-MGR-1600 EXE-MGR-1800 EXE-RET-1800 EXE-RET-2000 EXE-RET-2400 EXE-WAL-2400x2100 EXE-WAL-3000x2400 EXE-WAL-3600x2400 HTL-CHR HTL-DSK-1200 HTL-DSK-1400 HTL-LUG-1000
 HTL-MIN-1000x1800 HTL-MIN-1000x900 HTL-WRD-1200x2100 HTL-WRD-1500x2400 KID-DSK-1000 KID-LFT KID-TOD KID-TOY-1200x800 KID-WRD-1000x2100 KIT-BAS-600 KIT-BAS-900 KIT-DRW-900 KIT-ISL-1800
 KIT-OVN-600x2100 KIT-SNK-800 KIT-TAL KIT-WAL-600 KIT-WAL-900 LGT-CHN-1200 LGT-DOM-400 LGT-DOM-600 LGT-FLR LGT-LIN-1200 LGT-LIN-1800 LGT-TRI LGT-WBD MAJ-CNS-1200 MAJ-FLR-1800 MAJ-FLR-2400
@@ -762,4 +900,6 @@ TVU-DRW-1800 TVU-DRW-2200 TVU-DRW-2600 TVU-FLT-1500 TVU-FLT-1800 TVU-FLT-2100 TV
 TVW-FLT-4200 TVW-MRB-2400x2400 TVW-MRB-3000x2700 TVW-MRB-3600x2700 TVW-MRB-4200x2700 TVW-SHL-3200x2700 TVW-SHL-3800x2700 TVW-SHL-4400x2700 TVW-SHL-5000x2700 WKS-1-1200 WKS-1-1400 WKS-10-7000
 WKS-10-8000 WKS-2-1400 WKS-2-1600 WKS-4-2800 WKS-4-3200 WKS-6-4200 WKS-6-4800 WKS-8-5600 WKS-8-6400 WKS-CC4-3600 WKS-CC4-4000 WKS-CC4-4800 WKS-COR-1400 WKS-COR-1600 WKS-COR-1800 WKS-L1-1200
 WKS-L1-1400 WKS-L1-1600 WKS-SB2-1400 WKS-SB2-1600 WKS-SB2-1800 WKS-SIT-1400 WKS-SIT-1600
+EDU-CMP-1200 EDU-LCT EDU-CAN-1800 EDU-BNC-1800 EDU-ART-1800 EDU-ART-1500 EDU-EAS EDU-SND EDU-NAP EDU-CUB-1200 EDU-CUB-1500 EDU-MAT-3000 EDU-WCC EDU-WSH-1200 EDU-WSH-1800 EDU-WSH-2400
+DOR-FLS-900x2100 RPT-GYP-3600x3000 EDU-AUD EDU-LAB-1500 EDU-LIB-1200x1800 KID-COT KID-PUF-350 KID-PUF-450 KID-RDG-1200 KID-TOY-1600x800
 `.trim().split(/\s+/);

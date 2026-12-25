@@ -1,3 +1,4 @@
+import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -16,7 +17,7 @@ import { roomOfQuote } from "@/lib/room-service";
 import { linesWithPictures } from "@/lib/studio-data";
 import { getSession } from "@/lib/session";
 import { Material } from "@/components/material";
-import { Alert, Card, cx } from "@/components/ui";
+import { Alert, Card, cx, StudioMark } from "@/components/ui";
 import { LinePic } from "@/app/(app)/catalogue/picture";
 import { PrintButton } from "../../po/[token]/print-button";
 import { Accept, DealProvider, Decline, Extra, Payments, Totals, Write } from "./deal";
@@ -68,7 +69,7 @@ export default async function ClientQuotePage({ params, searchParams }: PageProp
   const h2 = "border-b border-neutral-300 pb-2 text-lg font-semibold tracking-tight";
 
   return (
-    <main lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className="mx-auto max-w-3xl px-4 py-8 sm:py-12 print:p-0">
+    <main style={brandStyle(studio.brandColor, studio.name)} lang={lang} dir={lang === "ar" ? "rtl" : "ltr"} className="mx-auto max-w-3xl px-4 py-8 sm:py-12 print:p-0">
       {q.status === "sent" && <MarkOpened token={token} />}
       <DealProvider key={`${q.updatedAt.getTime()}`} lang={lang} open={open} terms={{ discountPct: q.discountPct, offFils: q.offFils, vatPct: q.vatPct }} lines={lines.map((l) => ({ id: l.id, quantity: l.quantity, priceFils: l.priceFils, optional: l.optional, chosen: l.chosen }))}>
         <div className="mb-6 space-y-3 print:hidden">
@@ -85,7 +86,7 @@ export default async function ClientQuotePage({ params, searchParams }: PageProp
         <Card className="overflow-hidden p-0 print:border-0 print:shadow-none">
           {design?.rooms.some((r) => r.data.items.length) ? <div className="bg-neutral-100 p-4 sm:p-8" dir="ltr"><SetPicture data={design.rooms.find((r) => r.data.items.length)!.data} mats={mats} className="mx-auto max-h-80 max-w-xl" /></div> : <Material id={lead.id} className="h-32 sm:h-44 print:hidden" />}
           <div className="p-6 sm:p-10">
-            <header className="flex flex-wrap justify-between gap-6 border-t-4 pt-6" style={{ borderColor: studio.brandColor }}>
+            <header className="letterhead flex flex-wrap justify-between gap-6"><div className="letterhead-mark"><StudioMark studio={studio} className="h-12 w-12 text-base" /><span aria-hidden>{studio.name}</span></div>
               <div className="text-sm text-neutral-600">
                 <strong className="block text-lg text-neutral-900"><bdi>{studio.name}</bdi></strong>
                 <bdi>{studio.address}</bdi>

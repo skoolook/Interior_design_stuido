@@ -224,7 +224,7 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
 const DOES: Record<Exclude<VoiceState, "off">, string> = { listening: "I'm listening", thinking: "One moment", speaking: "Tap to interrupt" };
 function Orb({ state, words, onTap, onStop }: { state: Exclude<VoiceState, "off">; words: string; onTap: () => void; onStop: () => void }) {
   return (
-    <div className="deal mb-3 mt-3 rounded-3xl bg-[#1d1d1f] p-4 text-[#fff]">
+    <div className="deal mb-3 mt-3 rounded-3xl bg-[var(--brand-deep)] p-4 text-[#fff]">
       <div className="flex items-center gap-4">
         <button type="button" onClick={onTap} aria-label={state === "speaking" ? "Interrupt" : DOES[state]} data-state={state} className="orb press h-16 w-16 shrink-0 rounded-full"><span aria-hidden /><span aria-hidden /><span aria-hidden /></button>
         <div className="min-w-0 flex-1">
@@ -233,7 +233,7 @@ function Orb({ state, words, onTap, onStop }: { state: Exclude<VoiceState, "off"
         </div>
         <button type="button" onClick={onStop} className="press shrink-0 rounded-full border border-[#8e8e93] px-4 py-2 text-sm font-medium">Stop</button>
       </div>
-      <p className="mt-3 text-pretty text-xs text-[#a1a1a6]">Your browser turns speech into text, and may use its maker&apos;s service for that. Fitwise gets only the words.</p>
+      <p className="mt-3 text-pretty text-xs text-[#c7c7cc]">Your browser turns speech into text, and may use its maker&apos;s service for that. Fitwise gets only the words.</p>
     </div>
   );
 }

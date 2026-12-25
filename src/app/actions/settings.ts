@@ -1,16 +1,18 @@
 "use server";
 
+import { PALETTES } from "@/lib/brand";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { studioSettings, studios } from "@/db/schema";
+import { photos, studioSettings, studios } from "@/db/schema";
 import { hashKey } from "@/lib/accounts-data";
 import { requirePermission, switchStudio } from "@/lib/auth";
 import { deleteStudio } from "@/lib/backup-service";
 import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
+import { sniffType } from "@/lib/files";
 import { formText } from "@/lib/form-values";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError } from "@/lib/procurement-service";
@@ -29,10 +31,29 @@ const schema = z.object({
 
 export async function updateStudio(_: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requirePermission("manage_settings");
-  if (isDemo(ctx.user.email)) return { error: DEMO_LIMIT };
+  if (isDemo(ctx.user.email)) {
+    // Visitors may try the ready colours, nothing else is theirs to change.
+    const hex = String(formData.get("brandColor"));
+    if (hex === ctx.studio.brandColor || !PALETTES.some((p) => p.hex === hex)) return { error: DEMO_LIMIT };
+    await db.update(studios).set({ brandColor: hex }).where(eq(studios.id, ctx.studio.id));
+    revalidatePath("/", "layout");
+    return { ok: "New colour on. In the demo the other settings stay as they are." };
+  }
   const parsed = schema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
-  await db.update(studios).set(parsed.data).where(eq(studios.id, ctx.studio.id));
+  const file = formData.get("logo");
+  let logoUrl: string | null | undefined = formData.get("noLogo") === "1" ? null : undefined;
+  if (file instanceof File && file.size) {
+    if (file.size > 1024 * 1024) return { error: "The logo can be up to 1 MB" };
+    const data = Buffer.from(await file.arrayBuffer());
+    const contentType = sniffType(data);
+    if (!contentType?.startsWith("image/")) return { error: "Upload the logo as a PNG, JPG or WebP picture" };
+    const [row] = await db.insert(photos).values({ studioId: ctx.studio.id, contentType, data }).returning({ id: photos.id });
+    logoUrl = `/photo/${row.id}`;
+  }
+  await db.update(studios).set({ ...parsed.data, ...(logoUrl === undefined ? {} : { logoUrl }) }).where(eq(studios.id, ctx.studio.id));
+  const old = ctx.studio.logoUrl?.match(/^\/photo\/([0-9a-f-]{36})$/)?.[1];
+  if (old && logoUrl !== undefined) await db.delete(photos).where(and(eq(photos.id, old), eq(photos.studioId, ctx.studio.id), isNull(photos.productId), isNull(photos.materialId)));
   revalidatePath("/", "layout");
   return { ok: "Settings saved" };
 }

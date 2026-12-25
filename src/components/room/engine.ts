@@ -3,8 +3,9 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { RoundedBoxGeometry } from "three/examples/jsm/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
-import { WORKTOP_THICKNESS, buildUnit, outline, place, worktops, type Item, type Partition, type Panel, type RoomData, type Unit } from "@/lib/cabinet";
+import { WORKTOP_THICKNESS, buildUnit, outline, place, worktops, type Item, type Partition, type Panel, type RoomData, type Unit, type Zone } from "@/lib/cabinet";
 import type { Mat, Mats, Pattern } from "@/lib/materials";
+import { WET, openings, swingOf } from "@/lib/openings";
 import { handleStyle, tilingOf, type Part, type Parts, type Tiling } from "@/lib/parts";
 import { SHAPES, legSlots, type Slot } from "@/lib/shapes";
 
@@ -63,6 +64,30 @@ function tiles(t: Tiling, grout: string, m: Mat, source: CanvasImageSource): { c
   return { canvas, size: [W, H] };
 }
 
+/** Soft noise that joins up at the edges, `cols` by `rows` waves across the picture. 0 to 1. */
+function noise(cols: number, rows: number, seed: number, octaves = 4) {
+  const at = (x: number, y: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(seed, 1274126177); h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+  const one = (u: number, v: number, w: number, h: number) => {
+    const [x, y] = [u * w, v * h], [i, j] = [Math.floor(x), Math.floor(y)], [a, b] = [x - i, y - j];
+    const [p, q] = [a * a * (3 - 2 * a), b * b * (3 - 2 * b)];
+    const wrap = (n: number, m: number) => ((n % m) + m) % m;
+    const [i0, i1, j0, j1] = [wrap(i, w), wrap(i + 1, w), wrap(j, h), wrap(j + 1, h)];
+    return (at(i0, j0) * (1 - p) + at(i1, j0) * p) * (1 - q) + (at(i0, j1) * (1 - p) + at(i1, j1) * p) * q;
+  };
+  return (u: number, v: number) => { let [sum, size, part] = [0, 0, 1]; for (let o = 0; o < octaves; o++) { sum += one(u, v, cols << o, rows << o) * part; size += part; part *= 0.5; } return sum / size; };
+}
+/** Colours every point of the picture between two shades of the material. */
+function tone(g: CanvasRenderingContext2D, n: number, colour: string, dark: string, pale: string, of: (u: number, v: number) => number) {
+  const [d, m, l] = [dark, colour, pale].map((c) => [1, 3, 5].map((i) => parseInt(c.slice(i, i + 2), 16)));
+  const img = g.createImageData(n, n);
+  for (let y = 0, i = 0; y < n; y++) for (let x = 0; x < n; x++, i += 4) {
+    const t = Math.max(-1, Math.min(1, of(x / n, y / n))), to = t < 0 ? d : l, k = Math.abs(t);
+    for (let c = 0; c < 3; c++) img.data[i + c] = m[c] + (to[c] - m[c]) * k;
+    img.data[i + 3] = 255;
+  }
+  g.putImageData(img, 0, 0);
+}
+
 /** A seamless picture of a material, drawn once. One repeat is 1.2 m wide. */
 function paint(pattern: Pattern, colour: string): HTMLCanvasElement {
   const n = 512;
@@ -73,52 +98,46 @@ function paint(pattern: Pattern, colour: string): HTMLCanvasElement {
   const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
   g.fillStyle = colour;
   g.fillRect(0, 0, n, n);
-  const grain = (x0: number, x1: number, tone: number) => {
-    if (tone) {
-      g.fillStyle = shade(colour, tone);
-      g.fillRect(x0, 0, x1 - x0, n);
+  if (/^#[0-9a-f]{6}$/i.test(colour) && (pattern === "wood" || pattern === "planks" || pattern === "marble")) {
+    if (pattern === "marble") {
+      const [bend, field, cloud, fine] = [noise(2, 2, 3), noise(2, 2, 11, 6), noise(3, 3, 5), noise(5, 5, 23, 5)];
+      const light = new THREE.Color(colour).getHSL({ h: 0, s: 0, l: 0 }).l > 0.4;
+      tone(g, n, colour, shade(colour, light ? -0.5 : -0.25), shade(colour, light ? 0.35 : 0.6), (u, v) => {
+        const [a, b] = [u + (bend(u, v) - 0.5) * 0.5, v + (bend(v, u) - 0.5) * 0.5];
+        const [one, two] = [Math.abs(field(a, b) - 0.5), Math.abs(fine(a, b) - 0.5)];
+        const vein = Math.max(0, 1 - one / 0.014) * 0.62 + Math.max(0, 1 - one / 0.07) * 0.16 + Math.max(0, 1 - two / 0.008) * 0.2;
+        return light ? (cloud(u, v) - 0.5) * 0.5 - vein : (cloud(u, v) - 0.6) * 0.5 + vein;
+      });
+    } else {
+      const [sway, bands, pores] = [noise(3, 2, 4), noise(30, 1, 9, 4), noise(170, 6, 17, 2)];
+      tone(g, n, colour, shade(colour, -0.42), shade(colour, 0.3), (u, v) => {
+        // Every plank is another piece of the tree.
+        const cut = pattern === "planks" ? Math.floor(u * 6) * 0.37 : 0;
+        const at = u + (sway(u, v + cut) - 0.5) * 0.045;
+        const pore = pores(u, v + cut);
+        return (bands(at + cut * 0.6, v + cut) - 0.5) * 0.85 + (pore - 0.5) * 0.3 - (pore < 0.24 ? 0.1 : 0);
+      });
     }
-    for (let i = 0; i < (x1 - x0) / 2.2; i++) {
-      const x = x0 + rnd() * (x1 - x0);
-      const sway = 2 + rnd() * 5;
-      g.strokeStyle = shade(colour, rnd() < 0.75 ? -0.12 - rnd() * 0.22 : 0.14);
-      g.globalAlpha = 0.14 + rnd() * 0.24;
-      g.lineWidth = 0.6 + rnd() * 1.8;
-      g.beginPath();
-      for (let y = 0; y <= n; y += 32) g.lineTo(Math.min(x1, Math.max(x0, x + Math.sin((y / n) * Math.PI * 2 + i) * sway)), y);
-      g.stroke();
-    }
-    g.globalAlpha = 1;
-  };
-  if (pattern === "wood") grain(0, n, 0);
+  }
   if (pattern === "planks") {
     for (let i = 0; i < 6; i++) {
       const [a, b] = [(n / 6) * i, (n / 6) * (i + 1)];
-      grain(a, b, (rnd() - 0.5) * 0.16);
+      g.fillStyle = rnd() < 0.5 ? "#000" : "#fff";
+      g.globalAlpha = rnd() * 0.13;
+      g.fillRect(a, 0, b - a, n);
+      g.globalAlpha = 1;
       g.fillStyle = shade(colour, -0.45);
       g.fillRect(a, 0, 1.2, n);
       g.fillRect(a, ((i * 0.37) % 1) * n, b - a, 1.2);
     }
   }
-  if (pattern === "marble") {
-    for (let i = 0; i < 16; i++) {
-      g.strokeStyle = shade(colour, new THREE.Color(colour).getHSL({ h: 0, s: 0, l: 0 }).l > 0.4 ? -0.4 : 0.5);
-      g.globalAlpha = 0.08 + rnd() * 0.24;
-      g.lineWidth = 0.6 + rnd() * 3.2;
-      let [x, y] = [rnd() * n, 0];
-      g.beginPath();
-      g.moveTo(x, y);
-      while (y < n) g.lineTo((x += (rnd() - 0.42) * 46), (y += 12 + rnd() * 26));
-      g.stroke();
-    }
-    g.globalAlpha = 1;
-  }
   if (pattern === "terrazzo")
-    for (let i = 0; i < 480; i++) {
-      g.fillStyle = [shade(colour, -0.35), shade(colour, 0.5), "#a56a4c", "#6f7d70", shade(colour, -0.15)][Math.floor(rnd() * 5)];
-      g.beginPath();
-      g.ellipse(rnd() * n, rnd() * n, 2 + rnd() * 7, 2 + rnd() * 5, rnd() * 3, 0, 7);
-      g.fill();
+    for (let i = 0; i < 620; i++) {
+      g.fillStyle = [shade(colour, -0.4), shade(colour, 0.55), "#b8694a", "#6f8577", "#d1a65a", shade(colour, -0.18)][Math.floor(rnd() * 6)];
+      const [x, y, size, sides, from] = [rnd() * n, rnd() * n, 1.5 + rnd() * rnd() * 9, 4 + Math.floor(rnd() * 3), rnd() * 6];
+      const chip = Array.from({ length: sides }, (_, k) => { const a = from + (k / sides) * Math.PI * 2, far = size * (0.65 + rnd() * 0.5); return [Math.cos(a) * far, Math.sin(a) * far]; });
+      // Again on the other side, so a chip on the edge joins up.
+      for (const dx of [0, x < 12 ? n : x > n - 12 ? -n : 0]) for (const dy of [0, y < 12 ? n : y > n - 12 ? -n : 0]) { g.beginPath(); chip.forEach(([a, b]) => g.lineTo(x + a + dx, y + b + dy)); g.fill(); }
     }
   if (pattern === "weave")
     for (let y = 0; y < n; y += 4)
@@ -204,6 +223,20 @@ function pull(p: Part | undefined, along: number, side: boolean) {
   return { long, make };
 }
 
+/** Light behaves as on the real thing: polish on stone, tiles and gloss, a soft edge on cloth. */
+function finish(rough: number, metal: number, pattern: Pattern) {
+  const m = new THREE.MeshPhysicalMaterial({ roughness: rough, metalness: metal });
+  if (!metal && rough < 0.4) { m.clearcoat = 0.45; m.clearcoatRoughness = 0.08; }
+  if (pattern === "weave" || rough >= 0.95) { m.sheen = 0.18; m.sheenRoughness = 0.6; m.sheenColor.set("#fff6ea"); }
+  return m;
+}
+/** Grain, threads and joints that can be felt: the picture itself is the height. */
+const DEPTH: Partial<Record<Pattern, number>> = { wood: 0.5, planks: 0.9, weave: 1.6, fluted: 5, tile: 1.4, metal: 0.3 };
+function relief(m: THREE.MeshStandardMaterial, pattern: Pattern) {
+  const by = DEPTH[pattern];
+  if (by) { m.bumpMap = m.map; m.bumpScale = by; }
+}
+
 export class RoomEngine {
   private renderer: THREE.WebGLRenderer;
   private scene = new THREE.Scene();
@@ -227,6 +260,7 @@ export class RoomEngine {
   private options: Options = { selected: null, open: false, apart: false, evening: false };
   private at = { open: 0, apart: 0 };
   private frame = 0;
+  private goal: { eye: THREE.Vector3; target: THREE.Vector3 } | null = null;
   private alive = true;
   private still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   private stop: () => void;
@@ -274,7 +308,7 @@ export class RoomEngine {
   private surface(key: string, colour: string, pattern: Pattern, photo: string | null, rough: number, metal: number) {
     const known = this.surfaces.get(key);
     if (known) return known;
-    const m = new THREE.MeshStandardMaterial({ roughness: rough, metalness: metal });
+    const m = finish(rough, metal, pattern);
     if (photo?.startsWith("/photo/")) {
       m.color.set(colour);
       new THREE.TextureLoader().load(photo, (t) => {
@@ -290,6 +324,7 @@ export class RoomEngine {
       let t = this.textures.get(k);
       if (!t) this.textures.set(k, (t = this.fit(new THREE.CanvasTexture(paint(pattern, colour)))));
       m.map = t;
+      relief(m, pattern);
     }
     this.surfaces.set(key, m);
     return m;
@@ -310,12 +345,13 @@ export class RoomEngine {
     const key = `tiled${m.id}${m.colour}${m.pattern}${m.photo}${JSON.stringify([t.l, t.w, t.gap, t.lay])}${grout}`;
     const known = this.surfaces.get(key);
     if (known) return known;
-    const made = new THREE.MeshStandardMaterial({ roughness: m.kind === "stone" ? 0.22 : 0.35 });
+    const made = finish(m.kind === "stone" ? 0.22 : 0.35, 0, m.pattern);
     const draw = (source: CanvasImageSource) => {
       const { canvas, size } = tiles(t, grout, m, source);
       made.map?.dispose();
       made.map = this.fit(new THREE.CanvasTexture(canvas));
       made.map.repeat.set((REPEAT * 1_000) / size[0], (REPEAT * 1_000) / size[1]);
+      relief(made, "tile");
       made.needsUpdate = true;
     };
     // The plain tile picture has its own thin lines, which the real joints replace.
@@ -335,6 +371,37 @@ export class RoomEngine {
     return made;
   }
   /** The colour of a handle, skirting or cornice. */
+  /** What you see through a window or a glass door, frame included. */
+  private view3(kind: "window" | "entry", w: number, h: number) {
+    const evening = this.options.evening;
+    const key = `:${kind}${Math.round(w / 100)}x${Math.round(h / 100)}${evening ? "e" : ""}`;
+    const had = this.surfaces.get(key);
+    if (had) return had;
+    const c = document.createElement("canvas");
+    [c.width, c.height] = [Math.round(Math.min(640, w / 5)), Math.round(Math.min(480, h / 5))];
+    const g = c.getContext("2d")!;
+    const sky = g.createLinearGradient(0, 0, 0, c.height);
+    for (const [at, colour] of (evening ? [[0, "#16233d"], [0.7, "#3d4a68"], [1, "#6b5a5e"]] : [[0, "#b9dbf0"], [0.62, "#eaf5fb"], [1, "#f6efe2"]]) as [number, string][]) sky.addColorStop(at, colour);
+    g.fillStyle = sky;
+    g.fillRect(0, 0, c.width, c.height);
+    // A low, hazy skyline.
+    g.fillStyle = evening ? "#26324a" : "#d3dfe5";
+    for (let x = 0, n = hash(key) % 97; x < c.width; n = (n * 31 + 7) % 97) { const run = 18 + (n % 5) * 9; const tall = c.height * (0.12 + (n % 7) * 0.035); g.fillRect(x, c.height - tall, run, tall); x += run + (n % 3) * 8; }
+    const bar = Math.max(6, c.width * 0.022);
+    g.fillStyle = "#3a3633";
+    const parts = kind === "entry" ? 2 : Math.max(1, Math.round(w / 1_100));
+    for (let n = 0; n <= parts; n++) g.fillRect(Math.min(c.width - bar, Math.max(0, (c.width * n) / parts - bar / 2)), 0, bar, c.height);
+    g.fillRect(0, 0, c.width, bar);
+    g.fillRect(0, c.height - bar, c.width, bar);
+    if (kind === "entry") { g.fillStyle = "#c9a45c"; for (const s of [-1, 1]) g.fillRect(c.width / 2 + s * (bar + 8) - 3, c.height * 0.42, 6, c.height * 0.22); }
+    const t = new THREE.CanvasTexture(c);
+    t.colorSpace = THREE.SRGBColorSpace;
+    const m = new THREE.MeshStandardMaterial({ map: t, emissiveMap: t, emissive: "#ffffff", emissiveIntensity: evening ? 0.35 : 0.75, roughness: 0.12, metalness: 0 });
+    this.textures.set(key, t);
+    this.surfaces.set(key, m);
+    return m;
+  }
+
   private partLook(p: Part) {
     return this.surface(`part${p.colour}${p.pattern}`, p.colour, p.pattern, null, p.pattern === "metal" ? 0.32 : 0.6, p.pattern === "metal" ? 0.9 : 0);
   }
@@ -360,7 +427,7 @@ export class RoomEngine {
     this.options = options;
     const { w, d, h } = data.room;
 
-    const shell = JSON.stringify([data.room, data.floor, data.walls, data.floor && mats[data.floor], data.walls && mats[data.walls], data.ceiling && mats[data.ceiling], data.tiling, [data.tiling?.floor?.grout, data.tiling?.walls?.grout, data.parts?.skirting, data.parts?.cornice].map((id) => id && parts[id]?.colour)]);
+    const shell = JSON.stringify([data.room, data.zones && openings(data), options.evening, data.floor, data.walls, data.floor && mats[data.floor], data.walls && mats[data.walls], data.ceiling && mats[data.ceiling], data.tiling, [data.tiling?.floor?.grout, data.tiling?.walls?.grout, data.parts?.skirting, data.parts?.cornice].map((id) => id && parts[id]?.colour)]);
     if (shell !== this.shellKey) {
       this.shellKey = shell;
       this.clear(this.shell);
@@ -410,6 +477,40 @@ export class RoomEngine {
           side(tall, this.partLook(part), top ? h - tall / 2 : tall / 2, top ? tall / 2 : 15);
         }
       });
+      if (data.zones?.length) {
+        // The space stands on a slab, and the cut through its walls is dark, like an architect's model.
+        const slab = this.mesh(new THREE.BoxGeometry((w + 500) * M, 140 * M, (d + 500) * M), this.of(undefined, "#efeae1"));
+        slab.position.set((w / 2) * M, -80 * M, (d / 2) * M);
+        this.shell.add(slab);
+        if (!data.room.cut) for (const [side, x, z, a, b] of [["back", w / 2, -100, w + 400, 200], ["front", w / 2, d + 100, w + 400, 200], ["left", -100, d / 2, 200, d], ["right", w + 100, d / 2, 200, d]] as const) {
+          const cap = new THREE.Mesh(new THREE.BoxGeometry(a * M, 20 * M, b * M), this.of(undefined, "#4a423b"));
+          cap.position.set(x * M, (h + 10) * M, z * M);
+          cap.userData.side = side;
+          this.shell.add(cap);
+        }
+      }
+      // Wet rooms are tiled, whatever the floor outside is.
+      const boards = data.floor && ["wood", "planks", "weave"].includes(mats[data.floor]?.pattern ?? "");
+      if (boards) for (const z of data.zones ?? []) if (WET.has(z.kind)) plane(z.w, z.d, this.surface("wet-floor", "#e3e6e4", "tile", null, 0.35, 0), [z.x + z.w / 2, 6, z.z + z.d / 2], [-Math.PI / 2, 0, 0]);
+      const { windows, entry } = openings(data);
+      const pane = (kind: "window" | "entry", from: number, to: number, low: number, high: number, side: string) => {
+        const run = to - from;
+        const mesh = new THREE.Mesh(new THREE.PlaneGeometry(run * M, (high - low) * M), this.view3(kind, run, high - low));
+        const m = (from + to) / 2;
+        const [x, z, turn] = side === "back" ? [m, 12, 0] : side === "front" ? [m, d - 12, Math.PI] : side === "left" ? [12, m, Math.PI / 2] : [w - 12, m, -Math.PI / 2];
+        mesh.position.set(x * M, ((low + high) / 2) * M, z * M);
+        mesh.rotation.y = turn;
+        this.shell.add(mesh);
+        if (kind === "entry") return;
+        // A sill board that catches the light.
+        const sill = this.mesh(new THREE.BoxGeometry((run + 80) * M, 30 * M, 90 * M), this.of(undefined, "#ffffff"));
+        sill.position.set((x + Math.sin(turn) * 35) * M, (low - 15) * M, (z + Math.cos(turn) * 35) * M);
+        sill.rotation.y = turn;
+        sill.userData.side = side;
+        this.shell.add(sill);
+      };
+      for (const v of windows) pane("window", v.from, v.to, v.sill, v.head, v.side);
+      if (entry) pane("entry", entry.x - entry.w / 2, entry.x + entry.w / 2, 0, Math.min(h - 100, 2_400), "front");
       const far = Math.max(w, d, h) * M;
       this.sun.position.set(w * M * 0.85, h * M + far * 0.9, d * M + far * 0.75);
       this.sun.target.position.set((w * M) / 2, 0, (d * M) / 2);
@@ -495,8 +596,10 @@ export class RoomEngine {
     const evening = this.options.evening;
     this.sun.intensity = evening ? 0.12 : 2.1;
     this.sun.color.set(evening ? "#8fa4c8" : "#fff4e4");
-    this.sky.intensity = evening ? 0.16 : 0.75;
-    this.scene.environmentIntensity = evening ? 0.12 : 0.42;
+    // Inside, light comes back from every wall and the ceiling.
+    this.sky.intensity = evening ? (this.standing ? 0.3 : 0.16) : this.standing ? 2.3 : 0.75;
+    this.sky.groundColor.set(this.standing ? "#f3ece0" : "#cfc6b8");
+    this.scene.environmentIntensity = evening ? 0.12 : this.standing ? 0.6 : 0.42;
     const glow = this.surfaces.get(":light");
     if (glow) glow.emissiveIntensity = evening ? 2.6 : 0.7;
     this.lamps.clear();
@@ -550,13 +653,13 @@ export class RoomEngine {
       if (p.door) {
         const top = Math.min(tall, 2_100);
         // The leaf stands open, so the way through is clear to see.
-        const open = turn - 1.15;
+        const open = turn - 1.15 * swingOf(this.data, p);
         box(run, top, 40, wood, a[0] + (Math.cos(open) * run) / 2, 0, a[1] - (Math.sin(open) * run) / 2, open);
         if (tall > 2_100) box(run, tall - 2_100, 100, paint, x, 2_100, z, turn);
         return;
       }
       // A little longer than its line, so curved pieces and corners close.
-      if (p.kind === "solid") return box(run + 60, tall, 100, paint, x, 0, z, turn);
+      if (p.kind === "solid") { if (tall < h) box(run + 60, 12, 102, this.of(undefined, "#4a423b"), x, tall, z, turn, false); return box(run + 60, tall, 100, paint, x, 0, z, turn); }
       if (p.kind === "glass") {
         box(run, tall, 12, this.slot("glass", dark, "#fff"), x, 0, z, turn, false);
         box(run, 60, 50, dark, x, 0, z, turn);
@@ -641,6 +744,7 @@ export class RoomEngine {
   }
 
   view(name: ViewName) {
+    this.goal = null;
     // From inside, partitions stand at their full height.
     if (this.standing !== (name === "inside")) {
       this.standing = name === "inside";
@@ -667,7 +771,7 @@ export class RoomEngine {
       this.camera.position.set(W / 2, H * 0.5, D + reach(Math.max(H * 1.25, (W * 1.1) / Math.max(1, this.camera.aspect))));
       c.target.set(W / 2, H * 0.48, 0);
     } else {
-      const r = reach(Math.hypot(W, D, H) * 0.95) ;
+      const r = reach(Math.hypot(W, D, H) * (this.data.zones?.length ? 0.84 : 0.95)) ;
       this.camera.position.set(W / 2 + r * 0.5, H * 0.35 + r * 0.5, D / 2 + r * 0.74);
       c.target.set(W / 2, H * 0.32, D / 2);
     }
@@ -690,19 +794,58 @@ export class RoomEngine {
   private hang() {
     if (!this.data) return;
     const { room, items } = this.data;
+    const low = !!this.data.partitions?.length && !this.options.tall && !this.standing;
     const [x, z] = [this.camera.position.x / M, this.camera.position.z / M];
+    const out: Record<string, boolean> = { back: z < 0, front: z > room.d, left: x < 0, right: x > room.w };
+    for (const o of this.shell.children) if (o.userData.side) o.visible = !out[o.userData.side];
     for (const i of items) {
       const e = this.things.get(i.id);
       if (!e || i.y < 300) continue;
       const near = Math.abs(i.turn % 180) === 90 ? i.w : i.d;
       const by = near / 2 + 60;
-      e.group.visible = !((i.z > room.d - by && z > room.d) || (i.z < by && z < 0) || (i.x > room.w - by && x > room.w) || (i.x < by && x < 0));
+      // Over a wall that is only drawn half high, a board would float.
+      const floats = low && i.y > 700 && SHAPES[i.shape]?.hang !== "ceiling" && Math.min(i.x, i.z, room.w - i.x, room.d - i.z) > by + 100;
+      e.group.visible = !floats && !((i.z > room.d - by && z > room.d) || (i.z < by && z < 0) || (i.x > room.w - by && x > room.w) || (i.x < by && x < 0));
     }
+  }
+
+  /** Walks into one room of the plan, or back out when there is none. */
+  enter(z: Zone) {
+    const { items } = this.data;
+    const solid = items.filter((i) => i.h > 250 && i.y < 1_500).map((i) => { const a = (i.turn * Math.PI) / 180; return { i, p: (Math.abs(i.w * Math.cos(a)) + Math.abs(i.d * Math.sin(a))) / 2 + 220, q: (Math.abs(i.d * Math.cos(a)) + Math.abs(i.w * Math.sin(a))) / 2 + 220 }; });
+    const lights = openings(this.data).windows;
+    const [mx, mz] = [z.x + z.w / 2, z.z + z.d / 2];
+    // The free spot from which most of the room can be seen.
+    let best: [number, number] = [mx, mz];
+    let far = -Infinity;
+    for (let a = 0; a <= 8; a++) for (let b = 0; b <= 8; b++) {
+      const [x, y] = [z.x + 380 + ((z.w - 760) * a) / 8, z.z + 380 + ((z.d - 760) * b) / 8];
+      // Not inside a piece, and with nothing tall in front of the eyes.
+      const run = Math.hypot(mx - x, mz - y) || 1;
+      const hit = solid.some(({ i, p, q }) => [0, 300, 700, 1_200].some((t) => (t === 0 || i.h > 1_300) && t < run && Math.abs(i.x - x - ((mx - x) / run) * t) < p + (i.h > 1_300 ? 180 : 0) && Math.abs(i.z - y - ((mz - y) / run) * t) < q + (i.h > 1_300 ? 180 : 0)));
+      // With the windows in view, not behind.
+      const dark = lights.reduce((t, v) => { const [vx, vz] = v.side === "back" ? [(v.from + v.to) / 2, 0] : v.side === "front" ? [(v.from + v.to) / 2, this.data.room.d] : [v.side === "left" ? 0 : this.data.room.w, (v.from + v.to) / 2]; return vx > z.x - 50 && vx < z.x + z.w + 50 && vz > z.z - 50 && vz < z.z + z.d + 50 ? Math.min(t, Math.hypot(vx - x, vz - y)) : t; }, 1e4);
+      const gap = Math.hypot(x - mx, y - mz) + dark * 0.6 - (hit ? 1e5 : 0);
+      if (gap > far) [best, far] = [[x, y], gap];
+    }
+    if (!this.standing) { this.standing = true; if (this.data.partitions?.length) this.again(); }
+    this.controls.enableZoom = this.controls.enablePan = false;
+    this.controls.minDistance = 0;
+    this.camera.fov = 72;
+    this.camera.updateProjectionMatrix();
+    const eye = new THREE.Vector3(best[0] * M, 1.55, best[1] * M);
+    const look = new THREE.Vector3(mx * M, 1.2, mz * M).sub(eye);
+    if (look.lengthSq() < 0.01) look.set(0, 0, -1);
+    this.goal = { eye, target: eye.clone().add(look.normalize().multiplyScalar(0.2)) };
+    if (this.still) { this.camera.position.copy(this.goal.eye); this.controls.target.copy(this.goal.target); this.goal = null; }
+    this.draw();
   }
 
   private draw() {
     if (!this.frame && this.alive) this.frame = requestAnimationFrame(() => this.tick());
   }
+  /** When the last step of a flight was drawn. */
+  private last = 0;
   private tick() {
     this.frame = 0;
     const goal = { open: this.options.open ? 1 : 0, apart: this.options.apart ? 1 : 0 };
@@ -714,6 +857,17 @@ export class RoomEngine {
       busy = true;
     }
     if (busy) for (const e of this.things.values()) e.moving.forEach((m) => m.apply(this.at.open, this.at.apart));
+    if (this.goal) {
+      const { eye, target } = this.goal;
+      // By the clock, so a slow phone arrives as soon as a fast one.
+      const now = performance.now();
+      const step = 1 - Math.exp(-Math.min(250, Math.max(8, now - this.last)) / 130);
+      this.last = now;
+      this.camera.position.lerp(eye, step);
+      this.controls.target.lerp(target, step);
+      if (this.camera.position.distanceTo(eye) < 0.01) { this.camera.position.copy(eye); this.controls.target.copy(target); this.goal = null; }
+      busy = true;
+    }
     this.controls.update();
     this.hang();
     this.renderer.render(this.scene, this.camera);

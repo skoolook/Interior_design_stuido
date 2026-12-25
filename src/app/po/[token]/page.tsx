@@ -1,3 +1,4 @@
+import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
@@ -14,7 +15,7 @@ import { billsFor } from "@/lib/bill-service";
 import { FILE_ACCEPT } from "@/lib/files";
 import { getSession } from "@/lib/session";
 import { ActionForm } from "@/components/action-form";
-import { Alert, Card, Field, Input, Select } from "@/components/ui";
+import { Alert, Card, Field, Input, Select, StudioMark } from "@/components/ui";
 import { Tag } from "@/app/(app)/leads/badges";
 import { PrintButton } from "./print-button";
 
@@ -52,7 +53,7 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
   const party = "text-sm text-neutral-600 [&>strong]:block [&>strong]:text-neutral-900";
 
   return (
-    <main className="mx-auto max-w-4xl px-4 py-8 sm:py-12 print:p-0">
+    <main style={brandStyle(studio.brandColor, studio.name)} className="mx-auto max-w-4xl px-4 py-8 sm:py-12 print:p-0">
       <div className="mb-6 space-y-3 print:hidden">
         {!po.sentAt && <Alert kind="error">Preview. The supplier can&apos;t open this link until the order is approved and marked as sent.</Alert>}
         {po.status === "cancelled" && <Alert kind="error">This order has been cancelled. Please don&apos;t supply it.</Alert>}
@@ -61,7 +62,7 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
       </div>
 
       <Card className="print:border-0 print:p-0 print:shadow-none">
-        <header className="flex flex-wrap justify-between gap-6 border-t-4 pt-6" style={{ borderColor: studio.brandColor }}>
+        <header className="letterhead flex flex-wrap justify-between gap-6"><div className="letterhead-mark"><StudioMark studio={studio} className="h-12 w-12 text-base" /><span aria-hidden>{studio.name}</span></div>
           <div className={party}>
             <strong className="text-lg">{studio.name}</strong>
             {studio.address}

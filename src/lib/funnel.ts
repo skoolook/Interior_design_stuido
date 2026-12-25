@@ -22,6 +22,8 @@ export const QUESTIONS: Record<Segment, Question[]> = {
   restaurant: [PAPERS, q("duct", "Is there a kitchen extraction duct?", "Yes", "No", "I don't know"), q("opening", "When must it open?", "Within 3 months", "In 3 to 6 months", "Later")],
   hotel: [q("keys", "How many rooms?", "Up to 30", "31 to 100", "More than 100"), q("open", "Does it stay open during the work?", "Yes, floor by floor", "No"), DECIDES],
   clinic: [q("licence", "Is the licence approved?", "Yes", "Applied for", "Not yet"), PAPERS, q("rooms", "How many treatment rooms?", "Up to 3", "4 to 8", "More than 8")],
+  nursery: [q("licence", "Is the nursery licence approved?", "Yes", "Applied for", "Not yet"), PAPERS, q("children", "How many children?", "Up to 40", "41 to 100", "More than 100")],
+  university: [q("term", "When is the building empty?", "Summer", "Between terms", "It isn't open yet"), q("tender", "How will you choose?", "We talk to one studio", "Three quotations", "A tender"), DECIDES],
   school: [q("holiday", "When is the building empty?", "Summer", "Winter break", "Spring break", "It isn't open yet"), DECIDES],
   developer: [q("units", "How many units?", "Up to 20", "21 to 100", "More than 100"), q("mockup", "Do you need a show unit first?", "Yes", "No"), q("tender", "How will you choose?", "We talk to one studio", "Three quotations", "A tender")],
   government: [q("tender", "Is there a tender?", "Yes, it's open", "It's coming", "No"), q("list", "Must suppliers be approved first?", "Yes", "No", "I don't know")],
@@ -31,7 +33,7 @@ export const questionsFor = (s: Segment) => QUESTIONS[s];
 export const cleanAnswers = (s: Segment, given: Record<string, unknown>) => Object.fromEntries(QUESTIONS[s].flatMap((x) => (x.options.includes(String(given[x.key])) ? [[x.key, String(given[x.key])]] : [])));
 
 /** The usual kind of space for a kind of customer. */
-export const TYPE_OF: Record<Segment, ProjectType> = { luxury_villa: "villa", family_home: "villa", apartment: "apartment", rental: "apartment", small_office: "office", corporate: "office", shop: "retail", restaurant: "f_and_b", hotel: "hospitality", clinic: "other", school: "other", developer: "apartment", government: "other" };
+export const TYPE_OF: Record<Segment, ProjectType> = { luxury_villa: "villa", family_home: "villa", apartment: "apartment", rental: "apartment", small_office: "office", corporate: "office", shop: "retail", restaurant: "f_and_b", hotel: "hospitality", clinic: "other", nursery: "other", school: "other", university: "other", developer: "apartment", government: "other" };
 
 // Follow-up plans -----------------------------------------------------------------------------
 
@@ -49,6 +51,8 @@ export const PLANS: Record<Segment, PlanStep[]> = {
   family_home: HOME_PLAN, apartment: HOME_PLAN, rental: [s(1, "whatsapp", "Send a ready furniture package with a fixed price", "room"), s(3, "call", "Ask for the handover date and the number of units"), s(8, "whatsapp", "Remind them what an empty month costs")],
   small_office: TRADE_PLAN, corporate: DESK_PLAN, shop: TRADE_PLAN, restaurant: TRADE_PLAN, hotel: DESK_PLAN,
   clinic: [s(2, "call", "Ask how far the licence is"), s(6, "whatsapp", "Send a layout with treatment rooms", "room"), s(15, "call", "Offer to help with the drawings for the licence"), s(30, "call", "Ask about the licence again")],
+  nursery: [s(2, "call", "Ask how far the licence is, and offer to help with the drawings"), s(6, "whatsapp", "Send a layout with play rooms and a sleeping room", "room"), s(15, "call", "Ask when the first children arrive"), s(30, "call", "Ask about the licence again")],
+  university: DESK_PLAN,
   school: [s(3, "email", "Send a programme that fits the holidays"), s(10, "call", "Ask when the budget is decided"), s(30, "call", "Offer a visit before the next holiday"), s(60, "call", "Ask about the coming holidays")],
   developer: DESK_PLAN, government: DESK_PLAN,
 };

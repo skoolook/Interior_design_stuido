@@ -11,7 +11,6 @@ import type { plannerKit } from "@/lib/room-service";
 import { ActionForm } from "@/components/action-form";
 import { UAE_UNITS } from "@/lib/uae";
 import { MeasurePlan } from "./measure-plan";
-import { Plan } from "@/components/room/plan";
 import { RoomView } from "@/components/room/room-view";
 import { swatch } from "@/components/room/swatch";
 import { Alert, Card, Field, Input, Select, cx } from "@/components/ui";
@@ -26,7 +25,6 @@ export function Planner({ kit, first, look: firstLook, level: firstLevel, looks,
   const [b, setB] = useState(first);
   const [look, setLook] = useState(firstLook);
   const [level, setLevel] = useState(firstLevel);
-  const [show, setShow] = useState<"3d" | "plan">("3d");
   const set = (patch: Partial<Brief>) => setB((v) => ({ ...v, ...patch }));
   const mats: Mats = useMemo(() => Object.fromEntries(kit.mats.map((m) => [m.id, m])), [kit.mats]);
   const find = useMemo(() => finisher(kit.mats), [kit.mats]);
@@ -134,9 +132,8 @@ export function Planner({ kit, first, look: firstLook, level: firstLevel, looks,
         </Step>
       </div>
 
-      <div className="order-1 min-w-0 space-y-4 lg:sticky lg:top-6 lg:order-2">
-        <div className="flex gap-2">{([["3d", "In 3D"], ["plan", "Floor plan"]] as const).map(([k, label]) => <button key={k} type="button" aria-pressed={show === k} onClick={() => setShow(k)} className={cx(pill, on(show === k))}>{label}</button>)}</div>
-        {show === "3d" ? <RoomView data={data} mats={mats} className="h-[46vh] min-h-72 lg:h-[34rem]" fallback={<Plan data={data} mats={mats} />} /> : <div className="rounded-3xl bg-white p-4 shadow-card"><Plan data={data} mats={mats} className="max-h-[34rem]" /></div>}
+      <div className="order-1 min-w-0 space-y-4 lg:sticky lg:top-6 lg:max-h-[calc(100vh-3rem)] lg:overflow-y-auto lg:rounded-3xl lg:order-2">
+        <RoomView data={data} mats={mats} priceOf={(id) => { const p = kit.prices[id]; return p ? moneyShort(p.priceFils) : null; }} className="h-[46vh] min-h-72 lg:h-[34rem]" />
         {short.length > 0 && <Alert kind="error">{b.w / 1_000} × {b.d / 1_000} m is too small for {short.join(" and ")} as well. Make the space bigger or take a room out.</Alert>}
         <Card className="p-5">
           <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4 [&_dd]:text-xl [&_dd]:font-semibold [&_dd]:tabular-nums [&_dt]:text-sm [&_dt]:text-neutral-600">

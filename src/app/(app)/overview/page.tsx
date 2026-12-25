@@ -56,15 +56,15 @@ export default async function OverviewPage() {
   return (
     <>
       <PageHeader title="Owner view" description="The whole studio on one page, live." />
-      <section aria-label="Profit" className="mb-6 overflow-hidden rounded-3xl bg-neutral-900 text-white shadow-card">
-        <div className="grid gap-8 p-6 sm:p-8 lg:grid-cols-[1fr_auto] lg:items-end">
+      <section aria-label="Profit" className="paper mb-6 border border-black/5 rounded-[2.25rem] shadow-card">
+        <div className="relative grid gap-8 p-6 sm:p-8 lg:grid-cols-[1fr_auto] lg:items-end">
           <div>
-            <p className="text-neutral-300">Profit your jobs are heading for</p>
+            <p className="text-neutral-600">Profit your jobs are heading for</p>
             <p className="mt-1 text-4xl font-semibold tracking-tight tabular-nums sm:text-6xl">{moneyShort(profit)}</p>
-            <p className="mt-2 text-neutral-300">{contract ? `${Math.round((profit / contract) * 1000) / 10}% of ${moneyShort(contract)} in contracts` : "No jobs yet"}</p>
-            {wins.askedFils > 0 && <p className="mt-1 text-neutral-300">{moneyShort(wins.askedFils)} of it came from asking suppliers for better prices.</p>}
+            <p className="mt-2 text-neutral-600">{contract ? `${Math.round((profit / contract) * 1000) / 10}% of ${moneyShort(contract)} in contracts` : "No jobs yet"}</p>
+            {wins.askedFils > 0 && <p className="mt-1 text-neutral-600">{moneyShort(wins.askedFils)} of it came from asking suppliers for better prices.</p>}
           </div>
-          <ul className="flex flex-wrap gap-2 text-sm font-medium [&_a]:block [&_a]:rounded-full [&_a]:bg-white [&_a]:px-4 [&_a]:py-2 [&_a]:text-neutral-900">
+          <ul className="flex flex-wrap gap-2 text-sm font-medium [&_a]:block [&_a]:rounded-full [&_a]:border [&_a]:border-neutral-300 [&_a]:bg-white [&_a]:px-4 [&_a]:py-2 [&_a]:hover:bg-neutral-50">
             {thin.length > 0 && <li><Link href="/procurement/profit">{thin.length} below your minimum margin</Link></li>}
             {slow.length > 0 && <li><Link href="/projects">{slow.length} late or held up</Link></li>}
             {stock.low.length > 0 && <li><Link href="/catalogue?stock=1">{stock.low.length} low in stock</Link></li>}
