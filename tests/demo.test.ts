@@ -5,6 +5,9 @@ import { after, it } from "node:test";
 import { and, eq, like, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, memberships, studios, tasks, users } from "@/db/schema";
+import { sweepAll } from "@/lib/automation-service";
+import { autopilotAll } from "@/lib/autopilot";
+import { movesAll } from "@/lib/move-service";
 import { DEMO_EMAIL } from "@/lib/demo-account";
 import { freshDemoUser, renewDemo } from "@/lib/demo";
 
@@ -30,6 +33,16 @@ it("two servers that rebuild it at once leave one whole demo", { timeout: 240_00
   assert.equal(now.studios, 1);
   assert.equal(await db.$count(tasks, and(eq(tasks.studioId, now.id!), like(tasks.autoKey, "backup:%"))), 0);
   assert.ok(now.jobs > 20 && now.people >= 9 && now.at! > Date.now() - 240_000, JSON.stringify(now));
+});
+
+it("isn't touched by the background jobs while it is being built", { timeout: 240_000 }, async () => {
+  let over = false;
+  const built = server().finally(() => (over = true));
+  while (!over) for (const all of [sweepAll, movesAll, autopilotAll]) await all();
+  const said = await built;
+  assert.match(said, /Demo studio ready/);
+  assert.doesNotMatch(said, /built again/);
+  assert.ok((await look()).jobs > 20);
 });
 
 it("hands out a finished demo at once, and finishes one that was cut off", { timeout: 240_000 }, async () => {

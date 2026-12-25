@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { gt, and, asc, eq, inArray } from "drizzle-orm";
+import { UNFINISHED } from "./demo-account";
 import { db } from "@/db";
 import { autoRuns, deptRules, memberships, studios, users } from "@/db/schema";
 import type { StudioContext } from "./auth";
@@ -63,5 +64,5 @@ async function monday(ctx: StudioContext, to: string[]) {
 }
 
 export async function autopilotAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios)) await autopilot(id).catch((e) => console.error("Routine steps failed for a studio:", e instanceof Error ? e.message : e));
+  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED))) await autopilot(id).catch((e) => console.error("Routine steps failed for a studio:", e instanceof Error ? e.message : e));
 }

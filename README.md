@@ -104,7 +104,7 @@ Every section is a real-looking room in daylight (`src/scenes`, our own 3D rende
 
 `terms.ts` holds the rules, `terms-service.ts` and `hold.ts` the work, `/projects/[id]/time` the page. Delays come from the site report, from someone's hand, or by themselves: a change unanswered for a week, a permit with an authority for three weeks, an invoice two weeks late. A notice goes on the client's page only after a person's yes; the studio's own faults never do. Agreed days move the contract finish. Retention is taken out of stages without an invoice and comes back in two halves, at the handover and after the defects period. The notice period is what the studio enters (28 days until then). It is not legal advice.
 
-The shared demo is rebuilt at night (`renewDemo`), so its button opens the studio at once. Only one server rebuilds it at a time, held by a lock in the database, and a rebuild that was cut off is done again. Its library of 26,000 products stays; only what visitors touched is written again. `scripts/migrate.ts` first gives back disk space that Postgres no longer needs.
+The shared demo is rebuilt at night (`renewDemo`), so its button opens the studio at once. Only one server rebuilds it at a time, held by a lock in the database, background jobs leave it alone until it is ready, and a rebuild that failed or was cut off is done again. Its library of 26,000 products stays; only what visitors touched is written again. `scripts/migrate.ts` first gives back disk space that Postgres no longer needs.
 
 ### Questions to the client and snags on the plan
 

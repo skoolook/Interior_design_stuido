@@ -47,7 +47,7 @@ import { scoreLead, type Channel } from "./leads";
 import { addDays, today, type ImportedItem } from "./procurement";
 import { saveAlly, saveProgramme } from "./ally-service";
 import { saveHandover, setCloseOn, setCommission } from "./lifecycle-service";
-import { DEMO_EMAIL, demoOn } from "./demo-account";
+import { DEMO_EMAIL, demoOn, UNFINISHED } from "./demo-account";
 import { defaultPlan } from "./execution";
 import type { ApprovalStatus, Place } from "./approvals";
 import * as files from "./design-service";
@@ -287,10 +287,8 @@ async function seed(ownerId: string, again?: string) {
     await db.execute(sql`update procurement_events e set created_at = e.created_at - make_interval(days => (13 * (o.n - 1) / o.total)::int) from (select id, row_number() over (order by created_at desc, id) n, count(*) over () total from procurement_events where studio_id = ${studio.id}) o where o.id = e.id`);
     return studio.id;
   } catch (err) {
-    // Leave nothing half made, so the next try can start clean.
-    await db.delete(studios).where(eq(studios.id, studio.id));
-    await removeSamplePeople();
-    throw err;
+    // It stays marked as unfinished, and the next try empties it first.
+    throw new Error("The demo studio could not be filled", { cause: err });
   }
 }
 
@@ -653,9 +651,6 @@ const removeSamplePeople = () => db.delete(users).where(like(users.email, "%@dem
 
 let building: Promise<string> | null = null;
 
-/** The birthday of a demo studio while it is being filled. It gets its real one when it is ready. */
-const UNFINISHED = new Date(0);
-
 /**
  * One rebuild at a time over all servers. During a release the old server and the new one run side by side,
  * and two rebuilds would delete each other's work. The lock goes by itself when its server stops.
@@ -726,7 +721,17 @@ async function build(rebuild: boolean): Promise<string> {
     const [ready] = await db.select({ id: users.id }).from(users).innerJoin(memberships, eq(memberships.userId, users.id)).innerJoin(studios, eq(studios.id, memberships.studioId)).where(and(eq(users.email, DEMO_EMAIL), gt(studios.createdAt, UNFINISHED))).limit(1);
     if (ready) return ready.id;
   }
-  return alone(() => prepare(rebuild));
+  return alone(async () => {
+    // Someone who is still working in the old demo can get in the way. Then it is done again.
+    for (let go = 1; ; go++)
+      try {
+        return await prepare(rebuild);
+      } catch (err) {
+        if (go === 3) throw err;
+        console.error("The demo is built again:", err);
+        await new Promise((done) => setTimeout(done, go * 1000));
+      }
+  });
 }
 
 async function prepare(rebuild: boolean): Promise<string> {

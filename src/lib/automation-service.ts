@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { gt, and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { UNFINISHED } from "./demo-account";
 import { db } from "@/db";
 import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, rfqQuotes, rfqs, siteChanges, snags, studioSettings, studios, suppliers, tasks, type LeadStage, type Role, sentForms } from "@/db/schema";
 import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
@@ -419,7 +420,7 @@ export async function sweep(studioId: string) {
 const PASSED = "Passed to the next salesperson: nobody had called";
 
 export async function sweepAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios))
+  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED)))
     await sweep(id).catch((e) => console.error("Automations failed for a studio:", e instanceof Error ? e.message : e));
 }
 
