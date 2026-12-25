@@ -15,22 +15,27 @@ export function KeptForms({ userId, children }: { userId: string; children: Reac
   const [rows, setRows] = useState<Kept[]>([]);
   const [said, setSaid] = useState("");
   const busy = useRef(false);
+  const again = useRef(false);
 
   const go = useCallback(async () => {
-    if (busy.current) return;
+    if (busy.current) { again.current = true; return; }
     busy.current = true;
     let sent = 0;
-    try {
-      for (const k of (await listKept(userId)).filter((x) => !x.error)) {
-        if (!navigator.onLine) break;
-        const r = await SEND[k.kind](undefined, formOf(k, Date.now()));
-        if (r?.error) await keep({ ...k, error: r.error });
-        else { await dropKept(k.id); sent++; }
+    // Something put aside while this was running gets its own turn.
+    do {
+      again.current = false;
+      try {
+        for (const k of (await listKept(userId)).filter((x) => !x.error)) {
+          if (!navigator.onLine) break;
+          const r = await SEND[k.kind](undefined, formOf(k, Date.now()));
+          if (r?.error) await keep({ ...k, error: r.error });
+          else { await dropKept(k.id); sent++; }
+        }
+      } catch (e) {
+        // No signal yet, or signed out: it stays where it is.
+        if (!lostSignal(e)) console.warn("Not sent yet");
       }
-    } catch (e) {
-      // No signal yet, or signed out: it stays where it is.
-      if (!lostSignal(e)) console.warn("Not sent yet");
-    }
+    } while (again.current);
     busy.current = false;
     const left = await listKept(userId).catch(() => []);
     startTransition(() => { setRows(left); if (sent) { setSaid(sent === 1 ? "Sent what you wrote without a signal" : `Sent ${sent} things you wrote without a signal`); router.refresh(); } });
