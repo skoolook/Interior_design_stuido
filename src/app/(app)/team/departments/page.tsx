@@ -6,7 +6,7 @@ import { onTimePct, type Pending } from "@/lib/depts";
 import { timeAgo } from "@/lib/leads";
 import { plural } from "@/lib/procurement";
 import { ROLE_LABELS } from "@/lib/roles";
-import { saveDepartment } from "@/app/actions/work";
+import { runAll, saveDepartment } from "@/app/actions/work";
 import { ActionForm } from "@/components/action-form";
 import { DeskScene } from "@/components/desk-scene";
 import { PageHeader, Select } from "@/components/ui";
@@ -19,9 +19,17 @@ const SHOWN = 5;
 export default async function DepartmentsPage() {
   const ctx = await requirePermission("manage_team");
   const { rows, yours } = await departments(ctx);
+  const on = rows.filter((r) => r.auto).length;
   return (
     <>
       <PageHeader title="Departments" description="What waits in each, whether it moves, and who does it." />
+      <section aria-labelledby="run" className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-[2rem] border border-black/5 bg-white p-6 shadow-card sm:p-8">
+        <div className="min-w-0 flex-1 basis-72">
+          <h2 id="run" className="text-xl font-semibold tracking-tight">{on === rows.length ? "Fitwise runs the routine everywhere" : on ? `Fitwise runs the routine in ${on} of ${rows.length} departments` : "Let Fitwise run the routine"}</h2>
+          <p className="mt-1 text-neutral-600">It shares out leads and late tasks, and prepares designs, price requests and site programmes. Money, and anything a client sees, still waits for a yes.</p>
+        </div>
+        <ActionForm action={runAll} buttons={on === rows.length ? [{ label: "Wait for a yes again", intent: "off", variant: "secondary" }] : [{ label: "Run every department", intent: "on" }]} />
+      </section>
       {yours.length > 0 && <Block title="Waiting for a manager" count={yours.length}><Lines list={yours} /></Block>}
       {rows.map((r) => <Dept key={r.key} r={r} />)}
     </>

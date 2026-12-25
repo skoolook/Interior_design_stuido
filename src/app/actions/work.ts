@@ -9,7 +9,7 @@ import { memberships, users } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { saveRule, sweep } from "@/lib/automation-service";
 import { autopilot } from "@/lib/autopilot";
-import { saveDept } from "@/lib/department-service";
+import { saveDept, setAutoAll } from "@/lib/department-service";
 import * as money from "@/lib/client-money";
 import { isDemo } from "@/lib/demo-account";
 import { formAmount, formDay } from "@/lib/form-values";
@@ -58,6 +58,19 @@ export async function saveDepartment(_: FormState, fd: FormData): Promise<FormSt
   if (!state?.ok) return state;
   if (moved || did) revalidatePath("/", "layout");
   return { ok: ["Saved.", moved && `${moved} open ${moved === 1 ? "thing" : "things"} handed over.`, did && `Fitwise did ${did} ${did === 1 ? "step" : "steps"} just now.`].filter(Boolean).join(" ") };
+}
+
+/** Every department at once: Fitwise does the routine steps, or waits for a yes again. */
+export async function runAll(_: FormState, fd: FormData): Promise<FormState> {
+  const on = fd.get("intent") === "on";
+  let did = 0;
+  const state = await save(on ? "On" : "Off", async (actor) => {
+    await setAutoAll(actor, on);
+    if (on) did = await autopilot(actor.studioId);
+  });
+  if (!state?.ok || !on) return state?.ok ? { ok: "Off. The routine steps wait for a yes again." } : state;
+  if (did) revalidatePath("/", "layout");
+  return { ok: did ? `On. Fitwise did ${did} ${did === 1 ? "step" : "steps"} just now.` : "On. It looks every ten minutes." };
 }
 
 export async function saveTarget(_: FormState, fd: FormData): Promise<FormState> {

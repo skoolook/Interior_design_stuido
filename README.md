@@ -90,7 +90,7 @@ This covers the buying side. Client invoices, bank reconciliation and payroll ar
 
 ## Departments
 
-`src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.
+`src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, for one department or all at once, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.
 
 ## Trips and gate passes
 

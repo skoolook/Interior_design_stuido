@@ -271,6 +271,8 @@ async function seed(ownerId: string) {
     await seedDay({ owner, sales, seller, coordinator, designer, buyer, accountant }, { villa, office, tower });
     await seedSelling(owner, sales, seller, site, designer);
     await seedMoves(owner, pm, suppliers, { villa, office, tower });
+    // The orders and deliveries above took two weeks, not one busy minute. Their order stays.
+    await db.execute(sql`update procurement_events e set created_at = e.created_at - make_interval(days => (13 * (o.n - 1) / o.total)::int) from (select id, row_number() over (order by created_at desc, id) n, count(*) over () total from procurement_events where studio_id = ${studio.id}) o where o.id = e.id`);
     return studio.id;
   } catch (err) {
     // Leave nothing half made, so the next try can start clean.

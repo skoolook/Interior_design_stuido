@@ -112,6 +112,11 @@ export async function setAuto(actor: Actor, dept: DeptKey, auto: boolean) {
   need(actor, "manage_team");
   await db.insert(deptRules).values({ studioId: actor.studioId, dept, auto, setById: actor.userId }).onConflictDoUpdate({ target: [deptRules.studioId, deptRules.dept], set: { auto, setById: actor.userId } });
 }
+/** One switch for the whole studio: the routine steps of every department, by Fitwise or by a yes. */
+export async function setAutoAll(actor: Actor, auto: boolean) {
+  need(actor, "manage_team");
+  await db.insert(deptRules).values(DEPT_KEYS.map((dept) => ({ studioId: actor.studioId, dept, auto, setById: actor.userId }))).onConflictDoUpdate({ target: [deptRules.studioId, deptRules.dept], set: { auto, setById: actor.userId } });
+}
 
 const PRICING = ["requested", "pricing"] as const;
 /**

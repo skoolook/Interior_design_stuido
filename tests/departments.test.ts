@@ -8,7 +8,7 @@ import { understand } from "@/lib/ask";
 import type { StudioContext } from "@/lib/auth";
 import * as auto from "@/lib/automation-service";
 import { autopilot } from "@/lib/autopilot";
-import { departments, leaveTeam, saveDept } from "@/lib/department-service";
+import { departments, leaveTeam, saveDept, setAutoAll } from "@/lib/department-service";
 import { DEPTS, DEPT_KEYS, daysBack, deptOf, deptOfTask, healthOf, placeOf, type Pace } from "@/lib/depts";
 import { doIdea, ideasOf } from "@/lib/idea-service";
 import { addDays, today } from "@/lib/procurement";
@@ -96,6 +96,7 @@ it("shows the owner what waits in each department, and nobody else", async () =>
 });
 
 it("closes a department: open work moves, new work follows, and it opens again", async () => {
+  await no(setAutoAll(A.sara, true), /role/);
   await no(saveDept(A.sara, "buying", { closed: true, coverId: null, auto: false }), /role/);
   await no(saveDept(A.olga, "sales", { closed: true, coverId: null, auto: false }), /can't be closed/);
   await no(saveDept(A.olga, "nothing", { closed: true, coverId: null, auto: false }), /not found/);
@@ -194,4 +195,15 @@ it("offers to take over what is always waved through", async () => {
   assert.equal((await db.select().from(leads).where(eq(leads.id, loose.id)))[0].ownerId, A.samir.userId);
   const [a] = await db.select().from(activities).where(and(eq(activities.leadId, loose.id), eq(activities.type, "assignment")));
   assert.equal(a.userId, null);
+});
+
+it("switches every department on and off at once, and leaves who does the work alone", async () => {
+  const rules = () => db.select().from(deptRules).where(eq(deptRules.studioId, A.olga.studioId));
+  const who = (r: Awaited<ReturnType<typeof rules>>) => r.filter((x) => x.closed).map((x) => `${x.dept}:${x.coverId}`).sort();
+  const before = who(await rules());
+  await setAutoAll(A.olga, true);
+  const on = await rules();
+  assert.deepEqual([on.length, on.every((r) => r.auto), who(on)], [6, true, before]);
+  await setAutoAll(A.olga, false);
+  assert.ok((await rules()).every((r) => !r.auto));
 });
