@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { SALES_DESK } from "@/lib/leads";
-import { SPACE_KEYS } from "@/lib/planner";
+import { spaceFrom } from "@/lib/planner";
 import { can } from "@/lib/roles";
 import { spaceKit } from "@/lib/room-service";
 import { isSet } from "@/lib/sets";
@@ -20,7 +20,7 @@ export default async function SpacePage({ searchParams }: PageProps<"/experience
   return (
     <>
       <Link href="/experience/sets" className="text-sm text-neutral-600 hover:text-neutral-900">← Ready sets</Link>
-      <SpaceBuilder kit={kit} space={SPACE_KEYS.find((k) => k === one("for")) ?? "office"} first={isSet(add) ? add : null}
+      <SpaceBuilder kit={kit} space={spaceFrom(one("for")) ?? "office"} first={isSet(add) ? add : null}
         leads={leads.map((l) => ({ id: l.id, label: `${l.client}: ${l.title}` }))} leadId={leads.find((l) => l.id === one("lead"))?.id ?? ""}
         quotes={SALES_DESK.includes(ctx.role) || can(ctx.role, "price_quotes")} />
     </>

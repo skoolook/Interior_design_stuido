@@ -75,6 +75,8 @@ export const spaceInfo = (k: SpaceKind): SpaceInfo => SPACES[k];
 export const SPACE_OF: Record<Segment, SpaceKind> = {
   luxury_villa: "home", family_home: "home", apartment: "home", rental: "home", small_office: "office", corporate: "office", shop: "shop", restaurant: "restaurant", hotel: "hotel", clinic: "clinic", nursery: "nursery", school: "school", university: "college", developer: "home", government: "community",
 };
+/** The kind of space in an address, written as a space or as a kind of customer. */
+export const spaceFrom = (word: string): SpaceKind | undefined => SPACE_KEYS.find((k) => k === word) ?? (Object.hasOwn(SPACE_OF, word) ? SPACE_OF[word as Segment] : undefined);
 
 export type Brief = { kind: SpaceKind; style: string; w: number; d: number; h: number; cut: Corner | null; entrance: "left" | "middle" | "right"; rooms: Counts; dividers: Dividers; curved: boolean };
 /** How much of a large job one plan covers: a home has floors, a hotel has many rooms. */

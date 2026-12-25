@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
-import { SPACE_KEYS, spaceInfo } from "@/lib/planner";
+import { SPACE_KEYS, spaceFrom, spaceInfo } from "@/lib/planner";
 import { moneyShort } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { getRoom, setKit, usualSets } from "@/lib/room-service";
@@ -18,7 +18,7 @@ export default async function SetsPage({ searchParams }: PageProps<"/experience/
   const one = (k: string) => (typeof sp[k] === "string" ? sp[k] : "");
   const [kit, row] = await Promise.all([setKit(ctx.studio.id), one("room") ? getRoom(actorOf(ctx), one("room")) : null]);
   const all = usualSets(kit);
-  const space = SPACE_KEYS.find((k) => k === one("for"));
+  const space = spaceFrom(one("for"));
   const shown = all.filter((s) => !space || setInfo(s.key).fits.includes(space));
   const keep = { ...(row && { room: row.room.id }), ...(one("lead") && { lead: one("lead") }) };
   const to = (extra: Record<string, string>) => { const q = new URLSearchParams({ ...keep, ...extra }).toString(); return q ? `?${q}` : ""; };

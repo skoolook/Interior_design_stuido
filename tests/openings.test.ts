@@ -3,7 +3,7 @@ import { test } from "node:test";
 import { guessSegment } from "@/lib/contacts";
 import { starterProducts } from "@/lib/library";
 import { openings, swingOf } from "@/lib/openings";
-import { PLANNER_CODES, SPACE_KEYS, SPACE_OF, briefFor, planSpace, type Piece } from "@/lib/planner";
+import { PLANNER_CODES, SPACE_KEYS, SPACE_OF, briefFor, planSpace, spaceFrom, type Piece } from "@/lib/planner";
 import { SEGMENT_KEYS } from "@/lib/segments";
 import { SPACE_CODES, STARTERS, joinSets } from "@/lib/space";
 
@@ -62,4 +62,8 @@ test("a cabin always has a desk to work at", () => {
     const d = planSpace(briefFor(s), pieces).data;
     for (const z of d.zones!.filter((q) => q.kind === "cabin")) assert.ok(d.items.some((i) => i.shape.includes("desk") && i.x > z.x && i.x < z.x + z.w && i.z > z.z && i.z < z.z + z.d), `${s}: ${z.name} ${z.w} x ${z.d}`);
   }
+});
+
+test("an address may name the space or the customer", () => {
+  assert.deepEqual(["college", "university", "luxury_villa", "constructor", ""].map(spaceFrom), ["college", "college", "home", undefined, undefined]);
 });
