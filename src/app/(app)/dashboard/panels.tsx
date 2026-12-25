@@ -8,7 +8,7 @@ import type { OrderRow } from "@/lib/procurement-data";
 import { QUOTE_STATUS_LABEL } from "@/lib/quotes";
 import type { QuoteRow } from "@/lib/studio-data";
 import type { BoardRow, Seller } from "@/lib/team-data";
-import { Card, cx } from "@/components/ui";
+import { cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
 import { Empty, Section, linkClass } from "../procurement/parts";
 import { TargetBar } from "../team/target";
@@ -36,7 +36,6 @@ function Rows({ items, empty }: { items: { key: string; href: string; title: str
 /** What each role looks at after their list: the part of the studio they carry. */
 export function RolePanels({ role, userId, moves, quotes, orders, people, collect, today }: Props) {
   const manager = role === "owner" || role === "sales_manager";
-  const me = people.find((p) => p.id === userId);
   const now = new Date();
   const held = (list: BoardRow[]) =>
     list
@@ -49,15 +48,6 @@ export function RolePanels({ role, userId, moves, quotes, orders, people, collec
 
   return (
     <>
-      {role === "salesperson" && me && (
-        <Card className="mb-8">
-          <div className="mb-4 flex items-center justify-between"><h2 className="text-lg font-semibold tracking-tight">Your month</h2>{more("/team/results", "My results")}</div>
-          <TargetBar wonAed={me.wonAed} targetAed={me.targetAed} />
-          <p className="mt-4 text-sm text-neutral-600">{plural(me.quotes, "quotation")} sent, {plural(me.talks, "call or visit", "calls and visits")} logged, {plural(me.wonCount, "job")} won.</p>
-          {me.goal.toCall > 0 && <p className="mt-4"><Link href="/customers/calls" className="press inline-block rounded-full bg-neutral-900 px-5 py-2.5 text-sm font-medium text-white">Call {me.goal.toCall} {me.goal.toCall === 1 ? "person" : "people"} on your list</Link></p>}
-        </Card>
-      )}
-
       {(manager || role === "sales_coordinator") && moves.length > 0 && (
         <section className="mb-8" aria-labelledby="desks">
           <div className="mb-3 flex items-end justify-between"><h2 id="desks" className="text-lg font-semibold tracking-tight">Whose move it is</h2>{more("/board", "Live board")}</div>

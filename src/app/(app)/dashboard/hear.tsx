@@ -1,28 +1,9 @@
 "use client";
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { pushKey, quietHere, ringHere } from "@/app/actions/assistant";
 
-const never = () => () => {};
 const pill = "press rounded-full px-5 py-2.5 text-sm font-medium disabled:opacity-60";
-
-/** Reads the day out in the browser's own voice. */
-export function Hear({ text }: { text: string }) {
-  const able = useSyncExternalStore(never, () => "speechSynthesis" in window, () => false);
-  const [on, setOn] = useState(false);
-  useEffect(() => () => window.speechSynthesis?.cancel(), []);
-  if (!able) return null;
-  const go = () => {
-    window.speechSynthesis.cancel();
-    if (on) return setOn(false);
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-GB"; u.rate = 1.04;
-    u.onend = u.onerror = () => setOn(false);
-    window.speechSynthesis.speak(u);
-    setOn(true);
-  };
-  return <button type="button" onClick={go} aria-pressed={on} className="press rounded-full border border-[color-mix(in_srgb,var(--ink)_35%,transparent)] px-6 py-3 text-sm font-medium">{on ? "Stop" : "Hear my day"}</button>;
-}
 
 const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 const send = (s: PushSubscription) => { const j = s.toJSON(); return ringHere({ endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth }); };

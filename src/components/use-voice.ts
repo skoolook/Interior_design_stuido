@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { pauseAfter } from "@/lib/voice";
+import { pauseAfter, verdict } from "@/lib/voice";
 
 /** The browser's own ears and voice. Nothing is recorded or kept here. */
 type Result = { isFinal: boolean; 0: { transcript: string } };
@@ -68,16 +68,35 @@ export function useVoice() {
     const voice = window.speechSynthesis;
     if (!voice || !alive.current || !text) return done();
     setState("speaking");
+    setWords(text);
     voice.cancel();
     const u = new SpeechSynthesisUtterance(text);
     u.lang = "en-GB"; u.rate = 1.04;
     // Some phones never say that they have finished.
     const late = setTimeout(() => finish(), 3000 + text.length * 95);
-    const finish = () => { clearTimeout(late); hush.current = null; voice.cancel(); done(); };
+    // On a computer, "stop" is heard while it still talks. On a phone the microphone would cut the voice off, so there it is a tap.
+    let guard: Ear | null = null, over = false;
+    const go = () => { if (!over) { over = true; done(); } };
+    const Ear = earOf();
+    if (Ear && !/iPhone|iPad|Android/i.test(navigator.userAgent) && !/stop|hang up|quiet|enough|bye/i.test(text)) {
+      try {
+        guard = new Ear();
+        guard.lang = "en-GB"; guard.interimResults = true; guard.continuous = true; guard.maxAlternatives = 1;
+        guard.onresult = (x) => { if (Array.from(x.results).some((r) => verdict(r[0].transcript) === "stop")) { finish(); stop(); } };
+        guard.onerror = () => {};
+        guard.start();
+      } catch { guard = null; }
+    }
+    const finish = () => {
+      clearTimeout(late); hush.current = null; voice.cancel();
+      if (!guard) return go();
+      // The next sentence can only be heard once this microphone is let go.
+      guard.onend = go; setTimeout(go, 400); guard.abort(); guard = null;
+    };
     hush.current = finish;
     u.onend = finish; u.onerror = finish;
     voice.speak(u);
-  }), []);
+  }), [stop]);
 
   /** Called from the tap itself: phones only let a page speak after one. */
   const start = useCallback(() => {

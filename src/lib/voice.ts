@@ -15,6 +15,9 @@ export type Verdict = "yes" | "no" | "next" | "stop" | null;
 /** Only a short, plain answer counts. "Yes, but on Thursday" is not a yes. */
 export function verdict(text: string): Verdict {
   const t = text.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+  // "Okay, hang up", "I said stop", "please stop it now": people say it in many ways, and it always has to work.
+  const bare = t.replace(/^((ok|okay|please|hey|no|just|well|alright|right|i said|can you|could you|you can|fitwise|now|and) )+/, "").replace(/( (please|now|it|already|okay|ok|fitwise|talking|listening|there|for now|the call|stop))+$/, "");
+  if (/^(stop|hang up|shut up|be quiet|quiet|enough|that's enough|end|end call|good ?bye|bye)$/.test(bare) || /\b(ok|okay) (stop|hang up)$/.test(t)) return "stop";
   if (/^(stop|stop (it|listening|talking)|(that's|that is) (all|it|everything)( for now)?|(good ?)?bye( bye)?|nothing( else)?|(no )?(thanks|thank you)( that's all| bye)?|i'm done|close|quiet)$/.test(t)) return "stop";
   if (/^(no|nope|nah|no no|cancel|cancel (it|that)|not now|don't|do not|don't do (it|that)|leave it|wrong|never mind)$/.test(t)) return "no";
   if (/^(next|next one|skip|skip (it|this|that)|the next one)$/.test(t)) return "next";
@@ -22,8 +25,8 @@ export function verdict(text: string): Verdict {
   return null;
 }
 
-const speak = (t: string) =>
-  t.replace(/AED ([\d,.]*\d)\s?([km])?\b/gi, (_, n: string, big?: string) => `${n}${big ? (big.toLowerCase() === "m" ? " million" : " thousand") : ""} dirhams`)
+export const spoken = (t: string) =>
+  t.replace(/AED ([\d,.]*\d)(?:\s?([km])\b)?/gi, (_, n: string, big?: string) => `${n}${big ? (big.toLowerCase() === "m" ? " million" : " thousand") : ""} dirhams`)
     .replace(/[“”"]/g, "").replace(/ [·|] /g, ", ").replace(/([.!?])[.\s]*$/, "$1").trim();
 const end = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
@@ -39,7 +42,7 @@ export function aloud(r: Reply): string {
       : idea ? (idea.must ? "This one needs your finger: press the button on your screen, or say next." : "Shall I do it?")
       : r.plan ? (/\?$/.test(r.detail ?? "") ? null : "Shall I do it?") : r.go ? "Shall I open it?" : null,
   ];
-  const text = parts.filter((x): x is string => !!x).map(speak).join(" ");
+  const text = parts.filter((x): x is string => !!x).map(spoken).join(" ");
   return text.length > 700 ? `${text.slice(0, text.lastIndexOf(". ", 640) + 1)} The rest is on your screen.` : text;
 }
 

@@ -4,14 +4,13 @@ import { redirect } from "next/navigation";
 import { requireStudio } from "@/lib/auth";
 import { dayOf } from "@/lib/day";
 import { SALES_DESK, SELLING_ROLES, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
-import { addDays, plural, today } from "@/lib/procurement";
+import { addDays, moneyShort, plural, today } from "@/lib/procurement";
 import { workLog } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { board, sellers } from "@/lib/team-data";
 import { isDemo } from "@/lib/demo-account";
 import { greeting, hourNow, weekOf } from "@/lib/today";
 import { Material } from "@/components/material";
-import { WindowScene } from "@/components/window-scene";
 import { habitsOf } from "@/lib/habit-service";
 import { habitText } from "@/lib/habits";
 import { actorOf } from "@/lib/procurement-data";
@@ -28,14 +27,15 @@ import { RouteCard } from "../logistics/route-card";
 import { Doors } from "./doors";
 import { HabitCard } from "./habit-card";
 import { Rooms } from "./rooms";
-import { Street } from "./street";
+import { Skyline, dealTowers, jobTowers } from "./skyline";
+import { Climb, Coming, DayRing } from "./pulse";
 import { Alert, Card } from "@/components/ui";
 import { ScoreBadge } from "../leads/badges";
 import { RolePanels } from "./panels";
 import { Setup } from "./setup";
 import { Today } from "./today";
 import { Assistant } from "./assistant";
-import { Hear } from "./hear";
+import { cashWeeks } from "@/lib/cash";
 import { deskOf } from "@/lib/assistant-service";
 
 export const metadata: Metadata = { title: "My day" };
@@ -67,20 +67,30 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const mine = await workLog(studio.id, user.id, days[0]);
   const doneOn = (day: string) => mine.filter((at) => today(at) === day).length;
 
+  const hour = hourNow();
+  const date = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date());
+  const towers = jobTowers(jobs);
+  const weeks = collect && cashWeeks(collect.rows.map((p) => ({ dueOn: p.dueOn, fils: p.grossFils })), [], now);
+  const [y, m, d] = now.split("-").map(Number);
+  const seller = role === "salesperson" ? people.find((p) => p.id === user.id) : undefined;
+  const climb = people.length > 0 ? {
+    wins: rows.filter((r) => r.stage === "won" && r.closedAt && today(r.closedAt).startsWith(now.slice(0, 7))).map((r) => ({ day: Number(today(r.closedAt!).slice(8)), aed: r.wonValueAed ?? 0 })),
+    targetAed: people.reduce((s, p) => s + (p.targetAed ?? 0), 0), day: d, days: new Date(Date.UTC(y, m, 0)).getUTCDate(), own: role === "salesperson",
+    note: company?.pace?.likelyFils ? `Open quotations usually bring about ${moneyShort(company.pace.likelyFils)} more.` : seller ? `${plural(seller.quotes, "quotation")} sent, ${plural(seller.talks, "call or visit", "calls and visits")} logged, ${plural(seller.wonCount, "job")} won.` : undefined,
+    call: seller?.goal.toCall,
+  } : null;
+
   const panels = <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} orders={orders} people={people} collect={collect} today={now} />;
   return (
     <>
-      <WindowScene hour={hourNow()}>
-        <p className="font-medium text-[var(--soft)]">{new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date())}</p>
-        <h1 className="mt-2 text-balance text-4xl font-medium leading-[1.02] tracking-[-0.04em] sm:text-6xl">{greeting()}, {user.name.split(" ")[0]}</h1>
-        <p className="mt-5 max-w-md text-pretty text-xl font-medium leading-snug">{assistant.lines[0]}</p>
-        {assistant.lines.length > 1 && <p className="mt-2 max-w-md text-pretty text-[var(--soft)]">{assistant.lines.slice(1).join(" ")}</p>}
-        <div className="mt-6 flex flex-wrap gap-2.5">
-          {tasks[0] && <Link href="/focus" className="press inline-flex rounded-full bg-neutral-900 px-6 py-3 text-sm font-medium text-white">{tasks.length > 1 ? "Go through them one by one" : "Start with this"}</Link>}
-          <Hear text={assistant.lines.join(" ")} />
-        </div>
-      </WindowScene>
-      <Ask chips={CHIPS[role] ?? CHIPS.salesperson!} />
+      <div data-hour={hour < 11 ? "morning" : hour < 16 ? "day" : "evening"}>
+        <Ask
+          chips={CHIPS[role] ?? CHIPS.salesperson!}
+          hello={{ date, title: `${greeting()}, ${user.name.split(" ")[0]}`, lines: assistant.lines, ring: <DayRing done={doneOn(now)} open={tasks.length} late={tasks.filter((t) => t.late).length} />, start: tasks.length > 1 ? "Go through them one by one" : tasks.length ? "Start with this" : undefined }}
+        >
+          {desk ? <Skyline towers={dealTowers(open)} total={open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)} count={open.length} /> : <Skyline towers={towers} count={towers.length} />}
+        </Ask>
+      </div>
       {denied && (
         <div className="mb-6">
           <Alert kind="error">Your role doesn&apos;t have access to that page.</Alert>
@@ -88,16 +98,21 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       )}
 
       {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
+      {(climb || collect) && (
+        <div className="mb-8 grid gap-4 lg:grid-cols-6 lg:gap-5">
+          {climb && <Climb {...climb} wide={!collect} />}
+          {collect && <Coming rows={weeks!.rows} total={collect.rows.reduce((s, p) => s + p.grossFils, 0)} wide={!climb} />}
+        </div>
+      )}
       {company && (company.people.length > 0 || company.moves.length > 0) && <CompanyCard c={company} />}
-      <Assistant desk={assistant} />
       <Ideas ideas={ideas} />
+      <Assistant desk={assistant} />
       {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
       <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
 
       {routes.length > 0 && <div className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{routes.slice(0, 2).map((r) => <RouteCard key={r.day} r={r} />)}</div>}
       {depts && <Departments rows={depts.rows} runs={depts.runs.filter((r) => !r.problem && r.dept !== "all" && r.createdAt >= new Date(`${addDays(now, -6)}T00:00:00+04:00`)).length} />}
       {role === "salesperson" && panels}
-      {desk && open.length > 0 && <Street deals={open} />}
       {role !== "salesperson" && role !== "sales_coordinator" && role !== "accountant" && role !== "estimator" && <Rooms jobs={jobs} />}
 
       <details className="group mb-8">

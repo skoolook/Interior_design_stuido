@@ -384,3 +384,34 @@ html, body { overflow-x: clip; }
 .drawing .dark { fill: #4a423b; stroke: none; }
 .drawing .leaf { fill: #dfe9d8; stroke: #5f7f55; }
 .drawing .rug { fill: none; stroke: #b9a98f; stroke-dasharray: 90 50; }
+
+/* The first page: the assistant as a sun over the studio's own city. */
+.stage { --ghost: #7f8ea3; background: linear-gradient(#cfe6f8, #e9f2f7 38%, #fdeedd 72%, #ffdfc2); }
+[data-hour="morning"] .stage { background: linear-gradient(#fbdcc4, #fdeedd 34%, #e6f1f8 72%, #cfe6f8); }
+[data-hour="evening"] .stage { background: linear-gradient(#e2dcf4, #f6e3e6 36%, #fde3cd 70%, #ffd0a8); }
+.stage .orb { box-shadow: 0 0 70px 6px rgb(255 190 110 / 0.75), 0 0 160px 40px rgb(255 214 160 / 0.6); }
+.stage .orb { background: #ffb35c; }
+.stage .orb[data-state="off"] { animation: none; }
+.stage .orb > span { mix-blend-mode: normal; filter: blur(10px); }
+.stage .orb > span:nth-child(1) { background: radial-gradient(circle at 30% 30%, #ff7a4d, transparent 60%); }
+.stage .orb > span:nth-child(2) { background: radial-gradient(circle at 70% 40%, #ffd76e, transparent 58%); }
+.stage .orb > span:nth-child(3) { background: radial-gradient(circle at 50% 78%, #e2456f, transparent 56%); }
+.stage .orb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.75), transparent 34%); box-shadow: inset 0 -10px 24px rgb(160 40 60 / 0.35); }
+.skyline-far { fill: rgb(90 80 110 / 0.11); }
+.day-ring path, .day-ring circle { fill: none; stroke-width: 3.4; stroke-linecap: round; animation: ring-in 420ms ease-out backwards; }
+.day-ring [data-is="done"] { stroke: var(--brand); }
+.day-ring [data-is="late"] { stroke: #c81e1e; stroke-dasharray: 0.1 4.4; }
+.day-ring [data-is="open"] { stroke: rgb(255 255 255 / 0.95); }
+@keyframes ring-in { from { opacity: 0; } }
+.tile-climb { --climb: #a8432a; background: radial-gradient(120% 140% at 100% 0, #b8512f, transparent 60%), linear-gradient(120deg, #8c3350, #a8432a); }
+.tile-coming { background: radial-gradient(120% 120% at 0 0, #24707a, transparent 65%), linear-gradient(160deg, #1c5a66, #1f4468); }
+.reveal { animation: reveal 1400ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards; }
+@keyframes reveal { from { clip-path: inset(-10% 100% -10% -2%); } to { clip-path: inset(-10% -2% -10% -2%); } }
+@media screen and (prefers-color-scheme: dark) {
+  .stage, [data-hour] .stage { --ghost: #8a93a8; background: linear-gradient(#141a2c, #232138 45%, #3a2733 80%, #4a2f2c); }
+  .stage .orb { box-shadow: 0 0 60px 0 rgb(255 180 110 / 0.45), 0 0 140px 20px rgb(255 170 110 / 0.18); }
+  .skyline-far { fill: rgb(255 255 255 / 0.06); }
+  .day-ring [data-is="open"] { stroke: rgb(255 255 255 / 0.4); }
+  .day-ring [data-is="late"] { stroke: #ff7a6e; }
+  .day-ring [data-is="done"] { stroke: var(--brand-lit); }
+}

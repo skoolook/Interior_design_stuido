@@ -137,6 +137,12 @@ Education has three kinds of space (`nursery`, `school`, `college`) and three ki
 - **Morning and evening:** one brief from 7 am and, from 5 pm, what is left, with one tap to move it to tomorrow. Not on Sundays.
 - **On the phone:** "Ring on this device" sends notifications also when Fitwise is closed (`push.ts`, `public/sw.js`). No account or key is needed: the server's push identity comes from `SESSION_PASSWORD`, so changing that means switching it on again. Messages are sealed; Google, Apple, Mozilla or Microsoft carry them without being able to read them. Signing out silences the device. An iPhone needs Fitwise on its home screen. Nothing but chosen reminders rings between 9 pm and 7 am.
 
+## The first page
+
+The assistant is the page (`src/app/(app)/dashboard/ask.tsx`, `hello`). A tap on the orb greets, reads the day out, then listens. The ring around it is today: a piece for everything done, late or still to do. Below it stands the studio's own city (`skyline.tsx`): open deals for people who sell, where height is money and lit floors are steps; jobs for everyone else, growing inside the outline of the finished building. Then come the month against the target and what clients owe (`pulse.tsx`).
+
+"Stop", "hang up" and "I said stop" end a talk. On a computer that also works while it speaks. On a phone it is a tap, because the microphone would cut the voice off.
+
 ## The owner's view
 
 `src/lib/coach.ts` holds the rules, without a database. `src/lib/coach-service.ts` reads the studio and acts.

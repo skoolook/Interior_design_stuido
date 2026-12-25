@@ -1,7 +1,7 @@
 /** What the voice agent hears, when a yes counts, and what it reads out. */
 import assert from "node:assert/strict";
 import { it } from "node:test";
-import { aloud, chosen, heard, verdict } from "@/lib/voice";
+import { aloud, chosen, heard, spoken, verdict } from "@/lib/voice";
 
 it("leaves politeness out of the request", () => {
   assert.equal(heard("Hey Fitwise, can you please draft the price for Atlas?"), "draft the price for Atlas?");
@@ -35,4 +35,13 @@ it("knows which one was meant, or asks again", () => {
   assert.equal(chosen("the second one", from)?.name, "Atlas Villa");
   assert.equal(chosen("Atlas", from), null);
   assert.equal(chosen("something else", from), null);
+});
+
+it("stops however someone says it, and never by accident", () => {
+  for (const t of ["Stop", "Okay, hang up.", "Hang up", "I said stop", "please stop", "stop it now", "Stop talking please", "can you stop", "OK stop", "That's enough", "Alright, goodbye", "shut up", "That's it. Okay, hang up"]) assert.equal(verdict(t), "stop", t);
+  for (const t of ["Stop the work at Harbour Office", "Hang up the curtains at Palm Villa tomorrow", "Tell Omar to stop the delivery", "Is there enough tile glue", "End of month report", "How is my day"]) assert.equal(verdict(t), null, t);
+});
+
+it("reads money out as words", () => {
+  assert.equal(spoken("AED 1,425,000 of AED 2,000,000 won, AED 1.4m open, AED 90k late."), "1,425,000 dirhams of 2,000,000 dirhams won, 1.4 million dirhams open, 90 thousand dirhams late.");
 });
