@@ -1,0 +1,51 @@
+/** What the voice agent hears and says. The words go through the same box as typed ones. No browser code, so it can be unit-tested. */
+import type { Reply } from "./ask-service";
+
+/** Politeness and its own name are not part of the request. */
+export const heard = (text: string) =>
+  text.replace(/\s+/g, " ").trim()
+    .replace(/^(?:(?:hey|hi|hello|ok|okay)[, ]+)?(?:fit ?wise|fit wives)\b[, ]*/i, "")
+    .replace(/^(?:(?:please|can you|could you|would you|will you|i (?:want|need|would like) (?:you )?to|i'd like (?:you )?to)[, ]+)+/i, "")
+    .replace(/[, ]+please[.!?]?$/i, "").replace(/[.!]+$/, "").trim();
+
+export type Verdict = "yes" | "no" | "next" | "stop" | null;
+/** Only a short, plain answer counts. "Yes, but on Thursday" is not a yes. */
+export function verdict(text: string): Verdict {
+  const t = text.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
+  if (/^(stop|stop (it|listening|talking)|(that's|that is) (all|it|everything)( for now)?|(good ?)?bye( bye)?|nothing( else)?|(no )?(thanks|thank you)( that's all| bye)?|i'm done|close|quiet)$/.test(t)) return "stop";
+  if (/^(no|nope|nah|no no|cancel|cancel (it|that)|not now|don't|do not|don't do (it|that)|leave it|wrong|never mind)$/.test(t)) return "no";
+  if (/^(next|next one|skip|skip (it|this|that)|the next one)$/.test(t)) return "next";
+  if (/^(yes|yeah|yep|yup|sure|okay|ok|correct|right|do it|go ahead|please do|confirm|send it|yes (please|yes|do it|go ahead|send it|sure|correct)|(ok|okay|sure) (do it|go ahead))$/.test(t)) return "yes";
+  return null;
+}
+
+const speak = (t: string) =>
+  t.replace(/AED ([\d,.]*\d)\s?([km])?\b/gi, (_, n: string, big?: string) => `${n}${big ? (big.toLowerCase() === "m" ? " million" : " thousand") : ""} dirhams`)
+    .replace(/[“”"]/g, "").replace(/ [·|] /g, ", ").replace(/([.!?])[.\s]*$/, "$1").trim();
+const end = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
+
+/** An answer as it is read out: short, and with the question at the end. */
+export function aloud(r: Reply): string {
+  const idea = r.ideas?.[0];
+  const rows = (r.rows ?? []).slice(0, 3).map((x) => end([x.title, x.detail].filter(Boolean).join(", ")));
+  const more = (r.rows?.length ?? 0) - 3;
+  const parts = [
+    end(r.say), r.detail && end(r.detail), ...rows, more > 0 && `And ${more} more on your screen.`,
+    idea && `${r.ideas!.length > 1 ? "First: " : ""}${end(idea.say)}`,
+    r.choices ? `${r.choices.map((c) => c.name).join(", or ")}?`
+      : idea ? (idea.must ? "This one needs your finger: press the button on your screen, or say next." : "Shall I do it?")
+      : r.plan ? (/\?$/.test(r.detail ?? "") ? null : "Shall I do it?") : r.go ? "Shall I open it?" : null,
+  ];
+  const text = parts.filter((x): x is string => !!x).map(speak).join(" ");
+  return text.length > 700 ? `${text.slice(0, text.lastIndexOf(". ", 640) + 1)} The rest is on your screen.` : text;
+}
+
+/** Which of the offered names was said: the only one that shares a word with it. */
+export function chosen<T extends { name: string }>(text: string, from: T[]): T | null {
+  const nth = ["first", "second", "third", "fourth", "fifth", "sixth"].findIndex((w) => new RegExp(`\\b${w}\\b`, "i").test(text));
+  if (nth >= 0 && from[nth]) return from[nth];
+  const words = (s: string) => s.toLowerCase().split(/[^\p{L}\d]+/u).filter((w) => w.length > 1);
+  const said = new Set(words(text));
+  const hits = from.map((c) => ({ c, n: words(c.name).filter((w) => said.has(w)).length })).sort((a, b) => b.n - a.n);
+  return hits[0]?.n && hits[0].n > (hits[1]?.n ?? 0) ? hits[0].c : null;
+}

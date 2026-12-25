@@ -92,6 +92,10 @@ This covers the buying side. Client invoices, bank reconciliation and payroll ar
 
 `src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, for one department or all at once, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.
 
+## The voice agent
+
+The microphone next to the box starts a conversation (`voice.ts`, `use-voice.ts`). Spoken words go through the same rules as typed ones, the answer is read out, and nothing happens before a plain "yes". Money and approvals always need a tap, because words can be misheard. It uses the browser's own speech recognition and voice, so it needs no key; browsers without it (Firefox, for example) don't show the microphone. Fitwise never receives sound, only words.
+
 ## Bills from suppliers
 
 A supplier sends a bill on the order link they already have, with its file (`bill-service.ts`). Wrong VAT, or more than the order, goes straight back to them. The rest is entered with its due date and checked against the order and the goods accepted on site. Up to the limit in Settings (0 is off) a bill that passes every check is accepted by itself, also later, when the goods arrive. Paying is always done by a person. The supplier sees what is accepted and paid, but never reasons or names.

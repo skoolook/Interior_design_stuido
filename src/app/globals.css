@@ -160,6 +160,18 @@
 .deal { animation: deal 420ms cubic-bezier(0.2, 0.9, 0.25, 1); }
 @keyframes deal { from { opacity: 0; transform: translateY(18px) scale(0.965); } }
 
+/* The voice: three veils of clay, brass and sage that turn, breathe while it listens and beat while it speaks. */
+.orb { position: relative; isolation: isolate; overflow: hidden; background: #f3e7dc; box-shadow: 0 0 34px -6px rgb(227 194 122 / 0.6); animation: orb-breathe 2.6s ease-in-out infinite; }
+.orb > span { position: absolute; inset: -30%; border-radius: 42% 58% 55% 45%; mix-blend-mode: multiply; filter: blur(6px); animation: orb-turn 7s linear infinite; }
+.orb > span:nth-child(1) { background: radial-gradient(circle at 30% 30%, #c4714c, transparent 60%); }
+.orb > span:nth-child(2) { background: radial-gradient(circle at 70% 40%, #e3b45a, transparent 60%); animation-duration: 9s; animation-direction: reverse; }
+.orb > span:nth-child(3) { background: radial-gradient(circle at 50% 75%, #6f8668, transparent 58%); animation-duration: 11s; }
+.orb[data-state="thinking"] > span { animation-duration: 1.6s; }
+.orb[data-state="speaking"] { animation: orb-beat 0.7s ease-in-out infinite alternate; }
+@keyframes orb-turn { to { rotate: 360deg; } }
+@keyframes orb-breathe { 50% { transform: scale(1.06); } }
+@keyframes orb-beat { from { transform: scale(0.97); } to { transform: scale(1.09); } }
+
 /* The street and the rooms: buildings rise from the ground, finished parts drop in. */
 .tower { transform-origin: bottom; animation: tower 800ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
 @keyframes tower { from { transform: scaleY(0); } }

@@ -1,12 +1,15 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ask, doPlan, sayYes, undoTask, type Did } from "@/app/actions/day";
 import type { Reply } from "@/lib/ask-service";
 import { IdeaArt } from "@/components/idea-art";
 import { cx } from "@/components/ui";
 import { NO_SIGNAL, lostSignal } from "@/components/use-saving";
+import { NoMic, useVoice, type VoiceState } from "@/components/use-voice";
+import { aloud, chosen as pick, heard, verdict } from "@/lib/voice";
 
 /** One box for everything. It says what it is going to do, and does it only after a yes. */
 export function Ask({ chips, panel = false, near }: { chips: string[]; /** In the window that opens on every other page. */ panel?: boolean; /** The lead on screen. */ near?: string }) {
@@ -68,6 +71,64 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
     const r: Did = u.task ? await undoTask(u.task) : await doPlan(u.plan!);
     setDid(r.error ? { error: r.error } : { ok: "Taken back." });
   });
+  const voice = useVoice();
+  const router = useRouter();
+  // Closing the window closes the microphone.
+  const { stop } = voice;
+  useEffect(() => {
+    const sheet = box.current?.closest("[popover]");
+    const shut = (e: Event) => { if ((e as ToggleEvent).newState === "closed") stop(); };
+    sheet?.addEventListener("toggle", shut);
+    return () => sheet?.removeEventListener("toggle", shut);
+  }, [stop]);
+  /** Talks until someone says stop or stays silent. Every step also shows on screen, where it can be tapped instead. */
+  const converse = async () => {
+    voice.start();
+    setReply(null); setDid(null); setText("");
+    let now: Reply | null = null, talkingAbout = about ?? near, before = "", quiet = 0;
+    const show = (r: Reply | null) => { now = r; setReply(r); };
+    const tell = async (x: Did) => { setDid(x); await voice.say(x.ok ?? x.error ?? ""); };
+    try {
+      while (voice.on()) {
+        const raw = await voice.listen();
+        if (!voice.on()) break;
+        if (!raw) { if (++quiet > 1) break; continue; }
+        quiet = 0;
+        voice.think();
+        const v = verdict(raw);
+        const r = now as Reply | null;
+        if (v === "stop") break;
+        if (v === "no") { show(null); setDid(null); await voice.say("Fine. What else?"); continue; }
+        const idea = r?.ideas?.[0];
+        if (r && idea && (v === "yes" || v === "next")) {
+          // Money and approvals are never settled by something that may have been misheard.
+          if (v === "yes" && idea.must) { await voice.say("I need your finger for that one. Press the button, or say next."); continue; }
+          if (v === "yes") { const x = await sayYes(idea.key); setDid(x); if (x.error) { await voice.say(x.error); continue; } } else setDid(null);
+          const left = r.ideas!.slice(1);
+          const next: Reply | null = left.length ? { ...r, detail: undefined, say: left.length === 1 ? "One more is ready" : `${left.length} more are ready`, ideas: left } : null;
+          show(next);
+          await voice.say(`${v === "yes" ? "Done. " : ""}${next ? aloud(next) : "That was the last one."}`);
+          continue;
+        }
+        if (r?.plan && v === "yes") { const x = await doPlan(r.plan); show(null); await tell(x); continue; }
+        if (r?.go && v === "yes") { voice.stop(); router.push(r.go.href); break; }
+        if (v) { await voice.say("There is nothing to answer yet. Tell me what you need."); continue; }
+        const one = r?.choices && pick(raw, r.choices);
+        const words = one ? before : heard(raw);
+        if (!words) continue;
+        before = words;
+        setDid(null); setAsked(words);
+        const a = await ask(words, one ? one.leadId : undefined, talkingAbout);
+        if (!voice.on()) break;
+        show(a);
+        if (a.near) { talkingAbout = a.near; setAbout(a.near); }
+        await voice.say(aloud(a));
+      }
+    } catch (e) {
+      if (e instanceof NoMic) setDid({ error: e.message }); else if (lostSignal(e)) setDid({ error: NO_SIGNAL }); else { voice.stop(); throw e; }
+    }
+    voice.stop();
+  };
   const small = "press rounded-full px-5 py-2.5 text-sm font-medium";
 
   const talk = (
@@ -122,7 +183,7 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
         )}
       </div>
   );
-  const hints = !reply && !did && !text && !pending && (
+  const hints = voice.state === "off" && !reply && !did && !text && !pending && (
         <ul aria-label="Try one of these" className="mt-4 flex flex-wrap justify-center gap-2">
           {chips.map((c) => <li key={c}><button type="button" onClick={() => { setText(c); send(c); }} className="press rounded-full border border-black/10 bg-white/70 px-4 py-2 text-sm text-neutral-800 hover:bg-white">{c}</button></li>)}
         </ul>
@@ -130,7 +191,7 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
 
   return (
     <section aria-label="Ask Fitwise" className={panel ? "flex min-h-0 flex-1 flex-col" : "relative z-[1] mx-auto -mt-16 mb-8 max-w-3xl sm:-mt-20"}>
-      {panel && <div className="min-h-0 flex-1 overflow-y-auto p-4">{talk}{hints}</div>}
+      {panel && <div className="min-h-0 flex-1 overflow-y-auto p-4">{voice.state !== "off" && <Orb state={voice.state} words={voice.words} onTap={voice.interrupt} onStop={voice.stop} />}{talk}{hints}</div>}
       <form
         onSubmit={(e) => { e.preventDefault(); send(text); }}
         className={cx("rounded-[1.75rem] border bg-white p-2 transition-shadow focus-within:ring-2 focus-within:ring-neutral-900", panel ? "m-3 mt-0 border-neutral-300" : "border-black/5 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.35)]")}
@@ -142,15 +203,38 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }}
             className="field-sizing-content max-h-48 min-h-12 min-w-0 flex-1 resize-none bg-transparent px-4 py-3 text-lg text-neutral-900 outline-none placeholder:text-neutral-500"
           />
+          {voice.able && !text.trim() && (
+            <button type="button" aria-label="Talk to Fitwise" aria-pressed={voice.state !== "off"} disabled={pending} onClick={() => (voice.state === "off" ? void converse() : voice.stop())} className="press grid h-12 w-12 shrink-0 place-items-center rounded-full bg-neutral-100 text-neutral-900 hover:bg-neutral-200">
+              <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3" /></svg>
+            </button>
+          )}
           <button aria-label="Ask" disabled={pending || !text.trim()} className="press grid h-12 w-12 shrink-0 place-items-center rounded-full bg-neutral-900 text-white disabled:bg-neutral-200 disabled:text-neutral-500">
             <svg viewBox="0 0 24 24" aria-hidden className={cx("h-5 w-5", pending && "animate-pulse")} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5.500 11.500L12 5l6.500 6.500" /></svg>
           </button>
         </div>
       </form>
 
+      {!panel && voice.state !== "off" && <Orb state={voice.state} words={voice.words} onTap={voice.interrupt} onStop={voice.stop} />}
       {!panel && talk}
       {!panel && hints}
     </section>
+  );
+}
+
+const DOES: Record<Exclude<VoiceState, "off">, string> = { listening: "I'm listening", thinking: "One moment", speaking: "Tap to interrupt" };
+function Orb({ state, words, onTap, onStop }: { state: Exclude<VoiceState, "off">; words: string; onTap: () => void; onStop: () => void }) {
+  return (
+    <div className="deal mb-3 mt-3 rounded-3xl bg-[#1d1d1f] p-4 text-[#fff]">
+      <div className="flex items-center gap-4">
+        <button type="button" onClick={onTap} aria-label={state === "speaking" ? "Interrupt" : DOES[state]} data-state={state} className="orb press h-16 w-16 shrink-0 rounded-full"><span aria-hidden /><span aria-hidden /><span aria-hidden /></button>
+        <div className="min-w-0 flex-1">
+          <p role="status" className="font-medium">{DOES[state]}</p>
+          <p className="line-clamp-2 text-sm text-[#c7c7cc]">{state === "listening" ? words || "Try “What needs my yes?”" : words}</p>
+        </div>
+        <button type="button" onClick={onStop} className="press shrink-0 rounded-full border border-[#8e8e93] px-4 py-2 text-sm font-medium">Stop</button>
+      </div>
+      <p className="mt-3 text-pretty text-xs text-[#a1a1a6]">Your browser turns speech into text, and may use its maker&apos;s service for that. Fitwise gets only the words.</p>
+    </div>
   );
 }
 
