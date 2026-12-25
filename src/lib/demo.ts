@@ -5,7 +5,7 @@ import { saveOwnRule } from "./own-rule-service";
 import { RECIPES } from "./own-rules";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, asc, desc, eq, inArray, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, getTableColumns, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   listings,
@@ -23,6 +23,8 @@ import {
   milestones,
   siteChanges,
   jobDelays,
+  invitations,
+  notifications,
   snags,
   poLines,
   procurementItems,
@@ -70,6 +72,7 @@ import { answerAsks, askSuppliers } from "./bargain-service";
 import { makeOptions, shareOptions } from "./options-service";
 import type { Segment } from "./segments";
 import { saveAnswers, saveSurveyRoom } from "./survey-service";
+import { backupTables } from "./backup-service";
 import * as works from "./site-service";
 import * as time from "./terms-service";
 import * as svc from "./procurement-service";
@@ -80,12 +83,14 @@ import { usedMaterials, usedProducts } from "./cabinet";
 const HOUR = 3_600_000;
 const ago = (days: number) => new Date(Date.now() - days * 24 * HOUR);
 
-async function seed(ownerId: string) {
+async function seed(ownerId: string, again?: string) {
   const D = today();
-  const [studio] = await db
-    .insert(studios)
-    .values({ name: "Demo Studio", trn: "100000000000003", address: "Sample address, Dubai" })
-    .returning();
+  const card = { name: "Demo Studio", trn: "100000000000003", address: "Sample address, Dubai" };
+  const [studio] = again ? await db.select().from(studios).where(eq(studios.id, again)) : await db.insert(studios).values(card).returning();
+  if (again) {
+    const others = Object.entries(getTableColumns(studios)).filter(([k]) => k !== "id" && !(k in card)).map(([k]) => [k, sql`default`]);
+    await db.update(studios).set({ ...card, ...Object.fromEntries(others) }).where(eq(studios.id, again));
+  }
   // Sample colleagues can't sign in: nobody knows these passwords.
   const locked = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
   const person = async (name: string, email: string, role: Role): Promise<svc.Actor> => {
@@ -475,7 +480,7 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
   await db.insert(memberships).values({ userId: estimatorId, studioId, role: "estimator" });
   const estimator: svc.Actor = { studioId, userId: estimatorId, name: "Lena (sample)", role: "estimator" };
 
-  await flow.importLibrary(estimator, libraryProducts(45));
+  await flow.importLibrary(estimator, libraryProducts(DEMO_MARKUP));
   await design.importLibraryMaterials(estimator, libraryMaterials());
   const all = await db.select().from(products).where(and(eq(products.studioId, studioId), inArray(products.code, starterProducts(45).map((p) => p.code))));
   const find = (code: string) => all.find((p) => p.code === code)!;
@@ -651,6 +656,24 @@ export function freshDemoUser(rebuild = false): Promise<string> {
   return building;
 }
 
+/**
+ * Empties the demo studio but leaves its library, which is 26,000 products and nearly all of its size.
+ * Writing those anew each day would fill a small disk. Only products that were touched go, and come back fresh.
+ */
+async function empty(studioId: string) {
+  const same = (p: Record<string, unknown>) => JSON.stringify(LIBRARY_SAYS.map((k) => (p[k] == null ? null : String(p[k]))));
+  const fresh = new Map<string, string>();
+  for (const p of libraryProducts(DEMO_MARKUP)) if (!fresh.has(p.code)) fresh.set(p.code, same({ labour: false, showcase: false, active: true, pending: false, ...p }));
+  await db.transaction(async (tx) => {
+    for (const t of [invitations, notifications]) await tx.delete(t).where(eq(t.studioId, studioId));
+    for (const { name, where } of backupTables().reverse()) if (name !== "studios" && name !== "products") await tx.execute(sql`delete from ${sql.identifier(name)} where ${where(studioId)}`);
+    const touched = (await tx.select().from(products).where(eq(products.studioId, studioId))).filter((p) => fresh.get(p.code) !== same(p)).map((p) => p.id);
+    for (let n = 0; n < touched.length; n += 1000) await tx.delete(products).where(inArray(products.id, touched.slice(n, n + 1000)));
+  });
+}
+const DEMO_MARKUP = 45;
+const LIBRARY_SAYS = ["name", "brand", "spec", "trade", "labour", "unit", "costFils", "priceFils", "widthMm", "depthMm", "heightMm", "imageUrl", "supplierId", "reorderAt", "category", "description", "shape", "showcase", "standard", "active", "pending", "supplierStatus", "supplierQty", "supplierDays", "confirmedAt", "listingId"] as const;
+
 async function prepare(rebuild: boolean): Promise<string> {
   const password = process.env.DEMO_PASSWORD;
   if (!password || password.length < 12) throw new Error("DEMO_PASSWORD needs at least 12 characters");
@@ -664,14 +687,17 @@ async function prepare(rebuild: boolean): Promise<string> {
     .select({ id: studios.id, createdAt: studios.createdAt })
     .from(memberships)
     .innerJoin(studios, eq(studios.id, memberships.studioId))
-    .where(eq(memberships.userId, user.id));
+    .where(eq(memberships.userId, user.id))
+    .orderBy(desc(studios.createdAt));
   if (!rebuild && mine.length) return user.id;
-  if (mine.length) await db.delete(studios).where(inArray(studios.id, mine.map((s) => s.id)));
-  await removeSamplePeople();
+  const [keep, ...old] = mine;
+  if (old.length) await db.delete(studios).where(inArray(studios.id, old.map((s) => s.id)));
   await removeSampleShops();
-  await seedMarket(await seed(user.id), user.id);
-  // Replacing the whole library every time leaves the old one's space in the indexes, several times their real size.
-  for (const table of [products, listings]) await db.execute(sql`reindex table concurrently ${table}`).catch((err) => console.error("Indexes were not packed:", err));
+  if (keep) await empty(keep.id);
+  await removeSamplePeople();
+  await seedMarket(await seed(user.id, keep?.id), user.id);
+  // The room of the rows that went is used again next time.
+  for (const table of [products, listings]) await db.execute(sql`vacuum ${table}`).catch((err) => console.error("Not vacuumed:", err));
   return user.id;
 }
 
