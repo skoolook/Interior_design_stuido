@@ -445,7 +445,7 @@ async function seedSelling(owner: svc.Actor, sales: svc.Actor, seller: svc.Actor
   for (const name of ["Cove Café", "Garden Majlis"]) await makeOptions(designer, await leadOf(name));
   await shareOptions(sales, await leadOf("Cove Café"), true);
   // Past clients, their stars, and the partners who send people.
-  const done = await db.select().from(leads).where(and(eq(leads.studioId, studioId), eq(leads.stage, "won"), like(leads.title, "Sample client %"))).orderBy(asc(leads.title));
+  const done = await db.select().from(leads).where(and(eq(leads.studioId, studioId), eq(leads.stage, "won"), like(leads.title, "Sample client %"))).orderBy(sql`${leads.title} collate "C"`); // The same order on every server.
   // One finished job whose closing figures wait for the client.
   await db.transaction((tx) => auto.planPayments(tx, done[0], { netFils: done[0].wonValueAed! * 100, vatPct: 5, terms: null, extra: null }));
   const closing = await db.select({ id: clientPayments.id }).from(clientPayments).where(eq(clientPayments.leadId, done[0].id)).orderBy(asc(clientPayments.position));
