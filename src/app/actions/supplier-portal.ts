@@ -4,11 +4,12 @@ import { revalidatePath } from "next/cache";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { poProgressEnum, rfqQuotes } from "@/db/schema";
+import { poProgressEnum, purchaseOrders, rfqQuotes } from "@/db/schema";
 import { answerAsks } from "@/lib/bargain-service";
 import { codeFrom, readProducts } from "@/lib/catalogue";
 import { formAmount, formDay, formInt, formQty, formText, readQuote } from "@/lib/form-values";
 import { AVAILABILITY, MATERIAL_KINDS, PATTERNS, readMaterials } from "@/lib/materials";
+import { moves } from "@/lib/move-service";
 import * as svc from "@/lib/procurement-service";
 import { byToken, confirmStock, propose, type Answer } from "@/lib/supplier-link";
 import { getSession } from "@/lib/session";
@@ -60,23 +61,31 @@ export async function markQuoteViewed(token: string) {
     .where(and(eq(rfqQuotes.token, token), isNull(rfqQuotes.viewedAt)));
 }
 
+/** A new date moves the truck and the gate pass with it. */
+async function replan(token: string) {
+  const [po] = await db.select({ studioId: purchaseOrders.studioId }).from(purchaseOrders).where(eq(purchaseOrders.token, token));
+  if (po) await moves(po.studioId).catch((e) => console.error("Planning deliveries failed:", e instanceof Error ? e.message : e));
+}
+
 export async function acknowledgeOrder(_: FormState, fd: FormData): Promise<FormState> {
-  return run("Thank you. The order is confirmed.", "/po", fd, (token) =>
-    svc.acknowledgeByToken(token, {
+  return run("Thank you. The order is confirmed.", "/po", fd, async (token) => {
+    await svc.acknowledgeByToken(token, {
       name: z.string().trim().min(2, "Enter your name").max(200).parse(fd.get("name")),
       promisedOn: formDay("delivery date").refine((v) => !!v, "Choose a delivery date").parse(fd.get("promisedOn"))!,
-    }),
-  );
+    });
+    await replan(token);
+  });
 }
 
 export async function reportProgress(_: FormState, fd: FormData): Promise<FormState> {
-  return run("Thank you. The studio can see your update.", "/po", fd, (token) =>
-    svc.progressByToken(token, {
+  return run("Thank you. The studio can see your update.", "/po", fd, async (token) => {
+    await svc.progressByToken(token, {
       progress: z.enum(poProgressEnum.enumValues).parse(fd.get("progress")),
       promisedOn: formDay("delivery date").parse(fd.get("promisedOn")),
       note: formText.parse(fd.get("note")),
-    }),
-  );
+    });
+    await replan(token);
+  });
 }
 
 // Their products and stock -------------------------------------------------------

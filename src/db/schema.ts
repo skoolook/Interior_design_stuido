@@ -1,3 +1,5 @@
+import type { GateKind, PassItem, PassStatus } from "@/lib/gate";
+import type { TruckKey } from "@/lib/logistics";
 import type { DesignKind } from "@/lib/approvals";
 import type { DesignOption } from "@/lib/design-options";
 import type { PlanStep } from "@/lib/funnel";
@@ -369,7 +371,7 @@ export const poProgressEnum = pgEnum("po_progress", [
   "out_for_delivery",
 ]);
 export const invoiceStatusEnum = pgEnum("invoice_status", ["pending", "approved", "paid", "rejected"]);
-export const docKindEnum = pgEnum("doc_kind", ["rfq", "po", "grn", "qt", "inv"]);
+export const docKindEnum = pgEnum("doc_kind", ["rfq", "po", "grn", "qt", "inv", "trip", "gp"]);
 
 const fils = (name: string) => bigint(name, { mode: "number" });
 const qty = (name: string) => numeric(name, { precision: 14, scale: 3, mode: "number" });
@@ -409,6 +411,8 @@ export const suppliers = pgTable(
     licenceNo: text("licence_no"),
     licenceExpiry: day("licence_expiry"),
     leadTimeDays: integer("lead_time_days"),
+    /** The studio fetches from them. Otherwise they deliver. */
+    collect: boolean("collect").notNull().default(false),
     paymentTerms: text("payment_terms"),
     advancePct: integer("advance_pct").notNull().default(0),
     notes: text("notes"),
@@ -1923,4 +1927,155 @@ export const notes = pgTable(
     createdAt: createdAt(),
   },
   (t) => [index("team_messages_to").on(t.toId, t.studioId, t.createdAt), index("team_messages_from").on(t.fromId, t.studioId, t.createdAt)],
+);
+
+// Moving things and getting them through a gate ------------------------------------------------------------
+
+/** Where trucks start, where the workshop is, and whether complete gate passes go out by themselves. */
+export const moveRules = pgTable("move_rules", {
+  studioId: uuid("studio_id").primaryKey().references(() => studios.id, { onDelete: "cascade" }),
+  yard: text("yard"),
+  factory: text("factory"),
+  autoPass: boolean("auto_pass").notNull().default(false),
+});
+export const trucks = pgTable(
+  "trucks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    kind: text("kind").$type<TruckKey>().notNull(),
+    plate: text("plate").notNull(),
+    driverName: text("driver_name"),
+    driverPhone: text("driver_phone"),
+    driverIdNo: text("driver_id_no"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("trucks_plate").on(t.studioId, t.plate)],
+);
+export const trips = pgTable(
+  "trips",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    number: text("number").notNull(),
+    day: day("day").notNull(),
+    kind: text("kind").$type<TruckKey>().notNull(),
+    /** Empty: a truck has to be hired. */
+    truckId: uuid("truck_id").references(() => trucks.id, { onDelete: "set null" }),
+    /** Someone has settled the day and the truck, so the planner leaves this trip alone. */
+    fixed: boolean("fixed").notNull().default(false),
+    /** The hired truck. */
+    plate: text("plate"),
+    driverName: text("driver_name"),
+    driverPhone: text("driver_phone"),
+    driverIdNo: text("driver_id_no"),
+    km: integer("km").notNull().default(0),
+    savedKm: integer("saved_km").notNull().default(0),
+    /** The driver's page. */
+    token: text("token").notNull().unique(),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("trips_day").on(t.studioId, t.day), uniqueIndex("trips_number").on(t.studioId, t.number)],
+);
+/** One load from one place to another: an order to fetch, something to take back, or finished joinery. */
+export const hauls = pgTable(
+  "hauls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+    poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+    key: text("key").notNull(),
+    what: text("what").$type<"order" | "back" | "made" | "own">().notNull(),
+    title: text("title").notNull(),
+    items: jsonb("items").$type<PassItem[]>().notNull().default([]),
+    fromName: text("from_name").notNull(),
+    fromAddress: text("from_address"),
+    fromPhone: text("from_phone"),
+    toName: text("to_name").notNull(),
+    toAddress: text("to_address"),
+    toPhone: text("to_phone"),
+    /** Which end is the job's site. */
+    site: text("site").$type<"from" | "to" | null>(),
+    kg: integer("kg").notNull().default(0),
+    /** Tenths of a cubic metre. */
+    dm: integer("volume_tenths").notNull().default(0),
+    cm: integer("longest_cm").notNull().default(0),
+    sure: boolean("sure").notNull().default(true),
+    readyOn: day("ready_on").notNull(),
+    byOn: day("by_on"),
+    pickedAt: timestamp("picked_at", { withTimezone: true }),
+    droppedAt: timestamp("dropped_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("hauls_key").on(t.studioId, t.key), index("hauls_trip").on(t.tripId), index("hauls_po").on(t.poId)],
+);
+/** Who lets things into a job's site, and what they want to see. */
+export const gateRules = pgTable(
+  "gate_rules",
+  {
+    leadId: uuid("lead_id").primaryKey().references(() => leads.id, { onDelete: "cascade" }),
+    studioId: studioRef(),
+    /** False: no pass is needed there. */
+    on: boolean("is_on").notNull().default(true),
+    kind: text("kind").$type<GateKind>().notNull(),
+    host: text("host"),
+    hostEmail: text("host_email"),
+    unit: text("unit"),
+    hours: text("hours"),
+  },
+  (t) => [index("gate_rules_studio").on(t.studioId)],
+);
+/** Copies that go with a request, and the gate's own blank form. Personal ones can be removed at any time. */
+export const gatePapers = pgTable(
+  "gate_papers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    kind: text("kind").$type<"company" | "person" | "vehicle" | "form">().notNull(),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    expiresOn: day("expires_on"),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    /** Boxes in a form that can be filled. */
+    boxes: integer("boxes").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("gate_papers_studio").on(t.studioId, t.kind)],
+);
+export const gatePasses = pgTable(
+  "gate_passes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+    poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+    key: text("key").notNull(),
+    number: text("number").notNull(),
+    direction: text("direction").$type<"in" | "out">().notNull(),
+    status: text("status").$type<PassStatus>().notNull().default("draft"),
+    reason: text("reason").notNull(),
+    day: day("day").notNull(),
+    /** Tools that go in and must come out again by this day. */
+    backOn: day("back_on"),
+    items: jsonb("items").$type<PassItem[]>().notNull().default([]),
+    driverName: text("driver_name"),
+    driverPhone: text("driver_phone"),
+    driverIdNo: text("driver_id_no"),
+    plate: text("plate"),
+    truck: text("truck"),
+    /** Why it has to be asked for again. */
+    note: text("note"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    sentTo: text("sent_to"),
+    /** The number the gate gave. */
+    ref: text("ref"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("gate_passes_key").on(t.studioId, t.key), index("gate_passes_day").on(t.studioId, t.day), index("gate_passes_lead").on(t.leadId)],
 );

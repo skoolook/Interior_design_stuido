@@ -18,7 +18,7 @@ export const DEPTS: Record<DeptKey, Dept> = {
   design: { label: "Design", what: "Design options, 3D rooms and permits", roles: ["designer"], cover: ["sales_manager", "owner"], routine: ["Makes the first design options for a lead that reached design", SHARE] },
   estimation: { label: "Estimation", what: "Pricing quotations", roles: ["estimator"], cover: ["sales_manager", "owner"], routine: [SHARE] },
   buying: { label: "Buying", what: "Suppliers, orders and deliveries", roles: ["buyer"], cover: ["estimator", "project_manager", "sales_manager", "owner"], routine: ["Makes price requests two weeks before an order has to leave", "Asks suppliers for a better price, on their link", SHARE] },
-  site: { label: "Site", what: "Surveys, site work and handover", roles: ["project_manager", "surveyor"], cover: ["sales_manager", "owner"], routine: ["Makes the site programme when a job is won", SHARE] },
+  site: { label: "Site", what: "Surveys, site work and handover", roles: ["project_manager", "surveyor"], cover: ["sales_manager", "owner"], routine: ["Makes the site programme when a job is won", "Emails complete gate passes, once you allow it under Trips and gates", SHARE] },
   accounts: { label: "Accounts", what: "Client payments and supplier bills", roles: ["accountant"], cover: ["sales_manager", "owner"], routine: [SHARE] },
 };
 export const isDept = (k: string): k is DeptKey => (DEPT_KEYS as readonly string[]).includes(k);
@@ -26,7 +26,7 @@ export const deptOf = (role: Role | undefined | null): DeptKey | null => DEPT_KE
 
 /** What an automation's task is about, so it counts there whoever has it on their list. */
 const ABOUT: [RegExp, DeptKey][] = [
-  [/^buy:/, "buying"], [/^stage:[^:]+:survey/, "site"], [/^stage:[^:]+:design/, "design"], [/^(report|snag|permit):/, "site"], [/^credit:/, "accounts"], [/^late:/, "accounts"],
+  [/^(buy|trip|move):/, "buying"], [/^pass:/, "site"], [/^stage:[^:]+:survey/, "site"], [/^stage:[^:]+:design/, "design"], [/^(report|snag|permit):/, "site"], [/^credit:/, "accounts"], [/^late:/, "accounts"],
   [/^(stage|plan|chase|quiet|visit|confirm|decides|opened|answer|done|unhappy):/, "sales"],
 ];
 export const deptOfTask = (autoKey: string | null, role: Role | undefined | null) => ABOUT.find(([re]) => autoKey && re.test(autoKey))?.[1] ?? deptOf(role);

@@ -11,6 +11,7 @@ import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQu
 import { parseSchedule, type ImportedItem } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import * as bargain from "@/lib/bargain-service";
+import { moves } from "@/lib/move-service";
 import * as svc from "@/lib/procurement-service";
 import * as link from "@/lib/supplier-link";
 import type { FormState } from "./auth";
@@ -26,6 +27,8 @@ async function run<T>(work: (actor: svc.Actor) => Promise<T>): Promise<{ value: 
   const actor = actorOf(await requirePermission("view_procurement"));
   try {
     const value = await work(actor);
+    // Orders, dates and receipts decide which truck goes where and what the gate has to know.
+    await moves(actor.studioId).catch((e) => console.error("Planning deliveries failed:", e instanceof Error ? e.message : e));
     revalidatePath("/procurement", "layout");
     revalidatePath("/accounts", "layout");
     return { value };
@@ -56,6 +59,7 @@ const supplierSchema = z.object({
   trn: formText.refine((v) => !v || /^\d{15}$/.test(v), "A UAE TRN has 15 digits"),
   licenceNo: formText,
   licenceExpiry: formDay("licence expiry"),
+  collect: z.preprocess((v) => v === "yes", z.boolean()),
   leadTimeDays: formInt("Lead time", 0, 730),
   paymentTerms: formText,
   advancePct: formInt("Advance", 0, 100).transform((v) => v ?? 0),

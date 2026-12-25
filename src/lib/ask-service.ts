@@ -9,6 +9,8 @@ import { departments } from "./department-service";
 import { addRepeat } from "./habit-service";
 import { everyText } from "./habits";
 import { visibleLeads } from "./lead-data";
+import { TRUCKS } from "./logistics";
+import { movesPage, passesOf, seesMoves } from "./move-service";
 import { SALES_DESK, aed, timeAgo } from "./leads";
 import { isAbout, listOf } from "./buy-plan";
 import { dayText, money, moneyShort, plural, today } from "./procurement";
@@ -78,6 +80,16 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
     if (!can(role, "manage_procurement")) return { say: "Buying is with your procurement team." };
     const asks = await toRequest(ctx.studio.id);
     return { say: asks.length ? `${plural(asks.length, "price request")} to send` : "Nothing has to be ordered in the next two weeks.", detail: asks.length ? "They are ready for your yes on the first page." : undefined, rows: asks.slice(0, 8).map((r) => ({ title: listOf(r.items.map((x) => x.name)), detail: `Order by ${dayText(r.orderOn)}`, href: `/procurement/projects/${r.leadId}`, hot: r.orderOn < today() })) };
+  }
+  if (what === "trips") {
+    const a = actorOf(ctx);
+    if (!seesMoves(a)) return { say: "Trucks and gates are with procurement and the project team." };
+    const [m, p] = await Promise.all([movesPage(a), passesOf(a)]);
+    const passes = p.filter((x) => x.status === "draft" || x.status === "sent");
+    return {
+      say: `${plural(m.trips.length, "trip")} planned, ${plural(passes.length, "gate pass", "gate passes")} open`,
+      rows: [...m.trips.slice(0, 4).map((t) => ({ title: `${dayText(t.trip.day)}: ${TRUCKS[t.trip.kind].label}`, detail: t.stops.map((s) => s.name).join(", "), href: `/logistics#${t.trip.id}`, hot: !t.driver.plate })), ...passes.slice(0, 4).map((x) => ({ title: `${x.number}, ${x.direction} on ${dayText(x.day)}`, detail: x.missing.length ? `Needs ${x.missing.join(", ")}` : x.job, href: `/logistics/passes/${x.id}`, hot: x.missing.length > 0 }))],
+    };
   }
   if (what === "teams") {
     if (!can(role, "manage_team")) return { say: "Only a manager sees every department." };

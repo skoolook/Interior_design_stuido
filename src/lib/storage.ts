@@ -10,7 +10,7 @@ const limit = (name: string, usual: number) => { const v = Number(process.env[na
 export const studioLimit = () => limit("STUDIO_STORAGE_MB", 1_024);
 export const totalLimit = () => limit("TOTAL_STORAGE_MB", 20_480);
 
-const TABLES = { "Site photos": "site_photos", "Survey photos": "survey_photos", "Design files": "design_files", "Order files": "po_files", "Product photos": "photos" } as const;
+const TABLES = { "Site photos": "site_photos", "Survey photos": "survey_photos", "Design files": "design_files", "Order files": "po_files", "Product photos": "photos", "Gate papers": "gate_papers" } as const;
 const sizes = (studioId: string) => sql.join(Object.entries(TABLES).map(([label, t]) => sql`select ${label}::text as label, coalesce(sum(octet_length(data)), 0)::float8 as bytes from ${sql.identifier(t)} where studio_id = ${studioId}`), sql` union all `);
 /** octet_length reads the stored length, not the file. */
 export async function storageOf(studioId: string, tx: Tx | typeof db = db) {

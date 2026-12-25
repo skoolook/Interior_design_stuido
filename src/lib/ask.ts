@@ -9,7 +9,7 @@ import { STAGES } from "./leads";
 import { readLead, readTask } from "./read-text";
 
 export type Who = { leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean };
-export const SHOWS = ["today", "teams", "buy", "late", "unpaid", "quotes", "new", "month", "jobs"] as const;
+export const SHOWS = ["today", "teams", "trips", "buy", "late", "unpaid", "quotes", "new", "month", "jobs"] as const;
 export type Show = (typeof SHOWS)[number];
 type On = { leadId: string; name: string };
 export type Intent =
@@ -47,6 +47,7 @@ export function findLeads(text: string, leads: Who["leads"]) {
 
 const STAGE_WORDS: [LeadStage, RegExp][] = [["negotiation", /\bnegotiat\w*/], ["quoted", /\bquot(ed|ation|e)\b/], ["design", /\bdesign\b/], ["survey", /\b(site )?survey\b/], ["qualified", /\bqualified\b/], ["won", /\bwon\b/], ["lost", /\blost\b/], ["new", /\bnew\b/]];
 const SHOW: [Show, RegExp][] = [
+  ["trips", /\b(trucks?|trips?|gate ?pass(es)?|pick.?ups?|collections?|logistics|drivers?)\b/],
   ["teams", /\b(departments?|pending (work|tasks?|things)|who is (busy|behind|free|late)|how (is|are) (the team|the teams|everyone|everybody)( doing)?|what is (everyone|everybody|the team) doing)\b/],
   ["buy", /\b(what (should|do|must|to)( i| we)?( have to| need to)? (order|buy)|what needs (ordering|buying)|to (order|buy)( next| soon)?\s*\??$)/],
   ["unpaid", /\b(who (hasn't|has not|didn't) paid|unpaid|who owes|owed|money due|late payments?|outstanding)\b/],

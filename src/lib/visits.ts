@@ -4,8 +4,15 @@ const DUBAI = 4 * HOUR;
 export const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"] as const;
 export type VisitHours = { days: number[]; from: number; to: number };
 
-/** The coming two weeks, hour by hour, without what is taken. Visits need time to get there: 90 minutes apart, 3 hours' notice. */
-export function freeSlots(h: VisitHours, taken: Date[], now = new Date()): { day: string; slots: Date[] }[] {
+/** A booked visit, and how long the drive from there takes. */
+export type Taken = Date | { at: Date; drive: number };
+const whenOf = (t: Taken) => (t instanceof Date ? t : t.at);
+/** An hour there, then the drive with ten minutes to spare. Never under an hour and a half. */
+export const apart = (t: Taken) => (t instanceof Date ? 90 : Math.max(90, 70 + t.drive)) * 60_000;
+export const clashes = (t: Taken, at: Date) => Math.abs(whenOf(t).getTime() - at.getTime()) < apart(t);
+
+/** The coming two weeks, hour by hour, without what is taken. Visits need time to get there: the drive counts, 3 hours' notice. */
+export function freeSlots(h: VisitHours, taken: Taken[], now = new Date()): { day: string; slots: Date[] }[] {
   const out: { day: string; slots: Date[] }[] = [];
   const midnight = Math.floor((now.getTime() + DUBAI) / (24 * HOUR)) * 24 * HOUR;
   for (let n = 0; n < 14; n++) {
@@ -15,7 +22,7 @@ export function freeSlots(h: VisitHours, taken: Date[], now = new Date()): { day
     for (let hour = h.from; hour < h.to; hour++) {
       const at = new Date(day.getTime() + hour * HOUR - DUBAI);
       if (at.getTime() < now.getTime() + 3 * HOUR) continue;
-      if (taken.some((t) => Math.abs(t.getTime() - at.getTime()) < 1.5 * HOUR)) continue;
+      if (taken.some((t) => clashes(t, at))) continue;
       slots.push(at);
     }
     if (slots.length) out.push({ day: day.toISOString().slice(0, 10), slots });

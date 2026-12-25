@@ -88,6 +88,20 @@ For owners and sales managers:
 
 This covers the buying side. Client invoices, bank reconciliation and payroll are not in the app.
 
+## Departments
+
+`src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.
+
+## Trips and gate passes
+
+- **Trips** (`logistics.ts`, `move-service.ts`): orders from suppliers marked "We collect" become loads. Fitwise works out weight and size, picks the smallest truck, puts orders on one trip when that saves driving and nothing comes late, and finds the shortest order of stops. Boards go to the workshop first; the finished joinery goes to site before it is fitted. Rejected goods go back. A trip somebody settled is left alone. Weights, distances and times are estimates from trade sizes and the middle of each area. They are not live traffic.
+- **The driver** opens a private page with stops, goods and the gate's pass number, and ticks off each stop.
+- **Gate passes** (`gate.ts`, `pass-service.ts`, `gate-papers.ts`): for jobs behind a gate, a pass is filled in for every delivery, return and set of tools. It makes a letter, fills the gate's own PDF form where it has boxes, and adds the company's papers and only this driver's and truck's. Changing the day, goods or truck means asking again. What went in for a while gets a matching pass out.
+- **DP World and Jebel Ali Free Zone:** no open connection to their system is known, so the licensed company there still applies on its own account. The rules listed in the app are a starting point. Ask the gate.
+- **Email** (`mail.ts`): without a mail account you get a ready email with everything attached. With `MAIL_API_KEY` and `MAIL_FROM` (Resend, or a service with the same API at `MAIL_API_URL`), the app sends it after a yes, or by itself if the owner allows that. This has been tested against a stand-in, not a live account.
+- **Personal papers:** only people who run orders can open IDs. A driver's ID number is removed from passes and trips 90 days later; saved copies and trucks stay until someone removes them.
+- The letter uses Latin type only. Arabic names are left out of it, so write those in English.
+
 ## Look and feel
 
 The dashboard opens on **Today**: one list of what needs this person next, with a ring that fills as work is logged (`src/lib/today.ts`). Each job has its own material finish, picked from its id and drawn in CSS (`src/components/material.tsx`). The home page has a modular room whose finish visitors can change (`src/components/room.tsx`).

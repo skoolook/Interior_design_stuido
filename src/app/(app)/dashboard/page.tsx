@@ -3,7 +3,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireStudio } from "@/lib/auth";
 import { dayOf } from "@/lib/day";
-import { SALES_DESK, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
+import { SALES_DESK, SELLING_ROLES, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
 import { addDays, plural, today } from "@/lib/procurement";
 import { workLog } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
@@ -21,6 +21,8 @@ import { Ask } from "./ask";
 import { Ideas } from "./ideas";
 import { departments } from "@/lib/department-service";
 import { Departments } from "./departments";
+import { visitsAhead } from "@/lib/move-service";
+import { RouteCard } from "../logistics/route-card";
 import { Doors } from "./doors";
 import { HabitCard } from "./habit-card";
 import { Rooms } from "./rooms";
@@ -42,6 +44,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const desk = SALES_DESK.includes(role);
   const [day, habits, people, moves] = await Promise.all([dayOf(ctx), habitsOf(actorOf(ctx)), can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [], board(ctx)]);
   const { settings, orders, quotes, jobs, collect, rows, open, later, now } = day;
+  const routes = SELLING_ROLES.includes(role) ? await visitsAhead(ctx) : [];
   const [ideas, depts] = await Promise.all([ideasOf(ctx, day).then((l) => l.map(cardOf)), can(role, "manage_team") ? departments(ctx, day) : null]);
   // What a yes settles isn't listed a second time.
   const tasks = day.tasks.filter((t) => !ideas.some((i) => i.covers === t.key));
@@ -78,6 +81,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
       <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
 
+      {routes.length > 0 && <div className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{routes.slice(0, 2).map((r) => <RouteCard key={r.day} r={r} />)}</div>}
       {depts && <Departments rows={depts.rows} runs={depts.runs.filter((r) => !r.problem && r.dept !== "all" && r.createdAt >= new Date(`${addDays(now, -6)}T00:00:00+04:00`)).length} />}
       {role === "salesperson" && panels}
       {desk && open.length > 0 && <Street deals={open} />}

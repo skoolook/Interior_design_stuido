@@ -11,7 +11,8 @@ import { isId } from "./procurement";
 import { MESSAGE_KEYS, type Lang, type MessageKey } from "./messages";
 import { byWhom, fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { notify } from "./studio-service";
-import { freeSlots, visitText } from "./visits";
+import { areaOf, kmBetween, minutesFor } from "./logistics";
+import { clashes, freeSlots, visitText } from "./visits";
 
 type NewLead = Pick<Lead, "projectType" | "segment" | "scope" | "community" | "building" | "areaSqft" | "budgetMinAed" | "budgetMaxAed" | "timelineWeeks" | "notes" | "source" | "channel" | "partnerUserId" | "title"> & Partial<Pick<Lead, "campaignId" | "answers" | "referredById" | "allyId">>;
 /** Adds a lead with its client, scored. `ownerId` null gives it to the next salesperson in turn. */
@@ -74,9 +75,9 @@ export async function setEnquiryPage(actor: Actor, on: boolean) {
 
 // Site visits -------------------------------------------------------------------------
 
-/** When this person is out on other visits. */
-const busy = async (tx: Tx | typeof db, lead: Pick<Lead, "id" | "studioId" | "ownerId">) =>
-  (await tx.select({ at: leads.visitAt }).from(leads).where(and(eq(leads.studioId, lead.studioId), ne(leads.id, lead.id), lead.ownerId ? eq(leads.ownerId, lead.ownerId) : isNull(leads.ownerId), gte(leads.visitAt, new Date()), notInArray(leads.stage, ["lost"])))).flatMap((r) => r.at ?? []);
+/** When this person is out on other visits, and how far those are from here. */
+const busy = async (tx: Tx | typeof db, lead: Pick<Lead, "id" | "studioId" | "ownerId" | "building" | "community">) =>
+  (await tx.select({ at: leads.visitAt, building: leads.building, community: leads.community }).from(leads).where(and(eq(leads.studioId, lead.studioId), ne(leads.id, lead.id), lead.ownerId ? eq(leads.ownerId, lead.ownerId) : isNull(leads.ownerId), gte(leads.visitAt, new Date()), notInArray(leads.stage, ["lost"])))).flatMap((r) => (r.at ? [{ at: r.at, drive: minutesFor(kmBetween(areaOf(r.building, r.community), areaOf(lead.building, lead.community))) }] : []));
 
 export async function visitPage(token: string) {
   if (!/^[0-9a-f-]{36}$/.test(token)) return null;
@@ -101,7 +102,7 @@ export async function clientBooks(token: string, at: Date) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`visits:${page.lead.studioId}`}))`);
     const [lead] = await tx.select().from(leads).where(eq(leads.id, page.lead.id));
     const taken = await busy(tx, lead);
-    if (!page.slots.some((d) => d.slots.some((s) => s.getTime() === at.getTime())) || taken.some((t) => Math.abs(t.getTime() - at.getTime()) < 5_400_000)) fail("That time was just taken. Please choose another.");
+    if (!page.slots.some((d) => d.slots.some((s) => s.getTime() === at.getTime())) || taken.some((t) => clashes(t, at))) fail("That time was just taken. Please choose another.");
     await book(tx, lead, at, null);
   });
 }

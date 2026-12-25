@@ -23,7 +23,10 @@ export function SupplierForm({ supplier: s }: { supplier?: Supplier }) {
         <Field label="Email"><Input name="email" type="email" defaultValue={s?.email ?? ""} /></Field>
         <Field label="Country"><Input name="country" defaultValue={s?.country ?? "UAE"} /></Field>
       </div>
-      <Field label="Address"><Input name="address" defaultValue={s?.address ?? ""} /></Field>
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field label="Address" hint="With the area, such as Al Quoz or Mussafah. Trips are planned from it."><Input name="address" defaultValue={s?.address ?? ""} /></Field>
+        <Field label="How goods come"><Select name="collect" defaultValue={s?.collect ? "yes" : "no"}><option value="no">They deliver</option><option value="yes">We collect</option></Select></Field>
+      </div>
       <fieldset>
         <legend className="mb-2 text-sm font-medium text-neutral-800">What they supply</legend>
         <div className="flex flex-wrap gap-2">

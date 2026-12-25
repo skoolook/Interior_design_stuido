@@ -23,6 +23,7 @@ import {
   snags,
   poLines,
   procurementItems,
+  procurementProjects,
   products,
   purchaseOrders,
   quotations,
@@ -50,6 +51,9 @@ import { libraryMaterials, libraryProducts } from "./library-full";
 import { shapeObj } from "./obj";
 import * as design from "./room-service";
 import * as auto from "./automation-service";
+import { PDFDocument } from "pdf-lib";
+import { saveMoveRules, saveTruck } from "./move-service";
+import * as passes from "./pass-service";
 import { autopilot } from "./autopilot";
 import { setAuto } from "./department-service";
 import * as collect from "./client-money";
@@ -266,6 +270,7 @@ async function seed(ownerId: string) {
     await seedFlow(owner, sales, pm, site, villa, office);
     await seedDay({ owner, sales, seller, coordinator, designer, buyer, accountant }, { villa, office, tower });
     await seedSelling(owner, sales, seller, site, designer);
+    await seedMoves(owner, pm, suppliers, { villa, office, tower });
     return studio.id;
   } catch (err) {
     // Leave nothing half made, so the next try can start clean.
@@ -273,6 +278,45 @@ async function seed(ownerId: string) {
     await removeSamplePeople();
     throw err;
   }
+}
+
+/** Orders to fetch, boards for the workshop, one truck, and a job behind the gate of a free zone. */
+async function seedMoves(owner: svc.Actor, pm: svc.Actor, suppliers: Record<string, string>, jobs: Record<"villa" | "office" | "tower", string>) {
+  const D = today();
+  const where: [string, string, boolean][] = [["Sample Tiles Co", "Sample street, Al Quoz Industrial 3, Dubai", false], ["Sample Stone Works", "Sample yard, Ras Al Khor, Dubai", false], ["Sample Lighting", "Sample shop, Deira, Dubai", true], ["Sample Joinery", "Sample store, Al Quoz Industrial 2, Dubai", true], ["Sample Woodworks", "Sample hall, Dubai Investment Park", true]];
+  for (const [name, address, collect] of where) await db.update(suppliersTable).set({ address, collect, phone: "+971500000001" }).where(eq(suppliersTable.id, suppliers[name]));
+  await db.update(procurementProjects).set({ siteAddress: "Sample warehouse office, Jebel Ali Free Zone, Dubai", siteContact: pm.name }).where(eq(procurementProjects.leadId, jobs.office));
+  await db.update(leads).set({ community: "Jebel Ali Free Zone", title: "Harbour Office, Jebel Ali Free Zone" }).where(eq(leads.id, jobs.office));
+  await saveMoveRules(owner, { yard: "Sample yard, Al Quoz, Dubai", factory: "Sample workshop, Al Quoz Industrial 2, Dubai", autoPass: false });
+  await saveTruck(pm, null, { kind: "three", plate: "Dubai S 10001 (sample)", driverName: "Bilal (sample)", driverPhone: "+971500000002", driverIdNo: "784-0000-0000000-0" });
+  const order = async (leadId: string, supplier: string, ready: number, lines: [name: string, trade: ImportedItem["trade"], quantity: number, unit: string, rate: number][]) => {
+    await svc.addItems(pm, leadId, lines.map(([name, trade, quantity, unit, rate]) => ({ name, trade, quantity, unit, room: null, spec: null, budgetRateFils: rate * 100, requiredOn: addDays(D, ready + 6), leadTimeDays: null, wastagePct: 0 })));
+    const items = await db.select().from(procurementItems).where(and(eq(procurementItems.leadId, leadId), inArray(procurementItems.name, lines.map((l) => l[0]))));
+    const id = await svc.createDirectPo(pm, leadId, suppliers[supplier], items.map((i) => i.id));
+    const have = await db.select().from(poLines).where(eq(poLines.poId, id));
+    await svc.updateDraftPo(pm, id, { lines: Object.fromEntries(have.map((h) => [h.id, { quantity: h.quantity, rateFils: lines.find((l) => l[0] === h.name)![4] * 100 }])), discountFils: 0, deliveryFils: 0, advancePct: 0, expectedOn: addDays(D, ready + 4), paymentTerms: "30 days", deliveryAddress: null, notes: null });
+    if (!(await svc.submitPo(pm, id))) await svc.decidePo(owner, id, true, null);
+    await svc.markPoSent(pm, id);
+    const [po] = await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id));
+    await svc.acknowledgeByToken(po.token, { name: "Sales desk (sample)", promisedOn: addDays(D, ready) });
+    return po;
+  };
+  await order(jobs.villa, "Sample Woodworks", 3, [["Melamine MDF board, oak, 18 mm", "joinery", 24, "sheets", 145], ["Edge band, oak", "joinery", 60, "m", 4]]);
+  await order(jobs.office, "Sample Lighting", 3, [["LED panel light 60x60", "lighting", 24, "pcs", 85]]);
+  await order(jobs.office, "Sample Joinery", 3, [["Meeting table, 240 cm", "furniture", 1, "pcs", 2_600]]);
+  await order(jobs.office, "Sample Tiles Co", 4, [["Vinyl floor, grey", "flooring", 70, "sqm", 42]]);
+  // The free zone's own form and the company's licence, both made up here.
+  const paper = async (title: string, boxes: string[]) => {
+    const doc = await PDFDocument.create();
+    const page = doc.addPage([595, 842]);
+    page.drawText(title, { x: 50, y: 780, size: 18 });
+    boxes.forEach((b, n) => { page.drawText(b, { x: 50, y: 735 - n * 34, size: 10 }); const f = doc.getForm().createTextField(b); f.addToPage(page, { x: 200, y: 727 - n * 34, width: 330, height: 22 }); });
+    return Buffer.from(await doc.save());
+  };
+  await passes.saveGate(pm, jobs.office, { on: true, kind: "jafza", host: "Sample Trading FZE", hostEmail: "gate@example.com", unit: "Sample unit 12", hours: "Gate 1, 7 am to 4 pm" });
+  await passes.addPaper(pm, { kind: "company", name: "Trade licence (sample)", leadId: null, expiresOn: addDays(D, 210), data: await paper("Sample trade licence. Not a real document.", []) });
+  await passes.addPaper(pm, { kind: "form", name: "Sample gate form.pdf", leadId: jobs.office, expiresOn: null, data: await paper("Sample gate pass form", ["Contractor name", "Host company", "Unit No", "Date of entry", "Driver name", "Driver mobile", "Vehicle plate no", "Emirates ID", "Purpose of visit", "Item 1", "Qty 1", "Security signature"]) });
+  await passes.addPass(pm, { leadId: jobs.office, direction: "in", reason: "Tools for the flooring team", day: addDays(D, 3), backOn: addDays(D, 10), items: [{ name: "Floor cutter", quantity: 1, unit: "pcs" }, { name: "Tool box", quantity: 3, unit: "pcs" }], driverName: "Bilal (sample)", driverPhone: "+971500000002", driverIdNo: "784-0000-0000000-0", plate: "Dubai S 10001 (sample)" });
 }
 
 /** What the automations, the accountant and a normal morning would have left behind. */

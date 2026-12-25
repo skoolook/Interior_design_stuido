@@ -3,6 +3,10 @@ import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, poLines, procurementProjects, purchaseOrders, studios, suppliers } from "@/db/schema";
+import { supplierSaysWho } from "@/app/actions/moves";
+import { pickupOf } from "@/lib/move-service";
+import { passForOrder } from "@/lib/pass-service";
+import { TRUCKS } from "@/lib/logistics";
 import { acknowledgeOrder, reportProgress } from "@/app/actions/supplier-portal";
 import { PROGRESS_LABEL, PROGRESS_STEPS, dayText, lineTotal, money, qtyText, today } from "@/lib/procurement";
 import { can } from "@/lib/roles";
@@ -39,6 +43,8 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
   if (!po.sentAt && !staff) notFound();
   const lines = await db.select().from(poLines).where(eq(poLines.poId, po.id)).orderBy(asc(poLines.position));
   const now = today();
+  const live = !!po.sentAt && (po.status === "sent" || po.status === "acknowledged");
+  const [trip, pass] = live ? await Promise.all([supplier.collect ? pickupOf(po.id) : null, supplier.collect ? null : passForOrder(po.id)]) : [null, null];
   const party = "text-sm text-neutral-600 [&>strong]:block [&>strong]:text-neutral-900";
 
   return (
@@ -72,11 +78,11 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
             {supplier.trn && <span className="block">TRN {supplier.trn}</span>}
           </div>
           <div className={party}>
-            <strong>Deliver to</strong>
-            {po.deliveryAddress ?? "To be confirmed"}
-            {site.siteContact && <span className="block">{site.siteContact} {site.siteContactPhone}</span>}
-            <span className="block">By {dayText(po.expectedOn)}</span>
-            {site.deliveryNotes && <span className="block whitespace-pre-wrap">{site.deliveryNotes}</span>}
+            <strong>{supplier.collect ? "We collect from you" : "Deliver to"}</strong>
+            {supplier.collect ? supplier.address : po.deliveryAddress ?? "To be confirmed"}
+            {!supplier.collect && site.siteContact && <span className="block">{site.siteContact} {site.siteContactPhone}</span>}
+            <span className="block">{supplier.collect ? "Ready by" : "By"} {dayText(po.expectedOn)}</span>
+            {!supplier.collect && site.deliveryNotes && <span className="block whitespace-pre-wrap">{site.deliveryNotes}</span>}
           </div>
         </div>
         <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Order lines">
@@ -116,13 +122,34 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
         </div>
       </Card>
 
+      {trip && (
+        <Card className="mt-6 print:hidden">
+          <h2 className="font-semibold">We collect on {dayText(trip.day)}</h2>
+          <p className="mt-1 text-sm text-neutral-600">{[TRUCKS[trip.kind].label, trip.plate, trip.driver].filter(Boolean).join(", ")}. Please have everything packed and ready to load. If the date you give below changes, the truck is planned again.</p>
+        </Card>
+      )}
+      {pass && (
+        <Card className="mt-6 print:hidden">
+          <h2 className="font-semibold">The site has a gate: who is coming?</h2>
+          <p className="mb-4 mt-1 text-sm text-neutral-600">{pass.status === "approved" ? `The pass for ${dayText(pass.day)} is approved${pass.ref ? `, number ${pass.ref}` : ""}.` : `We arrange the pass for ${dayText(pass.day)}. Please fill this in by ${dayText(pass.askBy < now ? now : pass.askBy)}.`}{pass.hours && ` ${pass.hours}`}</p>
+          <ActionForm action={supplierSaysWho} hidden={{ token }} buttons={[{ label: "Send" }]}>
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Driver"><Input name="driverName" required maxLength={120} defaultValue={pass.driverName ?? ""} /></Field>
+              <Field label="Driver's mobile"><Input name="driverPhone" type="tel" required maxLength={40} defaultValue={pass.driverPhone ?? ""} /></Field>
+              <Field label="Number plate"><Input name="plate" required maxLength={40} defaultValue={pass.plate ?? ""} /></Field>
+              {pass.needsId && <Field label="Driver's Emirates ID number" hint={pass.hasId ? "We have it. Enter it again only for another driver." : "Only used for this gate. Removed 90 days later."}><Input name="driverIdNo" inputMode="numeric" maxLength={20} autoComplete="off" /></Field>}
+            </div>
+          </ActionForm>
+        </Card>
+      )}
+
       {po.status === "sent" && (
         <Card className="mt-6 print:hidden">
           <h2 className="mb-4 font-semibold">Confirm this order</h2>
           <ActionForm action={acknowledgeOrder} hidden={{ token }} buttons={[{ label: "Confirm order" }]}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Your name"><Input name="name" required autoComplete="name" /></Field>
-              <Field label="You will deliver on"><Input name="promisedOn" type="date" min={now} required defaultValue={po.expectedOn && po.expectedOn >= now ? po.expectedOn : ""} /></Field>
+              <Field label={supplier.collect ? "Ready to collect on" : "You will deliver on"}><Input name="promisedOn" type="date" min={now} required defaultValue={po.expectedOn && po.expectedOn >= now ? po.expectedOn : ""} /></Field>
             </div>
           </ActionForm>
         </Card>
@@ -130,7 +157,7 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
       {po.status === "acknowledged" && (
         <Card className="mt-6 print:hidden">
           <h2 className="font-semibold">Update the delivery</h2>
-          <p className="mb-4 text-sm text-neutral-600">Confirmed by {po.acknowledgedBy}. Delivery promised for {dayText(po.promisedOn)}.</p>
+          <p className="mb-4 text-sm text-neutral-600">Confirmed by {po.acknowledgedBy}. {supplier.collect ? "Ready on" : "Delivery promised for"} {dayText(po.promisedOn)}.</p>
           <ActionForm action={reportProgress} hidden={{ token }} buttons={[{ label: "Send update" }]}>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Progress">

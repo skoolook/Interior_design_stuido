@@ -13,6 +13,9 @@ import { DEPTS, deptOf, isDept, type DeptKey } from "./depts";
 import { visibleLeads } from "./lead-data";
 import { giveLead } from "./lead-service";
 import { SELLING_ROLES, canAssign } from "./leads";
+import { mailReady } from "./mail";
+import { moveRulesOf, passesOf } from "./move-service";
+import { sendPass } from "./pass-service";
 import { makeOptions } from "./options-service";
 import { sendNote } from "./note-service";
 import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "./procurement";
@@ -73,6 +76,13 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
     const bare = await db.select({ id: leads.id, title: leads.title, areaSqft: leads.areaSqft }).from(leads).leftJoin(designSets, eq(designSets.leadId, leads.id)).where(and(visibleLeads(ctx), eq(leads.stage, "design"), isNull(designSets.id), isNotNull(leads.areaSqft))).orderBy(leads.stageAt, leads.id).limit(5);
     for (const l of bare)
       out.push({ key: `idea:options:${l.id}:${l.areaSqft}`, say: `Make the first design options for ${l.title}`, why: "Two or three, within the budget, from your own catalogue. The client sees nothing until you share them.", yes: "Make them", href: `/leads/${l.id}/design`, must: false, auto: "design", run: (a) => makeOptions(a, l.id) });
+  }
+
+  // Only when the app has a mail account: otherwise a person sends the ready email.
+  if (can(role, "manage_procurement") && mailReady()) {
+    const { autoPass } = await moveRulesOf(db, ctx.studio.id);
+    for (const p of await passesOf(actorOf(ctx)))
+      if (p.status === "draft" && !p.missing.length && p.askBy <= addDays(D, 2)) out.push({ key: `idea:pass:${p.id}:${p.day}:${p.plate}`, say: `Ask ${p.gate.host ?? "the gate"} for a pass, ${p.direction} on ${dayText(p.day)}`, why: `${p.job}. The letter, the form and the papers go to ${p.gate.hostEmail}.`, yes: "Send it", href: `/logistics/passes/${p.id}`, must: false, ...(autoPass ? { auto: "site" as const } : {}), run: (a) => sendPass(a, p.id) });
   }
 
   if (can(role, "manage_procurement")) {
