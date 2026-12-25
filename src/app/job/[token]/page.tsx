@@ -6,6 +6,9 @@ import { noticesByJob } from "@/lib/terms-service";
 import { dayText, money, plural, today } from "@/lib/procurement";
 import { SNAG_SAYS } from "@/lib/site";
 import { handoverWaits, jobByToken } from "@/lib/site-service";
+import { answerAccount } from "@/app/actions/terms";
+import { accountOf } from "@/lib/closing-service";
+import { NameField } from "@/components/name-field";
 import { PinPlan } from "@/components/pin-plan";
 import { plansOf, questionsForClient } from "@/lib/question-service";
 import { ActionForm } from "@/components/action-form";
@@ -24,13 +27,13 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
   const { token } = await params;
   const page = await jobByToken(token);
   if (!page) notFound();
-  const [notices, questions, plans] = await Promise.all([noticesByJob(page.lead.id), questionsForClient(page.lead.id), plansOf({ studioId: page.studio.id }, page.lead.id, true)]);
+  const [account, notices, questions, plans] = await Promise.all([accountOf(page.lead.id), noticesByJob(page.lead.id), questionsForClient(page.lead.id), plansOf({ studioId: page.studio.id }, page.lead.id, true)]);
   const { lead, client, studio, health, steps, reports, changes, snags } = page;
   const said = lead.handedOverAt ? await reviewOf(lead.id) : null;
   const asking = changes.filter((c) => c.status === "sent");
   const answered = changes.filter((c) => c.status !== "sent");
   const waits = handoverWaits(steps, snags);
-  const name = <Field label="Your full name"><Input name="name" required autoComplete="name" maxLength={200} /></Field>;
+  const name = <NameField />;
   return (
     <main className="mx-auto max-w-2xl px-4 py-10 sm:py-16">
       <Material id={lead.id} className="mb-8 h-32 rounded-[2rem] shadow-card sm:h-44" />
@@ -117,14 +120,21 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
 
       {page.price && (
         <Card className="mt-8">
-          <h2 className="text-2xl font-semibold tracking-tight">Your price</h2>
-          <p className="mt-1 text-sm text-neutral-600">With VAT. It changes only when you approve it.</p>
+          <h2 className="text-2xl font-semibold tracking-tight">{account ? "Your final account" : "Your price"}</h2>
+          <p className="mt-1 text-sm text-neutral-600">{account ? "The closing figures of your project, with VAT." : "With VAT. It changes only when you approve it."}</p>
           <dl className="mt-4 divide-y divide-neutral-200 text-sm tabular-nums">
             {[["What you signed", page.price.signedFils] as const, ...page.price.changes.map((c) => [c.title, c.fils] as const)].map(([t, fils], n) => <div key={n} className="flex justify-between gap-4 py-2.5"><dt>{t}</dt><dd className="shrink-0">{n > 0 && fils > 0 ? "+" : ""}{money(fils)}</dd></div>)}
-            <div className="flex justify-between gap-4 py-2.5 text-base font-semibold"><dt>Your price today</dt><dd className="shrink-0">{money(page.price.totalFils)}</dd></div>
+            <div className="flex justify-between gap-4 py-2.5 text-base font-semibold"><dt>{account ? "Final price" : "Your price today"}</dt><dd className="shrink-0">{money(page.price.totalFils)}</dd></div>
             <div className="flex justify-between gap-4 py-2.5"><dt>Paid</dt><dd className="shrink-0">{money(page.price.paidFils)}</dd></div>
             <div className="flex justify-between gap-4 py-2.5"><dt>Still to pay{page.price.next && <span className="block text-neutral-600">{money(page.price.next.fils)} {page.price.next.dueOn < today() ? "was" : "is"} due on {dayText(page.price.next.dueOn)}</span>}</dt><dd className="shrink-0">{money(page.price.leftFils)}</dd></div>
           </dl>
+          {account?.status === "sent" && account.totalFils === page.price.totalFils && (
+            <ActionForm action={answerAccount} hidden={{ token, sentAt: String(account.sentAt.getTime()) }} className="mt-5" buttons={[{ label: "I agree", intent: "accept", confirm: `Agree to a final price of ${money(account.totalFils)}?` }, { label: "Something isn't right", intent: "decline" }]}>
+              <Field label="What isn't right? (only if something is)"><Input name="note" maxLength={1000} /></Field>
+              {name}
+            </ActionForm>
+          )}
+          {account && account.status !== "sent" && <p className="mt-4 text-sm"><span className="font-medium">{account.status === "agreed" ? "Agreed" : "To be talked about"}</span>, {account.decidedBy} on {dayText(today(account.decidedAt!))}{account.note && `: ${account.note}`}</p>}
         </Card>
       )}
 

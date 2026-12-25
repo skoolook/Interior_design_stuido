@@ -1250,6 +1250,26 @@ export const jobTerms = pgTable(
   (t) => [check("job_terms_values", sql`${t.noticeDays} between 1 and 365 and ${t.penaltyFils} >= 0 and ${t.penaltyCapPct} between 0 and 100 and ${t.retentionBps} between 0 and 2000 and ${t.defectsMonths} between 0 and 60`)],
 );
 
+/** The closing figures of a job as the client saw them, and what they said. */
+export const finalAccounts = pgTable(
+  "final_accounts",
+  {
+    leadId: uuid("lead_id")
+      .primaryKey()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    studioId: studioRef(),
+    /** With VAT. */
+    totalFils: fils("total_fils").notNull(),
+    status: text("status").$type<"sent" | "agreed" | "disputed">().notNull(),
+    sentAt: timestamp("sent_at", { withTimezone: true, precision: 3 }).notNull(),
+    sentById: uuid("sent_by_id").references(() => users.id, { onDelete: "set null" }),
+    note: text("note"),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedBy: text("decided_by"),
+  },
+  (t) => [index("final_accounts_studio").on(t.studioId, t.status), check("final_accounts_status", sql`${t.status} in ('sent', 'agreed', 'disputed')`)],
+);
+
 /** What held a job up, from which day to which, and what the client said to it. */
 export const jobDelays = pgTable(
   "job_delays",

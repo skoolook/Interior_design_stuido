@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addDelay, delayAction, saveRetention, saveTime } from "@/app/actions/terms";
+import { addDelay, delayAction, saveRetention, saveTime, sendAccount } from "@/app/actions/terms";
 import { requireStudio } from "@/lib/auth";
+import { accountOf } from "@/lib/closing-service";
+import { priceNow } from "@/lib/site-service";
 import { managesMoney } from "@/lib/client-money";
 import { dayText, money, plural, today } from "@/lib/procurement";
 import { can } from "@/lib/roles";
@@ -21,6 +23,7 @@ export default async function TimePage({ params }: PageProps<"/projects/[id]/tim
   const [job] = await listJobs(ctx, (await params).id);
   if (!job || ctx.role === "partner") notFound();
   const { terms, delays, payments } = await termsOf(job.id);
+  const [account, price] = managesMoney(ctx) ? await Promise.all([accountOf(job.id), priceNow(job)]) : [null, null];
   const now = today();
   const run = can(ctx.role, "manage_procurement");
   const write = can(ctx.role, "receive_goods");
@@ -126,6 +129,22 @@ export default async function TimePage({ params }: PageProps<"/projects/[id]/tim
           </details>
         )}
       </Section>
+
+      {pays && (
+        <Section id="account" title="Final account" aside={account && <Tag tone={account.status === "agreed" ? "solid" : account.status === "disputed" ? "red" : "amber"}>{{ sent: "Waiting for the client", agreed: "Agreed", disputed: "Questioned" }[account.status]}</Tag>}>
+          <div className="space-y-3 p-5 text-sm">
+            {price ? (
+              <dl className="grid gap-x-8 gap-y-2 tabular-nums sm:grid-cols-2">
+                {([["Signed", price.signedFils], [`${plural(price.changes.length, "approved change")}`, price.totalFils - price.signedFils], ["Final price with VAT", price.totalFils], ["Still to come in", price.leftFils]] as const).map(([t, f]) => <div key={t} className="flex justify-between gap-4"><dt className="text-neutral-600">{t}</dt><dd className="font-medium">{money(f)}</dd></div>)}
+              </dl>
+            ) : <p>The payment stages don&apos;t add up to the contract yet, so there are no closing figures.</p>}
+            {account?.decidedAt && <p><span className="font-medium">{account.decidedBy}</span>, {dayText(today(account.decidedAt))}{account.note && `: ${account.note}`}</p>}
+            {account && price && account.totalFils !== price.totalFils && <p className="font-medium text-red-700">The client saw {money(account.totalFils)}. The figures have changed since, so send them again.</p>}
+            {!job.handedOverAt ? <p className="text-neutral-600">When the client has confirmed the handover, you can send them these figures to agree to.</p>
+              : price && (!account || account.status === "disputed" || account.totalFils !== price.totalFils) && <ActionForm action={sendAccount} hidden={{ leadId: job.id }} buttons={[{ label: account ? "Send it again" : "Send the final account", confirm: `Put a final price of ${money(price.totalFils)} on the client's page?` }]} />}
+          </div>
+        </Section>
+      )}
 
       {(payments.length > 0 || pays) && (pays || can(ctx.role, "view_costs") || !can(ctx.role, "view_procurement")) && (
         <Section id="retention" title="Retention" aside={<span className="text-sm text-neutral-600">{terms.retentionBps ? `${terms.retentionBps / 100}% kept back` : "Nothing kept back"}</span>}>

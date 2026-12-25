@@ -16,6 +16,7 @@ import { addDays, dayText, money, today } from "./procurement";
 import { fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { rehold } from "./hold";
+import { sweepAccounts } from "./closing-service";
 import { sweepQuestions } from "./question-service";
 import { sweepTerms } from "./terms-service";
 import { segmentOf } from "./segments";
@@ -407,6 +408,7 @@ export async function sweep(studioId: string) {
     }
 
     await sweepTerms(tx, studioId, r);
+    await sweepAccounts(tx, studioId, r);
     await tx.delete(sentForms).where(and(eq(sentForms.studioId, studioId), lt(sentForms.createdAt, new Date(Date.now() - 60 * 86_400_000))));
     if (r.change_wait.on) await sweepQuestions(tx, studioId);
     await sweepOwn(tx, studioId);

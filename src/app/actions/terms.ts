@@ -8,6 +8,7 @@ import { today } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, fail, type Actor } from "@/lib/procurement-service";
 import { USUAL, isCause } from "@/lib/terms";
+import { answerAccount as answerIt, sendAccount as sendIt } from "@/lib/closing-service";
 import * as svc from "@/lib/terms-service";
 import type { FormState } from "./auth";
 
@@ -76,5 +77,18 @@ export async function answerNotice(_: FormState, fd: FormData): Promise<FormStat
     await svc.answerNotice(token, id.parse(fd.get("id")), { accept, name: required("Enter your name", 200).parse(fd.get("name")), note: formText.parse(fd.get("note")), sentAt: Number(fd.get("sentAt")) });
     revalidatePath(`/job/${token}`);
     return accept ? "Thank you. The new finish day is set." : "Thank you. We will call you.";
+  });
+}
+
+export async function sendAccount(_: FormState, fd: FormData): Promise<FormState> {
+  return staff(async (a) => (await sendIt(a, id.parse(fd.get("leadId"))), "On the client's page now"));
+}
+export async function answerAccount(_: FormState, fd: FormData): Promise<FormState> {
+  return answer(async () => {
+    const token = id.parse(fd.get("token"));
+    const accept = fd.get("intent") === "accept";
+    await answerIt(token, { accept, name: required("Enter your name", 200).parse(fd.get("name")), note: formText.parse(fd.get("note")), sentAt: Number(fd.get("sentAt")) });
+    revalidatePath(`/job/${token}`);
+    return accept ? "Agreed. Thank you." : "Thank you. The studio will call you about it.";
   });
 }

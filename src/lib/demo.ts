@@ -73,6 +73,7 @@ import { makeOptions, shareOptions } from "./options-service";
 import type { Segment } from "./segments";
 import { saveAnswers, saveSurveyRoom } from "./survey-service";
 import { backupTables } from "./backup-service";
+import { sendAccount } from "./closing-service";
 import * as questions from "./question-service";
 import { briefFor } from "./planner";
 import * as works from "./site-service";
@@ -445,6 +446,11 @@ async function seedSelling(owner: svc.Actor, sales: svc.Actor, seller: svc.Actor
   await shareOptions(sales, await leadOf("Cove Café"), true);
   // Past clients, their stars, and the partners who send people.
   const done = await db.select().from(leads).where(and(eq(leads.studioId, studioId), eq(leads.stage, "won"), like(leads.title, "Sample client %"))).orderBy(asc(leads.title));
+  // One finished job whose closing figures wait for the client.
+  await db.transaction((tx) => auto.planPayments(tx, done[0], { netFils: done[0].wonValueAed! * 100, vatPct: 5, terms: null, extra: null }));
+  const closing = await db.select({ id: clientPayments.id }).from(clientPayments).where(eq(clientPayments.leadId, done[0].id)).orderBy(asc(clientPayments.position));
+  for (const [n, p] of closing.entries()) await db.update(clientPayments).set(n < closing.length - 1 ? { dueOn: addDays(D, -190 + n * 40), invoicedOn: addDays(D, -197 + n * 40), paidOn: addDays(D, -188 + n * 40) } : { dueOn: addDays(D, 6) }).where(eq(clientPayments.id, p.id));
+  await sendAccount(owner, done[0].id);
   const words: [number, string | null, boolean][] = [[5, "On time, and they answered every message. The wardrobes are the best part.", true], [5, "Our guests ask who did the counter.", true], [4, "Good work. The lift booking took a while.", true], [3, "We like the result, but nobody told us about the delay in week four.", false]];
   await db.insert(clientReviews).values(done.slice(0, words.length).map((l, n) => ({ leadId: l.id, studioId, name: "Sample client", stars: words[n][0], body: words[n][1], mayShow: words[n][2], createdAt: ago(20 + n * 24) })));
   await saveProgramme(owner, { rewardAed: 1_500, gift: "a free 3D picture of one room" });

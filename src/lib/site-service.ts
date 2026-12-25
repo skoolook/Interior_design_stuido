@@ -229,6 +229,13 @@ export async function withdrawChange(actor: Actor, id: string) {
 
 // The client's page ----------------------------------------------------------------------------
 
+/** The price as the client agreed it. While the stages don't add up to the contract, nothing is claimed. */
+export async function priceOf(tx: Tx | typeof db, lead: Pick<Lead, "id" | "wonValueAed">) {
+  const stages = await tx.select({ net: clientPayments.netFils, vat: clientPayments.vatFils, paidOn: clientPayments.paidOn, dueOn: clientPayments.dueOn }).from(clientPayments).where(eq(clientPayments.leadId, lead.id)).orderBy(asc(clientPayments.dueOn));
+  const approved = await tx.select({ title: siteChanges.title, netFils: siteChanges.netFils, vatFils: siteChanges.vatFils }).from(siteChanges).where(and(eq(siteChanges.leadId, lead.id), eq(siteChanges.status, "approved"))).orderBy(asc(siteChanges.no));
+  return priceStory(stages, approved, (lead.wonValueAed ?? 0) * 100);
+}
+export const priceNow = (lead: Pick<Lead, "id" | "wonValueAed">) => priceOf(db, lead);
 export async function jobByToken(token: string) {
   if (!isId(token)) return null;
   const [row] = await db.select({ lead: leads, client: clients, studio: studios }).from(leads).innerJoin(clients, eq(clients.id, leads.clientId)).innerJoin(studios, eq(studios.id, leads.studioId)).where(and(eq(leads.jobToken, token), eq(leads.stage, "won")));
@@ -245,12 +252,10 @@ export async function jobByToken(token: string) {
   // Only what the contract says: without terms entered, nothing is promised.
   const [terms] = row.lead.handedOverAt ? await db.select({ months: jobTerms.defectsMonths }).from(jobTerms).where(eq(jobTerms.leadId, id)) : [];
   const careUntil = terms?.months ? monthsLater(today(row.lead.handedOverAt!), terms.months) : null;
-  // The price as the client agreed it. While the stages don't add up to the contract, nothing is claimed.
-  const [stages, [owner]] = await Promise.all([
-    db.select({ net: clientPayments.netFils, vat: clientPayments.vatFils, paidOn: clientPayments.paidOn, dueOn: clientPayments.dueOn }).from(clientPayments).where(eq(clientPayments.leadId, id)).orderBy(asc(clientPayments.dueOn)),
+  const [price, [owner]] = await Promise.all([
+    priceOf(db, row.lead),
     row.lead.ownerId ? db.select({ name: users.name }).from(users).innerJoin(memberships, and(eq(memberships.userId, users.id), eq(memberships.studioId, row.studio.id))).where(eq(users.id, row.lead.ownerId)) : [],
   ]);
-  const price = priceStory(stages, changes.filter((c) => c.status === "approved"), (row.lead.wonValueAed ?? 0) * 100);
   return { ...row, price, contact: owner?.name ?? null, careUntil, health: jobHealth(steps, today()), steps, reports: reports.map((r) => ({ ...r, photos: photos.filter((p) => p.reportId === r.id).map((p) => p.id) })), changes, snags: list };
 }
 export async function lockByToken(tx: Tx, token: string) {

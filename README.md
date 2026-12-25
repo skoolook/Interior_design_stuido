@@ -116,6 +116,8 @@ On the site page (`question-service.ts`) the project manager or designer puts a 
 
 The client's page shows the price as they agreed it (`priceStory`): what they signed, each change they approved, what is paid and what is left. It stays hidden while the payment stages don't add up to the contract, which the payments section of the project says. It also names the person who looks after them. When a running job is given to someone else, that person gets a task to call the client the same day.
 
+After the handover the accountant sends the **final account** from Time and retention (`closing-service.ts`). The client agrees to it or says what isn't right. The answer only counts for the figures they saw: if the total has changed since, it has to be sent again. The `account` automation asks for it after three days and for the client's answer after a week.
+
 ### Without a signal
 
 A site report or a snag sent without a signal is kept in the browser with its photos (`kept.ts`, IndexedDB) and sent by `KeptForms` when the signal is back, while Fitwise is open. It belongs to the person who wrote it. Each form carries a number (`once.ts`), so one that arrives twice is saved once. A report someone else changed in the meantime is not overwritten: the writer sees their text and decides. `sw.js` shows a "No signal" page in place of the browser's error; it stores no pages. Other forms keep what was typed and ask to press again. To use it elsewhere, give an `ActionForm` a `keepAs` and its action a `Sent`.
