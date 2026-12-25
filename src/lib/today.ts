@@ -27,7 +27,7 @@ type LeadIn = {
 type OrderIn = { id: string; number: string; supplier: string; status: PoStatus; netFils: number; open: boolean; due: string | null; daysLate: number };
 type BillIn = { id: string; poId: string; invoiceNo: string; supplier: string; status: string; dueOn: string | null; netFils: number; vatFils: number; findings: { level: string; text: string }[] };
 
-type QuoteIn = { id: string; number: string; client: string; status: QuotationStatus; estimatorId: string | null; leadOwnerId: string | null; neededOn: string | null; estimator?: string | null; readyAt?: Date | null };
+type QuoteIn = { id: string; number: string; client: string; status: QuotationStatus; estimatorId: string | null; leadOwnerId: string | null; neededOn: string | null; draft?: unknown; estimator?: string | null; readyAt?: Date | null };
 type PaymentIn = { id: string; leadId: string; name: string; client: string; phone: string | null; grossFils: number; dueOn: string; invoiceNo: string | null };
 type PermitIn = { id: string; leadId: string; name: string; title: string; status: string; note: string | null; assigneeId: string | null };
 type TodoIn = { autoKey?: string | null; id: string; title: string; note: string | null; kind: "task" | "follow_up"; dueOn: string | null; quotationId: string | null; leadId: string | null; job: string | null; phone: string | null; maker: string | null; /** They may open the lead behind it. */ sees?: boolean };
@@ -105,7 +105,7 @@ export function tasksFor(i: {
   for (const q of i.quotes ?? []) {
     const href = `/quotes/${q.id}`;
     if ((q.status === "requested" || q.status === "pricing") && can(me.role, "price_quotes") && (i.all || q.estimatorId === me.id || !q.estimatorId))
-      out.push({ key: `price-${q.id}`, kind: "price", late: !!q.neededOn && q.neededOn < i.today, href, title: `Price ${q.number}`, detail: [q.client, q.neededOn && `needed ${dayText(q.neededOn)}`].filter(Boolean).join(" · ") });
+      out.push({ key: `price-${q.id}`, kind: "price", late: !!q.neededOn && q.neededOn < i.today, href, title: q.draft ? `Check the draft of ${q.number}` : `Price ${q.number}`, detail: [q.client, q.neededOn && `needed ${dayText(q.neededOn)}`].filter(Boolean).join(" · ") });
     if (q.status === "review" && can(me.role, "approve_spend"))
       out.push({ key: `quote-${q.id}`, kind: "approve", late: false, href, title: `Approve ${q.number}`, detail: `${q.client} · below your minimum margin` });
     if (coordinates && (q.status === "requested" || q.status === "pricing") && q.neededOn && q.neededOn <= i.today)

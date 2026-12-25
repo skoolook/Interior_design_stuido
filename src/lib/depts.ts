@@ -16,7 +16,7 @@ const SHARE = "Moves late tasks to a colleague in the same job who has room";
 export const DEPTS: Record<DeptKey, Dept> = {
   sales: { label: "Sales", what: "Leads, follow-ups and sending quotations", roles: ["sales_manager", "sales_coordinator", "salesperson"], cover: [], routine: ["Gives a lead that nobody looks after to the salesperson with the fewest", SHARE] },
   design: { label: "Design", what: "Design options, 3D rooms and permits", roles: ["designer"], cover: ["sales_manager", "owner"], routine: ["Makes the first design options for a lead that reached design", SHARE] },
-  estimation: { label: "Estimation", what: "Pricing quotations", roles: ["estimator"], cover: ["sales_manager", "owner"], routine: [SHARE] },
+  estimation: { label: "Estimation", what: "Pricing quotations", roles: ["estimator"], cover: ["sales_manager", "owner"], routine: ["Makes the first draft of a price, for a person to check", SHARE] },
   buying: { label: "Buying", what: "Suppliers, orders and deliveries", roles: ["buyer"], cover: ["estimator", "project_manager", "sales_manager", "owner"], routine: ["Makes price requests two weeks before an order has to leave", "Asks suppliers for a better price, on their link", SHARE] },
   site: { label: "Site", what: "Surveys, site work and handover", roles: ["project_manager", "surveyor"], cover: ["sales_manager", "owner"], routine: ["Makes the site programme when a job is won", "Emails complete gate passes, once you allow it under Trips and gates", SHARE] },
   accounts: { label: "Accounts", what: "Client payments and supplier bills", roles: ["accountant"], cover: ["sales_manager", "owner"], routine: [SHARE] },

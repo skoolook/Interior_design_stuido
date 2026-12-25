@@ -147,6 +147,11 @@ export async function quoteFromRoom(tx: Tx, lead: typeof leads.$inferSelect, use
   const live = await liveQuote(tx, lead.id);
   if (!live) return { id: await openQuote(tx, lead, userId, { brief: `From the ${source} "${roomName}"`, neededOn: null, lines }), added: true };
   if (!EDITABLE.includes(live.status)) return { id: live.id, added: false };
+  // The furniture Fitwise guessed from the brief makes way for the real design.
+  if (live.draft?.rooms.length && live.status === "requested") {
+    await tx.delete(quotationLines).where(and(eq(quotationLines.quotationId, live.id), inArray(quotationLines.room, live.draft.rooms)));
+    await tx.update(quotations).set({ draft: { ...live.draft, rooms: [], ask: ["A finished design replaced the drafted furniture. Check that floors and paint aren't in twice.", ...live.draft.ask] } }).where(eq(quotations.id, live.id));
+  }
   // Lines typed in by the estimator stay; only this room's lines are replaced.
   await tx.delete(quotationLines).where(and(eq(quotationLines.quotationId, live.id), eq(quotationLines.room, roomName)));
   const [{ last }] = await tx.select({ last: sql<string | null>`max(${quotationLines.position})` }).from(quotationLines).where(eq(quotationLines.quotationId, live.id));

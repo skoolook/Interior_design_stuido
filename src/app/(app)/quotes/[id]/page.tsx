@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { askForProduct, reviewQuote, reviseQuote, sendQuote } from "@/app/actions/studio";
+import { askForProduct, makeDraft, reviewQuote, reviseQuote, sendQuote } from "@/app/actions/studio";
 import { requireStudio } from "@/lib/auth";
+import type { quotations } from "@/db/schema";
 import { PROJECT_TYPE_LABEL, SCOPE_LABEL, SALES_DESK, aed, timeAgo } from "@/lib/leads";
 import { dayText, lineTotal, money, moneyShort, qtyText, today } from "@/lib/procurement";
 import { talkOf } from "@/lib/negotiation-service";
@@ -28,6 +29,25 @@ import { QuoteEditor } from "./editor";
 import { Talk } from "./talk";
 
 export const metadata: Metadata = { title: "Quotation" };
+
+function DraftCard({ draft, raw }: { draft: NonNullable<typeof quotations.$inferSelect.draft>; raw: boolean }) {
+  return (
+    <Card className="mb-6 p-6">
+      <h2 className="text-lg font-semibold tracking-tight">{draft.by === "Fitwise" ? "Fitwise made this draft" : "This started as a draft"}</h2>
+      <p className="mt-1 text-neutral-600">Made {timeAgo(new Date(draft.at))}.{raw && " Sales sees no numbers until you save it, and the client none until it is sent."}</p>
+      {draft.ask.length > 0 && (
+        <>
+          <h3 className="mt-5 text-sm font-semibold">Decide these first</h3>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm">{draft.ask.map((a) => <li key={a}>{a}</li>)}</ul>
+        </>
+      )}
+      <details className="mt-5 text-sm">
+        <summary className="font-medium">Where each number comes from</summary>
+        <ul className="mt-3 divide-y divide-neutral-100">{draft.lines.map((l, n) => <li key={n} className="py-2"><span className="font-medium">{l.name}</span>{l.room && <span className="text-neutral-600">, {l.room}</span>}<span className="block text-neutral-600">{l.why}</span></li>)}</ul>
+      </details>
+    </Card>
+  );
+}
 
 export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
   const ctx = await requireStudio();
@@ -116,8 +136,19 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
       {q.status === "declined" && <div className="mb-6"><Alert kind="error">Declined by {q.decidedBy}{q.reason && `: ${q.reason}`}</Alert></div>}
       {q.status === "superseded" && <div className="mb-6"><Alert kind="error">A newer version replaced this one.</Alert></div>}
 
+      {editing && q.draft && <DraftCard draft={q.draft} raw={q.status === "requested"} />}
+      {editing && !lines.length && (
+        <Card className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-6">
+          <div className="min-w-0 flex-1 basis-72">
+            <h2 className="text-lg font-semibold tracking-tight">Start with a draft</h2>
+            <p className="mt-1 text-neutral-600">Fitwise reads the brief, the size and the survey, and fills in lines from your catalogue, your past jobs and your last orders. You check them.</p>
+          </div>
+          <ActionForm action={makeDraft} hidden={{ id: q.id }} buttons={[{ label: "Make the draft" }]} />
+        </Card>
+      )}
       {editing ? (
         <QuoteEditor
+          key={q.draft?.at ?? "own"}
           id={q.id}
           seen={q.updatedAt.toISOString()}
           vatPct={q.vatPct}

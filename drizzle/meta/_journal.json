@@ -183,6 +183,13 @@
       "when": 1798166223619,
       "tag": "0025_logistics",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798173791799,
+      "tag": "0026_draft_prices",
+      "breakpoints": true
     }
   ]
 }

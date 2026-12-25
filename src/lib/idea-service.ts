@@ -17,6 +17,7 @@ import { mailReady } from "./mail";
 import { moveRulesOf, passesOf } from "./move-service";
 import { sendPass } from "./pass-service";
 import { makeOptions } from "./options-service";
+import { canDraft, draftQuote } from "./estimate-service";
 import { sendNote } from "./note-service";
 import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "./procurement";
 import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procurement-data";
@@ -76,6 +77,15 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
     const bare = await db.select({ id: leads.id, title: leads.title, areaSqft: leads.areaSqft }).from(leads).leftJoin(designSets, eq(designSets.leadId, leads.id)).where(and(visibleLeads(ctx), eq(leads.stage, "design"), isNull(designSets.id), isNotNull(leads.areaSqft))).orderBy(leads.stageAt, leads.id).limit(5);
     for (const l of bare)
       out.push({ key: `idea:options:${l.id}:${l.areaSqft}`, say: `Make the first design options for ${l.title}`, why: "Two or three, within the budget, from your own catalogue. The client sees nothing until you share them.", yes: "Make them", href: `/leads/${l.id}/design`, must: false, auto: "design", run: (a) => makeOptions(a, l.id) });
+  }
+
+  if (can(role, "price_quotes")) {
+    const fresh = day.quotes.filter((q) => q.status === "requested" && !q.draft && !q.totals.subtotalFils && (role !== "estimator" || !q.estimatorId || q.estimatorId === me)).slice(0, 10);
+    const facts = fresh.length ? await db.select({ id: leads.id, areaSqft: leads.areaSqft, notes: leads.notes }).from(leads).where(inArray(leads.id, fresh.map((q) => q.leadId))) : [];
+    for (const q of fresh) {
+      const lead = facts.find((f) => f.id === q.leadId);
+      if (lead && canDraft(q, lead, q.brief ?? lead.notes)) out.push({ key: `idea:draft:${q.id}:${(q.brief ?? "").length}`, say: `Make a first draft of ${q.number} for ${q.client}`, why: "From the brief, the size and your own prices. You check every line before anyone else sees a number.", yes: "Make the draft", href: `/quotes/${q.id}`, must: false, auto: "estimation", run: (a) => draftQuote(a, q.id).then(() => undefined) });
+    }
   }
 
   // Only when the app has a mail account: otherwise a person sends the ready email.

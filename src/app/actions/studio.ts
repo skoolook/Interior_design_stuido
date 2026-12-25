@@ -15,6 +15,7 @@ import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { can } from "@/lib/roles";
 import { findProducts } from "@/lib/studio-data";
 import * as talk from "@/lib/negotiation-service";
+import { draftQuote } from "@/lib/estimate-service";
 import * as svc from "@/lib/studio-service";
 import { importLibraryMaterials, suggest, type Suggestion } from "@/lib/room-service";
 import { SHAPES } from "@/lib/shapes";
@@ -85,6 +86,19 @@ const quoteSchema = z.object({
     )
     .max(1_000, "A quotation can have up to 1,000 lines"),
 });
+
+/** A first draft from the brief and the studio's own prices. */
+export async function makeDraft(_: FormState, fd: FormData): Promise<FormState> {
+  const actor = actorOf(await requireStudio());
+  try {
+    await draftQuote(actor, id.parse(fd.get("id")));
+  } catch (e) {
+    if (e instanceof ProcurementError) return { error: e.message };
+    throw e;
+  }
+  revalidatePath("/", "layout");
+  return { ok: "Done" };
+}
 
 export async function saveQuote(_: FormState, fd: FormData): Promise<FormState> {
   const quoteId = String(fd.get("id"));

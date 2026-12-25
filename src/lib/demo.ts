@@ -382,8 +382,9 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
     [p.designer, p.sales, "Samples for Cove Café are on your desk.", 50],
   ] as const).map(([from, to, body, min]) => ({ studioId, fromId: from.userId, toId: to.userId, leadId: body.includes("Cove") ? (bistro?.id ?? null) : null, body, createdAt: new Date(Date.now() - min * 60_000), readAt: from === p.owner ? new Date() : null })));
   await auto.sweep(studioId);
-  // Design already runs by itself, so the owner sees what that looks like.
+  // Design and Estimation already run by themselves, so the owner sees what that looks like.
   await setAuto(p.owner, "design", true);
+  await setAuto(p.owner, "estimation", true);
   await autopilot(studioId);
 }
 

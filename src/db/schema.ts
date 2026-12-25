@@ -1,3 +1,4 @@
+import type { DraftNote } from "@/lib/estimate";
 import type { GateKind, PassItem, PassStatus } from "@/lib/gate";
 import type { TruckKey } from "@/lib/logistics";
 import type { DesignKind } from "@/lib/approvals";
@@ -917,6 +918,8 @@ export const quotations = pgTable(
     intro: text("intro"),
     exclusions: text("exclusions"),
     weeks: integer("weeks"),
+    /** How the first draft was made and what is still open. Only for people who price. */
+    draft: jsonb("draft").$type<DraftNote>(),
     /** Shown to the client. */
     notes: text("notes"),
     estimatorId: uuid("estimator_id").references(() => users.id, { onDelete: "set null" }),

@@ -35,6 +35,9 @@ const owners = alias(users, "owners");
 
 const myLeads = (ctx: StudioContext) => or(eq(leads.ownerId, ctx.user.id), eq(leads.createdById, ctx.user.id));
 
+/** A draft nobody has checked yet. Sales must not quote its numbers to a client, so they don't see them. */
+const isRaw = (ctx: StudioContext, q: { status: string; draft: unknown }) => q.status === "requested" && !!q.draft && !can(ctx.role, "price_quotes") && !can(ctx.role, "approve_spend");
+
 /** Quotations this person may see, newest first, with totals. */
 export async function listQuotes(ctx: StudioContext, filter: { leadId?: string } = {}) {
   if (ctx.role === "partner" || ctx.role === "surveyor") return [];
@@ -57,7 +60,7 @@ export async function listQuotes(ctx: StudioContext, filter: { leadId?: string }
   const ids = rows.map((r) => r.q.id);
   const lines = ids.length ? await db.select().from(quotationLines).where(inArray(quotationLines.quotationId, ids)) : [];
   const of = Map.groupBy(lines, (l) => l.quotationId);
-  return rows.map(({ q, ...r }) => ({ ...q, ...r, totals: quoteTotals(q, of.get(q.id) ?? []) }));
+  return rows.map(({ q, ...r }) => ({ ...q, ...r, ...(isRaw(ctx, q) ? { draft: null, totals: quoteTotals(q, []) } : { totals: quoteTotals(q, of.get(q.id) ?? []) }) }));
 }
 export type QuoteRow = Awaited<ReturnType<typeof listQuotes>>[number];
 
@@ -91,6 +94,7 @@ export async function getQuote(ctx: StudioContext, id: string) {
       .where(and(eq(quotations.studioId, ctx.studio.id), eq(quotations.number, row.quote.number)))
       .orderBy(desc(quotations.version)),
   ]);
+  if (isRaw(ctx, row.quote)) return { ...row, quote: { ...row.quote, draft: null, riskPct: 0 }, lines: [], versions, totals: quoteTotals(row.quote, []) };
   return { ...row, lines, versions, totals: quoteTotals(row.quote, lines) };
 }
 
