@@ -19,6 +19,15 @@ export type Facts = {
   quote: { status: string; opened: boolean } | null; /** The client wrote and waits. */ waiting: boolean;
   handover: boolean; payments: { all: number; paid: number }; steps: number; handedOver: boolean; review: number | null; friends: number;
 };
+type Known = { stage: LeadStage; firstContactAt: Date | null; budgetMaxAed: number | null; budgetMinAed: number | null; areaSqft: number | null; answers: Record<string, string>; visitAt: Date | null; closeOn: string | null; handover: unknown; handedOverAt: Date | null };
+/** What is known about one lead, in the form the steps are checked with. */
+export function factsOf(l: Known, client: { phone: string | null; email: string | null }, life: { waiting: boolean; payments: Facts["payments"]; steps: number; friends: number; review: { stars: number } | null }, early: { survey: Facts["survey"]; design: { shared: boolean; viewed: boolean; chosen: string | null } | null }, quote: Facts["quote"], questions: { key: string; options: readonly string[] }[]): Facts {
+  return {
+    stage: l.stage, phone: !!client.phone, email: !!client.email, called: !!l.firstContactAt, budget: !!(l.budgetMaxAed || l.budgetMinAed), size: !!l.areaSqft, answered: questions.filter((q) => q.options.includes(l.answers[q.key])).length, questions: questions.length, visitAt: l.visitAt, closeOn: l.closeOn,
+    survey: early.survey, design: early.design && { shared: early.design.shared, viewed: early.design.viewed, chosen: !!early.design.chosen }, quote, waiting: life.waiting,
+    handover: !!l.handover, payments: life.payments, steps: life.steps, handedOver: !!l.handedOverAt, review: life.review?.stars ?? null, friends: life.friends,
+  };
+}
 export type Check = { text: string; done: boolean; to?: "survey" | "design" | "quote" | "project" | "site" };
 export const phaseOf = (f: Pick<Facts, "stage" | "handedOver">) => (f.stage === "won" ? (f.handedOver ? 7 : 6) : ({ new: 0, qualified: 1, survey: 2, design: 3, quoted: 4, negotiation: 5, lost: 0 } as const)[f.stage]);
 

@@ -139,6 +139,8 @@ Education has three kinds of space (`nursery`, `school`, `college`) and three ki
 
 ## The first page
 
+Questions about the studio's own numbers (`facts.ts`, `facts-service.ts`) get the answer to what was asked: what is owed to suppliers and what clients owe, money coming in, VAT, profit, whether a job is on time, what a client has paid, late orders, stock, snags, and more. Each answer has the same rights as the page that shows it, and says so when Fitwise doesn't keep something.
+
 The assistant is the page (`src/app/(app)/dashboard/ask.tsx`, `hello`). A tap on the orb greets, reads the day out, then listens. The ring around it is today: a piece for everything done, late or still to do. Below it stands the studio's own city (`skyline.tsx`): open deals for people who sell, where height is money and lit floors are steps; jobs for everyone else, growing inside the outline of the finished building. Then come the month against the target and what clients owe (`pulse.tsx`).
 
 "Stop", "hang up" and "I said stop" end a talk. On a computer that also works while it speaks. On a phone it is a tap, because the microphone would cut the voice off.

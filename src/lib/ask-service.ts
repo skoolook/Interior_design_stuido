@@ -11,6 +11,8 @@ import { departments } from "./department-service";
 import { addRepeat } from "./habit-service";
 import { everyText } from "./habits";
 import { visibleLeads } from "./lead-data";
+import { spaceInfo } from "./planner";
+import { fact, inCatalogue } from "./facts-service";
 import { cardOf, ideasOf, type IdeaCard } from "./idea-service";
 import { TRUCKS } from "./logistics";
 import { movesPage, passesOf, seesMoves } from "./move-service";
@@ -87,6 +89,12 @@ async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply
     case "price": return priceOf(ctx, i.item);
     case "offer": return offers(ctx, i.kind, i.about, text);
     case "show": return show(ctx, i.what);
+    case "fact": return fact(ctx, i.what, i.lead, i.item);
+    case "stranger": return { say: `I don't know a client of yours called “${i.name.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase())}”.`, detail: "Check the name, or ask who looks after them." };
+    case "ideas": return can(ctx.role, "view_catalogue")
+      ? { say: `Ideas for ${/^[aeiou]/.test(i.space) ? "an" : "a"} ${spaceInfo(i.space).label.toLowerCase()}`, detail: "Give me the size and I draw a layout you can walk through in 3D. The ready sets show one part at a time, with prices.", rows: [{ title: "Draw a layout", detail: "From the size and the rooms you need", href: `/experience/plan?for=${i.space}` }, { title: "Ready sets", detail: "Reception, cabins, seating and more", href: `/experience/sets?for=${i.space}` }] }
+      : { say: "Designs are with your sales and design team." };
+    case "find": return (await inCatalogue(ctx, i.item)) ?? { say: "I didn't catch that.", detail: CAN };
     case "none": return { say: "I didn't catch that.", detail: CAN };
   }
 }

@@ -48,6 +48,7 @@ import { ALLIES } from "@/lib/allies";
 import { alliesFor } from "@/lib/ally-service";
 import { SALES_DESK } from "@/lib/leads";
 import { questionsFor } from "@/lib/funnel";
+import { factsOf } from "@/lib/lifecycle";
 import { lifeOf } from "@/lib/lifecycle-service";
 import { Qualify, SegmentCard } from "@/components/segment-card";
 import { StandardPicks } from "@/components/standard-picks";
@@ -201,9 +202,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
         <div className="min-w-0 space-y-6">
           {lead.stage !== "lost" && ctx.role !== "surveyor" && (
             <Road leadId={lead.id} quoteId={quote?.id ?? null} editable={editable} today={today()} sees={{ quote: true, project: ctx.role !== "designer" }}
-              facts={{ stage: lead.stage, phone: !!client.phone, email: !!client.email, called: !!lead.firstContactAt, budget: !!(lead.budgetMaxAed || lead.budgetMinAed), size: !!lead.areaSqft, answered: questionsFor(segment).filter((q) => q.options.includes(lead.answers[q.key])).length, questions: questionsFor(segment).length, visitAt: lead.visitAt, closeOn: lead.closeOn,
-                survey: early.survey, design: early.design && { shared: early.design.shared, viewed: early.design.viewed, chosen: !!early.design.chosen }, quote: quote ? { status: quote.status, opened: !!quote.viewedAt } : null, waiting: life.waiting,
-                handover: !!lead.handover, payments: life.payments, steps: life.steps, handedOver: !!lead.handedOverAt, review: life.review?.stars ?? null, friends: life.friends }} />
+              facts={factsOf(lead, client, life, early, quote ? { status: quote.status, opened: !!quote.viewedAt } : null, questionsFor(segment))} />
           )}
           {lead.stage === "won" && ctx.role !== "surveyor" && !lead.handedOverAt && <HandoverCard leadId={lead.id} said={lead.handover} editable={editable} />}
           {editable && (

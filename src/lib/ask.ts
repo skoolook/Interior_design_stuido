@@ -5,7 +5,9 @@
  */
 import type { LeadStage, Role } from "@/db/schema";
 import { itemWords } from "./buy-plan";
+import { factOf, findItem, ideasFor, strangerIn, type Fact } from "./facts";
 import { STAGES } from "./leads";
+import { spaceFrom, type SpaceKind } from "./planner";
 import { readLead, readTask } from "./read-text";
 
 export type Who = { leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean; /** The time now, "14:05". */ clock?: string };
@@ -38,6 +40,13 @@ export type Intent =
   | { do: "how"; lead: On }
   /** Work Fitwise can do now, for one client or for a kind of work. */
   | { do: "offer"; about: On | null; kind: Kind }
+  /** One question about the studio's own numbers. */
+  | { do: "fact"; what: Fact; lead: On | null; item?: string }
+  /** Something to look up in the catalogue. */
+  | { do: "find"; item: string }
+  | { do: "ideas"; space: SpaceKind }
+  /** A name that isn't among the clients this person sees. */
+  | { do: "stranger"; name: string }
   | { do: "which"; leads: On[] }
   | { do: "none" };
 
@@ -77,15 +86,20 @@ const SHOW: [Show, RegExp][] = [
   ["teams", /\b(departments?|pending (work|tasks?|things)|who is (busy|behind|free|late)|how (is|are) (the team|the teams|everyone|everybody)( doing)?|what is (everyone|everybody|the team) doing)\b/],
   ["buy", /\b(what (should|do|must|to)( i| we)?( have to| need to)? (order|buy)|what needs (ordering|buying)|to (order|buy)( next| soon)?\s*\??$)/],
   ["unpaid", /\b(who (hasn't|has not|didn't) paid|unpaid|who owes|owed|money due|late payments?|outstanding)\b/],
+  ["unpaid", /^how much( money| is)*( is)? (overdue|late)\b/],
   ["late", /\b(what('s| is| are)? late|overdue|show( me)? late|late (jobs|tasks|things|work)|behind)\b/],
   ["quotes", /\b(open quot\w+|quotations?( waiting| open)?|quotes)\s*\??$/],
   ["new", /\b(new leads|not called|who (should|do) i call|leads waiting)\b/],
   ["month", /\b(this month|my target|how much (did|have) (we|i) (sold|sell|won|win)|sales so far)\b/],
-  ["jobs", /\b(jobs|projects|on site|sites)\s*\??$/],
+  ["jobs", /\b(happening|going on) (on|at) (the )?sites?\b|\b(jobs|projects|on site|sites)\s*\??$/],
   ["today", /\b(what('s| is)? (next|today)|my (day|list|tasks)|today|what (should|do) i do( now| next| today)?)\s*\??$/],
 ];
 /** Where a lead's name is only a help, the sentence is about something else. */
 const TASKY = /^(call|phone|ring|whatsapp|message|email|send|order|book|check|visit|meet|ask|remind|buy|measure|prepare|get|give|tell|follow|confirm|draw|pay|invoice|fix|clean|print|bring|make|write|review|finish|update|collect|deliver|pick|start|plan|arrange|share|request|chase|talk to)\b/;
+
+/** The word people use for a kind of space. */
+const SPACE_WORDS: Record<string, string> = { villa: "home", house: "home", flat: "home", apartment: "home", family: "home", offices: "office", restaurants: "restaurant", cafe: "restaurant", coffee: "restaurant", bakery: "restaurant", store: "shop", retail: "shop", boutique: "shop", showroom: "shop", hospital: "clinic", dentist: "clinic", kindergarten: "nursery", classroom: "school" };
+const spaceWord = (w: string) => SPACE_WORDS[w] ?? w;
 
 export function understand(input: string, now: string, who: Who, chosen?: string, /** The lead on screen, or the one just talked about. */ near?: string): Intent {
   const text = input.replace(/\s+/g, " ").trim().slice(0, 4000);
@@ -132,6 +146,17 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   if (who.sells && /^(i )?(just )?(talked|spoke|called|met)( to| with)?\b/.test(t)) return needsOne((l) => ({ do: "said", lead: on(l), talked: true, note: note(/[,:.]\s*(.+)$/), again }));
   if (who.sells && /^note\b/.test(t)) return needsOne((l) => { const body = note(/[:,]\s*(.+)$/); return body ? { do: "note", lead: on(l), note: body } : { do: "none" }; });
 
+  if (!/^(tell|ask|remind|show|give|check) (?!me\b)/.test(t) || named.length === 0) {
+    const about = named.length > 0 || (theirs && close.length > 0 && !factOf(t, false));
+    const f = factOf(t, about), stranger = !named.length && strangerIn(t);
+    if (stranger && !who.people.some((p) => has(stranger, plain(p.name).split(" ")[0]))) return { do: "stranger", name: stranger };
+    const space = named.length ? undefined : spaceFrom(spaceWord(ideasFor(t) ?? ""));
+    if (space) return { do: "ideas", space };
+    if (f && !who.people.some((p) => p.id !== who.me && new RegExp(`^(tell|ask|remind|give) ${esc(plain(p.name).split(" ")[0])}\\b`).test(t))) {
+      if (!about || f.what === "stock") return { do: "fact", what: f.what, lead: null, ...(f.item && { item: f.item }) };
+      return needsOne((l) => ({ do: "fact", what: f.what, lead: on(l) }));
+    }
+  }
   // A colleague, when no client has that name: "how is Omar doing", "review Lina".
   const mate = /^(how('s| is| are|s| am| was)|review|analy[sz]e|check on|what('s| is)|is|show me|tell me about|status of|audit)\b/.test(t) && !named.length
     ? /^how('s| is| am) (i|am i)\b|^how am i\b/.test(t) ? who.people.find((p) => p.id === who.me) : ((l) => (l.length === 1 ? l[0] : undefined))(who.people.filter((p) => has(t, plain(p.name)) || (plain(p.name).split(" ")[0].length > 2 && has(t, plain(p.name).split(" ")[0]))))
@@ -206,6 +231,8 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   // Said in a way nobody foresaw: a question about something it knows still gets that answer. It only shows, so a wrong guess costs nothing.
   if (/\?$|^(what|who|how|where|why|when|which|is|are|do|does|did|can|could|should|show|tell|give|any|i want to (know|see)|let me (know|see)|explain|analy[sz]e|check)\b/.test(t)) {
     const topic = TOPICS.find(([, re]) => re.test(t));
+    const item = findItem(t);
+    if (item && !topic) return { do: "find", item };
     if (topic) return { do: "show", what: topic[0] };
   }
   return { do: "none" };

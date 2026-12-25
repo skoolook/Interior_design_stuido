@@ -33,7 +33,7 @@ export default async function SettingsPage() {
         <h2 className="mb-1 font-semibold">Claude</h2>
         <p className="text-sm text-neutral-600">{claude.ready ? (claude.on ? `On. Today: ${plural(claude.calls, "request")}, about $${claude.usd.toFixed(2)} of at most $${claude.capUsd.toFixed(2)}.` : "Connected, but off for your studio.") : "Not connected yet. Whoever runs this site has to add an Anthropic key."}</p>
         <p className="mb-4 mt-2 text-sm text-neutral-600">With Claude, your assistant answers questions in any words, explains and writes for you. The question, and the facts about your studio and clients that it needs, are sent to Anthropic, an outside company that can keep them for 30 days or longer. Nobody gets answers that their role can&apos;t see, and nothing happens without a yes.</p>
-        <ActionForm key={String(claude.on)} action={claudeSwitch} buttons={claude.on ? [{ label: "Check the connection", intent: "check", variant: "secondary" }, { label: "Turn off", intent: "off", variant: "ghost" }] : [{ label: "Turn on", intent: "on" }]} />
+        <ActionForm key={String(claude.on)} action={claudeSwitch} buttons={claude.on ? [...(claude.ready ? [{ label: "Check the connection", intent: "check", variant: "secondary" } as const] : []), { label: "Turn off", intent: "off", variant: "ghost" }] : [{ label: "Turn on", intent: "on" }]} />
       </Card>
       <Card className="mt-6 max-w-xl">
         <h2 className="mb-4 font-semibold">Sales</h2>
