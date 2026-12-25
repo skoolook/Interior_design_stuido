@@ -169,6 +169,7 @@ export async function quotedRooms(tx: Tx, leadId: string): Promise<string[]> {
 
 export type QuoteLineInput = {
   productId: string | null;
+  boqKey?: string | null;
   room: string | null;
   name: string;
   spec: string | null;
@@ -312,7 +313,7 @@ export async function reviseQuote(actor: Actor, id: string) {
       .values({
         studioId: actor.studioId, leadId: lead.id, number: quote.number, version: Number(last) + 1, status: "pricing", brief: quote.brief,
         discountPct: quote.discountPct, offFils: quote.offFils, riskPct: quote.riskPct, vatPct: quote.vatPct, paymentTerms: quote.paymentTerms, notes: quote.notes,
-        lang: quote.lang, intro: quote.intro, exclusions: quote.exclusions, weeks: quote.weeks,
+        lang: quote.lang, intro: quote.intro, exclusions: quote.exclusions, weeks: quote.weeks, boq: quote.boq,
         estimatorId: quote.estimatorId, requestedById: actor.userId, token: newToken(), reason: quote.status === "declined" ? quote.reason : null,
       })
       .returning({ id: quotations.id });

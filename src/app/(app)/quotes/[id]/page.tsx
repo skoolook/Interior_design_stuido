@@ -137,6 +137,15 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
       {q.status === "superseded" && <div className="mb-6"><Alert kind="error">A newer version replaced this one.</Alert></div>}
 
       {editing && q.draft && <DraftCard draft={q.draft} raw={q.status === "requested"} />}
+      {editing && lead.scope !== "design_only" && (
+        <Link href={`/quotes/${q.id}/list`} className="lift mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-2xl border border-black/5 bg-white p-6 shadow-card">
+          <span className="min-w-0 flex-1 basis-72">
+            <span className="block text-lg font-semibold tracking-tight">{q.boq ? "Change the list of works" : "Fill in the whole list of works"}</span>
+            <span className="mt-1 block text-neutral-600">{q.boq ? "New sizes or counts? The quantities and the price follow." : "Approvals, partitions, floors, ceilings, power, AC and fire systems, worked out from the size and priced with your own rates."}</span>
+          </span>
+          <span className="font-medium">{q.boq ? "Open the list" : "Start the list"} →</span>
+        </Link>
+      )}
       {editing && !lines.length && (
         <Card className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-6">
           <div className="min-w-0 flex-1 basis-72">
@@ -158,7 +167,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
           risk={suggestRisk(survey && { answers: survey.answers, done: !!survey.doneAt })}
           head={{ discountPct: q.discountPct, offFils: q.offFils, riskPct: q.riskPct, lang: q.lang, weeks: q.weeks, intro: q.intro ?? "", exclusions: q.exclusions ?? "", validUntil: q.validUntil ?? "", paymentTerms: q.paymentTerms ?? "", notes: q.notes ?? "" }}
           lines={lines.map((l) => ({
-            key: l.id, picture: l.picture, productId: l.productId, room: l.room ?? "", name: l.name, spec: l.spec ?? "", trade: l.trade, labour: l.labour, optional: l.optional,
+            key: l.id, boqKey: l.boqKey, picture: l.picture, productId: l.productId, room: l.room ?? "", name: l.name, spec: l.spec ?? "", trade: l.trade, labour: l.labour, optional: l.optional,
             unit: l.unit, quantity: String(l.quantity), cost: String(l.costFils / 100), price: String(l.priceFils / 100),
           }))}
         />

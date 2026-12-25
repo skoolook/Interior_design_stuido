@@ -14,7 +14,7 @@ import { keepValues } from "@/components/action-form";
 import { useSaving } from "@/components/use-saving";
 
 export type EditorLine = {
-  key: string; productId: string | null; room: string; name: string; spec: string; trade: Trade; labour: boolean; optional: boolean;
+  key: string; boqKey: string | null; productId: string | null; room: string; name: string; spec: string; trade: Trade; labour: boolean; optional: boolean;
   unit: string; quantity: string; cost: string; price: string; picture: LinePicture | null;
 };
 type Props = {
@@ -61,7 +61,7 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
     setDirty(true);
     setLines((all) => [
       ...all,
-      { key: newKey(), productId: null, room: lastRoom, name: "", spec: "", trade: "other", labour: false, optional: false, unit: "pcs", quantity: "1", cost: "", price: "", picture: null, ...l },
+      { key: newKey(), boqKey: null, productId: null, room: lastRoom, name: "", spec: "", trade: "other", labour: false, optional: false, unit: "pcs", quantity: "1", cost: "", price: "", picture: null, ...l },
     ]);
   };
   const addProduct = (p: ProductHit) =>
@@ -86,7 +86,7 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
   const data = JSON.stringify({
     lang: h.lang, intro: h.intro, exclusions: h.exclusions, validUntil: h.validUntil, paymentTerms: h.paymentTerms, notes: h.notes,
     discountPct: Number(h.discountPct || 0), offFils: terms.offFils, riskPct: Number(h.riskPct || 0), weeks: h.weeks ? Number(h.weeks) : null,
-    lines: parsed.map(({ productId, room, name, spec, trade, labour, optional, unit, quantity, costFils, priceFils }) => ({ productId, room, name, spec, trade, labour, optional, unit, quantity, costFils, priceFils })),
+    lines: parsed.map(({ boqKey, productId, room, name, spec, trade, labour, optional, unit, quantity, costFils, priceFils }) => ({ boqKey, productId, room, name, spec, trade, labour, optional, unit, quantity, costFils, priceFils })),
   });
 
   return (
@@ -126,7 +126,7 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
                   <span className="ml-auto flex gap-1">
                     <Small label={`Move line ${n + 1} up`} disabled={n === 0} onClick={() => move(n, -1)}>↑</Small>
                     <Small label={`Move line ${n + 1} down`} disabled={n === lines.length - 1} onClick={() => move(n, 1)}>↓</Small>
-                    <Small label={`Copy line ${n + 1}`} onClick={() => add({ ...l, key: newKey() })}>Copy</Small>
+                    <Small label={`Copy line ${n + 1}`} onClick={() => add({ ...l, key: newKey(), boqKey: null })}>Copy</Small>
                     <Small label={`Remove line ${n + 1}`} onClick={() => { setDirty(true); setLines(lines.filter((x) => x.key !== l.key)); }}>Remove</Small>
                   </span>
                 </div>

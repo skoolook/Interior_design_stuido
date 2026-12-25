@@ -1,5 +1,6 @@
 import type { QuestionKind, QuestionStatus } from "@/lib/questions";
 import type { CauseKey, DelayStatus } from "@/lib/terms";
+import type { BoqNote } from "@/lib/boq";
 import type { DraftNote } from "@/lib/estimate";
 import type { GateKind, PassItem, PassStatus } from "@/lib/gate";
 import type { TruckKey } from "@/lib/logistics";
@@ -926,6 +927,8 @@ export const quotations = pgTable(
     weeks: integer("weeks"),
     /** How the first draft was made and what is still open. Only for people who price. */
     draft: jsonb("draft").$type<DraftNote>(),
+    /** What the pre-filled list was worked out from. Only for people who price. */
+    boq: jsonb("boq").$type<BoqNote>(),
     /** Shown to the client. */
     notes: text("notes"),
     estimatorId: uuid("estimator_id").references(() => users.id, { onDelete: "set null" }),
@@ -961,6 +964,8 @@ export const quotationLines = pgTable(
     position: integer("position").notNull(),
     productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
     room: text("room"),
+    /** The row of the pre-filled list it came from, so making the list again replaces it. */
+    boqKey: text("boq_key"),
     name: text("name").notNull(),
     spec: text("spec"),
     trade: tradeEnum("trade").notNull().default("other"),
@@ -2233,4 +2238,15 @@ export const gatePasses = pgTable(
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("gate_passes_key").on(t.studioId, t.key), index("gate_passes_day").on(t.studioId, t.day), index("gate_passes_lead").on(t.leadId)],
+);
+
+/** Which of the studio's own rates it uses for a row of the pre-filled bill of quantities. */
+export const boqRates = pgTable(
+  "boq_rates",
+  {
+    studioId: uuid("studio_id").notNull().references(() => studios.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    productId: uuid("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+  },
+  (t) => [primaryKey({ columns: [t.studioId, t.key] }), index("boq_rates_product").on(t.productId)],
 );

@@ -17,6 +17,8 @@ import { can } from "@/lib/roles";
 import { findProducts } from "@/lib/studio-data";
 import * as talk from "@/lib/negotiation-service";
 import { draftQuote } from "@/lib/estimate-service";
+import { AUTHORITY_KEYS, FACT_KEYS, KIND_KEYS, ROWS, fact, type FactKey } from "@/lib/boq";
+import { addBoq } from "@/lib/boq-service";
 import * as svc from "@/lib/studio-service";
 import { importLibraryMaterials, suggest, type Suggestion } from "@/lib/room-service";
 import { SHAPES } from "@/lib/shapes";
@@ -73,6 +75,7 @@ const quoteSchema = z.object({
     .array(
       z.object({
         productId: id.nullable(),
+        boqKey: z.string().max(40).nullish().transform((v) => v ?? null),
         room: text,
         name: required("Every line needs a name"),
         spec: text,
@@ -99,6 +102,22 @@ export async function makeDraft(_: FormState, fd: FormData): Promise<FormState> 
   }
   revalidatePath("/", "layout");
   return { ok: "Done" };
+}
+
+const rowKeys = new Set(ROWS.map((r) => r.key));
+const byRow = <T extends z.ZodType>(value: T) => z.record(z.string(), value).refine((r) => Object.keys(r).every((k) => rowKeys.has(k)), "Something went wrong. Reload the page and try again.");
+const boqSchema = z.object({
+  kind: z.enum(KIND_KEYS), authority: z.enum(AUTHORITY_KEYS), strip: z.boolean(), furniture: z.boolean(), ask: z.boolean(),
+  given: z.partialRecord(z.enum(FACT_KEYS), z.number().min(0)).superRefine((g, c) => { for (const [k, v] of Object.entries(g)) if (v! > fact(k as FactKey).max) c.addIssue({ code: "custom", message: `${fact(k as FactKey).label} can be up to ${fact(k as FactKey).max.toLocaleString("en-US")}` }); }),
+  counted: byRow(z.number().min(0).max(1e6, "That quantity is too large").transform((n) => Math.round(n * 1000) / 1000)),
+  left: z.array(z.string()).max(200), picks: byRow(z.string().max(200)), typed: byRow(z.object({ costFils: fils, priceFils: fils.refine((n) => n > 0, "Type a price above 0") })),
+});
+/** The pre-filled list of works, onto the quotation. */
+export async function fillFromBoq(_: FormState, fd: FormData): Promise<FormState> {
+  const quoteId = String(fd.get("id"));
+  const r = await run((actor) => addBoq(actor, id.parse(quoteId), String(fd.get("seen")), boqSchema.parse(JSON.parse(String(fd.get("data"))))));
+  if ("error" in r) return r;
+  redirect(`/quotes/${quoteId}`);
 }
 
 export async function saveQuote(_: FormState, fd: FormData): Promise<FormState> {
