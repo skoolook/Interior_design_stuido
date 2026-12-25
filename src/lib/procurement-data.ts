@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, gte, desc, eq, inArray, ne, sql } from "drizzle-orm";
+import { and, asc, gte, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities,
@@ -39,6 +39,7 @@ import {
   today,
 } from "./procurement";
 import { acceptedByLine, acceptedValue, committedNet, itemProgress, type Actor } from "./procurement-service";
+import { requestsFor } from "./buy-plan";
 import { forecastJob, itemKey, priceAlerts } from "./profit";
 import { can, type Permission } from "./roles";
 
@@ -374,6 +375,14 @@ export async function getOverview(studioId: string) {
   const spend = await Promise.all(started.map((p) => committedNet(db, p.leadId)));
   const committed = new Map(started.map((p, i) => [p.leadId, spend[i]]));
   return { projects, orders, items, invoices, openRfqs, committed };
+}
+
+/** Price requests that should go out now, one for each trade of each started job. */
+export async function toRequest(studioId: string, scored?: Awaited<ReturnType<typeof listSuppliers>>) {
+  const rows = await db.select({ item: procurementItems, title: leads.title }).from(procurementItems).innerJoin(leads, eq(leads.id, procurementItems.leadId)).innerJoin(procurementProjects, eq(procurementProjects.leadId, leads.id)).where(and(eq(procurementItems.studioId, studioId), eq(leads.stage, "won"), isNull(leads.handedOverAt)));
+  if (!rows.length) return [];
+  const [items, all] = await Promise.all([withProgress(rows.map((r) => r.item)), scored ?? listSuppliers(studioId)]);
+  return requestsFor(items, all, today()).map((r) => ({ ...r, job: rows.find((x) => x.item.leadId === r.leadId)!.title }));
 }
 
 // ---------------------------------------------------------------------------

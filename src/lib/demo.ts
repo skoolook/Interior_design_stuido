@@ -166,6 +166,7 @@ async function seed(ownerId: string) {
       ["Sample Stone Works", ["stone_tile"], 21],
       ["Sample Lighting", ["lighting"], 28],
       ["Sample Joinery", ["joinery"], 35],
+      ["Sample Woodworks", ["joinery"], 30],
     ] as const)
       suppliers[name] = await svc.saveSupplier(owner, null, {
         name, trades: [...trades], leadTimeDays: days, trn: "100000000000003", licenceExpiry: addDays(D, 300), advancePct: 0,

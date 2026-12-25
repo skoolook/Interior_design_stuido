@@ -354,13 +354,17 @@ async function itemsToBuy(tx: Tx, leadId: string, itemIds: string[]) {
 export async function createRfq(
   actor: Actor,
   leadId: string,
-  input: { title: string; dueOn: string; notes: string | null; itemIds: string[]; supplierIds: string[] },
+  input: { title: string; dueOn: string; notes: string | null; itemIds: string[]; supplierIds: string[]; /** Refuse items that suppliers are being asked about already. */ once?: boolean },
 ) {
   need(actor, "manage_procurement");
   if (input.supplierIds.length === 0) fail("Choose at least one supplier");
   if (input.dueOn < today()) fail("The quote deadline has already passed");
   return db.transaction(async (tx) => {
     await lockProject(tx, actor.studioId, leadId);
+    if (input.once) {
+      const [asked] = await tx.select({ number: rfqs.number }).from(rfqItems).innerJoin(rfqs, eq(rfqs.id, rfqItems.rfqId)).where(and(eq(rfqs.leadId, leadId), eq(rfqs.status, "open"), inArray(rfqItems.itemId, input.itemIds))).limit(1);
+      if (asked) fail(`${asked.number} asks for this already`);
+    }
     const items = await itemsToBuy(tx, leadId, input.itemIds);
     const done = items.find((i) => i.left <= 0);
     if (done) fail(`${done.item.name} is already fully ordered`);

@@ -5,14 +5,15 @@ import { habitsOff, notes, quotationLines, tasks } from "@/db/schema";
 import type { StudioContext } from "./auth";
 import { DOES } from "./automations";
 import { analyse, askSuppliers } from "./bargain-service";
+import { listOf } from "./buy-plan";
 import { invoicePayment } from "./client-money";
 import { dayOf } from "./day";
 import { giveLead } from "./lead-service";
 import { SELLING_ROLES, canAssign } from "./leads";
 import { sendNote } from "./note-service";
 import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "./procurement";
-import { actorOf, listRfqs, listSuppliers, priceBook } from "./procurement-data";
-import { awardRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
+import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procurement-data";
+import { awardRfq, createRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
 import { can } from "./roles";
 import { workload } from "./studio-data";
 import { notify, reviewQuote, startPlan } from "./studio-service";
@@ -65,7 +66,17 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
 
   if (can(role, "manage_procurement")) {
     const requests = (await listRfqs(ctx.studio.id, { open: true })).filter((r) => r.quoted > 0);
-    const [book, scored] = requests.length ? await Promise.all([priceBook(ctx.studio.id), listSuppliers(ctx.studio.id)]) : [];
+    const [book, scored] = await Promise.all([requests.length ? priceBook(ctx.studio.id) : undefined, listSuppliers(ctx.studio.id)]);
+    for (const r of (await toRequest(ctx.studio.id, scored)).slice(0, 5)) {
+      const what = listOf(r.items.map((i) => i.name));
+      out.push({
+        key: `idea:rfq:${r.leadId}:${r.trade}:${r.items.map((i) => i.id.slice(0, 8)).join("+")}:${r.suppliers.map((s) => s.id.slice(0, 8)).join("+")}`,
+        say: `Ask ${r.suppliers.map((s) => s.name).join(", ").replace(/, ([^,]+)$/, " and $1")} to price ${what}`,
+        why: `For ${r.job}. ${r.orderOn < D ? `It should have been ordered by ${dayText(r.orderOn)}` : `It has to be ordered by ${dayText(r.orderOn)}`} to arrive in time.${r.suppliers.length < day.settings.minQuotes ? ` You have only ${plural(r.suppliers.length, "supplier")} for this; your studio asks for ${day.settings.minQuotes} quotes.` : ""} Then send each one their link.`,
+        yes: "Ask for prices", href: `/procurement/projects/${r.leadId}`, must: false,
+        run: (x) => createRfq(x, r.leadId, { title: what.slice(0, 200), dueOn: r.quotesOn, notes: null, itemIds: r.items.map((i) => i.id), supplierIds: r.suppliers.map((s) => s.id), once: true }),
+      });
+    }
     for (const r of requests) {
       const a = await analyse(ctx.studio.id, r.id, { book, scored });
       // Too early: someone may still send a better quote.

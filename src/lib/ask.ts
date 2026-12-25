@@ -4,11 +4,12 @@
  * or what is meant it asks, and it never guesses. No database, so it can be unit-tested.
  */
 import type { LeadStage, Role } from "@/db/schema";
+import { itemWords } from "./buy-plan";
 import { STAGES } from "./leads";
 import { readLead, readTask } from "./read-text";
 
 export type Who = { leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean };
-export const SHOWS = ["today", "late", "unpaid", "quotes", "new", "month", "jobs"] as const;
+export const SHOWS = ["today", "buy", "late", "unpaid", "quotes", "new", "month", "jobs"] as const;
 export type Show = (typeof SHOWS)[number];
 type On = { leadId: string; name: string };
 export type Intent =
@@ -21,6 +22,7 @@ export type Intent =
   | { do: "task"; title: string; dueOn: string; lead: On | null; to: { id: string; name: string } | null; call: boolean }
   | { do: "repeat"; title: string; every: "day" | "week" | "month"; from: string }
   | { do: "tell"; to: { id: string; name: string } | null; /** No name: the whole team. */ body: string; lead: On | null }
+  | { do: "price"; item: string }
   | { do: "how"; lead: On }
   | { do: "which"; leads: On[] }
   | { do: "none" };
@@ -45,6 +47,7 @@ export function findLeads(text: string, leads: Who["leads"]) {
 
 const STAGE_WORDS: [LeadStage, RegExp][] = [["negotiation", /\bnegotiat\w*/], ["quoted", /\bquot(ed|ation|e)\b/], ["design", /\bdesign\b/], ["survey", /\b(site )?survey\b/], ["qualified", /\bqualified\b/], ["won", /\bwon\b/], ["lost", /\blost\b/], ["new", /\bnew\b/]];
 const SHOW: [Show, RegExp][] = [
+  ["buy", /\b(what (should|do|must|to)( i| we)?( have to| need to)? (order|buy)|what needs (ordering|buying)|to (order|buy)( next| soon)?\s*\??$)/],
   ["unpaid", /\b(who (hasn't|has not|didn't) paid|unpaid|who owes|owed|money due|late payments?|outstanding)\b/],
   ["late", /\b(what('s| is| are)? late|overdue|show( me)? late|late (jobs|tasks|things|work)|behind)\b/],
   ["quotes", /\b(open quot\w+|quotations?( waiting| open)?|quotes)\s*\??$/],
@@ -96,6 +99,11 @@ export function understand(input: string, now: string, who: Who, chosen?: string
 
   if (/^(how('s| is| are|s)|status|state|update on|where are we|what about|what's happening|news)\b/.test(t) && (found.length || close.length)) return needsOne((l) => ({ do: "how", lead: on(l) }));
 
+  // "Last price of porcelain tiles", "what did we pay for marble?"
+  if (/^((the )?(last|best|lowest|cheapest) (price|rate|cost)|cheapest|what (did|do|have) (we|i|you) (usually )?(pay|paid)|(what('s| is| was) )?the (last |best |lowest )?(price|rate|cost) (of|for)|(price|rate|cost) (of|for)|who sells)\b/.test(t)) {
+    const item = itemWords(t);
+    return item ? { do: "price", item: item.slice(0, 80) } : { do: "none" };
+  }
   if (!TASKY.test(t)) {
     const show = SHOW.find(([, re]) => re.test(t));
     if (show) return { do: "show", what: show[0] };
@@ -150,8 +158,8 @@ export const CHIPS: Partial<Record<Role, string[]>> = {
   sales_coordinator: ["New leads", "Open quotations", "What is late?"],
   designer: ["What's next?", "Jobs", "Order samples tomorrow"],
   estimator: ["Open quotations", "What's next?"],
-  buyer: ["What is late?", "Jobs", "Check deliveries every Monday"],
-  project_manager: ["Jobs", "What is late?", "Site meeting every Sunday"],
+  buyer: ["What should I order?", "What is late?", "Check deliveries every Monday"],
+  project_manager: ["What should I order?", "Jobs", "What is late?", "Site meeting every Sunday"],
   surveyor: ["What's next?", "Jobs"],
   accountant: ["Who hasn't paid?", "What's next?", "Send the VAT papers every month"],
 };

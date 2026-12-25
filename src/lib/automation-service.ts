@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, siteChanges, snags, studioSettings, studios, tasks, type LeadStage, type Role } from "@/db/schema";
+import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, rfqQuotes, rfqs, siteChanges, snags, studioSettings, studios, suppliers, tasks, type LeadStage, type Role } from "@/db/schema";
 import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
 import { HOW, planOf } from "./funnel";
 import { pickAssignee } from "./lead-data";
@@ -368,6 +368,29 @@ export async function sweep(studioId: string) {
     if (r.change_wait.on) {
       const waiting = await tx.select({ c: siteChanges, lead: leads }).from(siteChanges).innerJoin(leads, eq(leads.id, siteChanges.leadId)).where(and(eq(siteChanges.studioId, studioId), eq(siteChanges.status, "sent"), lt(siteChanges.sentAt, new Date(Date.now() - r.change_wait.days * 86_400_000))));
       for (const { c, lead } of waiting) await make(tx, studioId, { key: `change:${c.id}:${c.sentAt!.getTime()}`, to: lead.ownerId ?? managers[0] ?? null, title: `Ask ${(await clientOf(tx, lead)).name} to approve change ${c.no}`, note: `${c.title}. The work shouldn't start before the answer.`.slice(0, 500), due: D, leadId: lead.id, call: true });
+    }
+
+    if (r.quotes_in.on) {
+      const open = await tx.select({ rfq: rfqs, quote: rfqQuotes, supplier: suppliers.name, asked: sql<string | null>`(select min(a.created_at)::text from rfq_asks a where a.quote_id = ${sql.raw('"rfq_quotes"."id"')} and a.answered_at is null)` }).from(rfqQuotes).innerJoin(rfqs, eq(rfqs.id, rfqQuotes.rfqId)).innerJoin(suppliers, eq(suppliers.id, rfqQuotes.supplierId)).where(and(eq(rfqs.studioId, studioId), eq(rfqs.status, "open"), gte(rfqs.dueOn, D)));
+      const still: string[] = [];
+      for (const rows of Map.groupBy(open, (o) => o.rfq.id).values()) {
+        const { rfq } = rows[0];
+        const quiet = rows.filter((x) => x.quote.status === "invited");
+        const names = (x: typeof rows) => x.map((s) => s.supplier).join(", ");
+        const jobs = [
+          { kind: "send", who: quiet.filter((x) => !x.quote.viewedAt), when: today(rfq.createdAt) < D, title: "send their link again to", note: "They haven't opened it yet." },
+          { kind: "last", who: quiet, when: rfq.dueOn <= addDays(D, 1), title: "ask for a price from", note: `The request closes ${rfq.dueOn === D ? "today" : "tomorrow"}.` },
+          { kind: "price", who: rows.filter((x) => x.asked && addDays(today(new Date(x.asked)), r.quotes_in.days) <= D), when: true, title: "ask for an answer from", note: "You asked for a better price and they haven't answered." },
+        ].filter((j) => j.when && j.who.length);
+        // One reminder at a time: the most pressing.
+        const j = jobs.at(-1);
+        if (!j) continue;
+        const key = `buy:${rfq.id}:${j.kind}${j.kind === "price" ? `:${today(new Date(j.who[0].asked!))}` : ""}`;
+        still.push(key);
+        await make(tx, studioId, { key, to: rfq.createdById ?? (await pick(tx, studioId, DOES.buy)), title: `${rfq.number}: ${j.title} ${names(j.who)}`.slice(0, 200), note: `${rfq.title}. ${j.note}`, due: D, leadId: rfq.leadId });
+      }
+      // Answered, closed or cancelled in the meantime: nothing left to do.
+      await tx.update(tasks).set({ doneAt: new Date() }).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), like(tasks.autoKey, "buy:%"), still.length ? notInArray(tasks.autoKey, still) : undefined));
     }
 
     if (r.pay_chase.on) {

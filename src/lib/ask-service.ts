@@ -9,8 +9,9 @@ import { addRepeat } from "./habit-service";
 import { everyText } from "./habits";
 import { visibleLeads } from "./lead-data";
 import { SALES_DESK, aed, timeAgo } from "./leads";
-import { dayText, moneyShort, plural, today } from "./procurement";
-import { actorOf } from "./procurement-data";
+import { isAbout, listOf } from "./buy-plan";
+import { dayText, money, moneyShort, plural, today } from "./procurement";
+import { actorOf, priceBook, toRequest } from "./procurement-data";
 import { fail } from "./procurement-service";
 import { QUOTE_STATUS_LABEL } from "./quotes";
 import { can } from "./roles";
@@ -58,6 +59,7 @@ async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply
       // Winning needs a price and losing a reason: the lead's own page asks for them.
       if (i.stage === "won" || i.stage === "lost") return { say: i.stage === "won" ? `Well done. What is ${i.lead.name} worth?` : `Why did ${i.lead.name} say no?`, detail: "The lead's page asks for one more thing.", go: { href: `/leads/${i.lead.leadId}`, label: "Open the lead" } };
       return { say: `${i.lead.name} goes to ${stageName(i.stage)}`, detail: `It is in ${stageName(i.from)} now.`, plan: i, yes: "Move it" };
+    case "price": return priceOf(ctx, i.item);
     case "show": return show(ctx, i.what);
     case "none": return { say: "I didn't catch that.", detail: CAN };
   }
@@ -70,6 +72,11 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
     const people = (await sellers(ctx.studio.id, can(role, "manage_team") || role === "sales_coordinator" ? undefined : ctx.user.id)).filter((p) => p.wonAed || p.targetAed);
     const won = people.reduce((s, p) => s + p.wonAed, 0);
     return { say: `${aed(won)} won this month`, rows: people.map((p) => ({ title: p.name, detail: p.targetAed ? `${aed(p.wonAed)} of ${aed(p.targetAed)}` : aed(p.wonAed), href: "/team/results", part: p.targetAed ? Math.round((p.wonAed / p.targetAed) * 100) : undefined })) };
+  }
+  if (what === "buy") {
+    if (!can(role, "manage_procurement")) return { say: "Buying is with your procurement team." };
+    const asks = await toRequest(ctx.studio.id);
+    return { say: asks.length ? `${plural(asks.length, "price request")} to send` : "Nothing has to be ordered in the next two weeks.", detail: asks.length ? "They are ready for your yes on the first page." : undefined, rows: asks.slice(0, 8).map((r) => ({ title: listOf(r.items.map((x) => x.name)), detail: `Order by ${dayText(r.orderOn)}`, href: `/procurement/projects/${r.leadId}`, hot: r.orderOn < today() })) };
   }
   const day = await dayOf(ctx);
   const jobs = day.jobs.filter((j) => !j.over);
@@ -92,6 +99,19 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
     return { say: rows.length ? `${plural(rows.length, "new lead")} to call` : "Every new lead has been called.", rows: rows.slice(0, 8).map((l) => ({ title: l.clientName, detail: `Waiting since ${timeAgo(l.createdAt)}`, href: `/leads/${l.id}`, hot: true })) };
   }
   return { say: jobs.length ? `${plural(jobs.length, "job")} running` : "No job is running.", rows: jobs.slice(0, 8).map((j) => ({ title: j.title, detail: j.health ? `${j.health.progress}% done` : "No site programme yet", href: `/projects/${j.id}`, part: j.health?.progress })) };
+}
+
+/** What was paid before, for those who may see it. */
+async function priceOf(ctx: StudioContext, words: string): Promise<Reply> {
+  if (!can(ctx.role, "view_costs")) return { say: "Buying prices are with your procurement team." };
+  const hits = (await priceBook(ctx.studio.id)).filter((b) => isAbout(b.name, words));
+  if (!hits.length) return { say: `You haven't bought “${words}” yet.`, go: { href: "/procurement/prices", label: "Open the price book" } };
+  const [one] = hits;
+  return {
+    say: hits.length === 1 ? `${money(one.last.rateFils)} a ${one.unit}, from ${one.last.supplier}` : `${plural(hits.length, "item")} like that`,
+    detail: hits.length === 1 ? `${one.name}, ${one.last.at ? dayText(today(one.last.at)) : "last time"}. ${one.best.rateFils < one.last.rateFils ? `The lowest was ${money(one.best.rateFils)}, from ${one.best.supplier}.` : "That is the lowest you have paid."}` : undefined,
+    rows: hits.length > 1 ? hits.slice(0, 8).map((b) => ({ title: b.name, detail: `${money(b.last.rateFils)}, ${b.last.supplier}`, href: `/procurement/prices?q=${encodeURIComponent(b.name)}` })) : undefined,
+  };
 }
 
 /** Where one client stands, in a few lines. */

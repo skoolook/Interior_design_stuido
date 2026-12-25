@@ -1,9 +1,13 @@
 /** Asking suppliers for a better price, and choosing between them. */
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
-import { and, eq, inArray, like } from "drizzle-orm";
+import { and, eq, inArray, isNull, like } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, leads, memberships, notifications, poLines, procurementItems, purchaseOrders, rfqAsks, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studioSettings, studios, users, type Role } from "@/db/schema";
+import { clients, leads, memberships, notifications, poLines, procurementItems, purchaseOrders, rfqAsks, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studioSettings, studios, tasks, users, type Role } from "@/db/schema";
+import { understand } from "@/lib/ask";
+import { answer } from "@/lib/ask-service";
+import * as auto from "@/lib/automation-service";
+import { isAbout, listOf, requestsFor, sourcesFor, type Source, type ToBuy } from "@/lib/buy-plan";
 import type { StudioContext } from "@/lib/auth";
 import { asksFor, bestAward, gradeOf, targetFor, type Bid, type BidItem } from "@/lib/bargain";
 import { analyse, answerAsks, askSuppliers, buyingWins, openAsks, priceRecord } from "@/lib/bargain-service";
@@ -240,4 +244,59 @@ it("offers the asking and then the order as something to say yes to", async () =
   await db.update(rfqs).set({ dueOn: addDays(T, -1) }).where(eq(rfqs.id, next));
   await no(answerAsks(q(0).token, { all: true }), /closed/);
   assert.ok((await ideasOf(ctx(actors.buyer))).some((i) => i.key.startsWith(`idea:award:${next}`)));
+});
+
+const src = (id: string, x: Partial<Source> = {}): Source => ({ id, name: id, trades: ["lighting"], status: "active", leadTimeDays: 20, licenceExpired: false, score: { overall: null, response: null }, ...x });
+const need = (id: string, requiredOn: string | null, x: Partial<ToBuy> = {}): ToBuy => ({ id, name: id, leadId: "L", trade: "lighting", requiredOn, leadTimeDays: null, toOrder: 5, stage: "to_buy", ...x });
+it("knows what has to be asked for now, and whom to ask", () => {
+  const good = src("good", { score: { overall: 95, response: 100 } }), poor = src("poor", { score: { overall: 30, response: 50 } });
+  assert.deepEqual(sourcesFor("lighting", [poor, src("new"), good, src("fourth"), src("shut", { status: "blocked" }), src("old", { licenceExpired: true }), src("other", { trades: ["joinery"] })]).map((s) => s.id), ["good", "fourth", "new"]);
+  const one = requestsFor([need("lamp", addDays(D, 30)), need("spot", addDays(D, 45)), need("later", addDays(D, 90)), need("undated", null), need("done", addDays(D, 1), { toOrder: 0 }), need("asked", addDays(D, 1), { stage: "quoting" }), need("tap", addDays(D, 1), { trade: "sanitary" })], [good, poor], D);
+  assert.equal(one.length, 1);
+  assert.deepEqual(one[0].items.map((i) => i.id), ["lamp", "spot"], "what is needed soon after goes along");
+  assert.deepEqual([one[0].orderOn, one[0].quotesOn], [addDays(D, 7), addDays(D, 5)]);
+  assert.equal(requestsFor([need("lamp", addDays(D, 60))], [good], D).length, 0, "too early");
+  assert.equal(requestsFor([need("lamp", addDays(D, 60), { leadTimeDays: 55 })], [good], D).length, 1, "its own delivery time counts");
+  assert.equal(requestsFor([need("lamp", addDays(D, 3))], [good], D)[0].quotesOn, addDays(D, 2), "late: as soon as can be, never in the past");
+  assert.equal(listOf(["a", "b", "b", "c", "d"]), "a, b and 2 more");
+});
+
+it("answers price questions, and only about the thing meant", async () => {
+  const who = { leads: [], people: [], me: "x", sells: false };
+  const u = (s: string) => understand(s, T, who);
+  for (const s of ["Last price of porcelain tiles", "what did we pay for porcelain tiles last time?", "Price of porcelain tiles", "cheapest porcelain tiles", "What is the price of porcelain tiles?"]) assert.deepEqual(u(s), { do: "price", item: "porcelain tiles" }, s);
+  assert.deepEqual(u("What should I order?"), { do: "show", what: "buy" });
+  assert.deepEqual(u("to order"), { do: "show", what: "buy" });
+  assert.equal(u("Order handles by Monday").do, "task");
+  assert.equal(u("what should I do today?").do, "show");
+  assert.ok(isAbout("Porcelain tile 60x60", "porcelain tiles") && isAbout("Porcelain tile 60x60", "tile") && !isAbout("Marble slab", "tile") && !isAbout("Glass", "glue"));
+  assert.match((await answer(ctx(actors.buyer), "last price of tiles")).say, /^AED .* from Supplier 1$/);
+  assert.match((await answer(ctx(actors.salesperson), "last price of tiles")).say, /procurement team/);
+  assert.match((await answer(ctx(actors.buyer), "last price of gold taps")).say, /haven't bought “gold taps”/);
+  assert.match((await answer(ctx(actors.salesperson), "what should I order?")).say, /procurement team/);
+});
+
+it("prepares the request itself, and reminds about suppliers who stay quiet", async () => {
+  await svc.addItems(actors.buyer, leadId, [{ name: "Oak floor", quantity: 40, unit: "sqm", trade: "flooring", room: null, spec: null, budgetRateFils: 20_000, requiredOn: addDays(T, 12), leadTimeDays: null, wastagePct: 0 }]);
+  const mine = (await ideasOf(ctx(actors.buyer))).find((i) => i.key.startsWith("idea:rfq:") && i.say.includes("Oak floor"))!;
+  assert.match(mine.say, /^Ask Supplier 1, Supplier \d and Supplier \d to price Oak floor$/);
+  assert.ok(!(await ideasOf(ctx(actors.salesperson))).some((i) => i.key.startsWith("idea:rfq:")));
+  const both = await Promise.allSettled([doIdea(ctx(actors.buyer), mine.key), doIdea(ctx(actors.buyer), mine.key)]);
+  assert.ok(both.some((r) => r.status === "fulfilled"));
+  const made = await db.select().from(rfqs).where(and(eq(rfqs.studioId, studioId), eq(rfqs.title, "Oak floor")));
+  assert.equal(made.length, 1, "pressed twice, asked once");
+  await no(doIdea(ctx(actors.buyer), mine.key), /./);
+  const [r] = made;
+  const open = () => db.select().from(tasks).where(and(eq(tasks.studioId, studioId), like(tasks.autoKey, `buy:${r.id}:%`), isNull(tasks.doneAt)));
+  await auto.sweep(studioId);
+  assert.equal((await open()).filter((t) => t.autoKey!.endsWith(":send")).length, 0, "not on the first day");
+  await db.update(rfqs).set({ createdAt: new Date(Date.now() - 2 * 86_400_000), dueOn: addDays(T, 5) }).where(eq(rfqs.id, r.id));
+  await auto.sweep(studioId); await auto.sweep(studioId);
+  assert.deepEqual((await open()).map((t) => [t.autoKey!.split(":")[2], t.assigneeId]), [["send", actors.buyer.userId]]);
+  await db.update(rfqs).set({ dueOn: addDays(T, 1) }).where(eq(rfqs.id, r.id));
+  await auto.sweep(studioId);
+  assert.deepEqual((await open()).map((t) => t.autoKey!.split(":")[2]), ["last"], "one reminder at a time");
+  for (const x of await db.select().from(rfqQuotes).where(eq(rfqQuotes.rfqId, r.id))) await svc.submitQuoteByToken(x.token, null);
+  await auto.sweep(studioId);
+  assert.equal((await open()).length, 0, "answered: ticked off by itself");
 });

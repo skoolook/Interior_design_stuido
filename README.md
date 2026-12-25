@@ -35,7 +35,7 @@ Eleven roles, from the owner to a referral partner (`src/lib/roles.ts`). Each op
 - **Ready for your yes:** orders, bills, quotations and invoices prepared up to the last step (`src/lib/idea-service.ts`). A yes is refused if the facts changed.
 - **Habits:** work someone repeats by hand is offered as an automation, and stops itself after two misses in a row (`src/lib/habits.ts`).
 - **Messages** (`/messages`): between colleagues, about a job if wanted, and turned into a task with one press.
-- **Automations** (`/automations`): fourteen reminders and hand-overs, each with a switch and most with a number of days. Definitions are in `src/lib/automations.ts`, the work in `src/lib/automation-service.ts`. Some react to an event in its own transaction; the rest run from `src/instrumentation.ts` every 10 minutes. Every task has a key, so running twice makes nothing twice.
+- **Automations** (`/automations`): reminders and hand-overs, each with a switch and most with a number of days. Definitions are in `src/lib/automations.ts`, the work in `src/lib/automation-service.ts`. Some react to an event in its own transaction; the rest run from `src/instrumentation.ts` every 10 minutes. Every task has a key, so running twice makes nothing twice.
 - **Live board** (`/board`): whose move it is on every lead and job, and for how long (`src/lib/flow.ts`).
 - **Daily reports** (`/team/day`): written from what people did in the app. **Sales results** (`/team/results`): wins against the monthly target, first-call time, win rate.
 - **Client payments:** stages from the payment terms, made when a job is won. Accepted extra work adds a stage. Accounts makes the invoice (`/invoice/[token]`, a private link to print) and records the payment. It is not a connection to the UAE e-invoicing network.
@@ -103,6 +103,7 @@ Buying starts when a lead is marked as won. The chain is:
 1. **Schedule:** what the job needs, typed in or pasted from Excel, with wastage, budget rate, site date and lead time. The app works out the last day to order each item.
 2. **Quote request (RFQ):** each supplier gets a private link and enters prices without an account. They never see the client, the job title or the budget. The studio can also type quotes in.
 3. **Award:** quotes are compared side by side, and each item can go to a different supplier. Each winner gets a draft purchase order.
+   - **Asked in time:** two weeks before an order has to leave, a price request per trade is prepared with up to three of the best rated suppliers, and waits for a yes (`src/lib/buy-plan.ts`). Suppliers who stay quiet become a reminder.
    - **Better prices:** every line is compared with what was last paid, the budget and the other quotes. Fitwise suggests what to ask (never more than 12% off, at most three rounds), the supplier answers line by line on their link, and never sees why or who else quoted. `src/lib/bargain.ts`, `src/lib/bargain-service.ts`.
    - **Best buy:** the mix of suppliers that is cheapest once record, delivery dates, expired quotes and extra deliveries count, with the reason. Both appear on the first page under "Ready for your yes".
    - **Rating:** A to D from deliveries, accepted goods and prices. Savings are on Profit and the Owner view.
