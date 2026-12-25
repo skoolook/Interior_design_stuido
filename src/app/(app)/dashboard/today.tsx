@@ -3,6 +3,7 @@ import { dayText } from "@/lib/procurement";
 import type { Task } from "@/lib/today";
 import { cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
+import { Shelf } from "./shelf";
 
 export const ICON: Record<Task["kind"], string> = {
   call: "M6 4h3l1.500 4-2 1.500a11 11 0 006 6l1.500-2 4 1.500v3a2 2 0 01-2 2A16 16 0 014 6a2 2 0 012-2z",
@@ -54,33 +55,13 @@ const Row = ({ t }: { t: Task }) => (
 );
 
 export function Today({ tasks, later, done, week, today }: { tasks: Task[]; /** Own tasks that aren't due yet, soonest first. */ later: { id: string; title: string; dueOn: string | null }[]; done: number; week: { day: string; count: number }[]; today: string }) {
-  const all = done + tasks.length;
-  const part = all ? done / all : 1;
-  const R = 52;
-  const C = 2 * Math.PI * R;
   return (
-    <section aria-label="Today" className="mb-8 grid overflow-hidden rounded-3xl border border-black/5 bg-white shadow-card lg:grid-cols-[17rem_1fr]">
+    <section aria-label="Today" className="mb-8 grid overflow-hidden rounded-[2rem] border border-black/5 bg-white shadow-card lg:grid-cols-[19rem_1fr]">
       <div className="flex items-center gap-5 border-b border-neutral-200 p-6 lg:flex-col lg:justify-center lg:border-b-0 lg:border-r lg:p-8">
-        <div className="relative w-28 shrink-0 lg:w-40">
-          <svg viewBox="0 0 120 120" className="-rotate-90" role="img" aria-label={tasks.length ? `${done} done today, ${tasks.length} to do` : "Everything is done"}>
-            <circle cx="60" cy="60" r={R} fill="none" strokeWidth="9" className="stroke-neutral-200" />
-            {part > 0 && <circle cx="60" cy="60" r={R} fill="none" strokeWidth="9" strokeLinecap="round" className="ring-fill stroke-neutral-900" strokeDasharray={C} strokeDashoffset={C * (1 - part)} style={{ "--ring": C } as React.CSSProperties} />}
-          </svg>
-          <div aria-hidden className="absolute inset-0 grid place-content-center text-center">
-            {tasks.length ? (
-              <>
-                <span className="text-3xl font-semibold leading-none tracking-tight tabular-nums lg:text-5xl">{tasks.length}</span>
-                <span className="mt-1 text-xs text-neutral-600">to do</span>
-              </>
-            ) : (
-              <svg viewBox="0 0 24 24" className="h-12 w-12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d={ICON.approve} />
-              </svg>
-            )}
-          </div>
-        </div>
+        <div className="w-32 shrink-0 sm:w-44 lg:w-full"><Shelf done={done} open={tasks.length} /></div>
         <div className="lg:text-center">
-          <p className="font-medium">{done ? `${done} ${done === 1 ? "thing" : "things"} done today` : tasks.length ? "Start with the first one" : "All clear"}</p>
+          {tasks.length > 0 && <p aria-hidden className="text-4xl font-semibold leading-none tracking-tight tabular-nums">{tasks.length} <span className="text-base font-medium tracking-normal text-neutral-600">to do</span></p>}
+          <p className="mt-1.5 font-medium">{done ? `${done} ${done === 1 ? "thing" : "things"} done today` : tasks.length ? "Start with the first one" : "All clear"}</p>
           <ul aria-label="Days you were active this week" className="mt-3 flex gap-1 sm:gap-1.5 lg:justify-center">
             {week.map(({ day, count }) => {
               const name = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(day));

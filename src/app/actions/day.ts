@@ -121,6 +121,19 @@ export async function doPlan(plan: Intent): Promise<Did> {
   const r = await save("ok", async () => { out = await carryOut(ctx, d); });
   return r?.error ? { error: r.error } : { ok: out!.ok, undo: out!.taskId ? { task: out!.taskId } : undefined };
 }
+/** A yes to one piece of ready work, given in the box. */
+export async function sayYes(key: string): Promise<Did> {
+  const ctx = await requireStudio();
+  try {
+    await doIdea(ctx, z.string().min(5).max(2000).parse(key));
+    revalidatePath("/", "layout");
+    return { ok: "Done." };
+  } catch (e) {
+    if (e instanceof ProcurementError) return { error: e.message };
+    throw e;
+  }
+}
+
 export async function undoTask(taskId: string): Promise<{ error?: string }> {
   const r = await save("ok", (actor) => habits.takeBack(actor, id.parse(taskId)));
   return { error: r?.error };

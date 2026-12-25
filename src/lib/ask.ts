@@ -9,8 +9,11 @@ import { STAGES } from "./leads";
 import { readLead, readTask } from "./read-text";
 
 export type Who = { leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean };
-export const SHOWS = ["today", "teams", "trips", "buy", "late", "unpaid", "quotes", "new", "month", "jobs"] as const;
+export const SHOWS = ["yes", "today", "teams", "trips", "buy", "late", "unpaid", "quotes", "new", "month", "jobs"] as const;
 export type Show = (typeof SHOWS)[number];
+/** The kinds of ready work someone can ask for by name. The key starts of the ideas each one means. */
+export const KINDS = { price: ["draft", "quote"], bill: ["bill"], order: ["po", "submit", "award"], invoice: ["invoice"], design: ["options"], plan: ["plan"], any: [] } as const;
+export type Kind = keyof typeof KINDS;
 type On = { leadId: string; name: string };
 export type Intent =
   | { do: "lead" }
@@ -24,6 +27,8 @@ export type Intent =
   | { do: "tell"; to: { id: string; name: string } | null; /** No name: the whole team. */ body: string; lead: On | null }
   | { do: "price"; item: string }
   | { do: "how"; lead: On }
+  /** Work Fitwise can do now, for one client or for a kind of work. */
+  | { do: "offer"; about: On | null; kind: Kind }
   | { do: "which"; leads: On[] }
   | { do: "none" };
 
@@ -47,6 +52,7 @@ export function findLeads(text: string, leads: Who["leads"]) {
 
 const STAGE_WORDS: [LeadStage, RegExp][] = [["negotiation", /\bnegotiat\w*/], ["quoted", /\bquot(ed|ation|e)\b/], ["design", /\bdesign\b/], ["survey", /\b(site )?survey\b/], ["qualified", /\bqualified\b/], ["won", /\bwon\b/], ["lost", /\blost\b/], ["new", /\bnew\b/]];
 const SHOW: [Show, RegExp][] = [
+  ["yes", /\b(needs? my (yes|approval|ok|okay|decision)|(waiting|waits?) for (me|my (yes|approval))|(to|must|should i|can i) approve|approvals?|what can you do( for me)?( now)?|what is ready)\b/],
   ["trips", /\b(trucks?|trips?|gate ?pass(es)?|pick.?ups?|collections?|logistics|drivers?)\b/],
   ["teams", /\b(departments?|pending (work|tasks?|things)|who is (busy|behind|free|late)|how (is|are) (the team|the teams|everyone|everybody)( doing)?|what is (everyone|everybody|the team) doing)\b/],
   ["buy", /\b(what (should|do|must|to)( i| we)?( have to| need to)? (order|buy)|what needs (ordering|buying)|to (order|buy)( next| soon)?\s*\??$)/],
@@ -106,6 +112,16 @@ export function understand(input: string, now: string, who: Who, chosen?: string
     const item = itemWords(t);
     return item ? { do: "price", item: item.slice(0, 80) } : { do: "none" };
   }
+  // "Draft the price for Atlas", "approve the bills", "make the design options for Cove"
+  const offer = t.match(/^(?:please )?(?:can you )?(approve|accept|draft|price|award|make|do|prepare|start|calculate|work out)\b(.*)$/);
+  if (offer && !/\b(today|tomorrow|next|on|by|every|in \d)\b/.test(offer[2])) {
+    const w = offer[2];
+    const kind: Kind | null = /\b(prices?|quotations?|quotes?|estimates?|boq)\b/.test(w) || /^(draft|price|calculate|work out)$/.test(offer[1]) ? "price" : /\bbills?\b/.test(w) ? "bill" : /\b(orders?|pos?|purchase)\b/.test(w) ? "order" : /\binvoices?\b/.test(w) ? "invoice" : /\b(designs?|options?|layouts?)\b/.test(w) ? "design" : /\b(programmes?|site plan|schedule)\b/.test(w) ? "plan" : /^(approve|accept|award)$/.test(offer[1]) || /^ (it|it all|everything|all( of it)?|my work|the work)$/.test(w) ? "any" : null;
+    if (kind) {
+      if (found.length > 1) return { do: "which", leads: found.slice(0, 6).map((l) => ({ leadId: l.id, name: l.title })) };
+      return { do: "offer", about: found[0] ? on(found[0]) : null, kind };
+    }
+  }
   if (!TASKY.test(t)) {
     const show = SHOW.find(([, re]) => re.test(t));
     if (show) return { do: "show", what: show[0] };
@@ -154,14 +170,14 @@ export const stageName = (s: LeadStage) => STAGES.find((x) => x.id === s)!.label
 
 /** What each role is offered to try first. */
 export const CHIPS: Partial<Record<Role, string[]>> = {
-  owner: ["How are the departments?", "What is late?", "Who hasn't paid?", "Order fruit every Monday"],
-  sales_manager: ["New leads", "How are the departments?", "What is late?", "Open quotations"],
+  owner: ["What needs my yes?", "How are the departments?", "What is late?", "Who hasn't paid?"],
+  sales_manager: ["What needs my yes?", "New leads", "What is late?", "Open quotations"],
   salesperson: ["What's next?", "New leads", "This month", "Call my best client tomorrow"],
   sales_coordinator: ["New leads", "Open quotations", "What is late?"],
   designer: ["What's next?", "Jobs", "Order samples tomorrow"],
-  estimator: ["Open quotations", "What's next?"],
-  buyer: ["What should I order?", "What is late?", "Check deliveries every Monday"],
+  estimator: ["Draft my prices", "Open quotations", "What's next?"],
+  buyer: ["What can you do for me?", "What should I order?", "Check deliveries every Monday"],
   project_manager: ["What should I order?", "Jobs", "What is late?", "Site meeting every Sunday"],
   surveyor: ["What's next?", "Jobs"],
-  accountant: ["Who hasn't paid?", "What's next?", "Send the VAT papers every month"],
+  accountant: ["Who hasn't paid?", "Make the invoices", "Send the VAT papers every month"],
 };

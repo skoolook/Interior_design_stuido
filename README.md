@@ -92,6 +92,10 @@ This covers the buying side. Client invoices, bank reconciliation and payroll ar
 
 `src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, for one department or all at once, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.
 
+## Bills from suppliers
+
+A supplier sends a bill on the order link they already have, with its file (`bill-service.ts`). Wrong VAT, or more than the order, goes straight back to them. The rest is entered with its due date and checked against the order and the goods accepted on site. Up to the limit in Settings (0 is off) a bill that passes every check is accepted by itself, also later, when the goods arrive. Paying is always done by a person. The supplier sees what is accepted and paid, but never reasons or names.
+
 ## Draft prices
 
 `estimate.ts` and `estimate-service.ts`. A new price request gets a first draft: furniture from the rooms and numbers in the brief or the survey, building work from the measured or given size, work that keeps coming back in the studio's own similar jobs, and costs from the last real order. Each line says where it comes from, and open points are listed first. A draft stays "Requested": a person finishes it, and sales sees no numbers until it has been saved. The rules are fixed (for example a light for every 5 m²) and meant as a start, not a bill of quantities.

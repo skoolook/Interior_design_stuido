@@ -6,7 +6,7 @@ import type { StudioContext } from "./auth";
 import { departments } from "./department-service";
 import { ideasOf } from "./idea-service";
 import { plural, today } from "./procurement";
-import { ProcurementError, type Actor } from "./procurement-service";
+import { ProcurementError, recheckBills, type Actor } from "./procurement-service";
 import { notify } from "./studio-service";
 
 /**
@@ -17,6 +17,8 @@ import { notify } from "./studio-service";
 const AT_ONCE = 10;
 
 export async function autopilot(studioId: string) {
+  // Has its own switch: the amount up to which matching bills are approved.
+  await recheckBills(studioId).catch((e) => console.error("Checking bills again failed:", e instanceof Error ? e.message : e));
   const rules = await db.select().from(deptRules).where(and(eq(deptRules.studioId, studioId), eq(deptRules.auto, true)));
   const bosses = await db.select({ user: users, role: memberships.role }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, ["owner", "sales_manager"]))).orderBy(asc(memberships.role), asc(users.id));
   const boss = bosses.find((b) => b.role === "owner");

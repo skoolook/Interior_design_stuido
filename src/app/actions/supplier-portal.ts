@@ -6,6 +6,8 @@ import { z } from "zod";
 import { db } from "@/db";
 import { poProgressEnum, purchaseOrders, rfqQuotes } from "@/db/schema";
 import { answerAsks } from "@/lib/bargain-service";
+import { sendBill as passBillOn } from "@/lib/bill-service";
+import { MAX_FILE_BYTES, cleanFileName } from "@/lib/files";
 import { codeFrom, readProducts } from "@/lib/catalogue";
 import { formAmount, formDay, formInt, formQty, formText, readQuote } from "@/lib/form-values";
 import { AVAILABILITY, MATERIAL_KINDS, PATTERNS, readMaterials } from "@/lib/materials";
@@ -75,6 +77,22 @@ export async function acknowledgeOrder(_: FormState, fd: FormData): Promise<Form
     });
     await replan(token);
   });
+}
+
+export async function sendBill(_: FormState, fd: FormData): Promise<FormState> {
+  let done = "";
+  const r = await run("", "/po", fd, async (token) => {
+    const file = fd.get("file");
+    if (!(file instanceof File) || !file.size) throw new svc.ProcurementError("Attach the bill as a PDF or a photo");
+    if (file.size > MAX_FILE_BYTES) throw new svc.ProcurementError("Files can be up to 5 MB");
+    done = await passBillOn(token, {
+      invoiceNo: word("the bill's number", 60).parse(fd.get("invoiceNo")),
+      invoicedOn: formDay("date of the bill").refine((v) => !!v, "Enter the date of the bill").parse(fd.get("invoicedOn"))!,
+      netFils: formAmount("Amount").refine((v) => !!v, "Enter the amount before VAT").parse(fd.get("netFils"))!,
+      vatFils: formAmount("VAT").parse(fd.get("vatFils")) ?? 0,
+    }, { name: cleanFileName(file.name), data: Buffer.from(await file.arrayBuffer()) });
+  });
+  return r && "ok" in r ? { ok: done } : r;
 }
 
 export async function reportProgress(_: FormState, fd: FormData): Promise<FormState> {

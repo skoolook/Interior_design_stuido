@@ -2,32 +2,36 @@ import Link from "next/link";
 import type { IdeaCard } from "@/lib/idea-service";
 import { ideaAction } from "@/app/actions/day";
 import { ActionForm } from "@/components/action-form";
+import { IdeaArt } from "@/components/idea-art";
 
 const SHOWN = 3;
+/** On a phone the cards are swiped, with the next one peeking in. On a wide screen they lie side by side. */
+const DECK = "-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-6 pt-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3";
 /** Work that is ready and only waits for a yes, with what is behind it. */
 export function Ideas({ ideas }: { ideas: IdeaCard[] }) {
   if (!ideas.length) return null;
   return (
-    <section aria-labelledby="ideas" className="mb-8 overflow-hidden rounded-[2rem] border border-black/5 bg-white shadow-card">
-      <div className="flex items-baseline justify-between gap-4 px-6 pt-6 sm:px-8"><h2 id="ideas" className="text-lg font-semibold tracking-tight">Ready for your yes</h2><span className="text-sm tabular-nums text-neutral-600">{ideas.length}</span></div>
-      <ul className="divide-y divide-neutral-200 px-6 sm:px-8">{ideas.slice(0, SHOWN).map((i) => <Row key={i.key} i={i} />)}</ul>
+    <section aria-labelledby="ideas" className="mb-4">
+      <div className="mb-3 flex items-baseline justify-between gap-4"><h2 id="ideas" className="text-2xl font-semibold tracking-tight">Ready for your yes</h2><span className="text-neutral-600 tabular-nums">{ideas.length}</span></div>
+      <ul className={DECK}>{ideas.slice(0, SHOWN).map((i, n) => <Tile key={i.key} i={i} n={n} />)}</ul>
       {ideas.length > SHOWN && (
-        <details className="border-t border-neutral-200">
-          <summary className="px-6 py-4 text-sm font-medium sm:px-8">{ideas.length - SHOWN} more</summary>
-          <ul className="divide-y divide-neutral-200 border-t border-neutral-200 px-6 sm:px-8">{ideas.slice(SHOWN).map((i) => <Row key={i.key} i={i} />)}</ul>
+        <details className="mb-4">
+          <summary className="press mx-auto mb-4 w-fit gap-3 rounded-full border border-black/10 bg-white px-6 py-3 text-sm font-medium shadow-card">{ideas.length - SHOWN} more</summary>
+          <ul className={DECK}>{ideas.slice(SHOWN).map((i, n) => <Tile key={i.key} i={i} n={n} />)}</ul>
         </details>
       )}
     </section>
   );
 }
-function Row({ i }: { i: IdeaCard }) {
+function Tile({ i, n }: { i: IdeaCard; n: number }) {
   return (
-    <li className="flex flex-wrap items-center gap-x-8 gap-y-3 py-5">
-      <div className="min-w-0 flex-1 basis-72">
-        <h3 className="text-balance font-medium">{i.say}</h3>
-        <p className="mt-0.5 text-pretty text-sm text-neutral-600">{i.why} <Link href={i.href} className="font-medium text-neutral-900 underline underline-offset-4" aria-label={`Look first: ${i.say}`}>Look first</Link></p>
+    <li className="deal flex w-[82%] shrink-0 snap-center flex-col overflow-hidden rounded-[2rem] border border-black/5 bg-white shadow-card sm:w-auto" style={{ animationDelay: `${n * 70}ms`, animationFillMode: "backwards" }}>
+      <IdeaArt id={i.key} className="h-36 w-full" />
+      <div className="flex flex-1 flex-col p-6">
+        <h3 className="text-balance text-xl font-semibold leading-tight tracking-[-0.015em]">{i.say}</h3>
+        <p className="mb-5 mt-2 text-pretty text-sm text-neutral-600">{i.why} <Link href={i.href} className="font-medium text-neutral-900 underline underline-offset-4" aria-label={`Look first: ${i.say}`}>Look first</Link></p>
+        <ActionForm className="mt-auto" action={ideaAction} hidden={{ key: i.key }} buttons={[{ label: i.yes, intent: "yes" }, ...(i.must ? [] : [{ label: "No", intent: "no", variant: "ghost" as const }])]} />
       </div>
-      <ActionForm action={ideaAction} hidden={{ key: i.key }} buttons={[{ label: i.yes, intent: "yes" }, ...(i.must ? [] : [{ label: "No", intent: "no", variant: "ghost" as const }])]} />
     </li>
   );
 }

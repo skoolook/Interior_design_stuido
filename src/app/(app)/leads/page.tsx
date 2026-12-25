@@ -98,7 +98,7 @@ export default async function LeadsPage({ searchParams }: PageProps<"/leads">) {
         <div className="-mt-4 mb-6 flex flex-wrap gap-2 text-sm">
           <Toggle href={qs({ view: undefined })} active={!asList}>Board</Toggle>
           <Toggle href={qs({ view: "list" })} active={asList}>List</Toggle>
-          <Toggle href="/customers/funnel" active={false}>Funnel</Toggle>
+          {canAdd && <Toggle href="/customers/funnel" active={false}>Funnel</Toggle>}
           <span className="mx-1 w-px bg-neutral-200" />
           {leadVisibility(ctx.role) === "all" && (
             <Toggle href={qs({ mine: onlyMine ? undefined : "1" })} active={onlyMine}>Only mine</Toggle>

@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState, useTransition } from "react";
-import { ask, doPlan, undoTask, type Did } from "@/app/actions/day";
+import { ask, doPlan, sayYes, undoTask, type Did } from "@/app/actions/day";
 import type { Reply } from "@/lib/ask-service";
+import { IdeaArt } from "@/components/idea-art";
 import { cx } from "@/components/ui";
 import { NO_SIGNAL, lostSignal } from "@/components/use-saving";
 
@@ -56,6 +57,12 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
     setDid(r);
     if (r.ok) { setReply(null); setText((t) => (t === asked ? "" : t)); box.current?.focus(); }
   });
+  /** The others stay, so a list can be worked through one yes at a time. */
+  const accept = (key: string) => guard(async () => {
+    const r = await sayYes(key);
+    setDid(r);
+    if (r.ok) setReply((x) => { const left = x?.ideas?.filter((i) => i.key !== key) ?? []; return x && left.length ? { ...x, say: left.length === 1 ? "One more is ready" : `${left.length} more are ready`, ideas: left } : null; });
+  });
   const undo = () => guard(async () => {
     const u = did!.undo!;
     const r: Did = u.task ? await undoTask(u.task) : await doPlan(u.plan!);
@@ -86,6 +93,20 @@ export function Ask({ chips, panel = false, near }: { chips: string[]; /** In th
                       <span className="flex items-baseline justify-between gap-4"><span className="min-w-0 truncate font-medium">{r.title}</span><span className={cx("shrink-0 text-sm tabular-nums", r.hot ? "font-medium text-red-700" : "text-neutral-600")}>{r.detail}</span></span>
                       {r.part != null && <span aria-hidden className="mt-2 block h-1.5 overflow-hidden rounded-full bg-neutral-200"><span className="grow-x block h-full rounded-full bg-neutral-900" style={{ width: `${Math.min(100, r.part)}%` }} /></span>}
                     </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {reply.ideas && (
+              <ul className="mt-4 divide-y divide-neutral-100">
+                {reply.ideas.map((i) => (
+                  <li key={i.key} className="flex gap-4 py-4 first:pt-1 last:pb-0">
+                    <IdeaArt id={i.key} className="h-16 w-16 shrink-0 rounded-2xl" />
+                    <div className="min-w-0 flex-1">
+                    <Link href={i.href} className="font-medium underline-offset-4 hover:underline">{i.say}</Link>
+                    <p className="mt-0.5 text-sm text-neutral-600">{i.why}</p>
+                    <button type="button" disabled={pending} onClick={() => accept(i.key)} aria-label={`${i.yes}: ${i.say}`} className={cx(small, "mt-3 bg-neutral-900 text-white hover:bg-neutral-700")}>{i.yes}</button>
+                    </div>
                   </li>
                 ))}
               </ul>

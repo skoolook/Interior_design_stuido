@@ -53,7 +53,7 @@ export default async function ForecastPage() {
       </div>
       {!f.months.some((m) => m.deals.length) && !f.later.deals.length && <p className="text-sm text-neutral-600">There are no open leads to count.</p>}
       {f.noValue.length > 0 && <p className="mt-6 text-sm text-neutral-600">{f.noValue.length} open {f.noValue.length === 1 ? "lead has" : "leads have"} no budget and no quotation, so {f.noValue.length === 1 ? "it isn't" : "they aren't"} in these amounts.</p>}
-      {all && people.length > 1 && <p className="mt-6 text-sm"><Link className="font-medium underline underline-offset-4" href="/team/results">See each person</Link></p>}
+      {can(ctx.role, "manage_team") && people.length > 1 && <p className="mt-6 text-sm"><Link className="font-medium underline underline-offset-4" href="/team/results">See each person</Link></p>}
     </>
   );
 }

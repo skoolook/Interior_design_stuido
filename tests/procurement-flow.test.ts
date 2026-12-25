@@ -358,6 +358,43 @@ describe("bill audit", () => {
   const bill = (invoiceNo: string, vatFils = net * 0.05) => ({ invoiceNo, invoicedOn: D, dueOn: null, netFils: net, vatFils });
   const billOf = async (poId: string, no: string) => (await svc.auditBills(db, A.studio.id)).find((b) => b.poId === poId && b.invoiceNo === no)!;
 
+  it("takes a supplier's own bill: checked, filed, and approved once the goods are in", async () => {
+    const pdf = { name: "bill.pdf", data: Buffer.from("%PDF-1.4 bill") };
+    const send = (token: string, invoiceNo: string, x: object = {}) => svc.billByToken(token, { invoiceNo, invoicedOn: D, netFils: net, vatFils: net * 0.05, ...x }, pdf);
+    const po = async (id: string) => (await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, id)))[0];
+    const pm = A.actors.project_manager;
+    const sent = await sentPo(pm, A.actors.owner, A.lead.id, await svc.saveSupplier(pm, null, supplier("Sends bills")), item("Sends bills", 10, 500));
+    const first = await po(sent.poId);
+    await db.update(purchaseOrders).set({ paymentTerms: "Net 30 days" }).where(eq(purchaseOrders.id, first.id));
+    await assert.rejects(send("x".repeat(30), "S1"), says(/not valid/));
+    await assert.rejects(send(first.token, "S1", { vatFils: 0 }), says(/VAT should be/));
+    await assert.rejects(send(first.token, "S1", { netFils: net * 2, vatFils: net * 0.1 }), says(/more than the order/));
+    await assert.rejects(send(first.token, "S1", { invoicedOn: "2099-01-01" }), says(/future/));
+    await assert.rejects(svc.billByToken(first.token, { invoiceNo: "S1", invoicedOn: D, netFils: net, vatFils: net * 0.05 }, { name: "a.pdf", data: Buffer.from("<html>") }), says(/PDF/));
+    assert.equal((await db.select().from(supplierInvoices).where(eq(supplierInvoices.poId, first.id))).length, 0, "nothing half saved");
+    assert.equal((await send(first.token, "S1")).passed, false, "off by default");
+    const b = await billOf(first.id, "S1");
+    assert.deepEqual([b.status, b.createdById, b.findings.some((f) => f.code === "no_scan")], ["pending", null, false]);
+    assert.equal(Math.round((Date.parse(b.dueOn!) - Date.parse(D)) / 864e5), 30);
+    await assert.rejects(send(first.token, "S2"), says(/more than the order/), "waiting bills count too");
+    // Nobody else's switch: approving starts with the studio's own limit, also for a bill that waited.
+    assert.equal(await svc.recheckBills(A.studio.id), 0);
+    await db.insert(studioSettings).values({ studioId: A.studio.id, autoApproveBillsAed: 100_000 }).onConflictDoUpdate({ target: studioSettings.studioId, set: { autoApproveBillsAed: 100_000 } });
+    await svc.recheckBills(A.studio.id);
+    assert.equal((await billOf(first.id, "S1")).status, "pending", "nothing has arrived yet");
+    await svc.recordReceipt(A.actors.surveyor, first.id, receive(sent.line.id, 10));
+    assert.deepEqual((await billOf(first.id, "S1")).findings, []);
+    assert.equal(await svc.recheckBills(A.studio.id), 1);
+    assert.equal((await billOf(first.id, "S1")).status, "approved");
+    assert.equal(await svc.recheckBills(A.studio.id), 0);
+    const { billsFor } = await import("@/lib/bill-service");
+    const seen = await billsFor(await po(first.id));
+    assert.match(seen.rows[0].says, /to be paid by/);
+    assert.equal(seen.left, 0);
+    assert.ok(!JSON.stringify(seen).includes("automatically"), "reasons stay with the studio");
+    await db.update(studioSettings).set({ autoApproveBillsAed: 0 }).where(eq(studioSettings.studioId, A.studio.id));
+  });
+
   it("approves clean bills by itself only when that is switched on", async () => {
     const pm = A.actors.project_manager;
     const first = await delivered("Audit One");

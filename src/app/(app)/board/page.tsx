@@ -27,7 +27,7 @@ export default async function BoardPage() {
       <PageHeader title="Live board" description="Every lead and job, whose move it is, and for how long. No need to ask around." />
       <nav aria-label="Desks" className="mb-8 grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-7">
         {desks.map((d) => (
-          <a key={d.desk} href={`#${d.desk}`} className={cx("lift block rounded-2xl border border-black/5 p-4 shadow-card", d.stuck ? "bg-neutral-900 text-white" : "bg-white", !d.rows.length && "pointer-events-none")}>
+          <a key={d.desk} href={d.rows.length ? `#${d.desk}` : undefined} className={cx("block rounded-2xl border border-black/5 p-4 shadow-card", d.stuck ? "bg-neutral-900 text-white" : "bg-white", d.rows.length > 0 && "lift")}>
             <span className={cx("block text-sm", d.stuck ? "text-neutral-300" : "text-neutral-600")}>{DESKS[d.desk]}</span>
             <span className="mt-1 block text-3xl font-semibold tracking-tight tabular-nums">{d.rows.length}</span>
             <span className={cx("mt-1 block text-xs", d.stuck ? "text-neutral-300" : "text-neutral-600")}>{d.stuck ? `${d.stuck} waiting too long` : d.rows.length ? "On time" : "Nothing waiting"}</span>

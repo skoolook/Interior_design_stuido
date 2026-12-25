@@ -113,14 +113,6 @@
     transform: scaleX(0);
   }
 }
-.ring-fill {
-  animation: ring-fill 1100ms cubic-bezier(0.2, 0.8, 0.2, 1);
-}
-@keyframes ring-fill {
-  from {
-    stroke-dashoffset: var(--ring);
-  }
-}
 
 /* The light in the studio: warm from one side, cool from the other, never enough to disturb reading. */
 .daylight {

@@ -7,12 +7,15 @@ import { supplierSaysWho } from "@/app/actions/moves";
 import { pickupOf } from "@/lib/move-service";
 import { passForOrder } from "@/lib/pass-service";
 import { TRUCKS } from "@/lib/logistics";
-import { acknowledgeOrder, reportProgress } from "@/app/actions/supplier-portal";
+import { acknowledgeOrder, reportProgress, sendBill } from "@/app/actions/supplier-portal";
 import { PROGRESS_LABEL, PROGRESS_STEPS, dayText, lineTotal, money, qtyText, today } from "@/lib/procurement";
 import { can } from "@/lib/roles";
+import { billsFor } from "@/lib/bill-service";
+import { FILE_ACCEPT } from "@/lib/files";
 import { getSession } from "@/lib/session";
 import { ActionForm } from "@/components/action-form";
 import { Alert, Card, Field, Input, Select } from "@/components/ui";
+import { Tag } from "@/app/(app)/leads/badges";
 import { PrintButton } from "./print-button";
 
 export const metadata: Metadata = { title: "Purchase order", robots: { index: false, follow: false } };
@@ -45,6 +48,7 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
   const now = today();
   const live = !!po.sentAt && (po.status === "sent" || po.status === "acknowledged");
   const [trip, pass] = live ? await Promise.all([supplier.collect ? pickupOf(po.id) : null, supplier.collect ? null : passForOrder(po.id)]) : [null, null];
+  const bills = po.sentAt && po.status !== "cancelled" ? await billsFor(po) : null;
   const party = "text-sm text-neutral-600 [&>strong]:block [&>strong]:text-neutral-900";
 
   return (
@@ -167,6 +171,35 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
             </div>
             <Field label="Message"><Input name="note" /></Field>
           </ActionForm>
+        </Card>
+      )}
+      {bills && (
+        <Card className="mt-6 print:hidden">
+          <h2 className="font-semibold">Your bills</h2>
+          {bills.rows.length > 0 && (
+            <ul className="mt-3 divide-y divide-neutral-100">
+              {bills.rows.map((b) => (
+                <li key={b.id} className="flex flex-wrap items-center justify-between gap-x-6 gap-y-1 py-3">
+                  <span><span className="font-medium">{b.no}</span><span className="block text-sm text-neutral-600">{dayText(b.on)}</span></span>
+                  <span className="text-right"><span className="block font-medium tabular-nums">{money(b.totalFils)}</span><Tag tone={b.state === "paid" ? "solid" : b.state === "rejected" ? "red" : b.state === "pending" ? "quiet" : "outline"}>{b.says}</Tag></span>
+                </li>
+              ))}
+            </ul>
+          )}
+          {bills.left > 0 ? (
+            <>
+              <p className="mb-4 mt-2 text-sm text-neutral-600">{bills.now ? `You can bill ${money(bills.now)} before VAT now.` : "You can send your bill now. It is accepted once the goods have been checked on site."}</p>
+              <ActionForm key={bills.rows.length} action={sendBill} hidden={{ token }} buttons={[{ label: "Send bill" }]} resetOnOk>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Bill number"><Input name="invoiceNo" required maxLength={60} /></Field>
+                  <Field label="Date of the bill"><Input name="invoicedOn" type="date" required max={now} defaultValue={now} /></Field>
+                  <Field label="Amount before VAT, AED"><Input name="netFils" inputMode="decimal" required defaultValue={((bills.now || bills.left) / 100).toFixed(2)} /></Field>
+                  <Field label="VAT, AED"><Input name="vatFils" inputMode="decimal" required defaultValue={(bills.vat / 100).toFixed(2)} /></Field>
+                </div>
+                <Field label="The bill" hint="A PDF or a photo, up to 5 MB"><Input name="file" type="file" accept={FILE_ACCEPT} required /></Field>
+              </ActionForm>
+            </>
+          ) : <p className="mt-2 text-sm text-neutral-600">Everything on this order has been billed.</p>}
         </Card>
       )}
     </main>

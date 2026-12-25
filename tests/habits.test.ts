@@ -294,3 +294,19 @@ it("a studio automation that isn't needed twice stops too, and the managers hear
   assert.equal(r.on, false);
   assert.ok((await db.select().from(notifications).where(and(eq(notifications.studioId, S.id), eq(notifications.title, "Switched off: Extra step")))).length > 0);
 });
+
+it("offers ready work when asked for it by name", () => {
+  const want = (s: string) => { const r = u(s); return r.do === "offer" ? `${r.kind}:${r.about?.leadId ?? "-"}` : r.do === "show" ? r.what : r.do; };
+  const some = who.leads[0];
+  assert.equal(want("What needs my yes?"), "yes");
+  assert.equal(want("what is waiting for me"), "yes");
+  assert.equal(want("What can you do for me?"), "yes");
+  assert.equal(want("Draft my prices"), "price:-");
+  assert.equal(want(`Draft the price for ${some.client}`), `price:${some.id}`);
+  assert.equal(want("approve the bills"), "bill:-");
+  assert.equal(want("Make the invoices"), "invoice:-");
+  assert.equal(want("make the design options"), "design:-");
+  assert.equal(want("do it all"), "any:-");
+  assert.equal(want("prepare the quotation tomorrow"), "task", "a day makes it a reminder");
+  assert.equal(want("make a cake for the team"), "task");
+});

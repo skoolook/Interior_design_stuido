@@ -2,13 +2,14 @@ import "server-only";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, clients, leads } from "@/db/schema";
-import { stageName, understand, type Intent, type Show, type Who } from "./ask";
+import { KINDS, stageName, understand, type Intent, type Kind, type Show, type Who } from "./ask";
 import type { StudioContext } from "./auth";
 import { afterCall, dayOf } from "./day";
 import { departments } from "./department-service";
 import { addRepeat } from "./habit-service";
 import { everyText } from "./habits";
 import { visibleLeads } from "./lead-data";
+import { cardOf, ideasOf, type IdeaCard } from "./idea-service";
 import { TRUCKS } from "./logistics";
 import { movesPage, passesOf, seesMoves } from "./move-service";
 import { SALES_DESK, aed, timeAgo } from "./leads";
@@ -25,9 +26,9 @@ import { sellers } from "./team-data";
 
 export type AnswerRow = { title: string; detail: string; href: string; hot?: boolean; /** Percent, drawn as a bar. */ part?: number };
 /** What the box says back. `plan` is only a proposal: nothing has happened yet. */
-export type Reply = { say: string; detail?: string; plan?: Intent; yes?: string; choices?: { leadId: string; name: string }[]; rows?: AnswerRow[]; go?: { href: string; label: string }; /** What "them" means next. */ near?: string };
+export type Reply = { say: string; detail?: string; plan?: Intent; yes?: string; choices?: { leadId: string; name: string }[]; rows?: AnswerRow[]; go?: { href: string; label: string }; /** Work that is ready. Each one waits for its own yes. */ ideas?: IdeaCard[]; /** What "them" means next. */ near?: string };
 
-const CAN = "I can put things on your list, remember what comes back, log a call, move a lead, add a lead from a message, and tell you what is late, unpaid or next.";
+const CAN = "I can draft prices and design options, prepare orders and invoices for your yes, put things on your list, remember what comes back, log a call, move a lead, add a lead from a message, and tell you what is late, unpaid or next.";
 const on = (day: string) => (day === today() ? "today" : dayText(day));
 
 export async function whoIs(ctx: StudioContext): Promise<Who> {
@@ -63,12 +64,30 @@ async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply
       if (i.stage === "won" || i.stage === "lost") return { say: i.stage === "won" ? `Well done. What is ${i.lead.name} worth?` : `Why did ${i.lead.name} say no?`, detail: "The lead's page asks for one more thing.", go: { href: `/leads/${i.lead.leadId}`, label: "Open the lead" } };
       return { say: `${i.lead.name} goes to ${stageName(i.stage)}`, detail: `It is in ${stageName(i.from)} now.`, plan: i, yes: "Move it" };
     case "price": return priceOf(ctx, i.item);
+    case "offer": return offers(ctx, i.kind, i.about, text);
     case "show": return show(ctx, i.what);
     case "none": return { say: "I didn't catch that.", detail: CAN };
   }
 }
 
+/** Work Fitwise can do right now. It only happens after a yes to that one thing. */
+async function offers(ctx: StudioContext, kind: Kind, about: { leadId: string; name: string } | null, text = ""): Promise<Reply> {
+  const starts: readonly string[] = KINDS[kind];
+  let all = (await ideasOf(ctx)).filter((i) => !starts.length || starts.some((s) => i.key.startsWith(`idea:${s}:`)));
+  // An idea about a client names them, or links to something of theirs.
+  if (about) {
+    const quotes = new Set((await listQuotes(ctx, { leadId: about.leadId })).map((q) => `/quotes/${q.id}`));
+    const [l] = await db.select({ title: leads.title }).from(leads).where(and(visibleLeads(ctx), eq(leads.id, about.leadId)));
+    all = all.filter((i) => i.href.includes(about.leadId) || quotes.has(i.href) || (!!l && `${i.say} ${i.why}`.includes(l.title)));
+  }
+  const ideas = all.sort((a, b) => Number(b.must) - Number(a.must)).slice(0, 6).map(cardOf);
+  const whom = about ? ` for ${about.name}` : "";
+  if (ideas.length) return { say: ideas.length === 1 ? "This is ready for your yes" : `${ideas.length === all.length ? ideas.length : `The first ${ideas.length} of ${all.length}`} things are ready for your yes`, ideas };
+  return { say: `Nothing is waiting for your yes${whom}.`, detail: kind !== "any" ? "Shall I remind you today?" : "I look again every few minutes, and tell you when something is.", ...(kind !== "any" && { plan: { do: "task" as const, title: text.slice(0, 200), dueOn: today(), lead: about, to: null, call: false }, yes: "Put it on my list" }) };
+}
+
 async function show(ctx: StudioContext, what: Show): Promise<Reply> {
+  if (what === "yes") return offers(ctx, "any", null);
   const { role } = ctx;
   if (what === "month") {
     if (!SALES_DESK.includes(role)) return { say: "Sales results are with your sales team." };

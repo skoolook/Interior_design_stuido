@@ -267,6 +267,13 @@ export function billableNet(po: { netFils: number; subtotalFils: number; advance
   return Math.round(po.netFils * (advance + (1 - advance) * share));
 }
 
+/** "Net 30 days", "50% advance, balance 45 days after delivery": the day a bill has to be paid. Unclear terms give none. */
+export function dueFrom(terms: string | null, invoicedOn: string): string | null {
+  const days = [...(terms ?? "").matchAll(/(\d{1,3})\s*-?\s*days?\b/gi)].map((m) => Number(m[1]));
+  if (new Set(days).size === 1 && days[0] <= 365) return addDays(invoicedOn, days[0]);
+  return null;
+}
+
 export type MatchCode = "over_order" | "ahead_of_goods" | "vat";
 
 export function matchInvoice(i: Parameters<typeof checkInvoice>[0]) {

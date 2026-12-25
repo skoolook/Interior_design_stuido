@@ -20,7 +20,7 @@ import { ActionForm } from "@/components/action-form";
 import { ShareLink } from "@/components/share-link";
 import { Alert, Card, Field, Input, PageHeader, Select, Textarea, cx } from "@/components/ui";
 import { TRUCKS } from "@/lib/logistics";
-import { pickupOf } from "@/lib/move-service";
+import { pickupOf, seesMoves } from "@/lib/move-service";
 import { fileKindEnum } from "@/db/schema";
 import { Tag } from "../../../leads/badges";
 import { Empty, EventLog, PoTag, Section, Table, buttonLink, num, td } from "../../parts";
@@ -66,7 +66,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
       />
 
       <div className="mb-6 space-y-3 empty:hidden">
-        {truck && <Alert kind="ok">Collected on {dayText(truck.day)} with a {TRUCKS[truck.kind].label}{truck.plate ? `, ${truck.plate}` : ", still to be hired"}. <Link className="link" href={`/logistics#${truck.id}`}>Open the trip</Link></Alert>}
+        {truck && <Alert kind="ok">Collected on {dayText(truck.day)} with a {TRUCKS[truck.kind].label}{truck.plate ? `, ${truck.plate}` : ", still to be hired"}.{seesMoves(ctx) && <> <Link className="link" href={`/logistics#${truck.id}`}>Open the trip</Link></>}</Alert>}
         {late && <Alert kind="error">Delivery was due on {dayText(due)} and is late.</Alert>}
         {!late && slipped && <Alert kind="error">The supplier promises {dayText(po.promisedOn)}, later than the {dayText(po.expectedOn)} you ordered for.</Alert>}
         {alerts.length > 0 && (

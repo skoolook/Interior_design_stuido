@@ -39,6 +39,8 @@ import {
   awardFlags,
   dayText,
   lineTotal,
+  checkInvoice,
+  dueFrom,
   matchInvoice,
   money,
   orderQuantity,
@@ -1007,45 +1009,80 @@ export type InvoiceInput = {
   vatFils: number;
 };
 
+type By = { studioId: string; userId?: string; name: string };
+
 export async function addInvoice(actor: Actor, poId: string, input: InvoiceInput) {
   need(actor, "manage_procurement");
-  if (input.invoicedOn > today()) fail("The invoice date can't be in the future");
   await db.transaction(async (tx) => {
     const { po } = await lockPo(tx, actor.studioId, poId);
-    if (!LIVE.includes(po.status) && po.status !== "closed") fail("Invoices can only be added once the order is with the supplier");
-    const [clash] = await tx
-      .select({ po: purchaseOrders.number })
-      .from(supplierInvoices)
-      .innerJoin(purchaseOrders, eq(purchaseOrders.id, supplierInvoices.poId))
-      .where(
-        and(
-          eq(supplierInvoices.supplierId, po.supplierId),
-          sql`lower(${supplierInvoices.invoiceNo}) = lower(${input.invoiceNo})`,
-          ne(supplierInvoices.status, "rejected"),
-        ),
-      );
-    if (clash) fail(`Invoice ${input.invoiceNo} from this supplier was already entered on ${clash.po}`);
-    const [added] = await tx
-      .insert(supplierInvoices)
-      .values({ ...input, poId, studioId: actor.studioId, supplierId: po.supplierId, createdById: actor.userId })
-      .returning({ id: supplierInvoices.id });
-    await record(
-      tx,
-      actor,
-      { leadId: po.leadId, poId },
-      `Entered invoice ${input.invoiceNo} for ${money(input.netFils + input.vatFils)} on ${po.number}`,
-    );
+    await enterBill(tx, actor, po, input);
+  });
+}
 
-    const [settings] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
-    if (input.netFils + input.vatFils > (settings?.autoApproveBillsAed ?? 0) * 100) return;
-    const audited = (await auditBills(tx, actor.studioId, po.supplierId)).find((b) => b.id === added.id)!;
-    // A missing scan is only a note: it can't be attached before the bill exists.
-    if (audited.findings.some((f) => f.level !== "low")) return;
-    await tx
-      .update(supplierInvoices)
-      .set({ status: "approved", decisionReason: "Approved automatically: it passed every check" })
-      .where(eq(supplierInvoices.id, added.id));
-    await record(tx, { ...actor, name: "Automatic check" }, { leadId: po.leadId, poId }, `Approved invoice ${input.invoiceNo}: it matches the order, the goods and the VAT`);
+/** Writes a bill down, and approves it when it passes every check and the studio allows that. Returns whether it did. */
+async function enterBill(tx: Tx, by: By, po: PurchaseOrder, input: InvoiceInput) {
+  if (input.invoicedOn > today()) fail("The invoice date can't be in the future");
+  if (!LIVE.includes(po.status) && po.status !== "closed") fail("Invoices can only be added once the order is with the supplier");
+  const [clash] = await tx
+    .select({ po: purchaseOrders.number })
+    .from(supplierInvoices)
+    .innerJoin(purchaseOrders, eq(purchaseOrders.id, supplierInvoices.poId))
+    .where(
+      and(
+        eq(supplierInvoices.supplierId, po.supplierId),
+        sql`lower(${supplierInvoices.invoiceNo}) = lower(${input.invoiceNo})`,
+        ne(supplierInvoices.status, "rejected"),
+      ),
+    );
+  if (clash) fail(`Invoice ${input.invoiceNo} from this supplier was already entered on ${clash.po}`);
+  const [added] = await tx
+    .insert(supplierInvoices)
+    .values({ ...input, poId: po.id, studioId: by.studioId, supplierId: po.supplierId, createdById: by.userId ?? null })
+    .returning({ id: supplierInvoices.id });
+  await record(tx, by, { leadId: po.leadId, poId: po.id }, `${by.userId ? "Entered" : "Sent"} invoice ${input.invoiceNo} for ${money(input.netFils + input.vatFils)} on ${po.number}`);
+  return passBill(tx, by.studioId, po, added.id);
+}
+
+/** The automatic approval. Only up to the studio's own limit, and only when nothing at all is odd about the bill. */
+async function passBill(tx: Tx, studioId: string, po: PurchaseOrder, invoiceId: string) {
+  const [settings] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, studioId));
+  const [bill] = await tx.select().from(supplierInvoices).where(eq(supplierInvoices.id, invoiceId)).for("update");
+  if (bill?.status !== "pending" || bill.netFils + bill.vatFils > (settings?.autoApproveBillsAed ?? 0) * 100) return false;
+  const audited = (await auditBills(tx, studioId, po.supplierId)).find((b) => b.id === invoiceId)!;
+  // A missing scan is only a note: it can't be attached before the bill exists.
+  if (audited.findings.some((f) => f.level !== "low")) return false;
+  await tx.update(supplierInvoices).set({ status: "approved", decisionReason: "Approved automatically: it passed every check" }).where(eq(supplierInvoices.id, invoiceId));
+  await record(tx, { studioId, name: "Automatic check" }, { leadId: po.leadId, poId: po.id }, `Approved invoice ${bill.invoiceNo}: it matches the order, the goods and the VAT`);
+  return true;
+}
+
+/** Bills that waited for the goods are looked at again: what matches now is approved under the same limit. */
+export async function recheckBills(studioId: string) {
+  const [settings] = await db.select({ limit: studioSettings.autoApproveBillsAed }).from(studioSettings).where(eq(studioSettings.studioId, studioId));
+  if (!settings?.limit) return 0;
+  const ready = (await auditBills(db, studioId)).filter((b) => b.status === "pending" && b.netFils + b.vatFils <= settings.limit * 100 && !b.findings.some((f) => f.level !== "low"));
+  let n = 0;
+  for (const b of ready)
+    if (await db.transaction(async (tx) => passBill(tx, studioId, (await lockPo(tx, studioId, b.poId)).po, b.id))) n++;
+  return n;
+}
+
+export const MAX_SENT_BILLS = 20;
+
+/** A bill the supplier sends on their own link, with its file. What is plainly wrong goes straight back to them. */
+export async function billByToken(token: string, input: Omit<InvoiceInput, "dueOn">, file: { name: string; data: Buffer }) {
+  return db.transaction(async (tx) => {
+    const { po, by } = await lockPoByToken(tx, token);
+    if (!po.sentAt) fail("This link is not valid");
+    const have = await tx.select().from(supplierInvoices).where(and(eq(supplierInvoices.poId, po.id), ne(supplierInvoices.status, "rejected")));
+    if (have.length >= MAX_SENT_BILLS) fail("This order has too many bills. Please call the studio.");
+    if (input.invoicedOn < today(po.createdAt)) fail("The bill is dated before the order. Please check the date.");
+    // Counted with the bills that still wait, so the same goods can't be billed twice in a row.
+    const wrong = checkInvoice({ po, acceptedFils: po.subtotalFils, alreadyBilledFils: have.reduce((n, b) => n + b.netFils, 0), netFils: input.netFils, vatFils: input.vatFils });
+    if (wrong.length) fail(`${wrong.map((w) => w.text).join(". ")}. Please check your bill, or ask the studio to change the order.`);
+    await putFile(tx, by, po, { kind: "invoice", ...file });
+    const passed = await enterBill(tx, by, po, { ...input, dueOn: dueFrom(po.paymentTerms, input.invoicedOn) });
+    return { passed, studioId: po.studioId, poId: po.id, number: po.number, supplier: by.name };
   });
 }
 
@@ -1208,28 +1245,23 @@ export const MAX_FILES_PER_ORDER = 40;
 export async function addFile(actor: Actor, poId: string, input: { kind: FileKind; name: string; data: Buffer }) {
   // Site staff add delivery notes and photos; anything with prices on it is for buyers.
   need(actor, SITE_FILE_KINDS.includes(input.kind) && !can(actor.role, "manage_procurement") ? "receive_goods" : "manage_procurement");
+  await db.transaction(async (tx) => {
+    const { po } = await lockPo(tx, actor.studioId, poId);
+    await putFile(tx, actor, po, input);
+  });
+}
+
+async function putFile(tx: Tx, by: By, po: PurchaseOrder, input: { kind: FileKind; name: string; data: Buffer }) {
   if (input.data.length === 0) fail("Choose a file");
   if (input.data.length > MAX_FILE_BYTES) fail("Files can be up to 5 MB");
   // Trust the content, not the name or the browser: this decides how it is served later.
   const contentType = sniffType(input.data);
   if (!contentType) fail("Upload a PDF, JPG, PNG or WebP file");
-  await db.transaction(async (tx) => {
-    const { po } = await lockPo(tx, actor.studioId, poId);
-    const [{ n }] = await tx.select({ n: count() }).from(poFiles).where(eq(poFiles.poId, poId));
-    if (n >= MAX_FILES_PER_ORDER) fail(`An order can hold ${MAX_FILES_PER_ORDER} files. Remove one first.`);
-    await roomFor(tx, actor.studioId, input.data.length);
-    await tx.insert(poFiles).values({
-      studioId: actor.studioId,
-      poId,
-      kind: input.kind,
-      name: input.name,
-      contentType,
-      size: input.data.length,
-      data: input.data,
-      uploadedById: actor.userId,
-    });
-    await record(tx, actor, { leadId: po.leadId, poId }, `Added ${FILE_KIND_LABEL[input.kind].toLowerCase()} "${input.name}" to ${po.number}`);
-  });
+  const [{ n }] = await tx.select({ n: count() }).from(poFiles).where(eq(poFiles.poId, po.id));
+  if (n >= MAX_FILES_PER_ORDER) fail(`An order can hold ${MAX_FILES_PER_ORDER} files. Remove one first.`);
+  await roomFor(tx, by.studioId, input.data.length);
+  await tx.insert(poFiles).values({ studioId: by.studioId, poId: po.id, kind: input.kind, name: input.name, contentType, size: input.data.length, data: input.data, uploadedById: by.userId ?? null });
+  await record(tx, by, { leadId: po.leadId, poId: po.id }, `Added ${FILE_KIND_LABEL[input.kind].toLowerCase()} "${input.name}" to ${po.number}`);
 }
 
 export async function deleteFile(actor: Actor, fileId: string) {
