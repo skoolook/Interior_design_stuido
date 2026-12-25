@@ -2,14 +2,14 @@
 import "server-only";
 import { and, asc, count, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, clients, designFiles, jobTerms, leads, rooms, memberships, milestones, procurementProjects, siteChanges, sitePhotos, siteReports, snags, studios, users, type Role } from "@/db/schema";
+import { activities, clientPayments, clients, designFiles, jobTerms, leads, rooms, memberships, milestones, procurementProjects, siteChanges, sitePhotos, siteReports, snags, studios, users, type Role } from "@/db/schema";
 import * as auto from "./automation-service";
 import { sniffType, MAX_FILE_BYTES } from "./files";
 import { jobHealth } from "./execution";
 import { addDays, isId, money, today } from "./procurement";
 import { fail, need, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
-import { MAX_SITE_PHOTOS, canWrite, changeMargin, type Crew, type CrewKey } from "./site";
+import { MAX_SITE_PHOTOS, canWrite, changeMargin, type Crew, type CrewKey, priceStory } from "./site";
 import { first, type Sent } from "./once";
 import { isPin } from "./questions";
 import { roomFor } from "./storage";
@@ -245,7 +245,13 @@ export async function jobByToken(token: string) {
   // Only what the contract says: without terms entered, nothing is promised.
   const [terms] = row.lead.handedOverAt ? await db.select({ months: jobTerms.defectsMonths }).from(jobTerms).where(eq(jobTerms.leadId, id)) : [];
   const careUntil = terms?.months ? monthsLater(today(row.lead.handedOverAt!), terms.months) : null;
-  return { ...row, careUntil, health: jobHealth(steps, today()), steps, reports: reports.map((r) => ({ ...r, photos: photos.filter((p) => p.reportId === r.id).map((p) => p.id) })), changes, snags: list };
+  // The price as the client agreed it. While the stages don't add up to the contract, nothing is claimed.
+  const [stages, [owner]] = await Promise.all([
+    db.select({ net: clientPayments.netFils, vat: clientPayments.vatFils, paidOn: clientPayments.paidOn, dueOn: clientPayments.dueOn }).from(clientPayments).where(eq(clientPayments.leadId, id)).orderBy(asc(clientPayments.dueOn)),
+    row.lead.ownerId ? db.select({ name: users.name }).from(users).innerJoin(memberships, and(eq(memberships.userId, users.id), eq(memberships.studioId, row.studio.id))).where(eq(users.id, row.lead.ownerId)) : [],
+  ]);
+  const price = priceStory(stages, changes.filter((c) => c.status === "approved"), (row.lead.wonValueAed ?? 0) * 100);
+  return { ...row, price, contact: owner?.name ?? null, careUntil, health: jobHealth(steps, today()), steps, reports: reports.map((r) => ({ ...r, photos: photos.filter((p) => p.reportId === r.id).map((p) => p.id) })), changes, snags: list };
 }
 export async function lockByToken(tx: Tx, token: string) {
   const [lead] = isId(token) ? await tx.select().from(leads).where(and(eq(leads.jobToken, token), eq(leads.stage, "won"))).for("update") : [];

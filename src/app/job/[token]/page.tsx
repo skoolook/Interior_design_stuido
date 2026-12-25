@@ -37,6 +37,7 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
       <p className="text-sm font-medium text-neutral-600">{studio.name}</p>
       <h1 className="mt-2 text-balance text-4xl font-semibold tracking-tight sm:text-5xl">{lead.handedOverAt ? "It's yours." : lead.title.startsWith(client.name) ? "Your project." : `Hello, ${client.name}.`}</h1>
       <p className="mt-3 text-lg text-neutral-600">{lead.title}{lead.handedOverAt && `, handed over on ${dayText(today(lead.handedOverAt))}`}</p>
+      {page.contact && <p className="mt-1 text-neutral-600">{page.contact} at {studio.name} looks after you.</p>}
 
       {health && !lead.handedOverAt && (
         <Card className="mt-8">
@@ -112,6 +113,19 @@ export default async function ClientJobPage({ params }: PageProps<"/job/[token]"
             ))}
           </ul>
         </section>
+      )}
+
+      {page.price && (
+        <Card className="mt-8">
+          <h2 className="text-2xl font-semibold tracking-tight">Your price</h2>
+          <p className="mt-1 text-sm text-neutral-600">With VAT. It changes only when you approve it.</p>
+          <dl className="mt-4 divide-y divide-neutral-200 text-sm tabular-nums">
+            {[["What you signed", page.price.signedFils] as const, ...page.price.changes.map((c) => [c.title, c.fils] as const)].map(([t, fils], n) => <div key={n} className="flex justify-between gap-4 py-2.5"><dt>{t}</dt><dd className="shrink-0">{n > 0 && fils > 0 ? "+" : ""}{money(fils)}</dd></div>)}
+            <div className="flex justify-between gap-4 py-2.5 text-base font-semibold"><dt>Your price today</dt><dd className="shrink-0">{money(page.price.totalFils)}</dd></div>
+            <div className="flex justify-between gap-4 py-2.5"><dt>Paid</dt><dd className="shrink-0">{money(page.price.paidFils)}</dd></div>
+            <div className="flex justify-between gap-4 py-2.5"><dt>Still to pay{page.price.next && <span className="block text-neutral-600">{money(page.price.next.fils)} {page.price.next.dueOn < today() ? "was" : "is"} due on {dayText(page.price.next.dueOn)}</span>}</dt><dd className="shrink-0">{money(page.price.leftFils)}</dd></div>
+          </dl>
+        </Card>
       )}
 
       {page.careUntil && (

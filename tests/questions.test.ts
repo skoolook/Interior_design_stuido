@@ -12,6 +12,8 @@ import { addDays, today } from "@/lib/procurement";
 import { createDirectPo, submitPo, updateDraftPo, type Actor } from "@/lib/procurement-service";
 import { statusFor, toPin } from "@/lib/questions";
 import * as qs from "@/lib/question-service";
+import { giveLead } from "@/lib/lead-service";
+import { priceStory } from "@/lib/site";
 import * as site from "@/lib/site-service";
 
 const D = today();
@@ -149,4 +151,23 @@ it("saves a form once, however often the phone sends it", async () => {
   const snag = { place: "Hall", title: "Once", trade: null, assigneeId: null, dueOn: null };
   await Promise.all([1, 2].map(() => site.addSnag(A.surveyor, job.id, snag, [], { ...now, id: again.id.replace(/^./, "0") })));
   assert.equal((await db.select().from(snags).where(and(eq(snags.leadId, job.id), eq(snags.title, "Once")))).length, 1);
+});
+
+it("tells the client the price they agreed to, and who looks after them", async () => {
+  const stage = (net: number, dueOn: string, paidOn: string | null = null) => ({ net, vat: net / 20, dueOn, paidOn });
+  const stages = [stage(60_000_00, D, D), stage(50_000_00, addDays(D, 9)), stage(0, addDays(D, 20))];
+  const change = (netFils: number) => ({ title: "Sockets", netFils, vatFils: netFils / 20 });
+  assert.deepEqual(priceStory(stages, [change(10_000_00), change(0)], 110_000_00), { signedFils: 105_000_00, changes: [{ title: "Sockets", fils: 10_500_00 }], totalFils: 115_500_00, paidFils: 63_000_00, leftFils: 52_500_00, next: { fils: 52_500_00, dueOn: addDays(D, 9) } });
+  assert.equal(priceStory(stages, [change(-10_000_00)], 110_000_00)!.signedFils, 126_000_00);
+  assert.equal(priceStory(stages, [], 100_000_00), null, "never a price that isn't the contract");
+  assert.equal(priceStory([], [], 0), null);
+
+  assert.equal((await site.jobByToken(job.jobToken))!.contact, "salesperson");
+  const other = await person("salesperson", job.studioId, "Lina");
+  A.partner = other;
+  await giveLead(A.owner, job.id, other.userId);
+  assert.equal((await site.jobByToken(job.jobToken))!.contact, "Lina");
+  const [hello, more] = await openTasks("intro");
+  assert.equal(hello.assigneeId, other.userId);
+  assert.equal(more, undefined);
 });

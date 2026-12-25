@@ -47,6 +47,7 @@ export function ActionForm({
   keepAs?: { kind: KeptKind; label: string; same?: string };
 }) {
   const me = useMe();
+  const last = useRef<{ print: string; id: string } | null>(null);
   const { kind, label, same } = keepAs ?? {};
   const aside = useCallback(async (fd: FormData) => {
     if (!kind || !label || !me) return false;
@@ -56,10 +57,14 @@ export function ActionForm({
     return true;
   }, [kind, label, same, me]);
   const send = useCallback(async (s: FormState, fd: FormData) => {
-    // When only the answer got lost, the second try has the same number and changes nothing.
-    if (kind) fd.set("sendId", crypto.randomUUID());
-    return action(s, fd);
-  }, [action, kind]);
+    // The same form pressed again has the same number, so what already arrived isn't saved twice.
+    const print = JSON.stringify([...fd.entries()].map(([k, v]) => [k, typeof v === "string" ? v : [v.name, v.size, v.lastModified]]));
+    if (last.current?.print !== print) last.current = { print, id: crypto.randomUUID() };
+    fd.set("sendId", last.current.id);
+    const said = await action(s, fd);
+    last.current = null;
+    return said;
+  }, [action]);
   const [state, dispatch, pending, formAction] = useSaving(kind ? send : action, aside);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {

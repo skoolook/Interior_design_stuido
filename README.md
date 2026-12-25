@@ -112,6 +112,10 @@ On the site page (`question-service.ts`) the project manager or designer puts a 
 
 `PinPlan` shows the job's floor plan, from a 3D space or an uploaded picture of a drawing. A tap says where a snag is and fills in the room's name. Places are kept in ten-thousandths of the floor (`toPin`), so they fit any screen. The client sees only spaces that were shared with them.
 
+### What the client can hold the studio to
+
+The client's page shows the price as they agreed it (`priceStory`): what they signed, each change they approved, what is paid and what is left. It stays hidden while the payment stages don't add up to the contract, which the payments section of the project says. It also names the person who looks after them. When a running job is given to someone else, that person gets a task to call the client the same day.
+
 ### Without a signal
 
 A site report or a snag sent without a signal is kept in the browser with its photos (`kept.ts`, IndexedDB) and sent by `KeptForms` when the signal is back, while Fitwise is open. It belongs to the person who wrote it. Each form carries a number (`once.ts`), so one that arrives twice is saved once. A report someone else changed in the meantime is not overwritten: the writer sees their text and decides. `sw.js` shows a "No signal" page in place of the browser's error; it stores no pages. Other forms keep what was typed and ask to press again. To use it elsewhere, give an `ActionForm` a `keepAs` and its action a `Sent`.

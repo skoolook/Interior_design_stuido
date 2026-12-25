@@ -2,12 +2,12 @@ import "server-only";
 import { and, count, eq, gt, gte, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, allies, campaigns, clientReviews, clients, contacts, leads, memberships, messageTexts, studioSettings, studios, type Lead } from "@/db/schema";
-import { onContact, onVisit } from "./automation-service";
+import { clientOf, make, onContact, onVisit } from "./automation-service";
 import { fire } from "./own-rule-service";
 import { phoneKey } from "./contacts";
 import { pickAssignee, sameClient } from "./lead-data";
 import { SELLING_ROLES, canAssign, canEditLead, scoreLead } from "./leads";
-import { isId } from "./procurement";
+import { isId, today } from "./procurement";
 import { MESSAGE_KEYS, type Lang, type MessageKey } from "./messages";
 import { byWhom, fail, need, newToken, type Actor, type Tx } from "./procurement-service";
 import { notify } from "./studio-service";
@@ -164,6 +164,8 @@ export async function giveLead(actor: Actor, leadId: string, ownerId: string) {
     const [lead] = await tx.update(leads).set({ ownerId, assignedAt: new Date(), updatedAt: new Date() }).where(and(eq(leads.id, leadId), eq(leads.studioId, actor.studioId))).returning();
     if (!lead) return false;
     await tx.insert(activities).values({ studioId: actor.studioId, leadId, userId: byWhom(actor), type: "assignment", body: actor.auto ? "Fitwise gave this lead to the salesperson with the fewest" : "Lead reassigned" });
+    // A client who knows someone here hears from the new person first, not from a strange number.
+    if (["design", "proposal", "won"].includes(lead.stage) && !lead.handedOverAt) await make(tx, actor.studioId, { key: `intro:${leadId}:${ownerId}:${today()}`, to: ownerId, title: `Say hello to ${(await clientOf(tx, lead)).name}: you look after them now`.slice(0, 200), note: `${lead.title}. A short call today, before anyone else does. Their page shows your name already.`, due: today(), leadId, call: true });
     return true;
   });
 }

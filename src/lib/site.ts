@@ -20,3 +20,16 @@ export const canWrite = (day: string, today: string) => day <= today && daysBetw
 
 /** Margin of a change, in whole percent, or null when nothing is charged. */
 export const changeMargin = (netFils: number, costFils: number) => (netFils > 0 ? Math.floor(((netFils - costFils) / netFils) * 100) : null);
+
+type Stage = { net: number; vat: number; paidOn: string | null; dueOn: string };
+/** What a job costs the client, VAT included: what was signed, what they approved since, and what is left to pay. Null while the payment stages don't match the contract. */
+export function priceStory(stages: Stage[], approved: { title: string; netFils: number; vatFils: number }[], contractFils: number) {
+  const sum = (of: (s: Stage) => number) => stages.reduce((t, s) => t + of(s), 0);
+  // The contract is kept in whole dirhams.
+  if (!stages.length || Math.abs(sum((s) => s.net) - contractFils) >= 100 * (1 + approved.length)) return null;
+  const totalFils = sum((s) => s.net + s.vat);
+  const changes = approved.filter((c) => c.netFils).map((c) => ({ title: c.title, fils: c.netFils + c.vatFils }));
+  const paidFils = sum((s) => (s.paidOn ? s.net + s.vat : 0));
+  const next = stages.filter((s) => !s.paidOn).sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0];
+  return { signedFils: totalFils - changes.reduce((t, c) => t + c.fils, 0), changes, totalFils, paidFils, leftFils: totalFils - paidFils, next: next ? { fils: next.net + next.vat, dueOn: next.dueOn } : null };
+}

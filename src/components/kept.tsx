@@ -61,7 +61,7 @@ export function KeptForms({ userId, children }: { userId: string; children: Reac
   const stuck = rows.filter((r) => r.error);
   return (
     <Me.Provider value={userId}>
-      <div role="status" className={rows.length || said ? "mb-6 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950" : ""}>
+      {(rows.length > 0 || said) && <div role="status" className="mb-6 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
         {said && <p className="font-medium">{said}</p>}
         {waiting > 0 && <p><span className="font-medium">{waiting === 1 ? rows.find((r) => !r.error)!.label : `${waiting} things`}</span> {waiting === 1 ? "is" : "are"} kept on this phone and will be sent when the signal is back.</p>}
         {stuck.map((r) => (
@@ -74,7 +74,7 @@ export function KeptForms({ userId, children }: { userId: string; children: Reac
             </p>
           </div>
         ))}
-      </div>
+      </div>}
       {children}
     </Me.Provider>
   );
