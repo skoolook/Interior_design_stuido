@@ -260,7 +260,7 @@ export async function jobByToken(token: string) {
   return { ...row, price, contact: owner?.name ?? null, careUntil, health: jobHealth(steps, today()), steps, reports: reports.map((r) => ({ ...r, photos: photos.filter((p) => p.reportId === r.id).map((p) => p.id) })), changes, snags: list };
 }
 export async function lockByToken(tx: Tx, token: string) {
-  const [lead] = isId(token) ? await tx.select().from(leads).where(and(eq(leads.jobToken, token), eq(leads.stage, "won"))).for("update") : [];
+  const [lead] = isId(token) ? await tx.select().from(leads).where(and(eq(leads.jobToken, token), eq(leads.stage, "won"))).for("no key update") : [];
   if (!lead) fail("This link is no longer in use. Please contact the studio.");
   return lead;
 }

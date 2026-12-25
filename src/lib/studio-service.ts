@@ -67,12 +67,12 @@ export async function leadFor(tx: Tx, actor: Actor, leadId: string) {
     .select()
     .from(leads)
     .where(and(eq(leads.id, leadId), eq(leads.studioId, actor.studioId)))
-    .for("update");
+    .for("no key update");
   if (!lead) fail("Lead not found");
   return lead;
 }
 
-/** The lead is locked first, everywhere, so two people can't deadlock. */
+/** The lead is locked first, everywhere, so two people can't deadlock. "No key" lets other work, such as a delivery, still point at the lead meanwhile. */
 export async function lockQuote(tx: Tx, actor: Actor, id: string) {
   const where = and(eq(quotations.id, id), eq(quotations.studioId, actor.studioId));
   const [ref] = await tx.select({ leadId: quotations.leadId }).from(quotations).where(where);
@@ -334,7 +334,7 @@ const closeFollowUps = (tx: Tx, quotationId: string) =>
 export async function lockQuoteByToken(tx: Tx, token: string) {
   const [ref] = await tx.select({ leadId: quotations.leadId }).from(quotations).where(eq(quotations.token, token));
   if (!ref) fail("This link isn't valid");
-  const [lead] = await tx.select().from(leads).where(eq(leads.id, ref.leadId)).for("update");
+  const [lead] = await tx.select().from(leads).where(eq(leads.id, ref.leadId)).for("no key update");
   const [quote] = await tx.select().from(quotations).where(eq(quotations.token, token)).for("update");
   if (quote.status !== "sent") fail(quote.status === "accepted" ? "This quotation is already accepted" : "This quotation is no longer open");
   return { quote, lead };

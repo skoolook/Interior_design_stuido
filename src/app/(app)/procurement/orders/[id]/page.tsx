@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   addInvoice,
+  decideAside,
   decideInvoice,
   decidePo,
   deleteFile,
@@ -13,11 +14,13 @@ import {
   updateProgress,
 } from "@/app/actions/procurement";
 import { timeAgo } from "@/lib/leads";
-import { LIVE, PROGRESS_LABEL, PROGRESS_STEPS, billableNet, dayText, lineTotal, money, qtyText, today } from "@/lib/procurement";
+import { LIVE, PROGRESS_LABEL, PROGRESS_STEPS, addDays, billableNet, dayText, lineTotal, money, qtyText, today } from "@/lib/procurement";
 import { FILE_KIND_LABEL, SITE_FILE_KINDS, fileSize } from "@/lib/files";
+import { approvedForLines } from "@/lib/instead-service";
 import { getOrder, getPriceAlerts, listFiles, procurementContext } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
 import { KeptNote } from "@/components/me";
+import { PhotosField } from "@/components/photos-field";
 import { ShareLink } from "@/components/share-link";
 import { Alert, Card, Field, Input, PageHeader, Select, Textarea, cx } from "@/components/ui";
 import { TRUCKS } from "@/lib/logistics";
@@ -25,6 +28,7 @@ import { pickupOf, seesMoves } from "@/lib/move-service";
 import { fileKindEnum } from "@/db/schema";
 import { Tag } from "../../../leads/badges";
 import { Empty, EventLog, PoTag, Section, Table, buttonLink, num, td } from "../../parts";
+import { SameCheck } from "./same-check";
 import { DraftForm } from "./draft-form";
 import { FileForm } from "./file-form";
 
@@ -47,6 +51,8 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
   const late = live && !complete && due && due < now;
   const slipped = live && !complete && po.promisedOn && po.expectedOn && po.promisedOn > po.expectedOn;
   const draft = po.status === "draft";
+  const approved = receive && live && !complete ? await approvedForLines(lines) : {};
+  const aside = receipts.flatMap((r) => r.lines.filter((l) => l.instead && l.outcome !== "back" && l.outcome !== "taken").map((l) => ({ ...l, number: r.number, line: lines.find((x) => x.id === l.poLineId)! })));
 
   return (
     <>
@@ -84,6 +90,38 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
         )}
         {po.closeReason && <Alert kind="ok">{po.status === "cancelled" ? "Cancelled" : "Closed"}: {po.closeReason}</Alert>}
       </div>
+
+      {aside.length > 0 && (
+        <Section id="aside" title="Set aside: not what the client approved" aside={<span className="text-sm text-neutral-600">Don&apos;t fit it yet</span>}>
+          <ul className="divide-y divide-neutral-100">
+            {aside.map((a) => (
+              <li key={a.receiptId + a.poLineId} className="space-y-4 p-5 text-sm">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div>
+                    <p className="font-medium">{qtyText(a.rejected, a.line.unit)} {a.instead}</p>
+                    <p className="text-neutral-600">came in place of {a.line.name}, {a.number}</p>
+                  </div>
+                  <Tag tone="amber">{a.outcome === "asked" ? "Waiting for the client" : "To decide"}</Tag>
+                </div>
+                {a.outcome === "asked" ? <p className="text-neutral-600">When the client says yes it is booked in by itself. After a no it goes back, and the right one is still due. <Link className="link" href={`/projects/${po.leadId}/site#questions`}>See the question</Link></p> : manage && (
+                  <div className="grid gap-5 lg:grid-cols-2">
+                    <ActionForm action={decideAside} hidden={{ receiptId: a.receiptId, lineId: a.poLineId }} buttons={[{ label: "Ask the client", intent: "ask" }]}>
+                      <Field label="What the client reads"><Input name="title" required maxLength={300} defaultValue={`${a.instead} in place of ${a.line.name}`} /></Field>
+                      <Field label="Why, in your words (optional)" hint="The photos from the delivery are added by themselves."><Textarea name="detail" rows={2} maxLength={2000} /></Field>
+                      <Field label="Answer by"><Input name="dueOn" type="date" required min={now} defaultValue={addDays(now, 2)} /></Field>
+                    </ActionForm>
+                    <div className="rounded-2xl bg-neutral-50 p-4">
+                      <p className="font-medium">Or send it back</p>
+                      <p className="mb-3 mt-1 text-neutral-600">{a.line.name} stays due from {supplier.name}. If the site needs a gate pass out, it is prepared by itself.</p>
+                      <ActionForm action={decideAside} hidden={{ receiptId: a.receiptId, lineId: a.poLineId }} buttons={[{ label: "Send it back", intent: "back", variant: "secondary" }]} />
+                    </div>
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {costs && po.status === "pending_approval" && (
         <Section title="Needs approval">
@@ -176,7 +214,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
           <div className="p-5">
             {/* A new key after each delivery resets the quantities to what is still due. */}
             <ActionForm key={receipts.length} action={recordReceipt} hidden={{ id: po.id }} buttons={[{ label: "Record delivery" }]}
-              keepAs={{ kind: "receipt", label: `The delivery for ${po.number}`, same: po.id, says: Object.fromEntries([["receivedOn", "Delivered on"], ["deliveryNoteNo", "Delivery note"], ...lines.flatMap((l) => [[`accepted:${l.id}`, `${l.name}, accepted`], [`rejected:${l.id}`, `${l.name}, rejected`], [`reason:${l.id}`, "Why"]]), ["note", "Notes"]]) }}>
+              keepAs={{ kind: "receipt", label: `The delivery for ${po.number}`, same: po.id, says: Object.fromEntries([["receivedOn", "Delivered on"], ["deliveryNoteNo", "Delivery note"], ...lines.flatMap((l) => [[`accepted:${l.id}`, `${l.name}, accepted`], [`rejected:${l.id}`, `${l.name}, rejected`], [`reason:${l.id}`, "Why"], [`instead:${l.id}`, "What came instead"]]), ["note", "Notes"]]) }}>
               <KeptNote kind="receipt" same={po.id}>A delivery for this order is kept on this phone and will be sent by itself. If you record again before that, it takes its place.</KeptNote>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label="Delivered on"><Input name="receivedOn" type="date" max={now} defaultValue={now} required /></Field>
@@ -199,9 +237,11 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                         </Select>
                       </Field>
                     </div>
+                    {approved[l.id] && <SameCheck lineId={l.id} name={l.name} approved={{ ...approved[l.id], on: dayText(approved[l.id].on) }} />}
                   </li>
                 ))}
               </ul>
+              <PhotosField label="Photos of the delivery (optional)" max={4} />
               <Field label="Notes"><Textarea name="note" rows={2} /></Field>
             </ActionForm>
           </div>
@@ -220,7 +260,8 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                     return (
                       <li key={l.poLineId}>
                         {line?.name}: {qtyText(l.accepted, line?.unit)} accepted
-                        {l.rejected > 0 && <span className="text-red-700">, {qtyText(l.rejected, line?.unit)} rejected ({l.rejectReason})</span>}
+                        {l.rejected > 0 && <span className="text-red-700">, {qtyText(l.rejected, line?.unit)} rejected ({l.instead ? `${l.instead} came` : l.rejectReason})</span>}
+                        {l.outcome === "taken" && <span>. The client took {l.instead} instead</span>}
                       </li>
                     );
                   })}

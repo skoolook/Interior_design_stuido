@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { addDays, dayText, daysBetween, moneyShort, qtyText, today } from "@/lib/procurement";
 import { holdUps } from "@/lib/profit";
+import { asideNow } from "@/lib/instead-service";
 import { getOverview, procurementContext } from "@/lib/procurement-data";
 import { Material } from "@/components/material";
 import { PageHeader } from "@/components/ui";
@@ -12,7 +13,7 @@ export const metadata: Metadata = { title: "Procurement" };
 
 export default async function ProcurementPage() {
   const { studioId, costs, approve, manage } = await procurementContext();
-  const { projects, orders, items, invoices, openRfqs, committed } = await getOverview(studioId);
+  const [{ projects, orders, items, invoices, openRfqs, committed }, aside] = await Promise.all([getOverview(studioId), asideNow(studioId)]);
   const now = today();
 
   const waiting = orders.filter((o) => o.status === "pending_approval");
@@ -62,6 +63,19 @@ export default async function ProcurementPage() {
           </>
         )}
       </div>
+
+      {aside.length > 0 && (
+        <Section title="Not what the client approved" aside={<span className="text-sm text-neutral-600">Set aside</span>}>
+          <ul className="divide-y divide-neutral-100">
+            {aside.map((a) => (
+              <li key={a.receiptId + a.lineId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
+                <div><Link className={linkClass} href={`/procurement/orders/${a.poId}#aside`}>{a.instead} came in place of {a.name}</Link><p className="text-neutral-600">{a.supplier}, {a.number}, {a.job}</p></div>
+                <Tag tone="amber">{a.outcome === "asked" ? `Client answers${a.dueOn ? ` by ${dayText(a.dueOn)}` : ""}` : "To decide"}</Tag>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {stuck.length > 0 && (
         <Section title="Stuck: act on these first" aside={<span className="text-sm text-neutral-500">{stuck.length} waiting too long</span>}>

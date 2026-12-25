@@ -683,7 +683,7 @@ export async function chooseRoom(token: string, input: { name: string; data: Roo
   await db.transaction(async (tx) => {
     const [ref] = await tx.select({ leadId: rooms.leadId }).from(rooms).where(and(eq(rooms.token, token), isNotNull(rooms.sharedAt)));
     if (!ref?.leadId) fail("This room is no longer shared. Please ask your designer for a new link.");
-    const [lead] = await tx.select().from(leads).where(eq(leads.id, ref.leadId)).for("update");
+    const [lead] = await tx.select().from(leads).where(eq(leads.id, ref.leadId)).for("no key update");
     const [room] = await tx.select().from(rooms).where(eq(rooms.token, token)).for("update");
     if (!room?.sharedAt) fail("This room is no longer shared. Please ask your designer for a new link.");
     if (room.chosenAt) fail("This room has already been chosen. Thank you.");

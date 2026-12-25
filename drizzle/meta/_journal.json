@@ -246,6 +246,13 @@
       "when": 1798206986522,
       "tag": "0034_boq",
       "breakpoints": true
+    },
+    {
+      "idx": 35,
+      "version": "7",
+      "when": 1798214163031,
+      "tag": "0035_goods_instead",
+      "breakpoints": true
     }
   ]
 }

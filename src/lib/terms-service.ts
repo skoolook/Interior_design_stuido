@@ -174,7 +174,7 @@ export async function recordAgreed(actor: Actor, id: string, input: { days: numb
 /** The client's answer, from their page. */
 export async function answerNotice(token: string, id: string, answer: { accept: boolean; name: string; note: string | null; sentAt: number }) {
   await db.transaction(async (tx) => {
-    const [lead] = isId(token) ? await tx.select().from(leads).where(and(eq(leads.jobToken, token), eq(leads.stage, "won"))).for("update") : [];
+    const [lead] = isId(token) ? await tx.select().from(leads).where(and(eq(leads.jobToken, token), eq(leads.stage, "won"))).for("no key update") : [];
     if (!lead) fail("This link is no longer in use. Please contact the studio.");
     const [d] = isId(id) ? await tx.select().from(jobDelays).where(and(eq(jobDelays.id, id), eq(jobDelays.leadId, lead.id))) : [];
     if (!d || d.status !== "sent" || d.sentAt?.getTime() !== answer.sentAt) fail("The studio changed this. Please reload the page.");

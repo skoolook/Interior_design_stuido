@@ -46,7 +46,7 @@ export async function saveHandover(actor: Actor, leadId: string, input: Partial<
 
 export async function review(jobToken: string, input: { stars: number; body: string | null; name: string; mayShow: boolean }) {
   await db.transaction(async (tx) => {
-    const [lead] = isId(jobToken) ? await tx.select().from(leads).where(and(eq(leads.jobToken, jobToken), eq(leads.stage, "won"))).for("update") : [];
+    const [lead] = isId(jobToken) ? await tx.select().from(leads).where(and(eq(leads.jobToken, jobToken), eq(leads.stage, "won"))).for("no key update") : [];
     if (!lead) fail("This link is no longer in use. Please contact the studio.");
     if (!lead.handedOverAt) fail("You can do this after the handover");
     const [row] = await tx.insert(clientReviews).values({ ...input, leadId: lead.id, studioId: lead.studioId }).onConflictDoNothing().returning();

@@ -18,6 +18,9 @@ import { notify } from "./studio-service";
  * `moves` works everything out from the orders. It can run as often as it likes: every load and
  * pass has a key, and a trip somebody settled is left alone.
  */
+/** Rejected, and nobody is still deciding whether it stays. */
+const goesBack = sql`${receiptLines.rejected} > 0 and (${receiptLines.instead} is null or ${receiptLines.outcome} in ('back', 'taken'))`;
+
 export type HaulRow = typeof hauls.$inferSelect;
 export type TripRow = typeof trips.$inferSelect;
 export type PassRow = typeof gatePasses.$inferSelect;
@@ -112,7 +115,7 @@ async function syncHauls(tx: Tx, studioId: string, rules: Awaited<ReturnType<typ
   if (gone.length) await tx.delete(hauls).where(inArray(hauls.id, gone));
 
   // Rejected goods go back the way they came.
-  const back = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders, s: suppliers }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(receipts.studioId, studioId), eq(suppliers.collect, true), gte(receipts.receivedOn, addDays(D, -30)), sql`${receiptLines.rejected} > 0`));
+  const back = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders, s: suppliers }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(receipts.studioId, studioId), eq(suppliers.collect, true), gte(sql`coalesce(${receiptLines.settledOn}, ${receipts.receivedOn})`, addDays(D, -30)), goesBack));
   for (const rows of Map.groupBy(back, (x) => x.r.id).values()) {
     const { r, po, s } = rows[0];
     const items = rows.map((x) => ({ name: x.line.name, unit: x.line.unit, quantity: x.l.rejected }));
@@ -223,7 +226,7 @@ async function syncPasses(tx: Tx, studioId: string) {
     if (supplier.collect || !due.length || !day || day < D || day > until) continue;
     want.push({ leadId: po.leadId, poId: po.id, key: `in:p:${po.id}:${counts.get(po.id) ?? 0}`, direction: "in", day, items: due, reason: "Delivery of materials for the fit-out" });
   }
-  const back = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(receipts.studioId, studioId), eq(suppliers.collect, false), gte(receipts.receivedOn, addDays(D, -7)), sql`${receiptLines.rejected} > 0`));
+  const back = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(receipts.studioId, studioId), eq(suppliers.collect, false), gte(sql`coalesce(${receiptLines.settledOn}, ${receipts.receivedOn})`, addDays(D, -7)), goesBack));
   const have = await tx.select().from(gatePasses).where(eq(gatePasses.studioId, studioId));
   for (const rows of Map.groupBy(back, (x) => x.r.id).values()) {
     const { r, po } = rows[0];

@@ -148,7 +148,7 @@ export async function finishesOf(studioId: string, options: DesignOption[]) {
 async function lockByToken(tx: Tx, token: string) {
   const [ref] = await tx.select({ leadId: designSets.leadId }).from(designSets).where(eq(designSets.token, token));
   if (!ref) fail("This link is no longer in use. Please contact the studio.");
-  const [lead] = await tx.select().from(leads).where(eq(leads.id, ref.leadId)).for("update");
+  const [lead] = await tx.select().from(leads).where(eq(leads.id, ref.leadId)).for("no key update");
   const [set] = await tx.select().from(designSets).where(eq(designSets.token, token));
   if (!set?.sharedAt) fail("This link is no longer in use. Please contact the studio.");
   return { lead, set };

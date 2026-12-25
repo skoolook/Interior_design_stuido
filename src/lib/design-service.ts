@@ -33,7 +33,7 @@ export async function designJob(actor: Actor, leadId: string) {
 }
 async function lockJob(tx: Tx, actor: Actor, leadId: string) {
   if (!canFile(actor)) fail("Your role can't do that");
-  const [lead] = await tx.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.studioId, actor.studioId))).for("update");
+  const [lead] = await tx.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.studioId, actor.studioId))).for("no key update");
   if (!lead || (!can(actor.role, "view_all_quotes") && !ownLead(actor, lead))) fail("Job not found");
   return lead;
 }

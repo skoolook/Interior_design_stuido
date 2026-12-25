@@ -2,13 +2,14 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, like, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, designFiles, jobQuestions, leads, materials, memberships, procurementItems, rooms, sitePhotos, tasks, type Role } from "@/db/schema";
+import { activities, designFiles, jobQuestions, leads, materials, memberships, poFiles, procurementItems, rooms, sitePhotos, tasks, type Role } from "@/db/schema";
 import { DOES } from "./automations";
 import { clientOf, make, pick } from "./automation-service";
 import { usedMaterials, type RoomData } from "./cabinet";
 import type { Mats } from "./materials";
 import { dayText, isId, today } from "./procurement";
-import { fail, record, type Actor, type Tx } from "./procurement-service";
+import { findAside, lockAside, onAnswered, onTakenBack, setAside, settleAside } from "./instead-service";
+import { fail, itemWords, record, type Actor, type Tx } from "./procurement-service";
 import { statusFor, type QuestionKind, type QuestionStatus } from "./questions";
 import { can } from "./roles";
 import { addPhotos, jobFor, lockByToken } from "./site-service";
@@ -25,20 +26,37 @@ export async function ask(actor: Actor, leadId: string, input: QuestionInput, ph
   if (!canAsk(actor)) fail("Your role can't do that");
   if (input.dueOn < today()) fail("Give the client a day that is still to come");
   if (photos.length > 4) fail("Add up to 4 photos");
+  await db.transaction((tx) => askIn(tx, actor, leadId, input, photos));
+}
+export async function askIn(tx: Tx, actor: Actor, leadId: string, input: QuestionInput, photos: Buffer[]) {
+  const lead = await jobFor(tx, actor, leadId);
+  if (lead.handedOverAt) fail("The job is handed over");
+  if (input.itemId) {
+    if (input.kind !== "material") fail("Only a material holds an order back");
+    const [item] = isId(input.itemId) ? await tx.select({ id: procurementItems.id }).from(procurementItems).where(and(eq(procurementItems.id, input.itemId), eq(procurementItems.leadId, leadId))) : [];
+    if (!item) fail("Choose something from this job's list");
+  }
+  const [{ last }] = await tx.select({ last: sql<number | null>`max(${jobQuestions.no})` }).from(jobQuestions).where(eq(jobQuestions.leadId, leadId));
+  const [q] = await tx.insert(jobQuestions).values({ ...input, studioId: lead.studioId, leadId, no: Number(last ?? 0) + 1, sentAt: new Date(), createdById: actor.userId }).returning();
+  await addPhotos(tx, lead, photos, { questionId: q.id });
+  await record(tx, actor, { leadId }, `Asked the client: ${q.title}, by ${dayText(q.dueOn)}`);
+  // A new choice after a no: that is what the task was for.
+  if (input.itemId) for (const old of await tx.select({ id: jobQuestions.id }).from(jobQuestions).where(and(eq(jobQuestions.itemId, input.itemId), eq(jobQuestions.status, "declined")))) await settle(tx, lead.studioId, old.id);
+  return q;
+}
+/** Something else came. The client sees what it is, with the photos from the delivery, and says whether they take it. */
+export async function askAboutGoods(actor: Actor, receiptId: string, lineId: string, input: { title: string; detail: string | null; dueOn: string }, photos: Buffer[]) {
+  if (!canAsk(actor)) fail("Your role can't do that");
+  if (input.dueOn < today()) fail("Give the client a day that is still to come");
+  if (photos.length > 4) fail("Add up to 4 photos");
   await db.transaction(async (tx) => {
-    const lead = await jobFor(tx, actor, leadId);
-    if (lead.handedOverAt) fail("The job is handed over");
-    if (input.itemId) {
-      if (input.kind !== "material") fail("Only a material holds an order back");
-      const [item] = isId(input.itemId) ? await tx.select({ id: procurementItems.id }).from(procurementItems).where(and(eq(procurementItems.id, input.itemId), eq(procurementItems.leadId, leadId))) : [];
-      if (!item) fail("Choose something from this job's list");
-    }
-    const [{ last }] = await tx.select({ last: sql<number | null>`max(${jobQuestions.no})` }).from(jobQuestions).where(eq(jobQuestions.leadId, leadId));
-    const [q] = await tx.insert(jobQuestions).values({ ...input, studioId: lead.studioId, leadId, no: Number(last ?? 0) + 1, sentAt: new Date(), createdById: actor.userId }).returning();
-    await addPhotos(tx, lead, photos, { questionId: q.id });
-    await record(tx, actor, { leadId }, `Asked the client: ${q.title}, by ${dayText(q.dueOn)}`);
-    // A new choice after a no: that is what the task was for.
-    if (input.itemId) for (const old of await tx.select({ id: jobQuestions.id }).from(jobQuestions).where(and(eq(jobQuestions.itemId, input.itemId), eq(jobQuestions.status, "declined")))) await settle(tx, lead.studioId, old.id);
+    const { leadId } = await findAside(tx, actor.studioId, receiptId, lineId);
+    await jobFor(tx, actor, leadId);
+    const { line } = await lockAside(tx, actor.studioId, receiptId, lineId);
+    const taken = photos.length ? photos : (await tx.select({ data: poFiles.data }).from(poFiles).where(and(eq(poFiles.receiptId, receiptId), like(poFiles.contentType, "image/%"))).orderBy(asc(poFiles.createdAt)).limit(4)).map((f) => f.data);
+    const q = await askIn(tx, actor, leadId, { kind: "material", itemId: line.itemId, ...input }, taken);
+    await setAside(tx, receiptId, lineId, { outcome: "asked", questionId: q.id });
+    await settleAside(tx, actor.studioId, receiptId, lineId);
   });
 }
 export async function takeBack(actor: Actor, id: string) {
@@ -50,6 +68,7 @@ export async function takeBack(actor: Actor, id: string) {
     const [q] = await tx.update(jobQuestions).set({ status: "withdrawn" }).where(and(eq(jobQuestions.id, id), inArray(jobQuestions.status, ["sent", "declined"]))).returning();
     if (!q) fail("The client has answered already");
     await settle(tx, lead.studioId, id);
+    await onTakenBack(tx, lead.studioId, id);
     await record(tx, actor, { leadId: lead.id }, `Took back: ${q.title}`);
   });
 }
@@ -61,7 +80,13 @@ export async function answerQuestion(token: string, id: string, input: { accept:
     if (!q || q.status !== "sent" || q.sentAt.getTime() !== input.sentAt) fail("The studio changed this. Please reload the page.");
     const status = statusFor(q.kind, input.accept, input.answer);
     if (!["answered", "approved", "declined"].includes(status)) fail(status);
-    await tx.update(jobQuestions).set({ status: status as QuestionStatus, answer: input.answer, decidedAt: new Date(), decidedBy: input.name }).where(eq(jobQuestions.id, id));
+    await tx.update(jobQuestions).set({ status: status as QuestionStatus, answer: input.answer, decidedAt: new Date(), decidedBy: input.name, approvedAs: null }).where(eq(jobQuestions.id, id));
+    // Goods that were delivered in place of the approved ones: the yes or no settles them.
+    const goods = await onAnswered(tx, { studioId: lead.studioId, name: input.name }, q, status === "approved");
+    if (status === "approved" && q.itemId) {
+      const [i] = await tx.select().from(procurementItems).where(eq(procurementItems.id, q.itemId));
+      if (i) await tx.update(jobQuestions).set({ approvedAs: goods ?? itemWords(i) }).where(eq(jobQuestions.id, id));
+    }
     await settle(tx, lead.studioId, id);
     const said = { answered: "answered", approved: "approved", declined: "said no to" }[status as "answered" | "approved" | "declined"];
     const body = `${input.name} ${said}: ${q.title}${input.answer ? `. ${input.answer}` : ""}`;
@@ -69,7 +94,7 @@ export async function answerQuestion(token: string, id: string, input: { accept:
     await tx.insert(activities).values({ studioId: lead.studioId, leadId: lead.id, type: "system", body });
     const team = (await tx.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, lead.studioId), inArray(memberships.role, ["project_manager"] as Role[])))).map((m) => m.id);
     await notify(tx, lead.studioId, [q.createdById, lead.ownerId, ...team], null, { title: `${input.name} ${said}: ${q.title}`.slice(0, 200), detail: input.answer?.slice(0, 200) ?? lead.title, href: pathOf(lead.id) });
-    if (status === "declined") await make(tx, lead.studioId, { key: `again:${q.id}:1`, to: q.createdById ?? (await pick(tx, lead.studioId, DOES.design)), title: `Choose something else: ${q.title}`.slice(0, 200), note: `${lead.title}${input.answer ? `. They wrote: ${input.answer}` : ""}`.slice(0, 500), due: today(), leadId: lead.id });
+    if (status === "declined" && !goods) await make(tx, lead.studioId, { key: `again:${q.id}:1`, to: q.createdById ?? (await pick(tx, lead.studioId, DOES.design)), title: `Choose something else: ${q.title}`.slice(0, 200), note: `${lead.title}${input.answer ? `. They wrote: ${input.answer}` : ""}`.slice(0, 500), due: today(), leadId: lead.id });
   });
 }
 

@@ -22,7 +22,7 @@ import {
   notes,
   milestones,
   siteChanges,
-  jobDelays,
+  jobDelays, jobQuestions,
   invitations,
   notifications,
   snags,
@@ -74,6 +74,7 @@ import type { Segment } from "./segments";
 import { saveAnswers, saveSurveyRoom } from "./survey-service";
 import { backupTables } from "./backup-service";
 import { sendAccount } from "./closing-service";
+import { checkIn } from "./instead-service";
 import * as questions from "./question-service";
 import { briefFor } from "./planner";
 import * as works from "./site-service";
@@ -280,6 +281,23 @@ async function seed(ownerId: string, again?: string) {
     await db.update(purchaseOrders).set({ submittedAt: ago(3) }).where(eq(purchaseOrders.id, pending));
     await db.update(supplierInvoices).set({ createdAt: ago(4) }).where(eq(supplierInvoices.poId, tileOrder.id));
     await seedFlow(owner, sales, pm, site, villa, office);
+    // What the client approved against what the truck brought: one is right on its way, one is something else and waits for a decision.
+    for (const [name, spec, title, price, instead] of [
+      ["Oak veneer panel", "Light oak, matt lacquer", "Light oak wall panels for the study, matt", 310, "White ash veneer, box says ASH-07"],
+      ["Brushed brass handle", "160 mm, brushed", "Brushed brass handles for the study cabinets, 160 mm", 68, null],
+    ] as const) {
+      await svc.addItems(pm, villa, [{ ...item(name, "joinery", name.startsWith("Oak") ? 24 : 18, name.startsWith("Oak") ? "sqm" : "pcs", price + 25, 6, "Study"), spec }]);
+      const itemId = await idOf(villa, name);
+      await questions.ask(pm, villa, { kind: "material", title, detail: spec, itemId, dueOn: addDays(D, 2) }, []);
+      const [q] = await db.select().from(jobQuestions).where(eq(jobQuestions.itemId, itemId));
+      const [{ token }] = await db.select({ token: leads.jobToken }).from(leads).where(eq(leads.id, villa));
+      await questions.answerQuestion(token, q.id, { accept: true, name: "Sample client", answer: null, sentAt: q.sentAt.getTime() });
+      const poId = await svc.createDirectPo(pm, villa, suppliers["Sample Joinery"], [itemId]);
+      const [l] = await db.select().from(poLines).where(eq(poLines.poId, poId));
+      await svc.updateDraftPo(pm, poId, { lines: { [l.id]: { quantity: l.quantity, rateFils: price * 100 } }, discountFils: 0, deliveryFils: 0, advancePct: 0, expectedOn: D, paymentTerms: "30 days", deliveryAddress: null, notes: null });
+      await place(poId);
+      if (instead) await checkIn(site, poId, { receivedOn: D, deliveryNoteNo: "DN-77", note: null, lines: { [l.id]: { accepted: l.quantity, rejected: 0, rejectReason: null, instead } } }, [l.id]);
+    }
     await seedDay({ owner, sales, seller, coordinator, designer, buyer, accountant }, { villa, office, tower });
     await seedSelling(owner, sales, seller, site, designer);
     await seedMoves(owner, pm, suppliers, { villa, office, tower });

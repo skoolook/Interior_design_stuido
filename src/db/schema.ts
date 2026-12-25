@@ -660,6 +660,9 @@ export const poLines = pgTable(
   ],
 );
 
+/** What happens to goods that aren't what the client approved: sent back, the client is asked, or the client took them. */
+export type InsteadOutcome = "back" | "asked" | "taken";
+
 /** Goods received notes. */
 export const receipts = pgTable(
   "receipts",
@@ -691,10 +694,18 @@ export const receiptLines = pgTable(
     accepted: qty("accepted").notNull().default(0),
     rejected: qty("rejected").notNull().default(0),
     rejectReason: text("reject_reason"),
+    /** What came in place of the material the client approved. It is set aside until someone decides. */
+    instead: text("instead"),
+    outcome: text("outcome").$type<InsteadOutcome>(),
+    settledOn: day("settled_on"),
+    /** The client is asked whether they take it. */
+    questionId: uuid("question_id").references((): AnyPgColumn => jobQuestions.id, { onDelete: "set null" }),
   },
   (t) => [
     primaryKey({ columns: [t.receiptId, t.poLineId] }),
     index("receipt_lines_po_line").on(t.poLineId),
+    index("receipt_lines_question").on(t.questionId),
+    check("receipt_lines_outcome", sql`${t.outcome} is null or (${t.instead} is not null and ${t.outcome} in ('back', 'asked', 'taken'))`),
     check("receipt_lines_qty", sql`${t.accepted} >= 0 and ${t.rejected} >= 0`),
   ],
 );
@@ -783,10 +794,12 @@ export const poFiles = pgTable(
     contentType: text("content_type").notNull(),
     size: integer("size").notNull(),
     data: bytea("data").notNull(),
+    /** A photo taken when this delivery was checked in. */
+    receiptId: uuid("receipt_id").references(() => receipts.id, { onDelete: "set null" }),
     uploadedById: uuid("uploaded_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("po_files_po").on(t.poId)],
+  (t) => [index("po_files_po").on(t.poId), index("po_files_receipt").on(t.receiptId)],
 );
 
 export type FileKind = (typeof fileKindEnum.enumValues)[number];
@@ -1545,6 +1558,8 @@ export const jobQuestions = pgTable(
     answer: text("answer"),
     decidedAt: timestamp("decided_at", { withTimezone: true }),
     decidedBy: text("decided_by"),
+    /** What the item on the list said when the client approved it. A later change to it shows. */
+    approvedAs: text("approved_as"),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },

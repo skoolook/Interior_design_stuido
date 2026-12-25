@@ -111,7 +111,7 @@ async function lockProject(tx: Tx, studioId: string, leadId: string) {
  * Loads and locks an order. The project is locked first, everywhere, so two
  * people working on the same job can't deadlock.
  */
-async function lockPo(tx: Tx, studioId: string, poId: string) {
+export async function lockPo(tx: Tx, studioId: string, poId: string) {
   const where = and(eq(purchaseOrders.id, poId), eq(purchaseOrders.studioId, studioId));
   const [ref] = await tx.select({ leadId: purchaseOrders.leadId }).from(purchaseOrders).where(where);
   if (!ref) fail("Order not found");
@@ -740,7 +740,9 @@ export async function submitPo(actor: Actor, poId: string) {
     if (unpriced) fail(`Enter a rate for ${unpriced.name}`);
     if (!po.expectedOn) fail("Set the delivery date you need");
     // The last word of the client on each material counts: a yes to the second choice settles a no to the first.
-    const asked = await tx.selectDistinctOn([jobQuestions.itemId], { title: jobQuestions.title, status: jobQuestions.status }).from(jobQuestions).where(and(inArray(jobQuestions.itemId, lines.map((l) => l.itemId)), ne(jobQuestions.status, "withdrawn"))).orderBy(jobQuestions.itemId, desc(jobQuestions.no));
+    const asked = await tx.selectDistinctOn([jobQuestions.itemId], { title: jobQuestions.title, status: jobQuestions.status }).from(jobQuestions).where(and(inArray(jobQuestions.itemId, lines.map((l) => l.itemId)), ne(jobQuestions.status, "withdrawn"),
+      // A no to something that was delivered by mistake leaves the first yes standing.
+      sql`(${jobQuestions.status} = 'approved' or not exists (select 1 from ${receiptLines} where ${receiptLines.questionId} = ${jobQuestions.id}))`)).orderBy(jobQuestions.itemId, desc(jobQuestions.no));
     const held = asked.find((q) => q.status !== "approved");
     if (held) fail(held.status === "sent" ? `The client hasn't approved "${held.title}" yet` : `The client said no to "${held.title}"`);
     const [settings] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
@@ -766,6 +768,11 @@ export async function submitPo(actor: Actor, poId: string) {
       licenceExpiry: supplier.licenceExpiry,
       todayDay: today(),
     });
+    const yes = await approvedOf(tx, lines.map((l) => l.itemId));
+    for (const l of lines) {
+      const as = yes.get(l.itemId)?.approvedAs;
+      if (as && as.toLowerCase() !== itemWords(l).toLowerCase()) reasons.push(`${l.name} was changed after the client approved it. They said yes to: ${as.slice(0, 200)}`);
+    }
     const auto = reasons.length === 0;
     await tx
       .update(purchaseOrders)
@@ -935,6 +942,15 @@ export async function progressByToken(token: string, input: ProgressInput) {
   });
 }
 
+/** The client's last yes for each item: what has to arrive. */
+export async function approvedOf(tx: Tx | typeof db, itemIds: string[]) {
+  if (!itemIds.length) return new Map<string, typeof jobQuestions.$inferSelect>();
+  const rows = await tx.selectDistinctOn([jobQuestions.itemId]).from(jobQuestions).where(and(inArray(jobQuestions.itemId, itemIds), eq(jobQuestions.kind, "material"), eq(jobQuestions.status, "approved"))).orderBy(jobQuestions.itemId, desc(jobQuestions.no));
+  return new Map(rows.map((q) => [q.itemId!, q]));
+}
+/** An item in words, to see later whether it still is what the client said yes to. */
+export const itemWords = (i: { name: string; spec: string | null }) => [i.name, i.spec].filter(Boolean).join(". ").replace(/\s+/g, " ").trim();
+
 // ---------------------------------------------------------------------------
 // Goods received
 // ---------------------------------------------------------------------------
@@ -943,10 +959,13 @@ export type ReceiptInput = {
   receivedOn: string;
   deliveryNoteNo: string | null;
   note: string | null;
-  lines: Record<string, { accepted: number; rejected: number; rejectReason: string | null }>;
+  lines: Record<string, { accepted: number; rejected: number; rejectReason: string | null; /** It is not what the client approved: this came. All of it is set aside. */ instead?: string | null }>;
+  photos?: Buffer[];
 };
 
-export async function recordReceipt(actor: Actor, poId: string, input: ReceiptInput, sent?: Sent | null) {
+export const NOT_APPROVED = "Not what was approved";
+export type SetAside = { receiptId: string; leadId: string; number: string; lines: { id: string; name: string; instead: string }[] };
+export async function recordReceipt(actor: Actor, poId: string, input: ReceiptInput, sent?: Sent | null, /** Runs in the same step, when something else was delivered. */ onSetAside?: (tx: Tx, what: SetAside) => Promise<void>) {
   need(actor, "receive_goods");
   if (input.receivedOn > today()) fail("The delivery date can't be in the future");
   return db.transaction(async (tx) => {
@@ -956,7 +975,11 @@ export async function recordReceipt(actor: Actor, poId: string, input: ReceiptIn
     const lines = await tx.select().from(poLines).where(eq(poLines.poId, poId));
     const accepted = await acceptedByLine(tx, [poId]);
     const rows = lines
-      .map((l) => ({ line: l, ...input.lines[l.id] }))
+      .map((l) => {
+        const got = input.lines[l.id];
+        // Whatever was typed as accepted: nothing the client hasn't seen counts as delivered.
+        return got?.instead ? { line: l, accepted: 0, rejected: roundQty(got.accepted + got.rejected), rejectReason: NOT_APPROVED, instead: got.instead } : { line: l, instead: null, ...got };
+      })
       .filter((r) => (r.accepted ?? 0) > 0 || (r.rejected ?? 0) > 0);
     if (rows.length === 0) fail("Enter the quantity received for at least one line");
     for (const r of rows) {
@@ -964,6 +987,10 @@ export async function recordReceipt(actor: Actor, poId: string, input: ReceiptIn
       if (r.accepted > left) fail(`Only ${qtyText(left, r.line.unit)} of ${r.line.name} is still due. Reject the extra.`);
       if (r.rejected > 0 && !r.rejectReason) fail(`Say why ${r.line.name} was rejected`);
     }
+    const aside = rows.filter((r) => r.instead);
+    const known = await approvedOf(tx, aside.map((r) => r.line.itemId));
+    const unknown = aside.find((r) => !known.has(r.line.itemId));
+    if (unknown) fail(`The client hasn't approved a choice for ${unknown.line.name}. Reject it instead.`);
     const number = await nextNumber(tx, actor.studioId, "grn");
     const [receipt] = await tx
       .insert(receipts)
@@ -984,8 +1011,11 @@ export async function recordReceipt(actor: Actor, poId: string, input: ReceiptIn
         accepted: r.accepted,
         rejected: r.rejected,
         rejectReason: r.rejected > 0 ? r.rejectReason : null,
+        instead: r.instead,
       })),
     );
+    for (const [n, data] of (input.photos ?? []).entries()) await putFile(tx, actor, po, { kind: "photo", name: `${number}, photo ${n + 1}`, data, receiptId: receipt.id });
+    if (aside.length) await onSetAside?.(tx, { receiptId: receipt.id, leadId: po.leadId, number, lines: aside.map((r) => ({ id: r.line.id, name: r.line.name, instead: r.instead! })) });
     const complete = lines.every((l) => {
       const now = rows.find((r) => r.line.id === l.id)?.accepted ?? 0;
       return roundQty((accepted.get(l.id) ?? 0) + now) >= l.quantity;
@@ -997,7 +1027,7 @@ export async function recordReceipt(actor: Actor, poId: string, input: ReceiptIn
       { leadId: po.leadId, poId },
       `${number}: received ${complete ? "everything outstanding" : "a part delivery"} on ${po.number}` +
         (rejected.length
-          ? `. Rejected ${rejected.map((r) => `${qtyText(r.rejected, r.line.unit)} ${r.line.name} (${r.rejectReason})`).join(", ")}`
+          ? `. Rejected ${rejected.map((r) => `${qtyText(r.rejected, r.line.unit)} ${r.line.name} (${r.rejectReason}${r.instead ? `, ${r.instead} came` : ""})`).join(", ")}`
           : ""),
     );
     return number;
@@ -1258,7 +1288,7 @@ export async function addFile(actor: Actor, poId: string, input: { kind: FileKin
   });
 }
 
-async function putFile(tx: Tx, by: By, po: PurchaseOrder, input: { kind: FileKind; name: string; data: Buffer }) {
+async function putFile(tx: Tx, by: By, po: PurchaseOrder, input: { kind: FileKind; name: string; data: Buffer; receiptId?: string }) {
   if (input.data.length === 0) fail("Choose a file");
   if (input.data.length > MAX_FILE_BYTES) fail("Files can be up to 5 MB");
   // Trust the content, not the name or the browser: this decides how it is served later.
@@ -1267,7 +1297,7 @@ async function putFile(tx: Tx, by: By, po: PurchaseOrder, input: { kind: FileKin
   const [{ n }] = await tx.select({ n: count() }).from(poFiles).where(eq(poFiles.poId, po.id));
   if (n >= MAX_FILES_PER_ORDER) fail(`An order can hold ${MAX_FILES_PER_ORDER} files. Remove one first.`);
   await roomFor(tx, by.studioId, input.data.length);
-  await tx.insert(poFiles).values({ studioId: by.studioId, poId: po.id, kind: input.kind, name: input.name, contentType, size: input.data.length, data: input.data, uploadedById: by.userId ?? null });
+  await tx.insert(poFiles).values({ studioId: by.studioId, poId: po.id, kind: input.kind, name: input.name, contentType, size: input.data.length, data: input.data, receiptId: input.receiptId ?? null, uploadedById: by.userId ?? null });
   await record(tx, by, { leadId: po.leadId, poId: po.id }, `Added ${FILE_KIND_LABEL[input.kind].toLowerCase()} "${input.name}" to ${po.number}`);
 }
 

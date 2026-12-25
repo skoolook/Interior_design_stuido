@@ -9,15 +9,18 @@ import { sentOf } from "@/lib/once";
 import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
 import { MAX_FILE_BYTES, cleanFileName } from "@/lib/files";
 import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQuote } from "@/lib/form-values";
-import { parseSchedule, type ImportedItem } from "@/lib/procurement";
+import { addDays, parseSchedule, today, type ImportedItem } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import * as bargain from "@/lib/bargain-service";
 import { moves } from "@/lib/move-service";
 import * as svc from "@/lib/procurement-service";
+import { checkIn, sendBack } from "@/lib/instead-service";
+import { askAboutGoods } from "@/lib/question-service";
 import * as link from "@/lib/supplier-link";
 import type { FormState } from "./auth";
 
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
+const photosOf = (fd: FormData) => Promise.all(fd.getAll("photos").filter((f): f is File => f instanceof File && f.size > 0).slice(0, 4).map(async (f) => Buffer.from(await f.arrayBuffer())));
 const required = (message: string) => z.string({ error: message }).trim().min(1, message);
 
 /**
@@ -283,7 +286,7 @@ export async function updateProgress(_: FormState, fd: FormData): Promise<FormSt
 }
 
 export async function recordReceipt(_: FormState, fd: FormData): Promise<FormState> {
-  return save("Delivery recorded", (actor) => {
+  return save("Delivery recorded", async (actor) => {
     const rejected = numberedFields(fd, "rejected");
     const reasons = numberedFields(fd, "reason");
     const lines: svc.ReceiptInput["lines"] = {};
@@ -293,13 +296,25 @@ export async function recordReceipt(_: FormState, fd: FormData): Promise<FormSta
         rejected: formQty("Rejected").parse(rejected[lineId] || "0"),
         rejectReason: formText.parse(reasons[lineId]),
       };
-    return svc.recordReceipt(actor, id.parse(fd.get("id")), {
+    const same = numberedFields(fd, "same");
+    for (const [lineId, what] of Object.entries(numberedFields(fd, "instead")))
+      if (same[lineId] === "no" && lines[lineId]) lines[lineId].instead = required("Say what came instead").pipe(z.string().max(200)).parse(what);
+    return checkIn(actor, id.parse(fd.get("id")), {
       receivedOn: formDay("delivery date").refine((v): v is string => !!v, "Enter the delivery date").parse(fd.get("receivedOn"))!,
       deliveryNoteNo: formText.parse(fd.get("deliveryNoteNo")),
       note: formText.parse(fd.get("note")),
       lines,
-    }, sentOf(fd));
+      photos: await photosOf(fd),
+    }, Object.keys(same).filter((k) => same[k]), sentOf(fd));
   });
+}
+
+/** Goods that aren't what the client approved: back to the supplier, or the client is asked. */
+export async function decideAside(_: FormState, fd: FormData): Promise<FormState> {
+  const [receiptId, lineId] = [id, id].map((s, n) => s.parse(fd.get(n ? "lineId" : "receiptId")));
+  if (fd.get("intent") === "back") return save("It goes back. The right one is still due.", (actor) => sendBack(actor, receiptId, lineId));
+  return save("The client has it on their page now", async (actor) =>
+    askAboutGoods(actor, receiptId, lineId, { title: required("Say what the client gets").pipe(z.string().max(300)).parse(fd.get("title")), detail: formText.parse(fd.get("detail")), dueOn: formDay("day").parse(fd.get("dueOn")) ?? addDays(today(), 2) }, await photosOf(fd)));
 }
 
 // Files ---------------------------------------------------------------------
