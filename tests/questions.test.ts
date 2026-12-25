@@ -149,7 +149,8 @@ it("saves a form once, however often the phone sends it", async () => {
   await site.saveReport(A.surveyor, job.id, report("Tiles"), again);
   assert.equal(await said(), "Tiles");
   const snag = { place: "Hall", title: "Once", trade: null, assigneeId: null, dueOn: null };
-  await Promise.all([1, 2].map(() => site.addSnag(A.surveyor, job.id, snag, [], { ...now, id: again.id.replace(/^./, "0") })));
+  const twice = { ...now, id: randomUUID() };
+  await Promise.all([1, 2].map(() => site.addSnag(A.surveyor, job.id, snag, [], twice)));
   assert.equal((await db.select().from(snags).where(and(eq(snags.leadId, job.id), eq(snags.title, "Once")))).length, 1);
 });
 
