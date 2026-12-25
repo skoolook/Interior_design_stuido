@@ -1,9 +1,10 @@
 /** Questions to the client with a day to answer by, orders that wait for an approval, and snags on a plan. Against a real database. */
 import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
 import { after, before, it } from "node:test";
-import { and, asc, eq, inArray, isNull, like } from "drizzle-orm";
+import { and, asc, eq, inArray, isNotNull, isNull, like } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, designFiles, jobDelays, jobQuestions, leads, memberships, milestones, poLines, procurementItems, procurementProjects, rooms, sitePhotos, snags, studios, suppliers, tasks, users, type Role } from "@/db/schema";
+import { clients, designFiles, jobDelays, jobQuestions, leads, memberships, milestones, poLines, procurementItems, procurementProjects, rooms, sitePhotos, siteReports, snags, studios, suppliers, tasks, users, type Role } from "@/db/schema";
 import { sweep } from "@/lib/automation-service";
 import { DEFAULT_RATES } from "@/lib/cabinet";
 import { briefFor, planSpace } from "@/lib/planner";
@@ -130,4 +131,22 @@ it("pins snags on this job's own plans only", async () => {
   assert.equal((await qs.plansOf(job, job.id, true)).length, 1);
   const list = await db.select().from(snags).where(eq(snags.leadId, job.id)).orderBy(asc(snags.no));
   assert.deepEqual(list.map((s) => [s.roomId, s.fileId, s.pinX, s.pinY]), [[plan, null, 5_000, 10_000], [null, drawing, 0, 1], [null, null, null, null], [plan, null, 1, 2]]);
+});
+
+it("saves a form once, however often the phone sends it", async () => {
+  const report = (done: string, more: Partial<site.ReportInput> = {}): site.ReportInput => ({ day: D, crew: {}, done, heldUp: null, shared: false, photos: [], ...more });
+  const said = async () => (await db.select().from(siteReports).where(eq(siteReports.leadId, job.id)))[0]?.done;
+  const now = { id: randomUUID(), at: new Date() };
+  await Promise.all([1, 2, 3].map(() => site.saveReport(A.surveyor, job.id, report("Paint", { photos: [jpg] }), now)));
+  assert.equal((await db.select({ id: sitePhotos.id }).from(sitePhotos).where(and(eq(sitePhotos.leadId, job.id), isNotNull(sitePhotos.reportId)))).length, 1);
+  await assert.rejects(site.saveReport(A.surveyor, job.id, report("Older"), { id: randomUUID(), at: new Date(Date.now() - 60_000) }), /changed after you wrote/);
+  assert.equal(await said(), "Paint");
+  // One that failed can be sent again under the same number.
+  const again = { id: randomUUID(), at: new Date() };
+  await assert.rejects(site.saveReport(A.surveyor, job.id, report("Tiles", { day: addDays(D, -9) }), again), /seven days/);
+  await site.saveReport(A.surveyor, job.id, report("Tiles"), again);
+  assert.equal(await said(), "Tiles");
+  const snag = { place: "Hall", title: "Once", trade: null, assigneeId: null, dueOn: null };
+  await Promise.all([1, 2].map(() => site.addSnag(A.surveyor, job.id, snag, [], { ...now, id: again.id.replace(/^./, "0") })));
+  assert.equal((await db.select().from(snags).where(and(eq(snags.leadId, job.id), eq(snags.title, "Once")))).length, 1);
 });

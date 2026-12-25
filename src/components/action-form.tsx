@@ -1,8 +1,10 @@
 "use client";
 
-import { startTransition, useEffect, useRef, type FormEvent, type ReactNode } from "react";
+import { startTransition, useCallback, useEffect, useRef, type FormEvent, type ReactNode } from "react";
 import type { FormState } from "@/app/actions/auth";
 import { Alert, Button, cx } from "@/components/ui";
+import { KEPT_EVENT, keep, type KeptKind } from "@/lib/kept";
+import { useMe } from "./me";
 import { useSaving } from "./use-saving";
 
 /**
@@ -31,6 +33,7 @@ export function ActionForm({
   children,
   className,
   resetOnOk = false,
+  keepAs,
 }: {
   action: (state: FormState, fd: FormData) => Promise<FormState>;
   id?: string;
@@ -40,8 +43,24 @@ export function ActionForm({
   className?: string;
   /** Clears the fields after a successful save, for forms that add records. */
   resetOnOk?: boolean;
+  /** Without a signal, keep it on the phone and send it later. Only inside KeptForms. */
+  keepAs?: { kind: KeptKind; label: string; same?: string };
 }) {
-  const [state, dispatch, pending, formAction] = useSaving(action);
+  const me = useMe();
+  const { kind, label, same } = keepAs ?? {};
+  const aside = useCallback(async (fd: FormData) => {
+    if (!kind || !label || !me) return false;
+    const id = String(fd.get("sendId"));
+    await keep({ id, kind, label, same: same ?? id, userId: me, at: Date.now(), fields: [...fd.entries()] });
+    dispatchEvent(new Event(KEPT_EVENT));
+    return true;
+  }, [kind, label, same, me]);
+  const send = useCallback(async (s: FormState, fd: FormData) => {
+    // When only the answer got lost, the second try has the same number and changes nothing.
+    if (kind) fd.set("sendId", crypto.randomUUID());
+    return action(s, fd);
+  }, [action, kind]);
+  const [state, dispatch, pending, formAction] = useSaving(kind ? send : action, aside);
   const ref = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (resetOnOk && state?.ok) ref.current?.reset();

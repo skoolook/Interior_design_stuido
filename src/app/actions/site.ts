@@ -19,6 +19,8 @@ const photosOf = (fd: FormData) => Promise.all(fd.getAll("photos").filter((f): f
 const trade = z.union([z.literal(""), z.null(), z.string().refine((v) => v in CREW, "Choose a trade")]).transform((v) => (v || null) as CrewKey | null);
 const person = z.union([z.literal(""), z.null(), id]).transform((v) => v || null);
 
+/** The number of a form that can arrive twice, and how long ago it was written. */
+const sentOf = (fd: FormData) => (fd.get("sendId") ? { id: String(fd.get("sendId")), at: new Date(Date.now() - (Number(fd.get("age")) || 0)) } : null);
 /** From a tap on the plan. Empty without one. */
 const pinOf = (fd: FormData): site.Pin | null => {
   const [kind, planId, x, y] = String(fd.get("pin") ?? "").split(":");
@@ -51,7 +53,7 @@ export async function saveReport(_: FormState, fd: FormData): Promise<FormState>
     await site.saveReport(actor, id.parse(fd.get("leadId")), {
       day: formDay("date").parse(fd.get("day")) ?? today(), crew, done: required("Say what was done today", 4_000).parse(fd.get("done")),
       heldUp: formText.parse(fd.get("heldUp")), shared: fd.get("shared") === "on", photos: await photosOf(fd), cause: isCause(fd.get("cause")) ? (fd.get("cause") as CauseKey) : null,
-    });
+    }, sentOf(fd));
     return "Report saved";
   });
 }
@@ -62,7 +64,7 @@ export async function removePhoto(_: FormState, fd: FormData): Promise<FormState
 export async function addSnag(_: FormState, fd: FormData): Promise<FormState> {
   return staff(async (actor) => {
     const input = { place: required("Where is it?", 120).parse(fd.get("place")), title: required("What is wrong?").parse(fd.get("title")), trade: trade.parse(fd.get("trade")), assigneeId: person.parse(fd.get("assigneeId")), dueOn: formDay("date").parse(fd.get("dueOn")), pin: pinOf(fd) };
-    await site.addSnag(actor, id.parse(fd.get("leadId")), input, await photosOf(fd));
+    await site.addSnag(actor, id.parse(fd.get("leadId")), input, await photosOf(fd), sentOf(fd));
     return "Added to the list";
   });
 }

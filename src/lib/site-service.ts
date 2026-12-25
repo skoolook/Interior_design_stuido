@@ -10,6 +10,7 @@ import { addDays, isId, money, today } from "./procurement";
 import { fail, need, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { MAX_SITE_PHOTOS, canWrite, changeMargin, type Crew, type CrewKey } from "./site";
+import { first, type Sent } from "./once";
 import { isPin } from "./questions";
 import { roomFor } from "./storage";
 import { dateHolds } from "./hold";
@@ -49,13 +50,16 @@ export async function addPhotos(tx: Tx, lead: Lead, files: Buffer[], to: { repor
 // The daily report ------------------------------------------------------------------------
 
 export type ReportInput = { day: string; crew: Crew; done: string; heldUp: string | null; shared: boolean; photos: Buffer[]; /** What the hold-up was down to. It goes on the record of delays. */ cause?: CauseKey | null };
-export async function saveReport(actor: Actor, leadId: string, input: ReportInput) {
+export async function saveReport(actor: Actor, leadId: string, input: ReportInput, sent?: Sent | null) {
   need(actor, "receive_goods");
   if (!canWrite(input.day, today())) fail("Reports can be written for today and the seven days before");
   await db.transaction(async (tx) => {
     const lead = await jobFor(tx, actor, leadId);
+    if (!(await first(tx, actor, sent))) return;
     const { photos, day, cause, ...rest } = input;
     const [before] = await tx.select().from(siteReports).where(and(eq(siteReports.leadId, leadId), eq(siteReports.day, day)));
+    // Written without a signal, and someone was faster: theirs stays.
+    if (sent && before && before.updatedAt > sent.at) fail("This day's report was changed after you wrote yours. Open it and add what is missing.");
     const set = { ...rest, authorId: actor.userId, updatedAt: new Date() };
     const [report] = before ? await tx.update(siteReports).set(set).where(eq(siteReports.id, before.id)).returning() : await tx.insert(siteReports).values({ ...set, day, studioId: actor.studioId, leadId }).returning();
     await addPhotos(tx, lead, photos, { reportId: report.id });
@@ -107,9 +111,10 @@ async function checkAssignee(tx: Tx, actor: Actor, id: string | null) {
   if (!m || m.role === "partner") fail("Choose someone from the team");
 }
 /** Anyone on the job can add one. */
-export async function addSnag(actor: Actor, leadId: string, input: SnagInput, photos: Buffer[]) {
+export async function addSnag(actor: Actor, leadId: string, input: SnagInput, photos: Buffer[], sent?: Sent | null) {
   await db.transaction(async (tx) => {
     const lead = await jobFor(tx, actor, leadId);
+    if (!(await first(tx, actor, sent))) return;
     await checkAssignee(tx, actor, input.assigneeId);
     const row = await insertSnag(tx, lead, { ...input, createdById: actor.userId }, photos);
     await record(tx, actor, { leadId }, `Added snag ${row.no}: ${row.title}`);

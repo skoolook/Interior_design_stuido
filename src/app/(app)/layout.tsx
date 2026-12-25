@@ -7,6 +7,7 @@ import { SALES_DESK, SELLING_ROLES } from "@/lib/leads";
 import { ROLE_LABELS, can } from "@/lib/roles";
 import { team } from "@/lib/studio-data";
 import { StudioMark, FitwiseMark } from "@/components/ui";
+import { KeptForms } from "@/components/kept";
 import { AskAnywhere } from "./ask-anywhere";
 import { Live } from "./live";
 import { Nav, SearchButton, TabBar, type NavItem } from "./nav";
@@ -118,7 +119,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </header>
         <main id="main" className="mx-auto max-w-6xl has-[.room-stage]:max-w-[110rem] px-4 pb-32 pt-8 md:px-10 md:py-12">
           {viewers.length > 1 && <ViewAs people={viewers} me={user.id} />}
-          {children}
+          <KeptForms userId={`${user.id}:${studio.id}`}>{children}</KeptForms>
         </main>
       </div>
       <TabBar items={menu} first={first} search={role !== "partner"} />

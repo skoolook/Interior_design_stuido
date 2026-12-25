@@ -1495,6 +1495,9 @@ export const siteChanges = pgTable(
   ],
 );
 
+/** Numbers of forms that arrived from a phone with a bad signal, so none is saved twice. */
+export const sentForms = pgTable("sent_forms", { id: uuid("id").primaryKey(), studioId: studioRef(), createdAt: createdAt() }, (t) => [index("sent_forms_studio").on(t.studioId, t.createdAt)]);
+
 /** Something the client has to answer, or a material they have to approve, by a certain day. */
 export const jobQuestions = pgTable(
   "job_questions",

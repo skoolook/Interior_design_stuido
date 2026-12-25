@@ -114,7 +114,7 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
           </form>
         }>
           {/* A new key when the day or its report changes, so the fields show what is saved. */}
-          <ActionForm key={`${day}:${written?.updatedAt.getTime()}`} action={saveReport} hidden={{ leadId: job.id, day }} className="p-5" buttons={[{ label: written ? "Save changes" : "Save the report" }]}>
+          <ActionForm key={`${day}:${written?.updatedAt.getTime()}`} action={saveReport} hidden={{ leadId: job.id, day }} keepAs={{ kind: "report", label: `The site report for ${dayText(day)}`, same: `${job.id}:${day}` }} className="p-5" buttons={[{ label: written ? "Save changes" : "Save the report" }]}>
             <Field label="What was done"><Textarea name="done" rows={3} required maxLength={4000} defaultValue={written?.done} placeholder="For example: gypsum ceiling closed in the living room, first coat of paint in two bedrooms" /></Field>
             <fieldset>
               <legend className="mb-2 text-sm font-medium text-neutral-800">People on site</legend>
@@ -133,7 +133,7 @@ export default async function SitePage({ params, searchParams }: PageProps<"/pro
       )}
 
       <Section id="snags" title="Snag list" aside={<span className="text-sm text-neutral-600">{open.length} open, {snags.length - open.length} closed</span>}>
-        <PinPlan plans={plans} pins={snags.flatMap((s) => (s.pinX == null || !(s.roomId ?? s.fileId) ? [] : [{ no: s.no, title: `${s.place}: ${s.title}`, plan: (s.roomId ?? s.fileId)!, x: s.pinX, y: s.pinY!, done: s.status === "closed", check: s.status === "fixed", late: s.status === "open" && !!s.dueOn && s.dueOn < now }]))} action={addSnag} hidden={{ leadId: job.id }} buttons={[{ label: "Add to the list" }]} summary="Add a snag">
+        <PinPlan plans={plans} pins={snags.flatMap((s) => (s.pinX == null || !(s.roomId ?? s.fileId) ? [] : [{ no: s.no, title: `${s.place}: ${s.title}`, plan: (s.roomId ?? s.fileId)!, x: s.pinX, y: s.pinY!, done: s.status === "closed", check: s.status === "fixed", late: s.status === "open" && !!s.dueOn && s.dueOn < now }]))} action={addSnag} hidden={{ leadId: job.id }} buttons={[{ label: "Add to the list" }]} summary="Add a snag" keepAs={{ kind: "snag", label: "Your snag" }}>
           {who()}
           <PhotosField />
         </PinPlan>

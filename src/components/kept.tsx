@@ -1,0 +1,81 @@
+"use client";
+
+import { useRouter } from "next/navigation";
+import { startTransition, useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { addSnag, saveReport } from "@/app/actions/site";
+import { KEPT_EVENT, dropKept, formOf, keep, listKept, type Kept } from "@/lib/kept";
+import { Me } from "./me";
+import { lostSignal } from "./use-saving";
+
+const SEND = { report: saveReport, snag: addSnag };
+
+/** Sends what was written without a signal, as soon as there is one, and says so. */
+export function KeptForms({ userId, children }: { userId: string; children: ReactNode }) {
+  const router = useRouter();
+  const [rows, setRows] = useState<Kept[]>([]);
+  const [said, setSaid] = useState("");
+  const busy = useRef(false);
+
+  const go = useCallback(async () => {
+    if (busy.current) return;
+    busy.current = true;
+    let sent = 0;
+    try {
+      for (const k of (await listKept(userId)).filter((x) => !x.error)) {
+        if (!navigator.onLine) break;
+        const r = await SEND[k.kind](undefined, formOf(k, Date.now()));
+        if (r?.error) await keep({ ...k, error: r.error });
+        else { await dropKept(k.id); sent++; }
+      }
+    } catch (e) {
+      // No signal yet, or signed out: it stays where it is.
+      if (!lostSignal(e)) console.warn("Not sent yet");
+    }
+    busy.current = false;
+    const left = await listKept(userId).catch(() => []);
+    startTransition(() => { setRows(left); if (sent) { setSaid(sent === 1 ? "Sent what you wrote without a signal" : `Sent ${sent} things you wrote without a signal`); router.refresh(); } });
+  }, [userId, router]);
+
+  useEffect(() => {
+    if (!("indexedDB" in window)) return;
+    const wake = () => void go();
+    wake();
+    addEventListener("online", wake);
+    addEventListener(KEPT_EVENT, wake);
+    if ("serviceWorker" in navigator) navigator.serviceWorker.register("/sw.js").catch(() => {});
+    return () => { removeEventListener("online", wake); removeEventListener(KEPT_EVENT, wake); };
+  }, [go]);
+  const waiting = rows.filter((r) => !r.error).length;
+  useEffect(() => {
+    if (!waiting) return;
+    // "Online" can mean a signal too weak to use, so it keeps trying.
+    const t = setInterval(() => void go(), 20_000);
+    return () => clearInterval(t);
+  }, [waiting, go]);
+  useEffect(() => {
+    if (!said) return;
+    const t = setTimeout(() => setSaid(""), 6_000);
+    return () => clearTimeout(t);
+  }, [said]);
+
+  const stuck = rows.filter((r) => r.error);
+  return (
+    <Me.Provider value={userId}>
+      <div role="status" className={rows.length || said ? "mb-6 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950" : ""}>
+        {said && <p className="font-medium">{said}</p>}
+        {waiting > 0 && <p><span className="font-medium">{waiting === 1 ? rows.find((r) => !r.error)!.label : `${waiting} things`}</span> {waiting === 1 ? "is" : "are"} kept on this phone and will be sent when the signal is back.</p>}
+        {stuck.map((r) => (
+          <div key={r.id} className="mt-2 first:mt-0">
+            <p className="font-medium">{r.label} couldn&apos;t be saved: {r.error}</p>
+            <p className="mt-1 whitespace-pre-wrap">{r.fields.filter(([n, v]) => ["done", "heldUp", "place", "title"].includes(n) && v).map(([, v]) => String(v)).join("\n")}</p>
+            <p className="mt-2 flex gap-4">
+              <button type="button" className="font-medium underline" onClick={async () => { await keep({ ...r, error: undefined }); void go(); }}>Try again</button>
+              <button type="button" className="font-medium underline" onClick={async () => { if (confirm("Throw away what you wrote, with its photos?")) { await dropKept(r.id); void go(); } }}>Throw away</button>
+            </p>
+          </div>
+        ))}
+      </div>
+      {children}
+    </Me.Provider>
+  );
+}

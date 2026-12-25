@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState, type ReactNode } from "react";
+import { useRef, useState, type ComponentProps, type ReactNode } from "react";
 import type { FormState } from "@/app/actions/auth";
 import type { PinPlan as PlanInfo } from "@/lib/question-service";
 import { toPin } from "@/lib/questions";
@@ -28,8 +28,8 @@ function roomAt(p: PlanInfo, x: number, y: number) {
 }
 
 /** The floor plan with what is to be fixed, and the form to add to it: a tap says where. Without a plan it is only the form. */
-export function PinPlan({ plans, pins, action, hidden, buttons, children, summary, open, adds = true }: {
-  plans: PlanInfo[]; pins: PinOn[]; action: (s: FormState, fd: FormData) => Promise<FormState>; hidden: Record<string, string>; buttons: SubmitButton[]; children: ReactNode; summary: string; open?: boolean; /** This person may add to it. */ adds?: boolean;
+export function PinPlan({ plans, pins, action, hidden, buttons, children, summary, open, adds = true, keepAs }: {
+  plans: PlanInfo[]; pins: PinOn[]; action: (s: FormState, fd: FormData) => Promise<FormState>; hidden: Record<string, string>; buttons: SubmitButton[]; children: ReactNode; summary: string; open?: boolean; /** This person may add to it. */ adds?: boolean; keepAs?: ComponentProps<typeof ActionForm>["keepAs"];
 }) {
   const [at, setAt] = useState(0);
   const [tap, setTap] = useState<{ plan: string; x: number; y: number; after: number } | null>(null);
@@ -77,9 +77,9 @@ export function PinPlan({ plans, pins, action, hidden, buttons, children, summar
         </div>
       )}
       {adds && (
-        <details className="border-t border-neutral-200 p-5" open={shown} onToggle={(e) => setShown(e.currentTarget.open)}>
+        <details className="border-t border-neutral-200 p-5" open={shown} onToggle={(e) => setShown(e.currentTarget.open)} onReset={() => setTap(null)}>
           <summary className="text-sm font-semibold">{summary}</summary>
-          <ActionForm action={action} hidden={{ ...hidden, pin: mark?.plan ?? "" }} className="mt-4" buttons={buttons} resetOnOk>
+          <ActionForm action={action} hidden={{ ...hidden, pin: mark?.plan ?? "" }} keepAs={keepAs} className="mt-4" buttons={buttons} resetOnOk>
             <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
               <Field label="Where is it?" hint={mark ? "Marked on the plan" : undefined}><Input ref={place} name="place" required maxLength={120} placeholder="Master bathroom" /></Field>
               <Field label="What is wrong?"><Input name="title" required maxLength={300} placeholder="Chipped tile behind the door" /></Field>

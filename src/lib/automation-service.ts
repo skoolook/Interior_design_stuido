@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, rfqQuotes, rfqs, siteChanges, snags, studioSettings, studios, suppliers, tasks, type LeadStage, type Role } from "@/db/schema";
+import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, rfqQuotes, rfqs, siteChanges, snags, studioSettings, studios, suppliers, tasks, type LeadStage, type Role, sentForms } from "@/db/schema";
 import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
 import { coverOf, leastBusy } from "./cover";
 import { deptOf } from "./depts";
@@ -407,6 +407,7 @@ export async function sweep(studioId: string) {
     }
 
     await sweepTerms(tx, studioId, r);
+    await tx.delete(sentForms).where(and(eq(sentForms.studioId, studioId), lt(sentForms.createdAt, new Date(Date.now() - 60 * 86_400_000))));
     if (r.change_wait.on) await sweepQuestions(tx, studioId);
     await sweepOwn(tx, studioId);
     await sweepRepeats(tx, studioId);
