@@ -30,7 +30,7 @@ import { sellers } from "./team-data";
 
 export type AnswerRow = { title: string; detail: string; href: string; hot?: boolean; /** Percent, drawn as a bar. */ part?: number };
 /** What the box says back. `plan` is only a proposal: nothing has happened yet. */
-export type Reply = { say: string; detail?: string; plan?: Intent; yes?: string; choices?: { leadId: string; name: string }[]; rows?: AnswerRow[]; go?: { href: string; label: string }; /** Work that is ready. Each one waits for its own yes. */ ideas?: IdeaCard[]; /** What "them" means next. */ near?: string };
+export type Reply = { say: string; /** Claude's own words, above what a button would do. */ text?: string; by?: "claude"; /** What to ask again once a name is chosen, if it isn't what was typed. */ again?: string; detail?: string; plan?: Intent; yes?: string; choices?: { leadId: string; name: string }[]; rows?: AnswerRow[]; go?: { href: string; label: string }; /** Work that is ready. Each one waits for its own yes. */ ideas?: IdeaCard[]; /** What "them" means next. */ near?: string };
 
 const CAN = "I can tell you who is off track, how to earn more, and give out the work that puts it right. I draft prices and design options, prepare orders and invoices for your yes, put things on your list, remember what comes back, log a call, move a lead, add a lead from a message, and tell you what is late, unpaid or next.";
 const on = (day: string) => (day === today() ? "today" : dayText(day));

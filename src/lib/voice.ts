@@ -31,12 +31,14 @@ export const spoken = (t: string) =>
 const end = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
 /** An answer as it is read out: short, and with the question at the end. */
+/** A list is read as sentences. */
+const lines = (s: string) => s.split(/\n+/).map((l) => l.replace(/^- ?/, "").trim()).filter(Boolean).map((l) => (/[.!?:؟]$/.test(l) ? l : `${l}.`)).join(" ");
 export function aloud(r: Reply): string {
   const idea = r.ideas?.[0];
   const rows = (r.rows ?? []).slice(0, 3).map((x) => end([x.title, x.detail].filter(Boolean).join(", ")));
   const more = (r.rows?.length ?? 0) - 3;
   const parts = [
-    end(r.say), r.detail && end(r.detail), ...rows, more > 0 && `And ${more} more on your screen.`,
+    r.text && end(lines(r.text)), end(r.say), r.detail && end(lines(r.detail)), ...rows, more > 0 && `And ${more} more on your screen.`,
     idea && `${r.ideas!.length > 1 ? "First: " : ""}${end(idea.say)}`,
     r.choices ? `${r.choices.map((c) => c.name).join(", or ")}?`
       : idea ? (idea.must ? "This one needs your finger: press the button on your screen, or say next." : "Shall I do it?")

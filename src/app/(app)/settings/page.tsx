@@ -2,15 +2,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { getStudioSettings } from "@/lib/lead-data";
+import { claudeSwitch } from "@/app/actions/day";
+import { ActionForm } from "@/components/action-form";
+import { claudeState } from "@/lib/claude-service";
 import { timeAgo } from "@/lib/leads";
+import { plural } from "@/lib/procurement";
 import { Card, PageHeader } from "@/components/ui";
 import { AccountsKeyForm, AccountsSettingsForm, ProcurementSettingsForm, SettingsForm, SpeedToLeadForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Studio settings" };
 
 export default async function SettingsPage() {
-  const { studio } = await requirePermission("manage_settings");
-  const settings = await getStudioSettings(studio.id);
+  const { studio, user } = await requirePermission("manage_settings");
+  const [settings, claude] = await Promise.all([getStudioSettings(studio.id), claudeState(studio.id, user.email)]);
   return (
     <>
       <PageHeader title="Studio settings" description="Your brand, your rules for money, and your data." />
@@ -24,6 +28,12 @@ export default async function SettingsPage() {
           minMarginPct={studio.minMarginPct}
           paymentTerms={studio.paymentTerms}
         />
+      </Card>
+      <Card className="mt-6 max-w-xl" id="claude">
+        <h2 className="mb-1 font-semibold">Claude</h2>
+        <p className="text-sm text-neutral-600">{claude.ready ? (claude.on ? `On. Today: ${plural(claude.calls, "request")}, about $${claude.usd.toFixed(2)} of at most $${claude.capUsd.toFixed(2)}.` : "Connected, but off for your studio.") : "Not connected yet. Whoever runs this site has to add an Anthropic key."}</p>
+        <p className="mb-4 mt-2 text-sm text-neutral-600">With Claude, your assistant answers questions in any words, explains and writes for you. The question, and the facts about your studio and clients that it needs, are sent to Anthropic, an outside company that can keep them for 30 days or longer. Nobody gets answers that their role can&apos;t see, and nothing happens without a yes.</p>
+        <ActionForm key={String(claude.on)} action={claudeSwitch} buttons={claude.on ? [{ label: "Check the connection", intent: "check", variant: "secondary" }, { label: "Turn off", intent: "off", variant: "ghost" }] : [{ label: "Turn on", intent: "on" }]} />
       </Card>
       <Card className="mt-6 max-w-xl">
         <h2 className="mb-4 font-semibold">Sales</h2>

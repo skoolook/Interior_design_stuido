@@ -208,7 +208,12 @@ export const studioSettings = pgTable("studio_settings", {
   giveOut: boolean("give_out").notNull().default(false),
   /** Everyone is asked for a weekly report on Friday morning. */
   weeklyReports: boolean("weekly_reports").notNull().default(false),
+  /** Questions that Fitwise can't answer by itself go to Claude, a service outside of it. */
+  useClaude: boolean("use_claude").notNull().default(false),
 });
+
+/** What Claude cost on a day, in millionths of a US dollar: one row for everything, and one a studio. */
+export const assistantUse = pgTable("assistant_use", { day: day("day").notNull(), key: text("key").notNull(), micro: bigint("micro", { mode: "number" }).notNull().default(0), calls: integer("calls").notNull().default(0) }, (t) => [primaryKey({ columns: [t.day, t.key] })]);
 
 
 export const partnerProfiles = pgTable(

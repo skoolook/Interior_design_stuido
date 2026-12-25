@@ -11,6 +11,7 @@ import { NO_SIGNAL, lostSignal } from "@/components/use-saving";
 import { NoMic, useVoice, type VoiceState } from "@/components/use-voice";
 import { aloud, chosen as pick, heard, spoken, verdict } from "@/lib/voice";
 
+const ByClaude = () => <p className="mt-3 text-xs text-neutral-600">Written by Claude, an AI. Check what matters before you rely on it.</p>;
 /** One box for everything. It says what it is going to do, and does it only after a yes. */
 export function Ask({ chips, panel = false, near, hello, children }: { chips: string[]; /** The first page: the assistant greets, in the middle of it. */ hello?: { date: string; title: string; lines: string[]; ring: React.ReactNode; start?: string };  children?: React.ReactNode; /** In the window that opens on every other page. */ panel?: boolean; /** The lead on screen. */ near?: string }) {
   const [text, setText] = useState("");
@@ -20,6 +21,9 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
   const [reply, setReply] = useState<Reply | null>(null);
   const [did, setDid] = useState<Did | null>(null);
   const waiting = useRef(false);
+  /** What was said before, so that "and why?" makes sense. */
+  const past = useRef<{ you: string; back: string }[]>([]);
+  const kept = (you: string, r: Reply) => { past.current = [...past.current.slice(-5), { you: you.slice(0, 1000), back: [r.text, r.say, r.detail].filter(Boolean).join("\n").slice(0, 1500) }]; return r; };
   const [pending, begin] = useTransition();
   const box = useRef<HTMLTextAreaElement>(null);
   const yes = useRef<HTMLButtonElement>(null);
@@ -49,7 +53,7 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
     setDid(null);
     setAsked(words);
     guard(async () => {
-      const r = await ask(words, chosen, about ?? near);
+      const r = kept(words, await ask(words, chosen, about ?? near, past.current));
       setReply(r);
       if (r.near) setAbout(r.near);
       if (panel) setText((t) => (t === words ? "" : t));
@@ -115,11 +119,11 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
         if (r?.go && v === "yes") { voice.stop(); router.push(r.go.href); break; }
         if (v) { await voice.say("There is nothing to answer yet. Tell me what you need."); continue; }
         const one = r?.choices && pick(raw, r.choices);
-        const words = one ? before : heard(raw);
+        const words = one ? r.again ?? before : heard(raw);
         if (!words) continue;
         before = words;
         setDid(null); setAsked(words);
-        const a = await ask(words, one ? one.leadId : undefined, talkingAbout);
+        const a = kept(words, await ask(words, one ? one.leadId : undefined, talkingAbout, past.current));
         if (!voice.on()) break;
         show(a);
         if (a.near) { talkingAbout = a.near; setAbout(a.near); }
@@ -155,9 +159,10 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
         )}
         {reply && (
           <div className="deal mt-3 rounded-3xl border border-black/5 bg-white p-6 shadow-card">
+            {reply.text && <div className="mb-5 border-b border-neutral-100 pb-5"><p className="whitespace-pre-line text-pretty">{reply.text}</p>{reply.by && <ByClaude />}</div>}
             <p className="text-balance text-2xl font-semibold leading-tight tracking-[-0.02em]">{reply.say}</p>
-            {reply.detail && <p className="mt-1.5 text-neutral-600">{reply.detail}</p>}
-            {reply.choices && <div className="mt-4 flex flex-wrap gap-2">{reply.choices.map((c) => <button key={c.leadId} type="button" onClick={() => send(asked, c.leadId)} className={cx(small, "border border-neutral-300 hover:bg-neutral-50")}>{c.name}</button>)}</div>}
+            {reply.detail && <p className="mt-1.5 whitespace-pre-line text-pretty text-neutral-600">{reply.detail}</p>}
+            {reply.choices && <div className="mt-4 flex flex-wrap gap-2">{reply.choices.map((c) => <button key={c.leadId} type="button" onClick={() => send(reply.again ?? asked, c.leadId)} className={cx(small, "border border-neutral-300 hover:bg-neutral-50")}>{c.name}</button>)}</div>}
             {reply.rows && reply.rows.length > 0 && (
               <ul className="-mx-2 mt-4">
                 {reply.rows.map((r, n) => (
@@ -191,8 +196,10 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
                 {reply.plan && <button type="button" onClick={() => { setReply(null); box.current?.focus(); }} className={cx(small, "text-neutral-700 hover:bg-neutral-100")}>No</button>}
               </div>
             )}
+            {reply.by && !reply.text && <ByClaude />}
           </div>
         )}
+        {pending && !reply && !did && <p role="status" className="mt-4 flex items-center justify-center gap-3 text-neutral-700"><span aria-hidden data-state="thinking" className="orb h-6 w-6 rounded-full"><span /><span /><span /></span>Thinking</p>}
       </div>
   );
   const hints = voice.state === "off" && !reply && !did && !text && !pending && (

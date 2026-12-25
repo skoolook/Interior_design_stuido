@@ -156,6 +156,15 @@ The assistant is the page (`src/app/(app)/dashboard/ask.tsx`, `hello`). A tap on
 
 Only owners and sales managers see any of this. Everyone else sees their own week.
 
+## Claude
+
+`src/lib/claude.ts` says when Claude is asked, what it is told and what it may cost. `src/lib/claude-service.ts` talks to it.
+
+- Rules answer known questions at once and for free. Claude gets the rest, with the last six questions for context.
+- It has one tool, `fitwise`, which goes through the same `answer()` as a typed question. So it sees what this person's role may see and nothing else, and it can't change anything: actions come back as a proposal, shown in Fitwise's own words, with a button.
+- The most a request can cost is set aside before it goes out and settled afterwards, so the daily limit holds even with many at once.
+- Without a key, with the switch off, over the limit or when Claude doesn't answer in time, the rules' answer stands.
+
 ## The voice agent
 
 The microphone next to the box starts a conversation (`voice.ts`, `use-voice.ts`). Spoken words go through the same rules as typed ones, the answer is read out, and nothing happens before a plain "yes". Money and approvals always need a tap, because words can be misheard. It uses the browser's own speech recognition and voice, so it needs no key; browsers without it (Firefox, for example) don't show the microphone. Fitwise never receives sound, only words.
@@ -341,6 +350,10 @@ On Railway, the `web` service runs `npm run db:migrate` as its pre-deploy comman
 | --- | --- |
 | `DATABASE_URL` | Postgres connection string |
 | `SESSION_PASSWORD` | 32+ random characters used to encrypt the session cookie |
+| `ANTHROPIC_API_KEY` | Optional. Connects the assistant to Claude. Each studio then switches it on in its settings |
+| `CLAUDE_MODEL` | Needed with the key: the name of the Claude model to use. The daily limit is reckoned at $4 per million tokens in and $20 out, so set it lower for a dearer model |
+| `CLAUDE_DAILY_USD` | Optional. The most Claude may cost a day for all studios together, 3 by default |
+| `CLAUDE_DEMO_USD` | Optional. The part of it that visitors of the open demo can use, 1 by default. 0 switches it off there |
 | `PLATFORM_ADMIN_EMAILS` | Comma-separated emails that get the platform admin page |
 
 ## Sales automation and UAE figures

@@ -3,9 +3,10 @@
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { leadChannelEnum, leadStageEnum, projectTypeEnum } from "@/db/schema";
-import { requireStudio } from "@/lib/auth";
+import { requirePermission, requireStudio } from "@/lib/auth";
 import type { Intent } from "@/lib/ask";
-import { answer, carryOut, type Reply } from "@/lib/ask-service";
+import { carryOut, type Reply } from "@/lib/ask-service";
+import { claudeCheck, converse, switchClaude, type Past } from "@/lib/claude-service";
 import * as habits from "@/lib/habit-service";
 import { doIdea } from "@/lib/idea-service";
 import { sendNote, taskFromNote } from "@/lib/note-service";
@@ -101,9 +102,10 @@ const planShape = z.discriminatedUnion("do", [
   z.object({ do: z.literal("tell"), to: z.object({ id, name: z.string().max(200) }).nullable(), body: short.max(1000), lead: lead.nullable() }),
   z.object({ do: z.literal("move"), lead, from: z.enum(leadStageEnum.enumValues), stage: z.enum(leadStageEnum.enumValues) }),
 ]);
-export async function ask(text: string, chosen?: string, near?: string): Promise<Reply> {
+const pastShape = z.array(z.object({ you: z.string().max(4000), back: z.string().max(8000) })).max(20);
+export async function ask(text: string, chosen?: string, near?: string, past?: Past): Promise<Reply> {
   try {
-    return await answer(await requireStudio(), String(text).slice(0, 4000), chosen ? id.parse(chosen) : undefined, near ? id.parse(near) : undefined);
+    return await converse(await requireStudio(), String(text).slice(0, 4000), { chosen: chosen ? id.parse(chosen) : undefined, near: near ? id.parse(near) : undefined, past: pastShape.safeParse(past).data });
   } catch (e) {
     if (e instanceof ProcurementError) return { say: e.message };
     throw e;
@@ -218,4 +220,10 @@ export async function tryOwnRule(rule: string): Promise<{ trial?: Trial; error?:
     if (e instanceof z.ZodError) return { error: e.issues[0].message };
     throw e;
   }
+}
+
+export async function claudeSwitch(_: FormState, fd: FormData): Promise<FormState> {
+  const intent = String(fd.get("intent"));
+  if (intent === "check") { await requirePermission("manage_settings"); const problem = await claudeCheck(); return problem ? { error: problem } : { ok: "Claude answers" }; }
+  return save(intent === "on" ? "On" : "Off", (actor) => switchClaude(actor, intent === "on"));
 }
