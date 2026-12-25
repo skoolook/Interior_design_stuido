@@ -5,7 +5,7 @@ import { saveOwnRule } from "./own-rule-service";
 import { RECIPES } from "./own-rules";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, asc, desc, eq, getTableColumns, inArray, like, sql } from "drizzle-orm";
+import { and, gt, asc, desc, eq, getTableColumns, inArray, like, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   listings,
@@ -89,10 +89,10 @@ const ago = (days: number) => new Date(Date.now() - days * 24 * HOUR);
 async function seed(ownerId: string, again?: string) {
   const D = today();
   const card = { name: "Demo Studio", trn: "100000000000003", address: "Sample address, Dubai" };
-  const [studio] = again ? await db.select().from(studios).where(eq(studios.id, again)) : await db.insert(studios).values(card).returning();
+  const [studio] = again ? await db.select().from(studios).where(eq(studios.id, again)) : await db.insert(studios).values({ ...card, createdAt: UNFINISHED }).returning();
   if (again) {
     const others = Object.entries(getTableColumns(studios)).filter(([k]) => k !== "id" && !(k in card)).map(([k]) => [k, sql`default`]);
-    await db.update(studios).set({ ...card, ...Object.fromEntries(others) }).where(eq(studios.id, again));
+    await db.update(studios).set({ ...card, ...Object.fromEntries(others), createdAt: UNFINISHED }).where(eq(studios.id, again));
   }
   // Sample colleagues can't sign in: nobody knows these passwords.
   const locked = await bcrypt.hash(randomBytes(32).toString("hex"), 10);
@@ -102,7 +102,7 @@ async function seed(ownerId: string, again?: string) {
     return { studioId: studio.id, userId: u.id, name, role };
   };
   try {
-    await db.insert(memberships).values({ userId: ownerId, studioId: studio.id, role: "owner" });
+    await db.insert(memberships).values({ userId: ownerId, studioId: studio.id, role: "owner" }).onConflictDoNothing();
     const owner: svc.Actor = { studioId: studio.id, userId: ownerId, name: "Demo Owner", role: "owner" };
     const sales = await person("Sara (sample)", "sara@demo.fitwise.example", "salesperson");
     const pm = await person("Omar (sample)", "omar@demo.fitwise.example", "project_manager");
@@ -653,6 +653,31 @@ const removeSamplePeople = () => db.delete(users).where(like(users.email, "%@dem
 
 let building: Promise<string> | null = null;
 
+/** The birthday of a demo studio while it is being filled. It gets its real one when it is ready. */
+const UNFINISHED = new Date(0);
+
+/**
+ * One rebuild at a time over all servers. During a release the old server and the new one run side by side,
+ * and two rebuilds would delete each other's work. The lock goes by itself when its server stops.
+ */
+async function alone<T>(work: () => Promise<T>): Promise<T> {
+  const line = await db.$client.reserve();
+  try {
+    const until = Date.now() + 5 * 60_000;
+    while (!(await line`select pg_try_advisory_lock(hashtext('demo')) as mine`)[0].mine) {
+      if (Date.now() > until) throw new Error("Another server has been building the demo for five minutes");
+      await new Promise((done) => setTimeout(done, 300));
+    }
+    try {
+      return await work();
+    } finally {
+      await line`select pg_advisory_unlock(hashtext('demo'))`;
+    }
+  } finally {
+    line.release();
+  }
+}
+
 /** Made new at night in Dubai, when the fewest people look around in it, so nobody waits for it by day. */
 export async function renewDemo(now = new Date()) {
   if (!demoOn()) return false;
@@ -669,7 +694,7 @@ export async function renewDemo(now = new Date()) {
  * During a rebuild, or before the first one, they wait: there is only ever one at a time.
  */
 export function freshDemoUser(rebuild = false): Promise<string> {
-  building ??= prepare(rebuild).finally(() => {
+  building ??= build(rebuild).finally(() => {
     building = null;
   });
   return building;
@@ -679,7 +704,7 @@ export function freshDemoUser(rebuild = false): Promise<string> {
  * Empties the demo studio but leaves its library, which is 26,000 products and nearly all of its size.
  * Writing those anew each day would fill a small disk. Only products that were touched go, and come back fresh.
  */
-async function empty(studioId: string) {
+async function empty(studioId: string, ownerId: string) {
   const same = (p: Record<string, unknown>) => JSON.stringify(LIBRARY_SAYS.map((k) => (p[k] == null ? null : String(p[k]))));
   const fresh = new Map<string, string>();
   for (const p of libraryProducts(DEMO_MARKUP)) if (!fresh.has(p.code)) fresh.set(p.code, same({ labour: false, showcase: false, active: true, pending: false, ...p }));
@@ -688,10 +713,21 @@ async function empty(studioId: string) {
     for (const { name, where } of backupTables().reverse()) if (name !== "studios" && name !== "products") await tx.execute(sql`delete from ${sql.identifier(name)} where ${where(studioId)}`);
     const touched = (await tx.select().from(products).where(eq(products.studioId, studioId))).filter((p) => fresh.get(p.code) !== same(p)).map((p) => p.id);
     for (let n = 0; n < touched.length; n += 1000) await tx.delete(products).where(inArray(products.id, touched.slice(n, n + 1000)));
+    // It keeps its owner and says that it isn't finished, so a rebuild that is cut off here is found and done again.
+    await tx.insert(memberships).values({ userId: ownerId, studioId, role: "owner" });
+    await tx.update(studios).set({ createdAt: UNFINISHED }).where(eq(studios.id, studioId));
   });
 }
 const DEMO_MARKUP = 45;
 const LIBRARY_SAYS = ["name", "brand", "spec", "trade", "labour", "unit", "costFils", "priceFils", "widthMm", "depthMm", "heightMm", "imageUrl", "supplierId", "reorderAt", "category", "description", "shape", "showcase", "standard", "active", "pending", "supplierStatus", "supplierQty", "supplierDays", "confirmedAt", "listingId"] as const;
+
+async function build(rebuild: boolean): Promise<string> {
+  if (!rebuild) {
+    const [ready] = await db.select({ id: users.id }).from(users).innerJoin(memberships, eq(memberships.userId, users.id)).innerJoin(studios, eq(studios.id, memberships.studioId)).where(and(eq(users.email, DEMO_EMAIL), gt(studios.createdAt, UNFINISHED))).limit(1);
+    if (ready) return ready.id;
+  }
+  return alone(() => prepare(rebuild));
+}
 
 async function prepare(rebuild: boolean): Promise<string> {
   const password = process.env.DEMO_PASSWORD;
@@ -708,13 +744,15 @@ async function prepare(rebuild: boolean): Promise<string> {
     .innerJoin(studios, eq(studios.id, memberships.studioId))
     .where(eq(memberships.userId, user.id))
     .orderBy(desc(studios.createdAt));
-  if (!rebuild && mine.length) return user.id;
+  if (!rebuild && mine.some((s) => s.createdAt > UNFINISHED)) return user.id;
   const [keep, ...old] = mine;
   if (old.length) await db.delete(studios).where(inArray(studios.id, old.map((s) => s.id)));
   await removeSampleShops();
-  if (keep) await empty(keep.id);
+  if (keep) await empty(keep.id, user.id);
   await removeSamplePeople();
-  await seedMarket(await seed(user.id, keep?.id), user.id);
+  const studioId = await seed(user.id, keep?.id);
+  await seedMarket(studioId, user.id);
+  await db.update(studios).set({ createdAt: new Date() }).where(eq(studios.id, studioId));
   // The room of the rows that went is used again next time.
   for (const table of [products, listings]) await db.execute(sql`vacuum ${table}`).catch((err) => console.error("Not vacuumed:", err));
   return user.id;

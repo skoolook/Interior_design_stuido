@@ -310,7 +310,8 @@ export async function sweep(studioId: string) {
     if (r.backup.on) {
       const [st] = await tx.select({ made: studios.createdAt, at: studioSettings.backedUpAt }).from(studios).leftJoin(studioSettings, eq(studioSettings.studioId, studios.id)).where(eq(studios.id, studioId));
       const last = st?.at ?? st?.made;
-      if (last && last.getTime() < Date.now() - r.backup.days * 86_400_000) {
+      // A demo that is still being filled has no birthday yet.
+      if (last && last.getTime() > 0 && last.getTime() < Date.now() - r.backup.days * 86_400_000) {
         const [waiting] = await tx.select({ id: tasks.id }).from(tasks).where(and(eq(tasks.studioId, studioId), isNull(tasks.doneAt), like(tasks.autoKey, "backup:%"))).limit(1);
         // Ticked off without a backup, it comes back after the same number of days.
         const round = Math.floor((Date.now() - last.getTime()) / (r.backup.days * 86_400_000));
