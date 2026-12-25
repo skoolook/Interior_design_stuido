@@ -126,6 +126,8 @@ const WALL = 100;
 const DOOR = 900;
 type Rect = { x0: number; z0: number; x1: number; z1: number };
 type Placed = Rect & { kind: RoomKind; turn: 0 | 90 | -90; /** The middle of the door, along the wall that faces the main space. */ door: number };
+const STRIPS = ["back", "left", "right"] as const;
+type Strip = (typeof STRIPS)[number];
 type Split = { rooms: Placed[]; back: number; left: number; right: number; leftEnd: number; rightEnd: number; backEnd: number; missing: RoomKind[] };
 
 /** Tries many ways to put rooms along the back and the sides, and keeps the best one. */
@@ -146,29 +148,40 @@ function divide(b: Brief): Split {
   const sides = [0, ...range(1_400, Math.min(6_500, b.w * 0.36), 400)];
   let best = empty;
   let top = -Infinity;
-  for (const scale of [1.12, 1, 0.88, 0.76, 0.66])
+  for (const scale of [1.12, 1, 0.88, 0.76, 0.66]) {
+    // The same rooms come up in thousands of tries, so each shape is worked out once.
+    const shapes = Object.fromEntries(wanted.map((k) => [k, new Map()])) as Record<RoomKind, Map<number, { len: number; off: number } | null>>;
+    const shape = (kind: RoomKind, depth: number) => {
+      let f = shapes[kind].get(depth);
+      if (f === undefined) {
+        const n = NEEDS[kind];
+        const len = Math.max(n.min, (size(kind) * scale * 1e6) / depth);
+        shapes[kind].set(depth, (f = depth - WALL < n.deep * Math.min(1, scale + 0.12) ? null : { len, off: Math.abs(Math.log(len / depth)) }));
+      }
+      return f;
+    };
     for (const back of backs)
       for (const left of sides)
-        for (const right of sides) {
+        ways: for (const right of sides) {
           if (!back && !left && !right) continue;
           if (b.w - left - right < Math.max(2_600, b.w * 0.34) || b.d - back < Math.max(2_400, b.d * 0.36)) continue;
           const room = { back: back ? b.w : 0, left: left ? limit("left") - back : 0, right: right ? limit("right") - back : 0 };
           const used = { back: 0, left: 0, right: 0 };
-          const lists: Record<"back" | "left" | "right", { kind: RoomKind; len: number }[]> = { back: [], left: [], right: [] };
+          const lists: Record<Strip, { kind: RoomKind; len: number }[]> = { back: [], left: [], right: [] };
           const missing: RoomKind[] = [];
           let bad = 0;
           for (const kind of wanted) {
-            const n = NEEDS[kind];
-            const fits = (["back", "left", "right"] as const).flatMap((strip) => {
+            // The strip where the room comes out closest to square. The first one wins a tie.
+            let pick: { strip: Strip; len: number; off: number } | null = null;
+            for (const strip of STRIPS) {
               const depth = strip === "back" ? back : strip === "left" ? left : right;
-              if (!depth || depth - WALL < n.deep * Math.min(1, scale + 0.12)) return [];
-              const len = Math.max(n.min, (size(kind) * scale * 1e6) / depth);
-              const off = Math.abs(Math.log(len / depth));
-              return used[strip] + len <= room[strip] + 1 ? [{ strip, len, off }] : [];
-            });
-            const pick = fits.sort((p, q) => p.off - q.off)[0];
+              const f = depth ? shape(kind, depth) : null;
+              if (f && used[strip] + f.len <= room[strip] + 1 && (!pick || f.off < pick.off)) pick = { strip, len: f.len, off: f.off };
+            }
             if (!pick) {
               missing.push(kind);
+              // Every room counts more than all the rest together: this one can't win any more.
+              if ((wanted.length - missing.length) * 1_000 + 1 < top) continue ways;
               continue;
             }
             used[pick.strip] += pick.len;
@@ -208,6 +221,7 @@ function divide(b: Brief): Split {
           top = score;
           best = { rooms, back, left, right, leftEnd: left ? back + used.left : 0, rightEnd: right ? back + used.right : 0, backEnd: back ? (full ? b.w : x) : 0, missing };
         }
+  }
   return best;
 }
 

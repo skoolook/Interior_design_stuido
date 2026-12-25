@@ -1,4 +1,5 @@
 /** The shared demo: one rebuild at a time, also with several servers, and one that was cut off is done again. */
+/** Runs after all the others (see package.json): it sets the background jobs going for every studio, which would take a turn away from another test. */
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { after, it } from "node:test";
