@@ -219,8 +219,8 @@ export const stageName = (s: LeadStage) => STAGES.find((x) => x.id === s)!.label
 
 /** What each role is offered to try first. */
 export const CHIPS: Partial<Record<Role, string[]>> = {
-  owner: ["Brief me", "How is my company?", "Who is off track?", "How do we earn more?", "Get the team on track", "What needs my yes?"],
-  sales_manager: ["Brief me", "Who is off track?", "How do we earn more?", "Get the team on track", "What needs my yes?"],
+  owner: ["Brief me", "How is my company?", "What needs my yes?", "Get the team on track", "How do we earn more?", "Who is off track?"],
+  sales_manager: ["Brief me", "Who is off track?", "What needs my yes?", "Get the team on track", "How do we earn more?"],
   salesperson: ["Brief me", "What's next?", "New leads", "This month", "Call my best client tomorrow"],
   sales_coordinator: ["Brief me", "New leads", "Open quotations", "What is late?"],
   designer: ["Brief me", "What's next?", "Jobs", "Order samples tomorrow"],

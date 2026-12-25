@@ -197,7 +197,7 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
   );
   const hints = voice.state === "off" && !reply && !did && !text && !pending && (
         <ul aria-label="Try one of these" className={cx("mt-4 flex gap-2", hello ? "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:justify-center sm:px-0" : "flex-wrap justify-center")}>
-          {(hello ? chips.slice(0, 4) : chips).map((c) => <li key={c} className="shrink-0"><button type="button" onClick={() => { setText(c); send(c); }} className="press rounded-full border border-black/10 bg-white/70 px-4 py-2 text-sm text-neutral-800 hover:bg-white">{c}</button></li>)}
+          {(hello ? chips.filter((c) => c !== "Brief me").slice(0, 4) : chips).map((c) => <li key={c} className="shrink-0"><button type="button" onClick={() => { setText(c); send(c); }} className="press rounded-full border border-black/10 bg-white/70 px-4 py-2 text-sm text-neutral-800 hover:bg-white">{c}</button></li>)}
         </ul>
       );
 
