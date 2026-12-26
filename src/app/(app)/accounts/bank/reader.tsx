@@ -5,10 +5,22 @@ import { addStatement } from "@/app/actions/bank";
 import type { FormState } from "@/app/actions/auth";
 import { Alert, Button, Field, Input } from "@/components/ui";
 import { lostSignal, NO_SIGNAL } from "@/components/use-saving";
-import { MOST_LINES, readStatement, type Statement } from "@/lib/bank";
-import { dayText, money, parseDelimited, plural } from "@/lib/procurement";
+import { MOST_LINES, readStatement, rowsOf, type Statement } from "@/lib/bank";
+import { dayText, money, plural } from "@/lib/procurement";
 import { SheetError, readXlsx } from "@/lib/xlsx";
 
+/** Goes by what is in the file. Banks often name a web page or plain text ".xls". */
+async function sheetsOf(file: File): Promise<{ rows: string[][] }[]> {
+  const buf = await file.arrayBuffer(), [a, b] = new Uint8Array(buf);
+  if (a === 0x50 && b === 0x4b) return readXlsx(buf);
+  if (a === 0xd0 && b === 0xcf) throw new SheetError("This is an old Excel file. Open it in Excel, save it as .xlsx, and choose it again.");
+  if (a === 0x25 && b === 0x50) throw new SheetError("This is a PDF. Download the statement from your bank as Excel or CSV instead.");
+  const text = new TextDecoder(a === 0xff && b === 0xfe ? "utf-16le" : a === 0xfe && b === 0xff ? "utf-16be" : "utf-8").decode(buf);
+  if (!/<table/i.test(text.slice(0, 200_000))) return [{ rows: rowsOf(text) }];
+  // Parsed only: nothing in it runs or loads.
+  const page = new DOMParser().parseFromString(text, "text/html");
+  return [...page.querySelectorAll("table")].map((t) => ({ rows: [...t.rows].map((r) => [...r.cells].map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim())) }));
+}
 /** The file is read here in the browser. Only the day, the words and the amount of each line are sent. */
 export function StatementReader() {
   const [got, setGot] = useState<Statement | null>(null), [state, setState] = useState<FormState>(), [round, setRound] = useState(0);
@@ -18,9 +30,8 @@ export function StatementReader() {
     if (!file) return;
     start(async () => {
       try {
-        if (/\.pdf$/i.test(file.name)) throw new SheetError("This is a PDF. Download the statement from your bank as Excel or CSV instead.");
         if (file.size > 20_000_000) throw new SheetError("This file is too large. Download a shorter period.");
-        const sheets = /\.xls[xm]?$/i.test(file.name) ? await readXlsx(await file.arrayBuffer()) : [{ rows: parseDelimited(await file.text()) }];
+        const sheets = await sheetsOf(file);
         const found = sheets.map((s) => readStatement(s.rows)).find((s) => s?.lines.length);
         if (!found) throw new SheetError("We found no payments here. One row has to hold the headings, such as Date, Description, Debit and Credit.");
         if (found.lines.length > MOST_LINES) throw new SheetError(`This has ${found.lines.length} lines. Download a shorter period, up to ${MOST_LINES} lines.`);
@@ -41,7 +52,7 @@ export function StatementReader() {
   const sum = (sign: number) => got!.lines.reduce((n, l) => n + (l.fils * sign > 0 ? Math.abs(l.fils) : 0), 0);
   return (
     <div className="space-y-4">
-      <Field label="Bank statement" hint="Excel or CSV, as you download it from your bank. The file stays on this device. Fitwise keeps the day, the words and the amount of each line."><Input key={round} type="file" accept=".csv,.txt,.xlsx,.xlsm" onChange={(e) => read(e.target.files?.[0])} /></Field>
+      <Field label="Bank statement" hint="Excel or CSV, as you download it from your bank. The file stays on this device. Fitwise keeps the day, the words and the amount of each line."><Input key={round} type="file" accept=".csv,.txt,.xls,.xlsx,.xlsm" onChange={(e) => read(e.target.files?.[0])} /></Field>
       {got && days && (
         <div className="rounded-2xl bg-neutral-50 p-4 text-sm">
           <p className="font-medium">{plural(got.lines.length, "line")}, {dayText(days[0])} to {dayText(days.at(-1)!)}</p>

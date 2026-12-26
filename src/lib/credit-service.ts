@@ -6,7 +6,7 @@ import { lockPayment } from "./client-money";
 import { first, type Sent } from "./once";
 import { creditDue, creditVat, leftNet } from "./owing";
 import { today } from "./procurement";
-import { fail, need, newToken, nextNumber, record, type Actor } from "./procurement-service";
+import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 
 /** Credit notes: what is taken off an invoice that is out already. */
 export type CreditRow = typeof creditNotes.$inferSelect;
@@ -31,17 +31,16 @@ export async function creditInvoice(actor: Actor, paymentId: string, input: { ne
     return made;
   });
 }
-export async function sendBack(actor: Actor, id: string, input: { on: string; ref: string }) {
+export async function sendBackIn(tx: Tx, actor: Actor, id: string, input: { on: string; ref: string }) {
   need(actor, "manage_money");
   if (input.on > today()) fail("The payment date can't be in the future");
-  await db.transaction(async (tx) => {
-    const [c] = await tx.update(creditNotes).set({ refundedOn: input.on, refundRef: input.ref })
-      .where(and(eq(creditNotes.id, id), eq(creditNotes.studioId, actor.studioId), eq(creditNotes.refund, true), isNull(creditNotes.refundedOn))).returning();
-    if (!c) fail("This is settled already");
-    if (input.on < c.madeOn) fail("That is before the credit note");
-    await record(tx, actor, { leadId: c.leadId }, `Sent the money of ${c.number} back to the client, ref ${input.ref}`);
-  });
+  const [c] = await tx.update(creditNotes).set({ refundedOn: input.on, refundRef: input.ref })
+    .where(and(eq(creditNotes.id, id), eq(creditNotes.studioId, actor.studioId), eq(creditNotes.refund, true), isNull(creditNotes.refundedOn))).returning();
+  if (!c) fail("This is settled already");
+  if (input.on < c.madeOn) fail("That is before the credit note");
+  await record(tx, actor, { leadId: c.leadId }, `Sent the money of ${c.number} back to the client, ref ${input.ref}`);
 }
+export const sendBack = (actor: Actor, id: string, input: { on: string; ref: string }) => db.transaction((tx) => sendBackIn(tx, actor, id, input));
 export const creditsOf = (leadId: string) => db.select().from(creditNotes).where(eq(creditNotes.leadId, leadId)).orderBy(asc(creditNotes.number));
 export const creditsOn = (paymentId: string) => db.select().from(creditNotes).where(eq(creditNotes.paymentId, paymentId)).orderBy(asc(creditNotes.number));
 /** Money that still has to go back to clients. */

@@ -22,6 +22,7 @@ async function save(work: (actor: Actor) => Promise<string>): Promise<FormState>
     throw e;
   }
 }
+const kindOf = z.enum(["client", "refund", "bill", "expense"]);
 const linesOf = z.array(z.object({ day: z.string(), text: z.string(), fils: z.number() })).max(MOST_LINES);
 export async function addStatement(lines: unknown): Promise<FormState> {
   return save(async (a) => {
@@ -34,9 +35,9 @@ export async function sortLine(_: FormState, fd: FormData): Promise<FormState> {
   return save(async (a) => {
     if (intent === "name") { await svc.nameLine(a, line, String(fd.get("label"))); return "Noted"; }
     if (intent === "undo") { await svc.untie(a, line); return "Back on the list"; }
-    const [kind, id] = intent.split(":");
-    const p = await svc.tie(a, line, z.enum(["client", "refund", "bill", "expense"]).parse(kind), z.uuid().parse(id));
-    return p.settledOn ? "Matched" : `${p.no} is marked as paid`;
+    const picks = (intent === "several" ? fd.getAll("pick").map(String) : intent.split(",")).map((x) => { const [kind, id] = x.split(":"); return { kind: kindOf.parse(kind), id: z.uuid().parse(id) }; });
+    const paid = (await svc.tie(a, line, picks)).filter((p) => !p.settledOn);
+    return paid.length ? `${paid.map((p) => p.no).join(", ")} marked as paid` : "Matched";
   });
 }
 export async function dropOpen(): Promise<FormState> {

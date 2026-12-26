@@ -51,8 +51,23 @@ export default async function BankPage() {
                       </ul>
                     </div>
                   )}
+                  {l.several && (
+                    <div className="mt-3 rounded-2xl bg-neutral-50 px-4 py-3">
+                      <p className="mb-1 text-neutral-700">Together these are exactly this amount</p>
+                      <ul className="mb-3">{l.several.map((p) => <li key={p.id} className="flex justify-between gap-3 py-1"><span className="font-medium">{nameOf(p)}</span><span className="shrink-0 tabular-nums">{money(p.fils)}</span></li>)}</ul>
+                      <ActionForm action={sortLine} hidden={{ lineId: l.id }} buttons={[{ label: `Yes, mark all ${l.several.length} paid`, intent: l.several.map((p) => `${p.kind}:${p.id}`).join(",") }]} />
+                    </div>
+                  )}
+                  {l.parts.length > 1 && (
+                    <details className="mt-3">
+                      <summary className="text-neutral-700">It paid several</summary>
+                      <ActionForm action={sortLine} hidden={{ lineId: l.id }} buttons={[{ label: "Mark these paid", intent: "several", variant: "secondary" }]} className="mt-3">
+                        <ul className="mb-3">{l.parts.map((p) => <li key={p.id}><label className="flex min-h-11 items-center gap-3 py-1"><input type="checkbox" name="pick" value={`${p.kind}:${p.id}`} className="h-5 w-5 shrink-0 accent-neutral-900" /><span className="min-w-0 flex-1">{nameOf(p)}</span><span className="shrink-0 tabular-nums">{money(p.fils)}</span></label></li>)}</ul>
+                      </ActionForm>
+                    </details>
+                  )}
                   <details className="mt-3">
-                    <summary className="text-neutral-700">{l.options.length ? "It is something else" : "Say what it was"}</summary>
+                    <summary className="text-neutral-700">{l.options.length || l.several ? "It is something else" : "Say what it was"}</summary>
                     <ActionForm action={sortLine} hidden={{ lineId: l.id }} buttons={[{ label: "Save", intent: "name", variant: "secondary" }]} className="mt-3 max-w-sm space-y-3">
                       <Field label="What was it?"><Select name="label" defaultValue={/charge|fee|commission/i.test(l.text) ? "fee" : /salar|wps|payroll/i.test(l.text) ? "salary" : "other"}>{Object.entries(LABELS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</Select></Field>
                     </ActionForm>
@@ -77,7 +92,7 @@ export default async function BankPage() {
             <ul className="mt-3 divide-y divide-neutral-100">
               {b.done.map((l) => (
                 <li key={l.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
-                  <span className="min-w-0 flex-1 basis-56"><span className="block break-words font-medium">{l.label ? LABELS[l.label] : l.paper ? nameOf(l.paper) : "Removed since"}</span><span className="break-words text-neutral-600">{dayText(l.day)}, {l.text}</span></span>
+                  <span className="min-w-0 flex-1 basis-56"><span className="block break-words font-medium">{l.label ? LABELS[l.label] : l.papers.map((p) => (p ? nameOf(p) : "Removed since")).join(" and ")}</span><span className="break-words text-neutral-600">{dayText(l.day)}, {l.text}</span></span>
                   <span className="tabular-nums">{money(l.fils)}</span>
                   <ActionForm action={sortLine} hidden={{ lineId: l.id }} buttons={[{ label: "Undo", intent: "undo", variant: "ghost", confirm: l.label ? undefined : "The line goes back to the list. What is marked as paid stays marked as paid." }]} />
                 </li>

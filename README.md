@@ -167,7 +167,7 @@ Two-step sign-in is each person's own choice (`totp.ts`, RFC 6238). The secret i
 
 ## Bank
 
-`/accounts/bank`, `bank.ts` (reading and matching) and `bank-service.ts`. The statement is read in the browser, so the file itself is never sent. A line can only match a paper of exactly its amount. If that paper is marked as paid already, within 7 days, and nothing else fits, the line is tied to it by itself. An open invoice or bill is only marked as paid when a person says yes, and then on the bank's day. The same statement can be added twice: each line has a fingerprint. One transfer for several invoices, or several for one, isn't split yet, so those lines get a name by hand.
+`/accounts/bank`, `bank.ts` (reading and matching) and `bank-service.ts`. The statement is read in the browser, so the file itself is never sent. A line can only match a paper of exactly its amount. If that paper is marked as paid already, within 7 days, and nothing else fits, the line is tied to it by itself. An open invoice or bill is only marked as paid when a person says yes, and then on the bank's day. The same statement can be added twice: each line has a fingerprint. One transfer can pay several open papers of the same party: they are proposed when they add up exactly and only one set does, or ticked by hand, and all are marked as paid or none. One invoice paid in parts isn't covered, so those lines get a name by hand.
 
 ## The first page
 

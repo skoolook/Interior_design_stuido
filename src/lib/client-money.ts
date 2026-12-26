@@ -126,21 +126,20 @@ export async function invoicePayment(actor: Actor, id: string) {
     await record(tx, actor, { leadId: payment.leadId }, `Invoiced the client for "${payment.name}" (${invoiceNo})`);
   });
 }
-export async function receivePayment(actor: Actor, id: string, input: { paidOn: string; paymentRef: string }) {
+export async function receiveIn(tx: Tx, actor: Actor, id: string, input: { paidOn: string; paymentRef: string }) {
   need(actor, "manage_money");
   if (input.paidOn > today()) fail("The payment date can't be in the future");
-  await db.transaction(async (tx) => {
-    const { payment, lead } = await lockPayment(tx, actor, id);
-    if (!payment.invoicedOn) fail("Make the invoice first");
-    if (payment.paidOn) fail("This invoice is already paid");
-    if (!leftNet(payment)) fail("This invoice was credited in full, so nothing is due");
-    await tx.update(clientPayments).set({ ...input, updatedAt: new Date() }).where(eq(clientPayments.id, id));
-    // The call to ask for the money is no longer needed.
-    await tx.execute(sql`update tasks set done_at = now() where studio_id = ${actor.studioId} and done_at is null and auto_key like ${`late:${id}:%`}`);
-    await record(tx, actor, { leadId: payment.leadId }, `The client paid ${payment.invoiceNo}, ref ${input.paymentRef}`);
-    await fire(tx, lead, "paid", id);
-  });
+  const { payment, lead } = await lockPayment(tx, actor, id);
+  if (!payment.invoicedOn) fail("Make the invoice first");
+  if (payment.paidOn) fail("This invoice is already paid");
+  if (!leftNet(payment)) fail("This invoice was credited in full, so nothing is due");
+  await tx.update(clientPayments).set({ ...input, updatedAt: new Date() }).where(eq(clientPayments.id, id));
+  // The call to ask for the money is no longer needed.
+  await tx.execute(sql`update tasks set done_at = now() where studio_id = ${actor.studioId} and done_at is null and auto_key like ${`late:${id}:%`}`);
+  await record(tx, actor, { leadId: payment.leadId }, `The client paid ${payment.invoiceNo}, ref ${input.paymentRef}`);
+  await fire(tx, lead, "paid", id);
 }
+export const receivePayment = (actor: Actor, id: string, input: { paidOn: string; paymentRef: string }) => db.transaction((tx) => receiveIn(tx, actor, id, input));
 
 /** The invoice a client opens. It exists once the stage is invoiced. */
 export async function invoiceByToken(token: string) {

@@ -2426,18 +2426,23 @@ export const bankLines = pgTable("bank_lines", {
   fils: fils("fils").notNull(),
   /** Its fingerprint, so that a statement read twice counts once. */
   key: text("key").notNull(),
-  /** What it paid, or null when it was only given a name. */
-  paidKind: text("paid_kind").$type<PaidKind>(),
-  paidId: uuid("paid_id"),
+  /** A name for what isn't a paper here, such as a bank charge. What it paid is in bank_ties. */
   label: text("label").$type<Label>(),
   doneBy: text("done_by"),
   createdAt: createdAt(),
 }, (t) => [
   uniqueIndex("bank_lines_key").on(t.studioId, t.key),
-  uniqueIndex("bank_lines_paid").on(t.studioId, t.paidKind, t.paidId),
   index("bank_lines_day").on(t.studioId, t.day),
-  check("bank_lines_one", sql`${t.fils} <> 0 and (${t.paidKind} is null) = (${t.paidId} is null) and (${t.paidId} is null or ${t.label} is null)`),
+  check("bank_lines_fils", sql`${t.fils} <> 0`),
 ]);
+/** What a line paid. One transfer can pay several papers, and each paper is paid by one line. */
+export const bankTies = pgTable("bank_ties", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studioId: studioRef(),
+  lineId: uuid("line_id").notNull().references(() => bankLines.id, { onDelete: "cascade" }),
+  paidKind: text("paid_kind").$type<PaidKind>().notNull(),
+  paidId: uuid("paid_id").notNull(),
+}, (t) => [uniqueIndex("bank_ties_paid").on(t.studioId, t.paidKind, t.paidId), index("bank_ties_line").on(t.lineId)]);
 
 /** The safety papers of a job, behind one link for the building. */
 export const safetyPacks = pgTable("safety_packs", {

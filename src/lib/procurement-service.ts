@@ -1256,22 +1256,21 @@ export async function decideInvoice(actor: Actor, invoiceId: string, approve: bo
   });
 }
 
-export async function payInvoice(actor: Actor, invoiceId: string, input: { paidOn: string; paymentRef: string }) {
+export async function payIn(tx: Tx, actor: Actor, invoiceId: string, input: { paidOn: string; paymentRef: string }) {
   need(actor, "manage_money");
   if (input.paidOn > today()) fail("The payment date can't be in the future");
-  return db.transaction(async (tx) => {
-    const { invoice, po } = await lockInvoice(tx, actor, invoiceId);
-    if (invoice.status !== "approved") fail("Only an approved invoice can be marked as paid");
-    await tx.update(supplierInvoices).set({ status: "paid", ...input }).where(eq(supplierInvoices.id, invoiceId));
-    await record(
-      tx,
-      actor,
-      { leadId: po.leadId, poId: po.id },
-      `Paid invoice ${invoice.invoiceNo}, ${money(invoice.netFils + invoice.vatFils)}, ref ${input.paymentRef}`,
-    );
-    return po.id;
-  });
+  const { invoice, po } = await lockInvoice(tx, actor, invoiceId);
+  if (invoice.status !== "approved") fail("Only an approved invoice can be marked as paid");
+  await tx.update(supplierInvoices).set({ status: "paid", ...input }).where(eq(supplierInvoices.id, invoiceId));
+  await record(
+    tx,
+    actor,
+    { leadId: po.leadId, poId: po.id },
+    `Paid invoice ${invoice.invoiceNo}, ${money(invoice.netFils + invoice.vatFils)}, ref ${input.paymentRef}`,
+  );
+  return po.id;
 }
+export const payInvoice = (actor: Actor, invoiceId: string, input: { paidOn: string; paymentRef: string }) => db.transaction((tx) => payIn(tx, actor, invoiceId, input));
 
 // ---------------------------------------------------------------------------
 // Files on an order
