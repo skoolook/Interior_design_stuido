@@ -1,0 +1,44 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+import { requireStudio } from "@/lib/auth";
+import { MOST_LINES } from "@/lib/bank";
+import * as svc from "@/lib/bank-service";
+import { plural } from "@/lib/procurement";
+import { actorOf } from "@/lib/procurement-data";
+import { ProcurementError, type Actor } from "@/lib/procurement-service";
+import type { FormState } from "./auth";
+
+async function save(work: (actor: Actor) => Promise<string>): Promise<FormState> {
+  const ctx = await requireStudio();
+  try {
+    const ok = await work(actorOf(ctx));
+    revalidatePath("/", "layout");
+    return { ok };
+  } catch (e) {
+    if (e instanceof ProcurementError) return { error: e.message };
+    if (e instanceof z.ZodError) return { error: "This statement can't be read. Try another export from your bank." };
+    throw e;
+  }
+}
+const linesOf = z.array(z.object({ day: z.string(), text: z.string(), fils: z.number() })).max(MOST_LINES);
+export async function addStatement(lines: unknown): Promise<FormState> {
+  return save(async (a) => {
+    const r = await svc.addStatement(a, linesOf.parse(lines));
+    return [r.added ? `${plural(r.added, "new line")} added.` : "Nothing new in this statement.", r.known && r.added ? `${plural(r.known, "line")} we had already.` : "", r.tied ? `${plural(r.tied, "line")} matched what you had marked as paid.` : ""].filter(Boolean).join(" ");
+  });
+}
+export async function sortLine(_: FormState, fd: FormData): Promise<FormState> {
+  const line = String(fd.get("lineId")), intent = String(fd.get("intent"));
+  return save(async (a) => {
+    if (intent === "name") { await svc.nameLine(a, line, String(fd.get("label"))); return "Noted"; }
+    if (intent === "undo") { await svc.untie(a, line); return "Back on the list"; }
+    const [kind, id] = intent.split(":");
+    const p = await svc.tie(a, line, z.enum(["client", "refund", "bill", "expense"]).parse(kind), z.uuid().parse(id));
+    return p.settledOn ? "Matched" : `${p.no} is marked as paid`;
+  });
+}
+export async function dropOpen(): Promise<FormState> {
+  return save(async (a) => `${plural(await svc.dropOpen(a), "line")} taken out`);
+}

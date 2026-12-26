@@ -165,6 +165,10 @@ Education has three kinds of space (`nursery`, `school`, `college`) and three ki
 
 Two-step sign-in is each person's own choice (`totp.ts`, RFC 6238). The secret is sealed with `SESSION_PASSWORD`, so changing that password makes every phone's codes stop working: people then need their recovery code. A code works once. The recovery code also stands in for a lost phone and switches two-step off. A manager can switch it off for the same people they can make a password link for, and the person and the owners are told. A password link alone never gets past it.
 
+## Bank
+
+`/accounts/bank`, `bank.ts` (reading and matching) and `bank-service.ts`. The statement is read in the browser, so the file itself is never sent. A line can only match a paper of exactly its amount. If that paper is marked as paid already, within 7 days, and nothing else fits, the line is tied to it by itself. An open invoice or bill is only marked as paid when a person says yes, and then on the bank's day. The same statement can be added twice: each line has a fingerprint. One transfer for several invoices, or several for one, isn't split yet, so those lines get a name by hand.
+
 ## The first page
 
 Questions about the studio's own numbers (`facts.ts`, `facts-service.ts`) get the answer to what was asked: what is owed to suppliers and what clients owe, money coming in, VAT, profit, whether a job is on time, what a client has paid, late orders, stock, snags, and more. Each answer has the same rights as the page that shows it, and says so when Fitwise doesn't keep something.

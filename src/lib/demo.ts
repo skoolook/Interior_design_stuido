@@ -1,3 +1,4 @@
+import { addStatement } from "./bank-service";
 import { saveBillTo } from "./billing-service";
 import * as safety from "./safety-service";
 import "server-only";
@@ -394,6 +395,13 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
       if (paidAgo != null) await collect.receivePayment(p.accountant, rows[n].id, { paidOn: addDays(D, -paidAgo), paymentRef: `SAMPLE-TT-${200 + n}` });
     }
   }
+  // The bank statement of the last weeks: one payment in it is still open here, and two lines need a name.
+  const cash = await db.select().from(clientPayments).where(eq(clientPayments.studioId, studioId));
+  const came = (id: string, n: number, on: number, text: string) => { const p = cash.filter((x) => x.leadId === id).sort((a, b) => a.position - b.position)[n]; return { day: addDays(D, on), fils: p.netFils + p.vatFils, text }; };
+  await addStatement(p.accountant, [
+    came(jobs.villa, 0, -36, "INWARD TRANSFER SAMPLE-TT-200"), came(jobs.office, 0, -27, "INWARD TRANSFER SAMPLE-TT-200 HARBOUR"), came(jobs.villa, 1, -1, "INWARD TRANSFER MEADOW VILLA CLIENT"),
+    { day: addDays(D, -30), fils: -2_625, text: "MONTHLY ACCOUNT CHARGE" }, { day: addDays(D, -2), fils: -480_000, text: "CHEQUE 000112" },
+  ]);
   const lead = (title: string) => all.find((l) => l.title.startsWith(title))!.id;
   const said = (who: svc.Actor, title: string, type: "call" | "whatsapp" | "meeting" | "note", body: string, hours: number) => ({ studioId, leadId: lead(title), userId: who.userId, type, body, createdAt: new Date(Date.now() - hours * 3_600_000) });
   await db.insert(activities).values([

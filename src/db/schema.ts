@@ -1,3 +1,4 @@
+import type { Label, PaidKind } from "@/lib/bank";
 import type { QuestionKind, QuestionStatus } from "@/lib/questions";
 import type { CauseKey, DelayStatus } from "@/lib/terms";
 import type { BoqNote } from "@/lib/boq";
@@ -2414,6 +2415,29 @@ export const creditNotes = pgTable(
     check("credit_notes_amounts", sql`${t.netFils} > 0 and ${t.vatFils} >= 0`),
   ],
 );
+
+/** One line of a bank statement, and what it paid. */
+export const bankLines = pgTable("bank_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studioId: studioRef(),
+  day: day("day").notNull(),
+  text: text("text").notNull(),
+  /** Money in is above zero, money out below. */
+  fils: fils("fils").notNull(),
+  /** Its fingerprint, so that a statement read twice counts once. */
+  key: text("key").notNull(),
+  /** What it paid, or null when it was only given a name. */
+  paidKind: text("paid_kind").$type<PaidKind>(),
+  paidId: uuid("paid_id"),
+  label: text("label").$type<Label>(),
+  doneBy: text("done_by"),
+  createdAt: createdAt(),
+}, (t) => [
+  uniqueIndex("bank_lines_key").on(t.studioId, t.key),
+  uniqueIndex("bank_lines_paid").on(t.studioId, t.paidKind, t.paidId),
+  index("bank_lines_day").on(t.studioId, t.day),
+  check("bank_lines_one", sql`${t.fils} <> 0 and (${t.paidKind} is null) = (${t.paidId} is null) and (${t.paidId} is null or ${t.label} is null)`),
+]);
 
 /** The safety papers of a job, behind one link for the building. */
 export const safetyPacks = pgTable("safety_packs", {
