@@ -58,7 +58,9 @@ export async function newLink(_: (FormState & { link?: string }) | undefined, fd
 export async function followLink(_: FormState, fd: FormData): Promise<FormState> {
   const r = await answer(() => svc.followLink(word(fd, "token"), word(fd, "next")));
   if ("error" in r) return r;
-  await setSession({ userId: r.got });
+  // A manager's link never stands in for the phone.
+  if (r.got.twoStep) redirect("/login?new=1");
+  await setSession({ userId: r.got.id });
   redirect("/dashboard");
 }
 export async function recover(_: FormState, fd: FormData): Promise<FormState> {
@@ -68,4 +70,34 @@ export async function recover(_: FormState, fd: FormData): Promise<FormState> {
   if ("error" in r) return r;
   await setSession({ userId: r.got });
   redirect("/account?back=1");
+}
+
+type TwoStep = (NonNullable<FormState> & { secret?: string; link?: string; code?: string }) | undefined;
+export async function twoStep(_: TwoStep, fd: FormData): Promise<TwoStep> {
+  const user = await requireUser();
+  if (fd.get("intent") === "start") {
+    const r = await answer(() => svc.startTwoStep(user.id, word(fd, "current")));
+    return "error" in r ? r : r.got;
+  }
+  const before = await getSession();
+  const r = await answer(() => svc.confirmTwoStep(user.id, word(fd, "code")));
+  if ("error" in r) return { error: r.error, secret: word(fd, "secret"), link: word(fd, "link") };
+  await setSession(before);
+  return { ok: "Two-step sign-in is on. Every other phone and computer is signed out.", code: r.got };
+}
+export async function twoStepOff(_: FormState, fd: FormData): Promise<FormState> {
+  const user = await requireUser();
+  const r = await answer(() => svc.endTwoStep(user.id, word(fd, "current"), word(fd, "code")));
+  if ("error" in r) return r;
+  revalidatePath("/account");
+  return { ok: "Two-step sign-in is off" };
+}
+export async function dropTwoStep(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requirePermission("manage_team");
+  const id = z.uuid().safeParse(fd.get("membershipId"));
+  if (!id.success) return { error: "Person not found" };
+  const r = await answer(() => svc.dropTwoStep(actorOf(ctx), id.data));
+  if ("error" in r) return r;
+  revalidatePath("/team");
+  return { ok: "Switched off. They sign in with their password alone until they set it up again." };
 }

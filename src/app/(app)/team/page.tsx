@@ -1,3 +1,4 @@
+import { dropTwoStep } from "@/app/actions/account";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { and, asc, eq, gt, isNull } from "drizzle-orm";
@@ -20,7 +21,7 @@ export default async function TeamPage() {
   const manage = can(role, "manage_team");
 
   const members = await db
-    .select({ id: memberships.id, role: memberships.role, userId: users.id, name: users.name, email: users.email })
+    .select({ id: memberships.id, role: memberships.role, userId: users.id, name: users.name, email: users.email, twoStep: users.twoStepAt })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(eq(memberships.studioId, studio.id))
@@ -76,6 +77,7 @@ export default async function TeamPage() {
                       <Button variant="ghost" className="px-3">Save</Button>
                     </form>
                     {!isDemo(m.email) && <NewPassword membershipId={m.id} name={m.name} />}
+                    {m.twoStep && <ActionForm action={dropTwoStep} hidden={{ membershipId: m.id }} buttons={[{ label: "Switch off two-step", variant: "ghost", confirm: `Only do this when you are sure it is ${m.name} asking, and they lost their phone. They then sign in with their password alone. They and the owner are told.` }]} />}
                     <ActionForm action={removeMember} hidden={{ membershipId: m.id }} buttons={[{ label: "Remove", variant: "danger", confirm: `Remove ${m.name} from the team? Their open leads, tasks and quotations go to colleagues.` }]} />
                   </div>
                 ) : (

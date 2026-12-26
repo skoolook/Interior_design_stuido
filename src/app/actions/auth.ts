@@ -4,6 +4,7 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
+import { BAD_CODE, spendCode } from "@/lib/account-service";
 import { isDemo } from "@/lib/demo-account";
 import { db } from "@/db";
 import { invitations, memberships, studios, users } from "@/db/schema";
@@ -66,7 +67,8 @@ const DUMMY_HASH = bcrypt.hashSync("no such account", 12);
 
 const loginSchema = z.object({ email, password: z.string().min(1, "Enter your password") });
 
-export async function login(_: FormState, formData: FormData): Promise<FormState> {
+type LoginState = (NonNullable<FormState> & { /** The password was right, now the code from the app. */ step?: "code" }) | undefined;
+export async function login(_: LoginState, formData: FormData): Promise<LoginState> {
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
@@ -79,6 +81,15 @@ export async function login(_: FormState, formData: FormData): Promise<FormState
   if (!user || !valid) {
     await recordFailure(parsed.data.email);
     return { error: "Email or password is incorrect" };
+  }
+  // Asked for only after the right password. Wrong codes count as wrong sign-ins.
+  if (user.twoStepAt) {
+    const code = formData.get("code");
+    if (typeof code !== "string" || !code.trim()) return { step: "code" };
+    if (!(await spendCode(user, code))) {
+      await recordFailure(parsed.data.email);
+      return { step: "code", error: BAD_CODE };
+    }
   }
   await clearFailures(parsed.data.email);
 

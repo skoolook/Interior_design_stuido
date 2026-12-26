@@ -163,6 +163,8 @@ Education has three kinds of space (`nursery`, `school`, `college`) and three ki
 
 `account-service.ts` and the pages `/account`, `/forgot` and `/reset/[token]`. A new password ends every other sign-in (`users.session_no` has to match the number in the session). There is no email behind it, so there are two ways back in: a recovery code the person made (only its fingerprint is kept, it works once), or a link from a manager (once, 24 hours; the person and the owners are told). A manager can't make a link for someone who also works in another studio, has a shop, or stands above them.
 
+Two-step sign-in is each person's own choice (`totp.ts`, RFC 6238). The secret is sealed with `SESSION_PASSWORD`, so changing that password makes every phone's codes stop working: people then need their recovery code. A code works once. The recovery code also stands in for a lost phone and switches two-step off. A manager can switch it off for the same people they can make a password link for, and the person and the owners are told. A password link alone never gets past it.
+
 ## The first page
 
 Questions about the studio's own numbers (`facts.ts`, `facts-service.ts`) get the answer to what was asked: what is owed to suppliers and what clients owe, money coming in, VAT, profit, whether a job is on time, what a client has paid, late orders, stock, snags, and more. Each answer has the same rights as the page that shows it, and says so when Fitwise doesn't keep something.

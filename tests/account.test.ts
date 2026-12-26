@@ -8,6 +8,7 @@ import { memberships, notifications, passwordLinks, studios, users } from "@/db/
 import * as svc from "@/lib/account-service";
 import type { Actor } from "@/lib/procurement-service";
 import { clearFailures } from "@/lib/throttle";
+import { codeAt, matchCode, stepAt } from "@/lib/totp";
 
 const tag = `ac-${Date.now()}`, OLD = "old-Password-1", mail = (n: string) => `${tag}-${n}@example.test`;
 const ids: Record<string, { user: string; member: string }> = {}, made: string[] = [];
@@ -74,7 +75,7 @@ it("gives a manager a link that works once, and tells the person and the owner",
   assert.deepEqual(new Set(told.map((n) => n.userId)), new Set([ids.pat.user, ids.owner.user]));
   assert.ok(told.every((n) => !`${n.title}${n.detail}${n.href}`.includes(link)), "the link itself is told to nobody");
   await assert.rejects(svc.followLink(link, "12345678"), /too easy/);
-  assert.equal(await svc.followLink(link, "Brand-new-pass"), ids.pat.user);
+  assert.deepEqual(await svc.followLink(link, "Brand-new-pass"), { id: ids.pat.user, twoStep: false });
   assert.ok(await opens("pat", "Brand-new-pass"));
   await assert.rejects(svc.followLink(link, "Brand-new-pass2"), /expired or was already used/);
 });
@@ -87,4 +88,56 @@ it("ends a link that is a day old, and one for someone who joined another studio
   await db.insert(memberships).values({ userId: ids.rio.user, studioId: made[1], role: "buyer" });
   await assert.rejects(svc.followLink(link, "Brand-new-pass"), /expired/);
   assert.ok(await opens("rio", OLD));
+});
+
+it("makes the same codes as every authenticator app", () => {
+  const KEY = "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"; // RFC 6238, appendix B
+  for (const [t, code] of [[59, "287082"], [1111111109, "081804"], [1234567890, "005924"], [2000000000, "279037"], [20000000000, "353130"]] as const) assert.equal(codeAt(KEY, stepAt(t * 1000)), code);
+  const now = 1234567890_000, s = stepAt(now);
+  assert.equal(matchCode(KEY, "005 924", 0, now), s);
+  assert.equal(matchCode(KEY, codeAt(KEY, s - 1), 0, now), s - 1, "a slow phone");
+  assert.equal(matchCode(KEY, codeAt(KEY, s - 2), 0, now), null);
+  assert.equal(matchCode(KEY, "005924", s, now), null, "used before");
+  for (const bad of ["", "00592", "abcdef", "0059240"]) assert.equal(matchCode(KEY, bad, 0, now), null);
+});
+
+it("asks for the phone only once a code from it came back, and takes each code once", async () => {
+  const PW = "Two-steps-please-1", id = ids.lead.user, at = (s: string, n = 0) => codeAt(s, stepAt(Date.now()) + n);
+  await db.update(users).set({ passwordHash: await bcrypt.hash(PW, 4) }).where(eq(users.id, id));
+  await clearFailures(mail("lead"));
+  await assert.rejects(svc.startTwoStep(id, "wrong"), /not right/);
+  const { secret, link } = await svc.startTwoStep(id, PW);
+  assert.ok(link.includes(secret) && !(await me("lead")).twoStepSecret!.includes(secret), "sealed in the database");
+  assert.equal((await me("lead")).twoStepAt, null);
+  await assert.rejects(svc.confirmTwoStep(id, "000000"), /isn't right/);
+  const no = (await me("lead")).sessionNo, code = await svc.confirmTwoStep(id, at(secret, -1));
+  assert.ok((await me("lead")).twoStepAt);
+  assert.equal((await me("lead")).sessionNo, no + 1, "other sign-ins end");
+  await assert.rejects(svc.startTwoStep(id, PW), /on already/, "nobody swaps the phone");
+  assert.equal(await svc.spendCode(await me("lead"), at(secret, -1)), false, "used to switch it on");
+  const row = await me("lead"), now = at(secret);
+  assert.deepEqual((await Promise.all([1, 2].map(() => svc.spendCode(row, now)))).sort(), [false, true], "once, also at the same moment");
+  await assert.rejects(svc.endTwoStep(id, PW, now), /isn't right/);
+
+  // A manager's link changes the password, and still leaves the phone to pass.
+  const l = await svc.makeLink(actor("owner", "owner"), ids.lead.member);
+  assert.deepEqual(await svc.followLink(l, "Another-pass-3"), { id, twoStep: true });
+  assert.ok((await me("lead")).twoStepAt);
+  await svc.changePassword(id, "Another-pass-3", PW);
+  await assert.rejects(svc.recover(mail("lead"), code, "Back-again-44"), /not right/, "a new password ends the old code");
+  const fresh = await svc.makeCode(id, PW);
+  await svc.recover(mail("lead"), fresh, "Back-again-44");
+  assert.equal((await me("lead")).twoStepAt, null, "the recovery code stands in for a lost phone");
+});
+
+it("lets a manager switch it off for their own people, never quietly", async () => {
+  await db.update(users).set({ twoStepAt: new Date(), twoStepSecret: "x" }).where(inArray(users.id, [ids.lead.user, ids.owner.user, ids.both.user]));
+  await assert.rejects(svc.dropTwoStep(actor("sam", "salesperson"), ids.lead.member));
+  await assert.rejects(svc.dropTwoStep(actor("lead", "sales_manager"), ids.owner.member), /can't/);
+  await assert.rejects(svc.dropTwoStep(actor("lead", "sales_manager"), ids.lead.member), /My account/);
+  await assert.rejects(svc.dropTwoStep(actor("owner", "owner"), ids.both.member), /outside your studio/);
+  await svc.dropTwoStep(actor("owner", "owner"), ids.lead.member);
+  assert.equal((await me("lead")).twoStepAt, null);
+  assert.ok((await db.select().from(notifications).where(eq(notifications.userId, ids.lead.user))).some((n) => /switched off your two-step/.test(n.title)));
+  await assert.rejects(svc.dropTwoStep(actor("owner", "owner"), ids.lead.member), /off already/);
 });

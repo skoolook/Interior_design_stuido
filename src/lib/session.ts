@@ -43,6 +43,10 @@ export async function setSession(next: SessionData) {
   });
 }
 
+/** For a secret that the database keeps but can't read by itself. */
+export const seal = (text: string) => sealData({ text }, { password: password(), ttl: 0 });
+export const unseal = async (sealed: string) => (await unsealData<{ text?: string }>(sealed, { password: password(), ttl: 0 }).catch(() => ({ text: undefined }))).text ?? null;
+
 export async function clearSession() {
   (await cookies()).delete(COOKIE_NAME);
 }

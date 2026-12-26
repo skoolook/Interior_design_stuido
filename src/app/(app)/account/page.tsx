@@ -2,19 +2,20 @@ import type { Metadata } from "next";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
-import { endOthers, newPassword, saveMe } from "@/app/actions/account";
+import { endOthers, newPassword, saveMe, twoStepOff } from "@/app/actions/account";
 import { ActionForm } from "@/components/action-form";
 import { Alert, Card, Field, Input, PageHeader } from "@/components/ui";
 import { requireStudio } from "@/lib/auth";
 import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
 import { RecoveryCode } from "./code";
+import { TwoStep } from "./two-step";
 
 export const metadata: Metadata = { title: "My account" };
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
   const { user } = await requireStudio();
   const { back } = await searchParams;
-  const [me] = await db.select({ phone: users.phone, code: users.recoveryHash }).from(users).where(eq(users.id, user.id));
+  const [me] = await db.select({ phone: users.phone, code: users.recoveryHash, twoStep: users.twoStepAt }).from(users).where(eq(users.id, user.id));
   const demo = isDemo(user.email);
   return (
     <>
@@ -42,6 +43,20 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           <Field label="New password" hint="At least 8 characters"><Input name="next" type="password" autoComplete="new-password" minLength={8} required /></Field>
           <Field label="New password again"><Input name="again" type="password" autoComplete="new-password" minLength={8} required /></Field>
         </ActionForm>
+      </Card>
+      <Card className="mt-6">
+        <h2 className="mb-1 font-semibold">Two-step sign-in</h2>
+        <p className="mb-4 text-sm text-neutral-600">{me.twoStep ? "It is on. After your password, Fitwise asks for a code from your phone." : "After your password, Fitwise also asks for a code from your phone. Someone who learns your password still can't get in."}</p>
+        {me.twoStep && !me.code && <p className="mb-4 rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-950">You have no recovery code. Make one above, or a lost phone locks you out.</p>}
+        <TwoStep on={!!me.twoStep}>
+          <details>
+            <summary className="text-sm font-medium">Switch it off</summary>
+            <ActionForm action={twoStepOff} buttons={[{ label: "Switch it off", variant: "secondary" }]} className="mt-4 space-y-4">
+              <Field label="Your password"><Input name="current" type="password" autoComplete="current-password" required /></Field>
+              <Field label="Code from the app"><Input name="code" inputMode="numeric" autoComplete="one-time-code" maxLength={8} required /></Field>
+            </ActionForm>
+          </details>
+        </TwoStep>
       </Card>
       <Card className="mt-6">
         <h2 className="mb-1 font-semibold">Lost a phone?</h2>

@@ -66,6 +66,11 @@ export const users = pgTable("users", {
   sessionNo: integer("session_no").notNull().default(0),
   /** SHA-256 of the code that lets someone back in who forgot their password. */
   recoveryHash: text("recovery_hash"),
+  /** The secret of their authenticator app, sealed. It only counts once `twoStepAt` is set. */
+  twoStepSecret: text("two_step_secret"),
+  twoStepAt: timestamp("two_step_at", { withTimezone: true }),
+  /** The last code that was used, so none works twice. */
+  twoStepUsed: integer("two_step_used").notNull().default(0),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
