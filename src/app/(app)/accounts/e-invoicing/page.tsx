@@ -37,7 +37,7 @@ export default async function EInvoicingPage() {
         )}
         {gaps.length > 0 && <p className="px-5 py-3 text-sm text-neutral-600">{plural(gaps.length, "client")} to complete before the next invoice goes out.</p>}
       </Section>
-      <Section title="What Fitwise does and doesn't do yet"><p className="p-5 text-sm text-neutral-700">Fitwise keeps the details an e-invoice needs and puts them on every new invoice. It doesn&apos;t send e-invoices yet. That needs a connection to the provider you choose, so ask them how other software connects.</p></Section>
+      <Section title="What Fitwise does and doesn't do yet"><p className="p-5 text-sm text-neutral-700">Fitwise puts the names, addresses and VAT numbers of both sides on every new invoice. The official list asks for more than that, and your provider can tell you what is left. Fitwise doesn&apos;t send e-invoices yet. That needs a connection to the provider you choose, so ask them how other software connects.</p></Section>
     </>
   );
 }
