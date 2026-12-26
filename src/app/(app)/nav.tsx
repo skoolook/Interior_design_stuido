@@ -130,6 +130,7 @@ export function TabBar({ items, first, search }: { items: NavItem[]; first: stri
           </Link>
           </Fragment>
         ))}
+        <Link href="/account" onClick={() => more.current?.hidePopover()} className="block rounded-xl px-3 py-3 font-medium text-neutral-600 active:bg-neutral-100">My account</Link>
         <form action={logout}>
           <button className="w-full rounded-xl px-3 py-3 text-left font-medium text-neutral-600 active:bg-neutral-100">Sign out</button>
         </form>

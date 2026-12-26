@@ -1,4 +1,5 @@
 import { brandStyle } from "@/lib/brand";
+import Link from "next/link";
 import { logout, selectStudio } from "@/app/actions/auth";
 import { requireStudio } from "@/lib/auth";
 import { CHIPS } from "@/lib/ask";
@@ -53,6 +54,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
 
   const pages = [
     ...items,
+    { href: "/account", label: "My account: name, password, sign out everywhere" },
     ...(can(role, "manage_settings") ? [{ href: "/settings/backup", label: "Backup: save or restore a copy" }] : []),
     ...(can(role, "view_catalogue") ? [{ href: "/materials/prices", label: "UAE market prices" }, { href: "/experience/plan", label: "Plan a space" }, { href: "/experience/sets", label: "Ready sets" }, { href: "/experience/sets/space", label: "Join sets into a space" }] : []),
     ...(can(role, "manage_team") ? [{ href: "/team/departments", label: "Departments: what waits, and who does it" }, { href: "/automations/own", label: "Make your own automation" }, { href: "/automations/messages", label: "Ready messages" }, { href: "/automations/enquiries", label: "Enquiry page and visits" }] : []),
@@ -105,8 +107,9 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="border-t border-neutral-200 pt-4">
           <p className="truncate px-2 text-sm font-medium">{user.name}</p>
           <p className="truncate px-2 text-xs text-neutral-500">{user.email}</p>
+          <Link href="/account" className="mt-2 block rounded-xl px-2 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100">My account</Link>
           <form action={logout}>
-            <button className="mt-2 w-full rounded-xl px-2 py-1.5 text-left text-sm text-neutral-600 hover:bg-neutral-100">
+            <button className="w-full rounded-xl px-2 py-1.5 text-left text-sm text-neutral-600 hover:bg-neutral-100">
               Sign out
             </button>
           </form>

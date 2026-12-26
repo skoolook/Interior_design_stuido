@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import { after, before, beforeEach, it } from "node:test";
 import Anthropic from "@anthropic-ai/sdk";
-import { eq, inArray } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { assistantUse, clientPayments, clients, leads, memberships, studioSettings, studios, tasks, users } from "@/db/schema";
 import type { StudioContext } from "@/lib/auth";
@@ -140,7 +140,7 @@ it("never spends more than the day's limit, even with many at once", async () =>
   const most = mostOf(JSON.stringify(seen[0]));
   await db.delete(assistantUse).where(eq(assistantUse.key, S.id));
   // The row for everything is shared with other tests, so the limit starts from where it stands.
-  const [all] = await db.select().from(assistantUse).where(eq(assistantUse.key, "all"));
+  const [all] = await db.select().from(assistantUse).where(and(eq(assistantUse.key, "all"), eq(assistantUse.day, today())));
   process.env.CLAUDE_DAILY_USD = String((all.micro + most * 3.5) / 1e6);
   let open = 0, highest = 0;
   const slow = async (p: P) => { highest = Math.max(highest, ++open); await new Promise((r) => setTimeout(r, 300)); open--; return { ...text("Hello to you there."), model: p.model } as unknown as M; };

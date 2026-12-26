@@ -8,7 +8,9 @@ import { changeRole, removeMember, revokeInvite } from "@/app/actions/team";
 import { requireStudio } from "@/lib/auth";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, can, canAssignRole } from "@/lib/roles";
 import { Button, Card, PageHeader, Select } from "@/components/ui";
+import { isDemo } from "@/lib/demo-account";
 import { InviteForm } from "./invite-form";
+import { NewPassword } from "./new-password";
 
 export const metadata: Metadata = { title: "Team" };
 
@@ -73,6 +75,7 @@ export default async function TeamPage() {
                       </Select>
                       <Button variant="ghost" className="px-3">Save</Button>
                     </form>
+                    {!isDemo(m.email) && <NewPassword membershipId={m.id} name={m.name} />}
                     <ActionForm action={removeMember} hidden={{ membershipId: m.id }} buttons={[{ label: "Remove", variant: "danger", confirm: `Remove ${m.name} from the team? Their open leads, tasks and quotations go to colleagues.` }]} />
                   </div>
                 ) : (

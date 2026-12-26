@@ -1,7 +1,7 @@
 import Link from "next/link";
-import { and, eq, gt, isNull, ne, sql } from "drizzle-orm";
+import { and, eq, gt, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { invitations, leads, memberships, products, suppliers } from "@/db/schema";
+import { invitations, leads, memberships, products, suppliers, users } from "@/db/schema";
 import type { StudioContext } from "@/lib/auth";
 import { daysBetween, today } from "@/lib/procurement";
 import { cx } from "@/components/ui";
@@ -15,14 +15,16 @@ export async function Setup({ ctx }: { ctx: StudioContext }) {
   const s = studio.id;
   const some = (q: { limit: (n: number) => PromiseLike<unknown[]> }) => q.limit(1).then((r) => r.length > 0);
   const one = { one: sql`1` };
-  const [people, invited, stock, vendors, lead] = await Promise.all([
+  const [people, invited, stock, vendors, lead, code] = await Promise.all([
     some(db.select(one).from(memberships).where(and(eq(memberships.studioId, s), ne(memberships.userId, ctx.user.id))).$dynamic()),
     some(db.select(one).from(invitations).where(and(eq(invitations.studioId, s), isNull(invitations.acceptedAt), gt(invitations.expiresAt, new Date()))).$dynamic()),
     some(db.select(one).from(products).where(eq(products.studioId, s)).$dynamic()),
     some(db.select(one).from(suppliers).where(eq(suppliers.studioId, s)).$dynamic()),
     some(db.select(one).from(leads).where(eq(leads.studioId, s)).$dynamic()),
+    some(db.select(one).from(users).where(and(eq(users.id, ctx.user.id), isNotNull(users.recoveryHash))).$dynamic()),
   ]);
   const steps = [
+    { done: code, href: "/account", title: "Make your recovery code", what: "Nobody else can open your account. If you forget your password, this code is your way back in." },
     { done: !!studio.address, href: "/settings", title: "Add your studio's details", what: "Address, tax number, colour, margin and payment terms. They go on every quotation and invoice." },
     { done: stock, href: "/catalogue", title: "Fill the catalogue", what: "Add the ready library in one tap, or bring your own list from a spreadsheet." },
     { done: people || invited, href: "/team", title: "Invite your team", what: "Each role sees its own day. Work alone? Skip this, everything comes to you." },

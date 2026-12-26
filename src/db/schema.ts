@@ -60,6 +60,10 @@ export const users = pgTable("users", {
   phone: text("phone"),
   passwordHash: text("password_hash").notNull(),
   isPlatformAdmin: boolean("is_platform_admin").notNull().default(false),
+  /** Counts up when every other sign-in has to end. A session with an older number is over. */
+  sessionNo: integer("session_no").notNull().default(0),
+  /** SHA-256 of the code that lets someone back in who forgot their password. */
+  recoveryHash: text("recovery_hash"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -2293,4 +2297,19 @@ export const boqRates = pgTable(
     productId: uuid("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
   },
   (t) => [primaryKey({ columns: [t.studioId, t.key] }), index("boq_rates_product").on(t.productId)],
+);
+
+/** A one-time link to choose a new password, made by a manager for someone in their team. */
+export const passwordLinks = pgTable(
+  "password_links",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    byId: uuid("by_id").references(() => users.id, { onDelete: "set null" }),
+    tokenHash: text("token_hash").notNull().unique(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    usedAt: timestamp("used_at", { withTimezone: true }),
+  },
+  (t) => [index("password_links_user").on(t.userId)],
 );

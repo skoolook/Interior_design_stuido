@@ -137,6 +137,10 @@ Education has three kinds of space (`nursery`, `school`, `college`) and three ki
 - **Morning and evening:** one brief from 7 am and, from 5 pm, what is left, with one tap to move it to tomorrow. Not on Sundays.
 - **On the phone:** "Ring on this device" sends notifications also when Fitwise is closed (`push.ts`, `public/sw.js`). No account or key is needed: the server's push identity comes from `SESSION_PASSWORD`, so changing that means switching it on again. Messages are sealed; Google, Apple, Mozilla or Microsoft carry them without being able to read them. Signing out silences the device. An iPhone needs Fitwise on its home screen. Nothing but chosen reminders rings between 9 pm and 7 am.
 
+## Passwords
+
+`account-service.ts` and the pages `/account`, `/forgot` and `/reset/[token]`. A new password ends every other sign-in (`users.session_no` has to match the number in the session). There is no email behind it, so there are two ways back in: a recovery code the person made (only its fingerprint is kept, it works once), or a link from a manager (once, 24 hours; the person and the owners are told). A manager can't make a link for someone who also works in another studio, has a shop, or stands above them.
+
 ## The first page
 
 Questions about the studio's own numbers (`facts.ts`, `facts-service.ts`) get the answer to what was asked: what is owed to suppliers and what clients owe, money coming in, VAT, profit, whether a job is on time, what a client has paid, late orders, stock, snags, and more. Each answer has the same rights as the page that shows it, and says so when Fitwise doesn't keep something.

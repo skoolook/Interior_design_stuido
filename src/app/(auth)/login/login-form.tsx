@@ -24,7 +24,8 @@ export function LoginForm({ next }: { next?: string }) {
           {pending ? "Signing in…" : "Sign in"}
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-neutral-600">
+      <p className="mt-4 text-center text-sm"><Link href="/forgot" className="link">I forgot my password</Link></p>
+      <p className="mt-4 text-center text-sm text-neutral-600">
         New to Fitwise?{" "}
         <Link href="/signup" className="link">
           Create your studio
