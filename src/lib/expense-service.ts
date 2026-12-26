@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { expenses, leads, memberships, studios, users } from "@/db/schema";
+import { isTheirs } from "./leads";
 import type { StudioContext } from "./auth";
 import { KINDS, isKind, splitVat, twin } from "./expenses";
 import { MAX_FILE_BYTES, sniffType } from "./files";
@@ -46,8 +47,8 @@ export async function addExpense(actor: Actor, i: ExpenseInput, sent?: Sent | nu
     if (!(await first(tx, actor, sent))) return null;
     let job: string | null = null;
     if (i.leadId) {
-      const [l] = await tx.select({ title: leads.title, ownerId: leads.ownerId }).from(leads).where(and(eq(leads.id, i.leadId), eq(leads.studioId, actor.studioId)));
-      if (!l || !(can(actor.role, "view_procurement") || can(actor.role, "view_all_leads") || l.ownerId === actor.userId)) fail("Job not found");
+      const [l] = await tx.select({ title: leads.title, ownerId: leads.ownerId, createdById: leads.createdById }).from(leads).where(and(eq(leads.id, i.leadId), eq(leads.studioId, actor.studioId)));
+      if (!l || !(can(actor.role, "view_procurement") || can(actor.role, "view_all_leads") || isTheirs(actor, l))) fail("Job not found");
       job = l.title;
     }
     const [e] = await tx.insert(expenses).values({

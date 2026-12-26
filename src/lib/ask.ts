@@ -3,6 +3,7 @@
  * things, matched by words, so the same words always do the same. When it isn't sure who
  * or what is meant it asks, and it never guesses. No database, so it can be unit-tested.
  */
+import { readOff } from "./time-off";
 import type { LeadStage, Role } from "@/db/schema";
 import { itemWords } from "./buy-plan";
 import { factOf, findItem, ideasFor, strangerIn, type Fact } from "./facts";
@@ -30,6 +31,8 @@ export type Intent =
   | { do: "chase" }
   /** "I paid 120 for parking at Meadow Villa": noted, with the receipt to follow. */
   | { do: "spent"; fils: number; what: string; lead: On | null }
+  /** Days off for whoever asks. */
+  | { do: "off"; fromOn: string; toOn: string }
   | { do: "repeat"; title: string; every: "day" | "week" | "month"; from: string }
   | { do: "tell"; to: { id: string; name: string } | null; /** No name: the whole team. */ body: string; lead: On | null }
   /** How one person's work is going. */
@@ -126,6 +129,8 @@ export function understand(input: string, now: string, who: Who, chosen?: string
     return { do: "report", to: to.length === 1 ? to[0] : null, every: /\b(every|each) (week|friday)\b|\bfrom now on\b|\bautomatic/.test(t) };
   }
   if (/^(get|bring|put|keep|pull|push) (the |my |our |all )*(team|staff|everyone|everybody|them|company|business|people|things|us|departments?|sales ?\w*)( all| everyone)? (back )?(on|in|into|to|onto)( the)? (right )?track( again)?$|^(assign|give out|hand out|share out|distribute) (the |these |those |all |today's |out )*(tasks?|work|moves|them|jobs)( all)?( to (the |my )?(team|everyone|everybody|them|departments?|right people))?$|^(fix|solve|sort) (it|them|this|these|that|everything|the problems?)( all)?$/.test(t)) return { do: "track" };
+  const off = readOff(text, now);
+  if (off) return { do: "off", ...off };
   const every = t.match(/\bevery (day|morning|week|month|monday|tuesday|wednesday|thursday|friday|saturday|sunday)\b/);
   if (every) {
     const day = /day$/.test(every[1]) && every[1] !== "day";

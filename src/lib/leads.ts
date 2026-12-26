@@ -163,9 +163,13 @@ export function leadVisibility(role: Role): LeadAccess {
   return "all";
 }
 
-export function canEditLead(role: Role, userId: string, lead: { ownerId: string | null; createdById: string | null }) {
+/** Their own lead, one they added, or one of a colleague they stand in for today. */
+export const isTheirs = (who: { userId: string; covers?: readonly string[] }, lead: { ownerId: string | null; createdById: string | null }) =>
+  lead.ownerId === who.userId || lead.createdById === who.userId || (!!lead.ownerId && !!who.covers?.includes(lead.ownerId));
+
+export function canEditLead(role: Role, userId: string, lead: { ownerId: string | null; createdById: string | null }, covers: readonly string[] = []) {
   if (role === "owner" || role === "sales_manager" || role === "sales_coordinator") return true;
-  if (role === "salesperson") return lead.ownerId === userId || lead.createdById === userId;
+  if (role === "salesperson") return isTheirs({ userId, covers }, lead);
   return false;
 }
 

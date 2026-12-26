@@ -12,7 +12,7 @@ const PO = String.raw`(orders?|purchase orders?|pos|lpos?|deliver(y|ies)|materia
 /** The first that fits wins, so what the studio owes comes before anything about payments. */
 const RULES: [Fact, RegExp][] = [
   ["commission", /\b(my|our) commissions?\b|\bcommissions?\b.*\b(earn\w*|get|due|have)\b/],
-  ["leave", /\bon (leave|holiday|vacation)\b|\b(off sick|sick (today|leave)|leave days?|holidays left)\b/],
+  ["leave", /\bwho(?:'s| is|s| will be)? (?:not )?(?:away|off(?! (?:track|target|plan|budget|the|course))|absent|in today|here today)\b|\bon (leave|holiday|vacation)\b|\b(off sick|sick (today|leave)|leave days?|holidays left)\b/],
   ["vat", /\bvat\b/],
   ["bills", new RegExp(String.raw`\b(do|did|does|must|should|will|have to|to) (we|i|the (company|studio)) (still |have to |need to )?(owe|pay)\b(?!.*\b(last time|for)\b)|\b(owe|pay|due to|payable to|owed to)( (all|the|our|my))* ${SUPPLIER}\b|\b(bills?|payables?)\b`)],
   ["invoices", /\b(which|what|any|how many)\b.*\binvoices?\b.*\b(send|make|issue|raise|write|sent out)\b|\b(to|not( yet)?) (be )?invoiced?\b/],

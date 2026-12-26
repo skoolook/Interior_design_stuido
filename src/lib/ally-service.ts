@@ -72,7 +72,7 @@ export async function alliesFor(studioId: string, lead: { building: string | nul
 export async function setSender(actor: Actor, leadId: string, allyId: string | null) {
   await db.transaction(async (tx) => {
     const lead = isId(leadId) ? await leadFor(tx, actor, leadId) : fail("Lead not found");
-    if (!canEditLead(actor.role, actor.userId, lead)) fail("You can't change this lead");
+    if (!canEditLead(actor.role, actor.userId, lead, actor.covers)) fail("You can't change this lead");
     if (lead.stage === "won" || lead.stage === "lost") fail("This lead is closed");
     const [a] = allyId && isId(allyId) ? await tx.select().from(allies).where(and(eq(allies.id, allyId), eq(allies.studioId, actor.studioId))) : [];
     if (allyId && !a) fail("Partner not found");

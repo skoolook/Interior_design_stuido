@@ -90,7 +90,7 @@ export async function departments(ctx: StudioContext, given?: Awaited<ReturnType
     for (const e of [...a, ...b]) if (e.who === p.id) counts.set(e.day, (counts.get(e.day) ?? 0) + Number(e.n));
     const days = daysBack(counts, D, DAYS), list = pending.filter((x) => x.whoId === p.id);
     const sum = (test: (day: string) => boolean) => days.filter((x) => test(x.day)).reduce((n, x) => n + x.count, 0);
-    return { id: p.id, name: clean(p.name), role: p.role, list, days, now: sum((x) => x >= week), before: sum((x) => x < week), dated: dated.length, onTime: dated.filter((f) => f.day <= f.dueOn!).length };
+    return { id: p.id, name: clean(p.name), role: p.role, awayTill: p.awayTill, list, days, now: sum((x) => x >= week), before: sum((x) => x < week), dated: dated.length, onTime: dated.filter((f) => f.day <= f.dueOn!).length };
   });
   return { rows, yours: pending.filter((p) => !p.dept), runs, people: team_ };
 }

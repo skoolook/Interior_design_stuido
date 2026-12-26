@@ -28,7 +28,7 @@ export default async function SurveyPage({ params }: PageProps<"/survey/[leadId]
   const lead = ctx.role === "partner" || !isId(leadId) ? null : await getLeadForUser(ctx, leadId);
   if (!lead) notFound();
   const [survey, [client]] = await Promise.all([surveyOf(lead.id), db.select({ name: clients.name, phone: clients.phone }).from(clients).where(eq(clients.id, lead.clientId))]);
-  const write = canSurvey(ctx.role, ctx.user.id, lead) && lead.stage !== "lost";
+  const write = canSurvey(ctx.role, ctx.user.id, lead, ctx.covers) && lead.stage !== "lost";
   const locked = !write || !!survey?.doneAt;
   const rooms = survey?.rooms ?? [];
   const photos = survey?.photos ?? [];

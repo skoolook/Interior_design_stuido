@@ -66,7 +66,7 @@ export default async function SpendingPage({ searchParams }: PageProps<"/spendin
             <>
               <ActionForm action={decideSpending} hidden={{ id: e.id }} buttons={[{ label: "Approve", intent: "yes" }]} />
               <details>
-                <summary className="cursor-pointer py-2 pl-2 pr-8 text-sm font-medium">No</summary>
+                <summary className="cursor-pointer gap-3 px-2 py-2 text-sm font-medium">No</summary>
                 <ActionForm action={decideSpending} hidden={{ id: e.id }} buttons={[{ label: "Send it back", intent: "no", variant: "secondary" }]} className="mt-2 space-y-3">
                   <Field label="Why not?"><Input name="reason" required maxLength={200} /></Field>
                 </ActionForm>

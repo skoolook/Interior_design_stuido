@@ -47,7 +47,7 @@ import { can, type Permission } from "./roles";
 export { isId };
 
 export function actorOf(ctx: StudioContext): Actor {
-  return { studioId: ctx.studio.id, userId: ctx.user.id, name: ctx.user.name, role: ctx.role };
+  return { studioId: ctx.studio.id, userId: ctx.user.id, name: ctx.user.name, role: ctx.role, covers: ctx.covers };
 }
 
 /** For procurement pages: the context plus quick permission answers. */

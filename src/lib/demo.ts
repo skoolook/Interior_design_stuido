@@ -1,4 +1,5 @@
 import "server-only";
+import { askOff } from "./time-off-service";
 import { addExpense, decideExpense } from "./expense-service";
 import { hourNow } from "./today";
 import { momentOf } from "./assistant";
@@ -304,6 +305,9 @@ async function seed(ownerId: string, again?: string) {
     await seedDay({ owner, sales, seller, coordinator, designer, buyer, accountant }, { villa, office, tower });
     await seedSelling(owner, sales, seller, site, designer);
     await seedMoves(owner, pm, suppliers, { villa, office, tower });
+    // Someone away next week, and someone asking.
+    await askOff(site, { fromOn: addDays(today(), 6), toOn: addDays(today(), 9), coverId: pm.userId });
+    await askOff(owner, { userId: designer.userId, fromOn: addDays(today(), 12), toOn: addDays(today(), 18), coverId: null });
     // Small money: one waits for a yes, one waits to be paid back, one lost its receipt.
     const spent = { paidTo: null, taxInvoice: false, ownPocket: true, receipt: null };
     const men = await addExpense(pm, { ...spent, leadId: tower, kind: "labour", what: "Two extra men to carry the marble up", spentOn: addDays(today(), -3), grossFils: 48_000 });

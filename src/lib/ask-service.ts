@@ -1,4 +1,6 @@
 import "server-only";
+import { spanText } from "./time-off";
+import { askOff } from "./time-off-service";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, clients, leads } from "@/db/schema";
@@ -62,6 +64,7 @@ async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply
     case "which": return { say: "Which one do you mean?", choices: i.leads };
     case "task": return { say: i.title, detail: [i.to ? `On ${i.to.name}'s list` : "On your list", `for ${on(i.dueOn)}${i.at ? ` at ${spokenTime(i.at)}` : ""}`, i.lead && `for ${i.lead.name}`].filter(Boolean).join(", "), plan: i, yes: "Put it there" };
     case "spent": return { say: `${money(i.fils)} for ${i.what.toLowerCase()}`, detail: `${i.lead ? `On the job of ${i.lead.name}` : "For the office"}, paid by you today. Add the photo of the receipt afterwards.`, plan: i, yes: "Note it" };
+    case "off": return { say: `${ctx.role === "owner" ? "Take" : "Ask for"} ${spanText(i)} off?`, detail: ctx.role === "owner" ? "Choose who stands in on Time off." : "Your manager says yes or no. No reason is needed.", plan: i, yes: ctx.role === "owner" ? "Take it" : "Ask" };
     case "shift": return { say: "Move what is left today to tomorrow?", detail: "Only your own list. Times you set are taken off.", plan: i, yes: "Move it" };
     case "chase": {
       const w = await waitingFor(actorOf(ctx));
@@ -265,7 +268,7 @@ async function how(ctx: StudioContext, lead: { leadId: string; name: string }): 
 }
 
 /** Does what was agreed. Every service checks the rights again, whatever the page sent. */
-export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" | "tell" | "shift" | "chase" | "track" | "report" | "spent" }>): Promise<{ ok: string; taskId?: string }> {
+export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" | "tell" | "shift" | "chase" | "track" | "report" | "spent" | "off" }>): Promise<{ ok: string; taskId?: string }> {
   const actor = actorOf(ctx);
   if (plan.do === "track") { const g = await giveOut(ctx, null); return { ok: g.n ? `${plural(g.n, "task")} given to ${g.who.join(", ")}. I'll follow up.` : "Everything is already with someone." }; }
   if (plan.do === "report") {
@@ -280,6 +283,10 @@ export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "
     if (remindAt && remindAt.getTime() < Date.now() - 60_000) fail("That time has passed. Say another one.");
     const taskId = await createTask(actor, { title: plan.title, note: null, assigneeId: plan.to?.id ?? actor.userId, leadId: plan.lead?.leadId ?? null, dueOn: plan.dueOn, kind: plan.call && plan.lead ? "follow_up" : "task", remindAt });
     return { ok: plan.to ? `${plan.to.name} has it.` : plan.at ? `I'll remind you ${on(plan.dueOn)} at ${spokenTime(plan.at)}.` : `On your list for ${on(plan.dueOn)}.`, taskId };
+  }
+  if (plan.do === "off") {
+    await askOff(actor, { fromOn: plan.fromOn, toOn: plan.toOn, coverId: null });
+    return { ok: ctx.role === "owner" ? "Done. Your team can see it." : "Asked. You hear as soon as it is decided." };
   }
   if (plan.do === "spent") {
     await addExpense(actor, { leadId: plan.lead?.leadId ?? null, kind: kindOf(plan.what), what: plan.what, paidTo: null, spentOn: today(), grossFils: plan.fils, taxInvoice: false, ownPocket: true, receipt: null });

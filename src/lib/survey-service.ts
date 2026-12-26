@@ -17,14 +17,14 @@ import { ROOM_PHOTOS, SURVEY_KINDS, areaOf, asksFor, reading, siteAsk, surveyGap
 type Lead = typeof leads.$inferSelect;
 const MAX_ROOMS = 40;
 export const seesLead = (actor: Actor, lead: Pick<Lead, "ownerId" | "createdById">) => { const v = leadVisibility(actor.role); return v === "all" || (v === "own" && ownLead(actor, lead)); };
-export const canSurvey = (role: Role, userId: string, lead: Pick<Lead, "ownerId" | "createdById">) => DOES.measure.includes(role) || canEditLead(role, userId, lead);
+export const canSurvey = (role: Role, userId: string, lead: Pick<Lead, "ownerId" | "createdById">, covers?: readonly string[]) => DOES.measure.includes(role) || canEditLead(role, userId, lead, covers);
 
 /** Locks the lead, then hands over its survey, which must still be open. */
 async function openSurvey(tx: Tx, actor: Actor, leadId: string) {
   if (!isId(leadId)) fail("Lead not found");
   const lead = await leadFor(tx, actor, leadId);
   if (!seesLead(actor, lead)) fail("Lead not found");
-  if (!canSurvey(actor.role, actor.userId, lead)) fail("Your role can't do that");
+  if (!canSurvey(actor.role, actor.userId, lead, actor.covers)) fail("Your role can't do that");
   if (lead.stage === "lost") fail("This lead is marked as lost. Reopen it first.");
   const [have] = await tx.select().from(surveys).where(eq(surveys.leadId, leadId));
   if (have?.doneAt) fail("This survey is finished. Open it again to change it.");
@@ -121,7 +121,7 @@ export async function finishSurvey(actor: Actor, leadId: string) {
 export async function reopenSurvey(actor: Actor, leadId: string) {
   await db.transaction(async (tx) => {
     const lead = isId(leadId) ? await leadFor(tx, actor, leadId) : fail("Lead not found");
-    if (!seesLead(actor, lead) || !canSurvey(actor.role, actor.userId, lead)) fail("Your role can't do that");
+    if (!seesLead(actor, lead) || !canSurvey(actor.role, actor.userId, lead, actor.covers)) fail("Your role can't do that");
     const [row] = await tx.update(surveys).set({ doneAt: null, doneById: null }).where(eq(surveys.leadId, leadId)).returning({ id: surveys.id });
     if (row) await log(tx, actor.studioId, leadId, actor.userId, "Opened the site survey again");
   });

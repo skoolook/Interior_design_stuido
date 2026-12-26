@@ -1,10 +1,10 @@
 /** The parts of a customer's life before and after the job: the decision day, the handover to the team, reviews, friends and the forecast. */
 import "server-only";
-import { and, count, desc, eq, inArray, notInArray, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { clientPayments, clientReviews, leads, memberships, milestones, quotationLines, quotations, studioSettings, tasks, users } from "@/db/schema";
 import * as auto from "./automation-service";
-import { chances } from "./lead-data";
+import { ownLeads, chances } from "./lead-data";
 import { SALES_DESK, canEditLead } from "./leads";
 import { HANDOVER, forecast, type Deal, type Handover, type HandoverKey } from "./lifecycle";
 import { addDays, dayText, isId, today } from "./procurement";
@@ -17,7 +17,7 @@ import { leadFor, log, notify } from "./studio-service";
 export async function setCloseOn(actor: Actor, leadId: string, day: string | null) {
   await db.transaction(async (tx) => {
     const lead = isId(leadId) ? await leadFor(tx, actor, leadId) : fail("Lead not found");
-    if (!canEditLead(actor.role, actor.userId, lead)) fail("You can't change this lead");
+    if (!canEditLead(actor.role, actor.userId, lead, actor.covers)) fail("You can't change this lead");
     if (lead.stage === "won" || lead.stage === "lost") fail("This lead is closed");
     if (day && (day < today() || day > addDays(today(), 730))) fail("Choose a day from today on");
     if (lead.closeOn === day) return;
@@ -29,7 +29,7 @@ export async function setCloseOn(actor: Actor, leadId: string, day: string | nul
 export async function saveHandover(actor: Actor, leadId: string, input: Partial<Record<HandoverKey, string>>) {
   await db.transaction(async (tx) => {
     const lead = isId(leadId) ? await leadFor(tx, actor, leadId) : fail("Lead not found");
-    if (!canEditLead(actor.role, actor.userId, lead)) fail("You can't change this lead");
+    if (!canEditLead(actor.role, actor.userId, lead, actor.covers)) fail("You can't change this lead");
     if (lead.stage !== "won") fail("This is for jobs you have won");
     const said = Object.fromEntries((Object.keys(HANDOVER) as HandoverKey[]).flatMap((k) => { const v = input[k]?.trim().slice(0, 1_000); return v ? [[k, v]] : []; })) as Handover;
     if (!said.promised) fail("Say what you promised, or write 'nothing'");
@@ -79,7 +79,7 @@ export async function reviewsOf(actor: Actor) {
 }
 export async function forecastOf(actor: Actor) {
   if (!SALES_DESK.includes(actor.role)) fail("Your role can't do that");
-  const rows = await db.select().from(leads).where(and(eq(leads.studioId, actor.studioId), notInArray(leads.stage, ["won", "lost"]), can(actor.role, "view_all_leads") ? undefined : or(eq(leads.ownerId, actor.userId), eq(leads.createdById, actor.userId))));
+  const rows = await db.select().from(leads).where(and(eq(leads.studioId, actor.studioId), notInArray(leads.stage, ["won", "lost"]), can(actor.role, "view_all_leads") ? undefined : ownLeads(actor)));
   const ids = rows.map((r) => r.id);
   const [chance, quotes] = await Promise.all([chances(rows), ids.length ? db.select().from(quotations).where(and(inArray(quotations.leadId, ids), inArray(quotations.status, ["ready", "sent"]))) : []]);
   const lines = quotes.length ? Map.groupBy(await db.select().from(quotationLines).where(inArray(quotationLines.quotationId, quotes.map((q) => q.id))), (l) => l.quotationId) : new Map();

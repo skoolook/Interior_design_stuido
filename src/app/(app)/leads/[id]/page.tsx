@@ -91,7 +91,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const [ideas, permits, rooms, quotes, todo, staff, picks] = await Promise.all([ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : suggestRooms(ctx.studio.id, segment, level, lead.areaSqft ? lead.areaSqft * 0.0929 : null), listApprovals(actorOf(ctx), lead.id), ctx.role === "surveyor" ? [] : listRooms(actorOf(ctx), lead.id), listQuotes(ctx, { leadId: lead.id }), listTasks(ctx, { leadId: lead.id }), team(ctx.studio.id), ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : standards(ctx.studio.id, segmentInfo(segment).categories.slice(0, 4))]);
   const permit = approvalHealth(permits, today());
   const quote = quotes.find((q) => q.status !== "superseded");
-  const editable = canEditLead(ctx.role, ctx.user.id, lead);
+  const editable = canEditLead(ctx.role, ctx.user.id, lead, ctx.covers);
   const [[shared], own, chance, others] = await Promise.all([
     db.select({ token: roomRows.token }).from(roomRows).where(and(eq(roomRows.leadId, lead.id), isNotNull(roomRows.sharedAt))).orderBy(desc(roomRows.updatedAt)).limit(1),
     messageRows(ctx.studio.id),

@@ -108,7 +108,7 @@ export async function clientBooks(token: string, at: Date) {
 }
 const mine = async (tx: Tx, actor: Actor, leadId: string) => {
   const [lead] = await tx.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.studioId, actor.studioId)));
-  if (!lead || !canEditLead(actor.role, actor.userId, lead)) fail("You can't update this lead");
+  if (!lead || !canEditLead(actor.role, actor.userId, lead, actor.covers)) fail("You can't update this lead");
   return lead;
 };
 /** The team can choose any time, also outside the hours that clients see. */

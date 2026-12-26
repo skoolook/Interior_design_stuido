@@ -17,7 +17,7 @@ export type PaymentRow = typeof clientPayments.$inferSelect;
 export async function paymentsOf(ctx: StudioContext, leadId: string) {
   if (!isId(leadId)) return null;
   const [lead] = await db.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.studioId, ctx.studio.id)));
-  if (!lead || !seesPayments(ctx.role, ctx.user.id, lead)) return null;
+  if (!lead || !seesPayments(ctx.role, ctx.user.id, lead, ctx.covers)) return null;
   const rows = await db.select().from(clientPayments).where(eq(clientPayments.leadId, leadId)).orderBy(asc(clientPayments.position));
   return { rows, contractFils: (lead.wonValueAed ?? 0) * 100, plannedFils: rows.reduce((s, r) => s + r.netFils, 0) };
 }

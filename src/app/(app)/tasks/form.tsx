@@ -1,15 +1,15 @@
 import { addTask } from "@/app/actions/studio";
-import { today } from "@/lib/procurement";
+import { dayText, today } from "@/lib/procurement";
 import { ActionForm } from "@/components/action-form";
 import { Field, Input, Select } from "@/components/ui";
 
-export function TaskForm({ people, me, jobs, leadId }: { people: { id: string; name: string }[]; me: string; jobs?: { id: string; title: string }[]; leadId?: string }) {
+export function TaskForm({ people, me, jobs, leadId }: { people: { id: string; name: string; awayTill?: string | null }[]; me: string; jobs?: { id: string; title: string }[]; leadId?: string }) {
   return (
     <ActionForm action={addTask} hidden={leadId ? { leadId } : undefined} buttons={[{ label: "Assign" }]} resetOnOk>
       <Field label="What needs doing?"><Input name="title" required maxLength={300} /></Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Who">
-          <Select name="assigneeId" defaultValue={me}>{people.map((p) => <option key={p.id} value={p.id}>{p.id === me ? `${p.name} (me)` : p.name}</option>)}</Select>
+          <Select name="assigneeId" defaultValue={me}>{people.map((p) => <option key={p.id} value={p.id}>{p.id === me ? `${p.name} (me)` : p.awayTill ? `${p.name}, away until ${dayText(p.awayTill)}` : p.name}</option>)}</Select>
         </Field>
         <Field label="By"><Input name="dueOn" type="date" min={today()} defaultValue={today()} /></Field>
         <Field label="Ring at (optional)"><Input name="at" type="time" /></Field>

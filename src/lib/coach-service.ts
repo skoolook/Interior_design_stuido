@@ -4,12 +4,13 @@ import { db } from "@/db";
 import { activities, leads, memberships, studioSettings, tasks, users, weeklyReports, type Role } from "@/db/schema";
 import type { StudioContext } from "./auth";
 import { companyText, firstMoves, marketOf, monthPart, movesFrom, paceOf, verdictOf, type Move, type Work } from "./coach";
+import { awayOn } from "./cover";
 import { dayOf } from "./day";
 import { departments } from "./department-service";
 import { ENOUGH } from "./depts";
 import { getStudioSettings } from "./lead-data";
 import { CONTACT_ACTIVITIES } from "./leads";
-import { addDays, plural, today } from "./procurement";
+import { addDays, dayText, plural, today } from "./procurement";
 import { actorOf, forecastJobs, getOverview } from "./procurement-data";
 import { fail, need, type Actor } from "./procurement-service";
 import { segmentInfo, segmentOf } from "./segments";
@@ -51,10 +52,12 @@ export async function companyOf(ctx: StudioContext, given: Given = {}) {
 
   // Whose job each one is: its own person, or whoever has that job and the least to do.
   const load = new Map(depts.people.map((p) => [p.id, p.list.length]));
+  const here = depts.people.filter((p) => !p.awayTill);
   const whose = (m: Move) => {
-    if (m.to && load.has(m.to)) return m.to;
+    // Someone who is away can't do it today: then it is for whoever leads.
+    if (m.to && load.has(m.to) && (!here.length || here.some((p) => p.id === m.to))) return m.to;
     for (const r of [...m.roles, "sales_manager", "owner"] as Role[]) {
-      const pool = depts.people.filter((p) => p.role === r).sort((a, b) => load.get(a.id)! - load.get(b.id)! || a.id.localeCompare(b.id));
+      const pool = (here.length ? here : depts.people).filter((p) => p.role === r).sort((a, b) => load.get(a.id)! - load.get(b.id)! || a.id.localeCompare(b.id));
       if (pool[0]) return pool[0].id;
     }
     return ctx.user.id;
@@ -76,7 +79,7 @@ export async function companyOf(ctx: StudioContext, given: Given = {}) {
       open: p.list.length, late: late.length, first: late[0]?.title ?? null, now: p.now, before: p.before, dated: p.dated, onTime: p.onTime, others: others(p),
       sells: sale ? { targetAed: sale.targetAed, wonAed: sale.wonAed, quotes: sale.quotes, talks: sale.talks, openLeads: sale.open, uncalled: mine("call:"), silent: mine("quote:") } : null,
     };
-    return { id: p.id, name: p.name, role: p.role, days: p.days, work, verdict: verdictOf(work, part), reported: reports.some((r) => r.userId === p.id), asked: tracks.some((t) => !t.doneAt && moveOf(t.key!) === `person:${p.id}`) };
+    return { id: p.id, name: p.name, role: p.role, days: p.days, work, verdict: p.awayTill ? { state: "good" as const, label: "Away", why: `Until ${dayText(p.awayTill)}`, help: null, ask: null } : verdictOf(work, part), reported: reports.some((r) => r.userId === p.id), asked: tracks.some((t) => !t.doneAt && moveOf(t.key!) === `person:${p.id}`) };
   }).sort((a, b) => ["bad", "watch", "good"].indexOf(a.verdict.state) - ["bad", "watch", "good"].indexOf(b.verdict.state) || a.name.localeCompare(b.name));
 
   const market = marketOf(closed.map((l) => ({ group: segmentInfo(segmentOf(l)).label, won: l.stage === "won", valueAed: l.wonValueAed ?? 0, reason: l.lostReason, rival: l.lostCompetitor })));
@@ -166,7 +169,8 @@ async function askFor(studioId: string, byId: string | null, ids: string[], dueO
   if (!ids.length) return [];
   const week = monday(dueOn);
   const sent = new Set((await db.select({ id: weeklyReports.userId }).from(weeklyReports).where(and(eq(weeklyReports.studioId, studioId), eq(weeklyReports.weekOn, week)))).map((r) => r.id));
-  const to = ids.filter((id) => !sent.has(id));
+  const away = await awayOn(db, studioId);
+  const to = ids.filter((id) => !sent.has(id) && !away.has(id));
   if (!to.length) return [];
   const made = await db.insert(tasks).values(to.map((id) => ({ studioId, assigneeId: id, createdById: byId, title: "Check your weekly report and send it", note: "The numbers are filled in. Add what held you up, and what comes next.", dueOn, autoKey: weeklyKey(id, week) }))).onConflictDoNothing().returning({ to: tasks.assigneeId });
   return made.map((m) => m.to!);
@@ -177,6 +181,7 @@ export async function askReports(actor: Actor, to: string | null) {
   const team = await db.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(eq(memberships.studioId, actor.studioId));
   const ids = team.filter((p) => p.id !== actor.userId && p.role !== "partner" && (to ? p.id === to : p.role !== "owner")).map((p) => p.id);
   if (!ids.length) fail(to ? "Choose someone in your team" : "There is nobody else in your team yet");
+  if (to && (await awayOn(db, actor.studioId)).has(to)) fail("They are away today. Ask when they are back.");
   const asked = await askFor(actor.studioId, actor.userId, ids, today());
   await notify(db, actor.studioId, asked, actor.userId, { title: `${actor.name} asks for your weekly report`, detail: "It is filled in already. Check it, add a line, and send.", href: "/team/week" });
   return asked.length;

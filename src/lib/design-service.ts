@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { approvals, clients, designFiles, leads, products, quotationLines, quotations, users } from "@/db/schema";
+import { ownLeads } from "./lead-data";
 import {
   APPROVAL_LABEL, DESIGN_KIND_LABEL, MAX_DESIGN_BYTES, NEEDS_FIRE_CERT, approvalHealth, isDesignFile, usualApprovals, type ApprovalStatus, type DesignKind, type Doc, type Place, type Stage,
 } from "./approvals";
@@ -18,7 +19,7 @@ import { log, notify, ownLead } from "./studio-service";
 const MAX_FILES = 200;
 /** Files sit in the database, so one studio can't fill it for the others. */
 
-const mine = (actor: Actor) => (can(actor.role, "view_all_quotes") ? undefined : or(eq(leads.ownerId, actor.userId), eq(leads.createdById, actor.userId), actor.role === "surveyor" ? eq(leads.stage, "won") : undefined));
+const mine = (actor: Actor) => (can(actor.role, "view_all_quotes") ? undefined : or(ownLeads(actor), actor.role === "surveyor" ? eq(leads.stage, "won") : undefined));
 /** Site staff read the files of running jobs. Everyone else who sees the job can change them. */
 export const canFile = (actor: Pick<Actor, "role">) => SALES_DESK.includes(actor.role) || can(actor.role, "price_quotes") || actor.role === "designer" || actor.role === "project_manager";
 

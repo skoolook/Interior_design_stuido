@@ -1,9 +1,11 @@
 import "server-only";
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import { memberships, notifications, pushDevices, studios, tasks, users } from "@/db/schema";
 import { CHASE, briefText, clockOf, isTime, restDay, type Brief } from "./assistant";
 import type { StudioContext } from "./auth";
+import { coversFor } from "./cover";
 import { dayOf } from "./day";
 import { morning } from "./coach-service";
 import { ideasOf } from "./idea-service";
@@ -12,6 +14,7 @@ import { fail, type Actor } from "./procurement-service";
 import { realEndpoint, realKeys, send, type Device } from "./push";
 import { hourNow } from "./today";
 import { notify } from "./studio-service";
+import { isAway } from "./time-off-service";
 
 /**
  * A personal assistant for everyone in the team. It rings at the minute someone asked for,
@@ -79,6 +82,9 @@ async function chase(rows: Owed[]) {
   return told;
 }
 
+/** Nobody is asked for work on a day off. */
+const notAway = (studio: AnyPgColumn, user: AnyPgColumn, day: string) => sql`not exists (select 1 from time_off o where o.studio_id = ${studio} and o.user_id = ${user} and o.status = 'approved' and ${day} between o.from_on and o.to_on)`;
+
 /** Every few seconds: what has to ring, rings. */
 export async function assist(now = new Date(), call: typeof fetch = fetch, /** One studio instead of all. */ only?: string) {
   const day = today(now), hour = hourNow(now);
@@ -92,13 +98,14 @@ export async function assist(now = new Date(), call: typeof fetch = fetch, /** O
     const late = await db
       .select({ id: tasks.id, title: tasks.title, dueOn: tasks.dueOn, chased: tasks.chased, to: users.id, who: users.name, studioId: tasks.studioId, makerId: makers.id, maker: makers.name })
       .from(tasks).innerJoin(users, eq(users.id, tasks.assigneeId)).innerJoin(makers, eq(makers.id, tasks.createdById))
-      .where(and(only ? eq(tasks.studioId, only) : undefined, isNull(tasks.doneAt), given, ne(tasks.assigneeId, tasks.createdById), lt(tasks.dueOn, day), gt(tasks.dueOn, addDays(day, -30)), lt(tasks.chased, CHASE.most), or(isNull(tasks.chasedOn), lte(tasks.chasedOn, addDays(day, -CHASE.every)))))
+      .where(and(only ? eq(tasks.studioId, only) : undefined, isNull(tasks.doneAt), given, ne(tasks.assigneeId, tasks.createdById), lt(tasks.dueOn, day), gt(tasks.dueOn, addDays(day, -30)), notAway(tasks.studioId, users.id, day), lt(tasks.chased, CHASE.most), or(isNull(tasks.chasedOn), lte(tasks.chasedOn, addDays(day, -CHASE.every)))))
       .limit(500);
     await chase(late);
   }
   if (!restDay(day) && isTime("brief", hour)) await everyone("briefedOn", day, only, async (ctx) => {
     // First the company: what it gives out belongs in everyone's day.
     const company = await morning(ctx, day);
+    if (await isAway(ctx.studio.id, ctx.user.id, day)) return null;
     const b = await briefOf(ctx);
     if (company) await notify(db, ctx.studio.id, [ctx.user.id], null, company);
     if (!b.tasks.length && !b.ready && !b.reminders.length && !b.waiting.length) return null;
@@ -106,6 +113,7 @@ export async function assist(now = new Date(), call: typeof fetch = fetch, /** O
     return { title: b.tasks.length ? `Your day: ${plural(b.tasks.length, "thing")}` : "Your day", detail: [first, ...rest].join(" "), href: "/dashboard" };
   });
   if (!restDay(day) && isTime("wrap", hour)) await everyone("wrappedOn", day, only, async (ctx) => {
+    if (await isAway(ctx.studio.id, ctx.user.id, day)) return null;
     const me = { studioId: ctx.studio.id, userId: ctx.user.id };
     const [[{ left }], [{ done }]] = await Promise.all([
       db.select({ left: sql<number>`count(*)::int` }).from(tasks).where(leftToday(me)),
@@ -125,7 +133,7 @@ async function everyone(mark: "briefedOn" | "wrappedOn", day: string, only: stri
   for (const m of rows) {
     try {
       const [[user], [studio]] = await Promise.all([db.select().from(users).where(eq(users.id, m.userId)), db.select().from(studios).where(eq(studios.id, m.studioId))]);
-      const n = await say({ user, studio, role: m.role, studios: [] } as StudioContext);
+      const n = await say({ user, studio, role: m.role, studios: [], covers: await coversFor(m.studioId, m.userId) } as StudioContext);
       if (n) await notify(db, m.studioId, [m.userId], null, n);
     } catch (e) {
       console.error("A brief failed:", e instanceof Error ? e.message : e);

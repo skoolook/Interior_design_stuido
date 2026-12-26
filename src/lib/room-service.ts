@@ -2,6 +2,7 @@ import "server-only";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, materials, photos, products, quotationLines, quotations, rooms, stockMoves, type Trade } from "@/db/schema";
+import { ownLeads } from "./lead-data";
 import { DEFAULT_RATES, freeX, newItem, newUnit, priceRoom, sellingRates, usedMaterials, usedProducts, type Goods, type MakingRates, type RoomData } from "./cabinet";
 import { sniffType } from "./files";
 import { SALES_DESK } from "./leads";
@@ -522,7 +523,7 @@ async function mine(tx: Tx, actor: Actor, leadId: string) {
 }
 /** A salesperson sees rooms on their own leads and rooms that belong to no lead. */
 export async function listRooms(actor: Actor, leadId?: string) {
-  const own = can(actor.role, "view_all_quotes") ? undefined : or(sql`${rooms.leadId} is null`, eq(leads.ownerId, actor.userId));
+  const own = can(actor.role, "view_all_quotes") ? undefined : or(sql`${rooms.leadId} is null`, ownLeads(actor));
   return db
     .select({ id: rooms.id, name: rooms.name, leadId: rooms.leadId, lead: leads.title, updatedAt: rooms.updatedAt, sharedAt: rooms.sharedAt, viewedAt: rooms.viewedAt, chosenAt: rooms.chosenAt, chosenBy: rooms.chosenBy, items: sql<number>`(jsonb_array_length(${rooms.data}->'items') + jsonb_array_length(${rooms.data}->'units'))::int` })
     .from(rooms)

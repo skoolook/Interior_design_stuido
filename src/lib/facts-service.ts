@@ -23,6 +23,8 @@ import { segmentOf } from "./segments";
 import { feed, findProducts, listJobs, listQuotes, stockSummary, type JobRow } from "./studio-data";
 import { progressOf } from "./survey-service";
 import { sellers } from "./team-data";
+import { spanText } from "./time-off";
+import { listOff } from "./time-off-service";
 
 type About = { leadId: string; name: string } | null;
 const NO = { money: "The studio's money is with your accountant and your manager.", profit: "Profit is something only your manager sees.", buying: "Buying is with your procurement team.", stock: "Stock is with your procurement team." };
@@ -72,7 +74,14 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
       if (!me) return can(role, "manage_team") ? { say: "Each salesperson's commission is on the team page.", go: { href: "/team/results", label: "Open the results" } } : { say: "Your role has no sales commission." };
       return me.bps ? { say: `You earned ${moneyShort(me.earnedFils)} this month`, detail: `${pctText(me.bps)} of what clients paid. What you won this month brings ${moneyShort(me.comingFils)} more as they pay.` } : { say: "No commission is set for you yet.", detail: "Your manager sets it on the team page." };
     }
-    case "leave": return { say: "Fitwise doesn't keep leave days yet, so I can't say who is away." };
+    case "leave": {
+      const all = (await listOff(ctx)).filter((o) => o.status === "approved" && o.toOn >= D), now = all.filter((o) => o.fromOn <= D);
+      return {
+        say: now.length ? `${now.map((o) => o.name).join(", ")} ${now.length === 1 ? "is" : "are"} away today` : "Everyone is there today.",
+        detail: all.length > now.length ? `${plural(all.length - now.length, "time")} off coming up.` : "No other time off is planned.",
+        rows: some(all).map((o) => ({ title: o.name, detail: `${spanText(o)}${o.cover ? `, ${o.cover} stands in` : ""}`, href: "/team/off" })), go: { href: "/team/off", label: "Open time off" },
+      };
+    }
     case "order": {
       if (!can(role, "view_procurement")) return { say: NO.buying };
       const rows = await db.select({ poId: purchaseOrders.id, name: poLines.name }).from(poLines).innerJoin(purchaseOrders, eq(purchaseOrders.id, poLines.poId)).where(eq(purchaseOrders.studioId, studio.id));

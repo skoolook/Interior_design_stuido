@@ -24,6 +24,8 @@ import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "
 import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procurement-data";
 import { awardRfq, createRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
 import { decideExpense, toDecide } from "./expense-service";
+import { spanText } from "./time-off";
+import { decideOff, listOff } from "./time-off-service";
 import { can } from "./roles";
 import { workload } from "./studio-data";
 import { notify, reviewQuote, startPlan } from "./studio-service";
@@ -62,6 +64,9 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
       out.push({ key: `idea:quote:${q.id}:${q.totals.netFils}:${q.totals.profitFils}`, say: `Offer ${q.client} ${moneyShort(q.totals.netFils)}`, why: `${q.number} leaves you ${pct}%, or ${moneyShort(q.totals.profitFils)}. That is below your minimum.${open ? ` ${plural(open, "line has", "lines have")} no cost yet.` : ""}`, yes: "Approve", href: `/quotes/${q.id}`, must: true, covers: `quote-${q.id}`, run: (a) => reviewQuote(a, q.id, true, null) });
     }
   }
+  if (can(role, "manage_team"))
+    for (const o of (await listOff(ctx)).filter((x) => x.status === "asked" && x.userId !== me))
+      out.push({ key: `idea:off:${o.id}`, say: `Give ${short(o.name)} ${spanText(o)} off`, why: `${o.cover ? `${short(o.cover)} stands in and gets the work due in those days.` : "Nobody stands in yet. Open it to choose someone."}${o.also.length ? ` ${o.also.map(short).join(" and ")} is away then too, with the same job.` : ""}`, yes: "Approve", href: `/team/off#${o.id}`, must: true, run: (a) => decideOff(a, o.id, true) });
   if (can(role, "approve_spend"))
     for (const e of await toDecide(ctx))
       out.push({ key: `idea:spent:${e.id}:${e.grossFils}`, say: `Approve ${moneyShort(e.grossFils)} that ${short(e.by ?? "someone")} spent`, why: `${e.what}, ${e.job ?? "for the office"}, ${dayText(e.spentOn)}. ${e.warn ?? (e.hasReceipt ? "The receipt is there." : "There is no receipt yet.")}`, yes: "Approve", href: `/spending#${e.id}`, must: true, run: (a) => decideExpense(a, e.id, true, null) });
@@ -142,7 +147,7 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
   // Someone has more late work than they can finish, and a colleague in the same role has room.
   if (can(role, "manage_team"))
     for (const p of people.filter((x) => x.late >= 3 && !SELLING_ROLES.includes(x.role))) {
-      const helper = people.filter((x) => x.role === p.role && x.id !== p.id && !x.late && x.tasks + 2 < p.tasks).sort((a, b) => a.tasks - b.tasks)[0];
+      const helper = people.filter((x) => x.role === p.role && !x.awayTill && x.id !== p.id && !x.late && x.tasks + 2 < p.tasks).sort((a, b) => a.tasks - b.tasks)[0];
       if (!helper) continue;
       const move = await db.select({ id: tasks.id, title: tasks.title }).from(tasks).where(and(eq(tasks.studioId, ctx.studio.id), eq(tasks.assigneeId, p.id), isNull(tasks.doneAt), lt(tasks.dueOn, D))).orderBy(tasks.dueOn, tasks.id).limit(2);
       out.push({ key: `idea:share:${move.map((t) => t.id).join("+")}:${helper.id}`, say: `Move ${plural(move.length, "late task")} from ${short(p.name)} to ${short(helper.name)}`, why: `${move.map((t) => `“${t.title}”`).join(" and ")}. ${short(p.name)} has ${p.late} late, ${short(helper.name)} none.`, yes: "Move them", href: "/tasks", must: false, auto: deptOf(p.role) ?? undefined, run: (a) => share(a, move.map((t) => t.id), p.id, helper.id) });

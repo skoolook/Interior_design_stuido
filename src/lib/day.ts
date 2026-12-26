@@ -63,7 +63,7 @@ export async function focusOf(ctx: StudioContext) {
       // Talking to a client is only logged on leads this person may change.
       /** Made by an automation or a habit, so it can be turned down. */
       made: made.has(t.taskId ?? ""),
-      talk: !!t.talk && !!lead && canEditLead(ctx.role, ctx.user.id, lead),
+      talk: !!t.talk && !!lead && canEditLead(ctx.role, ctx.user.id, lead, ctx.covers),
     };
   });
 }
@@ -71,7 +71,7 @@ export async function focusOf(ctx: StudioContext) {
 /** A call is over: what was said, and when to call again. */
 export async function afterCall(ctx: StudioContext, input: { leadId: string; taskId: string | null; talked: boolean; note: string | null; again: number | null; /** Just a note: nobody was called. */ only?: "note" }) {
   const lead = await getLeadForUser(ctx, input.leadId);
-  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead)) fail("You can't update this lead");
+  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead, ctx.covers)) fail("You can't update this lead");
   if (input.only) {
     await db.insert(activities).values({ studioId: ctx.studio.id, leadId: lead.id, userId: ctx.user.id, type: "note", body: input.note! });
     await db.update(leads).set({ updatedAt: new Date() }).where(eq(leads.id, lead.id));

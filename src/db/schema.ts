@@ -2347,3 +2347,27 @@ export const expenses = pgTable(
     check("expenses_values", sql`${t.netFils} > 0 and ${t.vatFils} >= 0 and ${t.status} in ('pending', 'approved', 'rejected')`),
   ],
 );
+
+/** Days someone isn't there. No reason is asked or kept: it is nobody's business in here. */
+export const timeOff = pgTable(
+  "time_off",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    fromOn: day("from_on").notNull(),
+    toOn: day("to_on").notNull(),
+    status: text("status").notNull().default("asked"),
+    /** Who does their work meanwhile. */
+    coverId: uuid("cover_id").references(() => users.id, { onDelete: "set null" }),
+    decidedById: uuid("decided_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Why the answer was no. */
+    reply: text("reply"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("time_off_studio").on(t.studioId, t.toOn),
+    index("time_off_user").on(t.userId),
+    check("time_off_values", sql`${t.toOn} >= ${t.fromOn} and ${t.status} in ('asked', 'approved', 'declined')`),
+  ],
+);

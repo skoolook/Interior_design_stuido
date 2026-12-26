@@ -94,6 +94,12 @@ This covers the buying side. Client invoices, bank reconciliation and payroll ar
 
 It counts in the job's forecast from the day it is noted: other costs are the higher of the plan and what was really spent, and materials bought for cash come on top of the orders. The journal, the VAT and the next 30 days take it along once it is approved. VAT is only claimed with a tax invoice in the picture, and the same amount within three days is pointed out.
 
+## Time off
+
+`time-off.ts`, `time-off-service.ts`, `cover.ts` and the page `/team/off`. Anyone asks for days (also by voice: "I need Monday off"), a manager says yes, never to their own. No reason is asked or kept. Everyone sees who is away; requests and refusals only the person and their managers.
+
+While someone is away, new leads and tasks go to colleagues who are there, reminders and briefings stop, and the review says "Away" instead of judging the work. Whoever stands in gets the tasks due in those days. A salesperson who stands in can open that colleague's leads for exactly those days (`covers` on the context).
+
 ## Departments
 
 `src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, for one department or all at once, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.

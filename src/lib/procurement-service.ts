@@ -64,7 +64,7 @@ import { roomFor } from "./storage";
  * studio, and runs in one transaction with its audit entry.
  */
 
-export type Actor = { studioId: string; userId: string; name: string; role: Role; /** Fitwise itself, with the rights of whoever switched it on. The history must not name that person. */ auto?: boolean };
+export type Actor = { studioId: string; userId: string; name: string; role: Role; /** Fitwise itself, with the rights of whoever switched it on. The history must not name that person. */ auto?: boolean; /** Colleagues whose leads they look after today. */ covers?: readonly string[] };
 export const byWhom = (a: Actor) => (a.auto ? null : a.userId);
 export type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 

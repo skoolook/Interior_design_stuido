@@ -3,8 +3,9 @@ import { gt, and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte,
 import { UNFINISHED } from "./demo-account";
 import { db } from "@/db";
 import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, rfqQuotes, rfqs, siteChanges, snags, studioSettings, studios, suppliers, tasks, type LeadStage, type Role, sentForms } from "@/db/schema";
+import { isTheirs } from "./leads";
 import { AUTO_KEYS, DOES, autoInfo, readTerms, rulesFrom, splitByShare, type AutoKey, type Rules } from "./automations";
-import { coverOf, leastBusy } from "./cover";
+import { awayOn, coverOf, leastBusy, present, standIn } from "./cover";
 import { deptOf } from "./depts";
 import { HOW, planOf } from "./funnel";
 import { pickAssignee } from "./lead-data";
@@ -46,7 +47,7 @@ export async function saveRule(actor: Actor, key: string, input: { on: boolean; 
 export async function pick(tx: Tx, studioId: string, work: Role[]): Promise<string | null> {
   const cover = await coverOf(tx, studioId, deptOf(work[0]));
   if (cover !== undefined) return cover;
-  const people = await tx.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, work)));
+  const people = present(await tx.select({ id: memberships.userId, role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.role, work))), await awayOn(tx, studioId));
   const role = work.find((r) => people.some((p) => p.role === r));
   return leastBusy(tx, studioId, people.filter((p) => p.role === role).map((p) => p.id));
 }
@@ -55,10 +56,11 @@ export const managersOf = async (tx: Tx, studioId: string) => (await tx.select({
 export type NewTask = { key: string; to: string | null; title: string; note?: string | null; due: string; leadId: string | null; quotationId?: string; call?: boolean; /** Back to a stage: its task opens again. */ again?: boolean };
 export async function make(tx: Tx, studioId: string, t: NewTask) {
   if (!t.to) return false;
-  const now = { assigneeId: t.to, title: t.title, note: t.note ?? null, dueOn: t.due };
+  const to = await standIn(tx, studioId, t.to, t.due);
+  const now = { assigneeId: to, title: t.title, note: t.note ?? null, dueOn: t.due };
   const add = tx.insert(tasks).values({ ...now, studioId, autoKey: t.key, leadId: t.leadId, quotationId: t.quotationId ?? null, kind: t.call ? "follow_up" : "task" });
   const made = await (t.again ? add.onConflictDoUpdate({ target: [tasks.studioId, tasks.autoKey], set: { ...now, doneAt: null } }) : add.onConflictDoNothing()).returning({ id: tasks.id });
-  if (made.length) await notify(tx, studioId, [t.to], null, { title: t.title, detail: `Due ${dayText(t.due)}`, href: "/tasks" });
+  if (made.length) await notify(tx, studioId, [to], null, { title: t.title, detail: `Due ${dayText(t.due)}`, href: "/tasks" });
   return made.length > 0;
 }
 /** Ticks off what has been overtaken by events. */
@@ -427,4 +429,4 @@ export async function sweepAll() {
 // Client payments ---------------------------------------------------------------------
 
 /** Clients' money is for the people who look after it, and for whoever sold the job. */
-export const seesPayments = (role: Role, userId: string, lead: { ownerId: string | null; createdById: string | null }) => can(role, "manage_money") || role === "sales_coordinator" || (role === "salesperson" && (lead.ownerId === userId || lead.createdById === userId));
+export const seesPayments = (role: Role, userId: string, lead: { ownerId: string | null; createdById: string | null }, covers?: readonly string[]) => can(role, "manage_money") || role === "sales_coordinator" || (role === "salesperson" && isTheirs({ userId, covers }, lead));

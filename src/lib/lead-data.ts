@@ -2,20 +2,24 @@ import "server-only";
 import { and, asc, desc, eq, inArray, max, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { clients, leads, memberships, quotations, studioSettings, users, type Lead } from "@/db/schema";
+import { awayOn, present } from "./cover";
 import type { StudioContext } from "./auth";
 import { SELLING_ROLES, leadVisibility, winChance } from "./leads";
 import { waNumber } from "./uae";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
+/** `isTheirs`, for a query. */
+export const ownLeads = (who: { userId: string; covers?: readonly string[] }) => or(inArray(leads.ownerId, [who.userId, ...(who.covers ?? [])]), eq(leads.createdById, who.userId));
+
 /** WHERE clause limiting leads to what this user may see in this studio. */
-export function visibleLeads(ctx: Pick<StudioContext, "studio" | "role" | "user">): SQL {
+export function visibleLeads(ctx: Pick<StudioContext, "studio" | "role" | "user" | "covers">): SQL {
   const inStudio = eq(leads.studioId, ctx.studio.id);
   switch (leadVisibility(ctx.role)) {
     case "all":
       return inStudio;
     case "own":
-      return and(inStudio, or(eq(leads.ownerId, ctx.user.id), eq(leads.createdById, ctx.user.id)))!;
+      return and(inStudio, ownLeads({ userId: ctx.user.id, covers: ctx.covers }))!;
     case "partner":
       return and(inStudio, eq(leads.partnerUserId, ctx.user.id))!;
   }
@@ -55,12 +59,13 @@ export async function sellingMembers(studioId: string) {
  * managers, then owners, when the studio has no salespeople yet.
  */
 export async function pickAssignee(tx: Tx, studioId: string): Promise<string | null> {
-  const members = await tx
+  // Someone who is away can't call a new client in ten minutes.
+  const members = present(await tx
     .select({ id: users.id, role: memberships.role })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(eq(memberships.studioId, studioId), inArray(memberships.role, SELLING_ROLES)))
-    .orderBy(asc(users.name), asc(users.id));
+    .orderBy(asc(users.name), asc(users.id)), await awayOn(tx, studioId));
   for (const role of SELLING_ROLES) {
     const pool = members.filter((m) => m.role === role);
     if (pool.length === 0) continue;

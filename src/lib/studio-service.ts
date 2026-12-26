@@ -21,13 +21,13 @@ import {
   type Role,
   type Trade,
 } from "@/db/schema";
-import { SALES_DESK } from "./leads";
+import { isTheirs, SALES_DESK } from "./leads";
 import type { Level } from "./levels";
 import { addDays, money, moneyShort, qtyText, roundQty, today } from "./procurement";
 import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 import { defaultPlan } from "./execution";
 import * as auto from "./automation-service";
-import { coverOf } from "./cover";
+import { awayOn, coverOf, present } from "./cover";
 import { EDITABLE, quoteTotals, worstMargin } from "./quotes";
 import { can } from "./roles";
 
@@ -60,7 +60,7 @@ export async function log(tx: Tx, studioId: string, leadId: string, userId: stri
 // ---------------------------------------------------------------------------
 
 export const ownLead = (actor: Actor, lead: { ownerId: string | null; createdById: string | null }) =>
-  lead.ownerId === actor.userId || lead.createdById === actor.userId;
+  isTheirs(actor, lead);
 
 export async function leadFor(tx: Tx, actor: Actor, leadId: string) {
   const [lead] = await tx
@@ -93,7 +93,7 @@ export const touch = (tx: Tx, id: string, set: Partial<typeof quotations.$inferI
 async function pickEstimator(tx: Tx, studioId: string) {
   const cover = await coverOf(tx, studioId, "estimation");
   if (cover !== undefined) return cover;
-  const people = await membersWith(tx, studioId, ["estimator", "sales_manager", "owner"]);
+  const people = present(await membersWith(tx, studioId, ["estimator", "sales_manager", "owner"]), await awayOn(tx, studioId));
   for (const role of ["estimator", "sales_manager", "owner"] as Role[]) {
     const pool = people.filter((p) => p.role === role);
     if (pool.length === 0) continue;

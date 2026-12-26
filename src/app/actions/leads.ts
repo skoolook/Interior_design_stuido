@@ -129,7 +129,7 @@ export async function addActivity(_: FormState, formData: FormData): Promise<For
   const parsed = activitySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const lead = await getLeadForUser(ctx, parsed.data.leadId);
-  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead)) return { error: "You can't update this lead" };
+  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead, ctx.covers)) return { error: "You can't update this lead" };
 
   const isContact = (CONTACT_ACTIVITIES as readonly string[]).includes(parsed.data.type);
   await db.transaction(async (tx) => {
@@ -165,7 +165,7 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
   if (!parsed.success) return { error: "Check the values and try again" };
   const d = parsed.data;
   const lead = await getLeadForUser(ctx, d.leadId);
-  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead)) return { error: "You can't update this lead" };
+  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead, ctx.covers)) return { error: "You can't update this lead" };
   if (lead.stage === d.stage) return { ok: "No change" };
 
   const wonValue = d.wonValueAed === "" || d.wonValueAed == null ? null : d.wonValueAed;
@@ -287,7 +287,7 @@ export async function setSegment(_: FormState, fd: FormData): Promise<FormState>
   const ctx = await requireStudio();
   const id = z.string().uuid().safeParse(fd.get("leadId"));
   const lead = id.success && ctx.role !== "partner" ? await getLeadForUser(ctx, id.data) : null;
-  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead)) return { error: "You can't change this lead" };
+  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead, ctx.covers)) return { error: "You can't change this lead" };
   const segment = z.enum(SEGMENT_KEYS).nullable().safeParse(fd.get("segment") || null);
   if (!segment.success) return { error: "Choose a kind of customer" };
   await db.update(leads).set({ segment: segment.data, updatedAt: new Date() }).where(eq(leads.id, lead.id));

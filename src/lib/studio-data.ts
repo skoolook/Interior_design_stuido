@@ -24,7 +24,7 @@ import type { StudioContext } from "./auth";
 import { jobHealth } from "./execution";
 import { today } from "./procurement";
 import { SCENE_DATA } from "./library";
-import { visibleLeads } from "./lead-data";
+import { ownLeads, visibleLeads } from "./lead-data";
 import { isId } from "./procurement-data";
 import { linePicture, quoteTotals } from "./quotes";
 import { can } from "./roles";
@@ -33,7 +33,7 @@ import { onHand } from "./studio-service";
 const estimators = alias(users, "estimators");
 const owners = alias(users, "owners");
 
-const myLeads = (ctx: StudioContext) => or(eq(leads.ownerId, ctx.user.id), eq(leads.createdById, ctx.user.id));
+const myLeads = (ctx: StudioContext) => ownLeads({ userId: ctx.user.id, covers: ctx.covers });
 
 /** A draft nobody has checked yet. Sales must not quote its numbers to a client, so they don't see them. */
 const isRaw = (ctx: StudioContext, q: { status: string; draft: unknown }) => q.status === "requested" && !!q.draft && !can(ctx.role, "price_quotes") && !can(ctx.role, "approve_spend");
@@ -205,7 +205,11 @@ export type TaskRow = Awaited<ReturnType<typeof listTasks>>[number];
 
 export async function team(studioId: string) {
   return db
-    .select({ id: users.id, name: users.name, role: memberships.role })
+    .select({
+      id: users.id, name: users.name, role: memberships.role,
+      /** The last day someone is away, when they are today. */
+      awayTill: sql<string | null>`(select max(o.to_on)::text from time_off o where o.studio_id = ${memberships.studioId} and o.user_id = ${memberships.userId} and o.status = 'approved' and ${today()} between o.from_on and o.to_on)`,
+    })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(and(eq(memberships.studioId, studioId), ne(memberships.role, "partner")))

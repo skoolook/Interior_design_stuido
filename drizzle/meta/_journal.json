@@ -281,6 +281,13 @@
       "when": 1798250503162,
       "tag": "0039_expenses",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1798251864247,
+      "tag": "0040_time_off",
+      "breakpoints": true
     }
   ]
 }
