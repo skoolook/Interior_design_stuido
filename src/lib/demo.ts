@@ -1,3 +1,4 @@
+import * as safety from "./safety-service";
 import "server-only";
 import { askOff } from "./time-off-service";
 import { addExpense, decideExpense } from "./expense-service";
@@ -637,6 +638,15 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
   };
   await plan(villa, 38, 15, [100, 100, 80], "Waiting for the building's gate pass");
   await plan(office, 20, 12, [100, 60]);
+
+  // The villa's safety papers: some approved and explained, some still to check.
+  await safety.startSafety(pm, villa);
+  const pack = (await safety.safetyOf(studioId, villa))!;
+  await safety.saveSitePeople(pm, pack.pack.id, { lead: pm.name, leadPhone: "+971 50 000 0000", firstAider: site.name, assembly: "Main gate of the villa", hospital: "Sample Hospital, 10 minutes by car" });
+  for (const [n, p] of pack.papers.entries()) if (n % 3 !== 2) {
+    await safety.approvePaper(pm, p.id, p.rev, true);
+    if (n % 3 === 0) await safety.brief(site, p.id, p.rev, { on: D, names: ["Sample worker 1", "Sample worker 2", "Sample worker 3"] });
+  }
 
   const wrote = (who: svc.Actor, leadId: string, ago: number, done: string, crew: Crew, heldUp: string | null = null) => works.saveReport(who, leadId, { day: addDays(D, -ago), crew, done, heldUp, shared: true, photos: [] });
   await wrote(site, villa, 2, "Second coat of paint in the bedrooms. Wardrobe frames fixed in the master bedroom.", { supervision: 1, painting: 4, joinery: 3, helpers: 2 });

@@ -59,6 +59,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
         </div>
         <div className="flex flex-wrap gap-4 text-sm">
           <Link className={linkClass} href={`/projects/${job.id}/site`}>Site work</Link>
+          <Link className={linkClass} href={`/projects/${job.id}/safety`}>Safety papers</Link>
           <Link className={linkClass} href={`/projects/${job.id}/time`}>Time and retention</Link>
           <Link className={linkClass} href={`/design/${job.id}`}>Approvals and files</Link>
           {(can(ctx.role, "manage_procurement") || can(ctx.role, "receive_goods")) && <Link className={linkClass} href="/logistics/passes">Gate passes</Link>}

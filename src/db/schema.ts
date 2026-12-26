@@ -35,6 +35,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { Briefing, Paper, SitePeople, WorkKey } from "../lib/safety";
 import type { ChangeStatus, Crew, CrewKey, SnagStatus } from "../lib/site";
 
 export const roleEnum = pgEnum("role", [
@@ -2403,3 +2404,28 @@ export const creditNotes = pgTable(
     check("credit_notes_amounts", sql`${t.netFils} > 0 and ${t.vatFils} >= 0`),
   ],
 );
+
+/** The safety papers of a job, behind one link for the building. */
+export const safetyPacks = pgTable("safety_packs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studioId: studioRef(),
+  leadId: uuid("lead_id").notNull().unique().references(() => leads.id, { onDelete: "cascade" }),
+  token: text("token").notNull().unique(),
+  people: jsonb("people").$type<SitePeople>().notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("safety_packs_studio").on(t.studioId)]);
+
+/** One kind of work: how it is done and what could go wrong. Any change needs a new approval. */
+export const safetyPapers = pgTable("safety_papers", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studioId: studioRef(),
+  packId: uuid("pack_id").notNull().references(() => safetyPacks.id, { onDelete: "cascade" }),
+  work: text("work").$type<WorkKey>().notNull(),
+  body: jsonb("body").$type<Paper>().notNull(),
+  /** Goes up with every change, so nobody approves what they haven't seen. */
+  rev: integer("rev").notNull().default(1),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  /** The name as it stood then, also after the person has left. */
+  approvedBy: text("approved_by"),
+  briefings: jsonb("briefings").$type<Briefing[]>().notNull().default([]),
+}, (t) => [uniqueIndex("safety_papers_work").on(t.packId, t.work), index("safety_papers_studio").on(t.studioId)]);

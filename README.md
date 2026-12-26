@@ -333,6 +333,12 @@ Each won job has a **Site work** page, and **Site today** shows them all.
 
 `tests/site.test.ts` runs one job with the usual trouble: late snags, silent clients, a price that changes while the client is looking, and several people pressing at once. Forms keep what was typed when the signal drops (`src/components/use-saving.ts`).
 
+## Safety papers
+
+`safety.ts`, `safety-service.ts`, `/projects/<id>/safety`, and the pack a building opens at `/safety/<token>`. Fitwise drafts a method statement and risk assessment for each trade in the accepted quotation. The columns and the 3 by 3 scale follow Dubai Municipality's risk assessment guideline; where low, medium and high begin is our own choice (1 to 2, 3 to 4, 6 to 9).
+
+They are drafts, not advice. A person confirms they checked each one against the site before it counts. A high risk can't be approved, and a medium one needs a further measure with a name and a date. Any change takes the approval away and the crew has to hear it again. The building sees approved papers only, never the crew's names.
+
 ## Backups
 
 **Studio settings, Backup** gives the owner one `.fitwise` file with everything in the studio: every table, photo and file, as it was at one moment. Putting it back makes a new studio beside the others, with new ids, so it never changes one that exists. The owner's colleagues join it by email; anyone else is listed to invite. Links that clients hold keep working if the original studio is gone. After a week without a copy, the owner gets a task.

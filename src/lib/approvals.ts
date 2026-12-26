@@ -5,6 +5,7 @@
  * No database, so it can be unit-tested.
  */
 import type { ProjectType } from "@/db/schema";
+import { SAFETY_DOC } from "./safety";
 
 export const APPROVAL_STATUS = ["todo", "preparing", "submitted", "changes", "approved", "not_needed"] as const;
 export type ApprovalStatus = (typeof APPROVAL_STATUS)[number];
@@ -42,7 +43,7 @@ export function usualApprovals(place: Place, type: ProjectType): ApprovalSeed[] 
   const out: ApprovalSeed[] = [];
   const add = (stage: Stage, name: string, authority: string, docs: (string | false)[]) => out.push({ stage, name, authority, docs: docs.filter((d): d is string => !!d).map((d) => ({ name: d, done: false })) });
 
-  add("start", home ? "Owner or community permission" : "Landlord or building permission", home ? "Community or building management" : "Landlord or building management", ["Signed layout", home ? "Title deed or tenancy contract" : "Lease and trade licence", "Contractor licence and insurance", !home && "Building fit-out guidelines"]);
+  add("start", home ? "Owner or community permission" : "Landlord or building permission", home ? "Community or building management" : "Landlord or building management", ["Signed layout", home ? "Title deed or tenancy contract" : "Lease and trade licence", "Contractor licence and insurance", SAFETY_DOC, !home && "Building fit-out guidelines"]);
   add("start", "Fire and life safety drawings", a.fire, [
     "Layout with exits and escape routes", "Reflected ceiling plan", "Smoke detectors and alarm layout", "Sprinkler layout", "Emergency lights and exit signs", "Extinguishers and hose reels", !home && "Number of people and use of each room",
     food && "Kitchen hood fire suppression", food && "Gas layout and leak detection", "Licence of the approved fire company",

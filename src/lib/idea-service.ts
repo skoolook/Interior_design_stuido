@@ -25,6 +25,7 @@ import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procur
 import { awardRfq, createRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
 import { decideExpense, toDecide } from "./expense-service";
 import { creditInvoice, creditsDue } from "./credit-service";
+import { jobsWithSafety, startSafety } from "./safety-service";
 import { spanText } from "./time-off";
 import { decideOff, listOff } from "./time-off-service";
 import { can } from "./roles";
@@ -85,6 +86,11 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
   if (can(role, "manage_procurement"))
     for (const j of day.jobs.filter((x) => !x.over && !x.health))
       out.push({ key: `idea:plan:${j.id}`, say: `Make the site programme for ${j.title}`, why: "The job is won, but no dates are set. You can change every step afterwards.", yes: "Make it", href: `/projects/${j.id}`, must: false, auto: "site", run: (a) => startPlan(a, j.id) });
+  if (role === "project_manager" || role === "owner") {
+    const have = await jobsWithSafety(ctx.studio.id);
+    for (const j of day.jobs.filter((x) => !x.over && x.health && !have.has(x.id) && x.health.startOn <= addDays(D, 21)))
+      out.push({ key: `idea:safety:${j.id}`, say: `Draft the safety papers for ${j.title}`, why: `${j.health!.startOn > D ? `Work starts on ${dayText(j.health!.startOn)}` : "Work has started"}, and the building usually asks for them. You check and approve each one.`, yes: "Draft them", href: `/projects/${j.id}/safety`, must: false, run: async (a) => { await startSafety(a, j.id); } });
+  }
 
   if (can(role, "manage_procurement"))
     for (const d of (await noticesDue(ctx.studio.id)).filter((x) => x.by <= addDays(D, 21)).slice(0, 5))
