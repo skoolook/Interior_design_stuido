@@ -4,23 +4,12 @@ import { useState, useTransition } from "react";
 import { addStatement } from "@/app/actions/bank";
 import type { FormState } from "@/app/actions/auth";
 import { Alert, Button, Field, Input } from "@/components/ui";
+import { sheetsOf } from "@/components/read-sheets";
 import { lostSignal, NO_SIGNAL } from "@/components/use-saving";
-import { MOST_LINES, readStatement, rowsOf, type Statement } from "@/lib/bank";
+import { MOST_LINES, readStatement, type Statement } from "@/lib/bank";
 import { dayText, money, plural } from "@/lib/procurement";
-import { SheetError, readXlsx } from "@/lib/xlsx";
+import { SheetError } from "@/lib/xlsx";
 
-/** Goes by what is in the file. Banks often name a web page or plain text ".xls". */
-async function sheetsOf(file: File): Promise<{ rows: string[][] }[]> {
-  const buf = await file.arrayBuffer(), [a, b] = new Uint8Array(buf);
-  if (a === 0x50 && b === 0x4b) return readXlsx(buf);
-  if (a === 0xd0 && b === 0xcf) throw new SheetError("This is an old Excel file. Open it in Excel, save it as .xlsx, and choose it again.");
-  if (a === 0x25 && b === 0x50) throw new SheetError("This is a PDF. Download the statement from your bank as Excel or CSV instead.");
-  const text = new TextDecoder(a === 0xff && b === 0xfe ? "utf-16le" : a === 0xfe && b === 0xff ? "utf-16be" : "utf-8").decode(buf);
-  if (!/<table/i.test(text.slice(0, 200_000))) return [{ rows: rowsOf(text) }];
-  // Parsed only: nothing in it runs or loads.
-  const page = new DOMParser().parseFromString(text, "text/html");
-  return [...page.querySelectorAll("table")].map((t) => ({ rows: [...t.rows].map((r) => [...r.cells].map((c) => (c.textContent ?? "").replace(/\s+/g, " ").trim())) }));
-}
 /** The file is read here in the browser. Only the day, the words and the amount of each line are sent. */
 export function StatementReader() {
   const [got, setGot] = useState<Statement | null>(null), [state, setState] = useState<FormState>(), [round, setRound] = useState(0);

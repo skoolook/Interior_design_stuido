@@ -281,6 +281,13 @@ export async function getSchedule(leadId: string) {
   );
 }
 
+/** What every running job still needs, for the whole studio. */
+export async function runningSchedule(studioId: string) {
+  const rows = await db.select({ item: procurementItems, job: leads.title }).from(procurementItems).innerJoin(leads, eq(leads.id, procurementItems.leadId)).where(and(eq(procurementItems.studioId, studioId), eq(leads.stage, "won"), isNull(leads.handedOverAt))).orderBy(asc(leads.title), asc(procurementItems.trade), asc(procurementItems.name));
+  const jobs = new Map(rows.map((r) => [r.item.id, r.job]));
+  return (await withProgress(rows.map((r) => r.item))).map((r) => ({ ...r, job: jobs.get(r.id)! }));
+}
+
 export async function getItem(studioId: string, id: string) {
   if (!isId(id)) return null;
   const rows = await db

@@ -7,7 +7,7 @@ export const MOST_LINES = 3000;
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 /** Arabic numerals, as some banks write them. */
-const western = (t: string) => t.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660));
+export const western = (t: string) => t.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660));
 const two = (n: number) => String(n).padStart(2, "0");
 const dayOf = (y: number, m: number, d: number) => { const s = `${y < 100 ? 2000 + y : y}-${two(m)}-${two(d)}`; return isDay(s) ? s : null; };
 /** UAE banks write the day first. Only a sheet that can't be read that way is taken as month first. */

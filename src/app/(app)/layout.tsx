@@ -43,6 +43,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           ...(can(role, "view_catalogue") ? [{ href: "/market", label: "Marketplace", group: "Delivery" }] : []),
           { href: "/spending", label: "Spending", group: "Studio" },
           ...(can(role, "manage_money") ? [{ href: "/accounts", label: "Accounts", group: "Studio" }] : []),
+          { href: "/reports", label: "Reports", group: "Studio" },
           { href: "/team", label: "Team", group: "Studio" },
           ...(can(role, "manage_team") ? [{ href: "/automations", label: "Automations", group: "Studio" }] : []),
           ...(can(role, "manage_settings") ? [{ href: "/settings", label: "Studio settings", group: "Studio" }] : []),

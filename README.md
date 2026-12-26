@@ -215,6 +215,12 @@ A supplier sends a bill on the order link they already have, with its file (`bil
 
 A material the client approved for an item on the list is shown, with its photo, to whoever checks the delivery in (`src/lib/instead-service.ts`). They have to say if it is what came. Something else is set aside: it isn't counted, paid for or put on a truck, and a buyer gets a task for the same day. Sending it back keeps the right one due and prepares the return. Asking the client puts it on their page with the delivery's photos, and their yes books it in. An item changed after the client's yes needs a manager before it is ordered.
 
+### Reports, and a firm's own Excel lists
+
+`/reports` makes the registers a fit-out firm keeps in Excel from today's data: one file with every sheet the person may see (`src/lib/report-service.ts`), or one sheet at a time. It opens with what to decide. Totals and sums are formulas, and the totals above the headings follow the filter. The writer (`src/lib/xlsx-write.ts`) uses no extra package.
+
+The same page reads a firm's own lists of enquiries, running jobs and suppliers (`src/lib/bring.ts`, in the browser; `bring-service.ts` saves them). It finds the heading row and shows what it found before anything is added. Rows that are there already are left alone. Money a job received before Fitwise is one paid stage, dated before this month, and is not an invoice: it stays out of the VAT and the journal.
+
 ### Price lists from Excel
 
 Catalogue → Import a price list reads `.xlsx` and CSV files in the browser, without sending the file anywhere (`src/lib/xlsx.ts`, no extra package). A full product list goes straight in. Anything looser, such as an old quotation with a letterhead, sections and long descriptions, is searched for its rates (`src/lib/price-sheet.ts`): the heading row is found, names are shortened, sections become collections, and rows without a rate are counted and left out. People see the result first and say whether the prices are what they charge or what they pay, and their usual margin. Codes are the same each time, so importing twice updates instead of doubling.

@@ -179,6 +179,7 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
       rows: [...m.trips.slice(0, 4).map((t) => ({ title: `${dayText(t.trip.day)}: ${TRUCKS[t.trip.kind].label}`, detail: t.stops.map((s) => s.name).join(", "), href: `/logistics#${t.trip.id}`, hot: !t.driver.plate })), ...passes.slice(0, 4).map((x) => ({ title: `${x.number}, ${x.direction} on ${dayText(x.day)}`, detail: x.missing.length ? `Needs ${x.missing.join(", ")}` : x.job, href: `/logistics/passes/${x.id}`, hot: x.missing.length > 0 }))],
     };
   }
+  if (what === "reports") return { say: "All your registers in one Excel file, with what to decide first.", go: { href: "/reports", label: "Open reports" } };
   if (what === "week") return { say: can(role, "manage_team") ? "This week's reports" : "Your report is filled in.", go: { href: "/team/week", label: "Open" } };
   if (what === "company" || what === "people" || what === "grow" || what === "lost") {
     if (!can(role, "manage_team")) return what === "people" ? review(ctx, { id: ctx.user.id, name: ctx.user.name }) : { say: "Only a manager sees the whole company." };

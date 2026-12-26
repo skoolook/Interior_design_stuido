@@ -12,7 +12,7 @@ import { spaceFrom, type SpaceKind } from "./planner";
 import { readLead, readTask } from "./read-text";
 
 export type Who = { leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean; /** The time now, "14:05". */ clock?: string };
-export const SHOWS = ["brief", "waiting", "yes", "today", "teams", "trips", "buy", "late", "unpaid", "quotes", "new", "month", "jobs", "company", "people", "grow", "lost", "week"] as const;
+export const SHOWS = ["brief", "waiting", "yes", "today", "teams", "trips", "buy", "late", "unpaid", "quotes", "new", "month", "jobs", "company", "people", "grow", "lost", "week", "reports"] as const;
 export type Show = (typeof SHOWS)[number];
 /** The kinds of ready work someone can ask for by name. The key starts of the ideas each one means. */
 export const KINDS = { price: ["draft", "quote"], bill: ["bill"], order: ["po", "submit", "award"], invoice: ["invoice"], design: ["options"], plan: ["plan"], any: [] } as const;
@@ -81,6 +81,7 @@ const OWNER: [Show, RegExp][] = [
   ["grow", /\b(increase|grow|growing|improve|raise|boost|maximi[sz]e|make|earn|get|need|want|bring)\b.*\b(profits?|profitab\w*|revenue|turnover|margins?|market share|more (sales|money|business|income|clients|customers|jobs)|earn more)\b|\bearn more\b|\b(increase|grow|improve|boost)\b.*\b(sales|business|company|income)\b|\bmarket share\b|\bhow (much )?profit|\bare we (making money|profitable)/],
   ["people", new RegExp(String.raw`\bproductiv\w*|\bunder ?perform\w*|\bwho('s| is| are)?( the)?( not)?( \w+)? (lagging|slow|slacking|falling behind|off track|out of track|doing (well|best|worst|good|bad)|performing|working|best|worst|top|on track)|\bwho (needs help|is not|isn't)|\bhow('s| is| are| was) ${TEAM}( team)?( doing| performing| going| working)|\b(analy[sz]e|review|check|compare|rate) ${TEAM}\b|\b(team|staff|people|sales ?\w*|employees?|everyone|individual)('s)? (performance|results|review|analysis)\b`)],
   ["company", /\bhow('s| is| are) (my |the |our )?(company|business|studio|firm|we)( (doing|going|running|performing))?\b|\b(daily|company|owner|ceo|full|business|status|today's|this morning's) report\b|^report( to me)?$|\b(audit|analy[sz]e|review|check) (my |the |our |this )?(whole |entire )?(company|business|studio|firm|everything|departments and people)\b|\b(what|where|who)('s| is| are|)( we| it| things?| they)? (lacking|slipping|going wrong|off track|out of track|getting out of track|losing money)|\b(off|out of) track\b|\bfull picture\b|\beverything (that is |that's )?(going on|happening)|\bwhat('s| is) (going on|happening|the problem|wrong)( in| with)?( (my|the|our) (company|business|studio))?$|\bwhat (should|must|do) i (worry about|look at|fix|know)( first| today)?/],
+  ["reports", /\b(excel|spread ?sheets?|registers?)\b|\b(all|every) (of )?(the |my |our )?reports?\b|^(make|generate|create|download|prepare|get|give)( me)? (the |my |our )?reports\b/],
   ["week", /^(show |read |open |see )?(me )?(the |my |all |this week's )*weekly reports?\b|\bwho (sent|hasn't sent|has sent|didn't send) .*reports?\b/],
 ];
 const SHOW: [Show, RegExp][] = [
