@@ -10,6 +10,8 @@ import * as opt from "@/lib/options-service";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { getSession } from "@/lib/session";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { SIDE_KEYS, readSize, type Sizes } from "@/lib/survey";
 import * as svc from "@/lib/survey-service";
 import type { FormState } from "./auth";
@@ -28,12 +30,15 @@ async function answer(work: () => Promise<string>): Promise<{ ok?: string; error
     throw e;
   }
 }
-const staff = (work: (actor: Actor) => Promise<string>) =>
-  answer(async () => {
-    const said = await work(actorOf(await requireStudio()));
+const staff = async (work: (actor: Actor) => Promise<string>) => {
+  const said = await answer(async () => {
+    const ok = await work(actorOf(await requireStudio()));
     revalidatePath("/", "layout");
-    return said;
+    return ok;
   });
+  const speaks = await tongue();
+  return { ok: said.ok && readable(speaks, said.ok), error: said.error && readable(speaks, said.error) };
+};
 
 export async function saveSiteAnswers(leadId: string, answers: Record<string, string>) {
   return staff(async (actor) => {

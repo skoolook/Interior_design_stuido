@@ -3,11 +3,17 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { ARABIC } from "@/lib/arabic";
+import { CHIPS } from "@/lib/ask";
+import { inEnglish } from "@/lib/ask-ar";
+import { briefText } from "@/lib/assistant";
 import { planOf } from "@/lib/bring-service";
 import { HANDOVER } from "@/lib/lifecycle";
 import { KIND_SAYS, QUESTION_SAYS } from "@/lib/questions";
-import { ENGLISH, sayWith, tongueOf } from "@/lib/say";
+import { PROJECT_TYPE_LABEL } from "@/lib/leads";
+import { MADE, readable } from "@/lib/made";
+import { ENGLISH, agoAr, sayWith, tongueOf } from "@/lib/say";
 import { CHANGE_SAYS, CREW, SNAG_SAYS, crewText } from "@/lib/site";
+import { ROOM_KINDS, ROOM_PHOTOS, SIDES, SITE_ASKS, gapIn, readSize, surveyGaps } from "@/lib/survey";
 import { CAUSES } from "@/lib/terms";
 
 const APP = "src/app/(app)/";
@@ -17,12 +23,14 @@ const has = (text: string, where: string) => assert.ok(Object.hasOwn(ARABIC, tex
 const after = (code: string, before: string) => [...code.matchAll(new RegExp(`${before}\\s*"((?:[^"\\\\]|\\\\.)*)"`, "g"))].map((m) => m[1].replaceAll("\\'", "'"));
 
 it("has Arabic for every sentence of the site screens, the tasks and the parts they use", () => {
-  const files = [`${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
+  const mine = ["page", "ask", "assistant", "ideas", "today", "rooms", "doors", "skyline", "shelf", "pulse", "hear", "move-rest", "habit-card"].map((f) => `${APP}dashboard/${f}.tsx`);
+  const survey = ["page", "photo-slot", "site-answers"].map((f) => `${APP}survey/[leadId]/${f}.tsx`);
+  const files = [...mine, ...survey, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
-  for (const f of files) for (const s of after(read(f), "\\b(?:t|say)\\(")) { has(s, f); n++; }
-  assert.ok(n > 170, `found only ${n}`);
+  for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\bt\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
+  assert.ok(n > 330, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
-  for (const f of files.filter((x) => /site\/page|tasks/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
+  for (const f of files.filter((x) => /site\/page|tasks|survey|habit/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
 });
 it("has Arabic for what is said back, also when something is wrong", () => {
@@ -37,6 +45,71 @@ it("has Arabic for trades, states, reasons and steps", () => {
   assert.equal(steps.length, 7);
   for (const s of [CREW, SNAG_SAYS, CHANGE_SAYS, KIND_SAYS, QUESTION_SAYS].flatMap((o) => Object.values(o)).concat(Object.values(CAUSES).map((c) => c.label), Object.values(HANDOVER).map((h) => h.label), steps)) has(s, "a list");
 });
+it("has Arabic for the lists on My day, One by one and the site survey", () => {
+  const lists = [ROOM_KINDS, SITE_ASKS].flatMap((o) => Object.values(o) as { label: string; why?: string; photo?: string; options?: Record<string, string> }[]).flatMap((a) => [a.label, a.why, a.photo, ...Object.values(a.options ?? {})]).filter((x): x is string => !!x);
+  for (const s of [...lists, ...Object.values(SIDES), ...Object.values(ROOM_PHOTOS), ...Object.values(PROJECT_TYPE_LABEL), ...CHIPS.surveyor!]) has(s, "a list");
+  const quoted = (code: string) => [...code.matchAll(/"([A-Z][^"]*)"/g)].map((m) => m[1]);
+  for (const s of quoted(read(`${APP}focus/focus.tsx`).split("const KIND")[1].split("/** The day,")[0])) has(s, "focus.tsx");
+  const doors = read(`${APP}dashboard/doors.tsx`), open = doors.split("surveyor: [")[1].split("]")[0].match(/\w+/g)!;
+  for (const k of open) for (const s of quoted(new RegExp(`\\n  ${k}: (.*)`).exec(doors)![1])) has(s, "doors.tsx");
+  for (const s of after(read("src/lib/survey-service.ts"), "fail\\(")) has(s, "survey-service.ts");
+  for (const s of after(read("src/app/actions/survey.ts").split("// Design options")[0], "(?:return|required\\(|ProcurementError\\()")) has(s, "actions/survey.ts");
+});
+const ar = tongueOf("ar", ARABIC);
+const bare = (s: string) => s.replace(/\u2068[^\u2069]*\u2069/g, "");
+it("reads every kind of task Fitwise makes in Arabic", () => {
+  // Everything in ${} becomes a name, a number or a date, whichever the sentence takes.
+  const days = (s: string) => s.replace(/\$\{plural\([^{}]*"day"\)\}/g, "7 days");
+  const either = (s: string): string[] => { const m = /\$\{[^{}?]*\?[^{}]*?"([^"]*)" : "([^"]*)"\}/.exec(s); return m ? [m[1], m[2]].flatMap((x) => either(s.replace(m[0], x))) : [s]; };
+  const tries = (s: string) => ["Xx", "7", "5 Dec 2026", "AED 1,200", "PO-0012"].map((x) => s.replace(/\$\{[^{}]*\}/g, x)).concat(s.replace(/\$\{[^{}]*(?:number|no)\}/g, "PO-0012").replace(/\$\{(?:money|moneyShort)\([^{}]*\}/g, "AED 1,200").replace(/\$\{(?:dayText|timeText)[^{}]*\}/g, "5 Dec 2026").replace(/\$\{[^{}]*(?:\.no|stars)\}/g, "7").replace(/\$\{[^{}]*\}/g, "Xx"));
+  const missing: string[] = [];
+  let n = 0;
+  for (const f of ["automation-service", "move-service", "instead-service", "closing-service", "question-service", "terms-service", "lead-service", "site-service", "today", "coach"]) {
+    for (const line of read(`src/lib/${f}.ts`).split("\n").filter((l) => /make\(tx|say\(`|key: `won:|title: `|\btask: `/.test(l) && !/insert\(/.test(l)))
+      for (const m of line.matchAll(/(?:title: |task: |, "(?:buy|run)", )(?:`((?:[^`$]|\$\{[^{}`]*\})*)`|"([^"]+)")/g)) {
+        const s = m[1] ?? m[2];
+        n++;
+        if (/\$\{(HOW\[|j\.title|(\(?names)|said)/.test(s) || /\} \$\{said\}/.test(s)) continue; // Read below, with their own words.
+        for (const e of either(days(s))) if (!tries(e).some((x) => { const said = readable(ar, x); return said !== x && !/[A-Za-z]/.test(bare(said)); })) missing.push(`${f}: ${e}`);
+      }
+  }
+  for (const s of ["Call Omar", "WhatsApp Omar", "Email Omar", "Omar said no to: Oak", "Omar approved: Oak", "Omar answered: Oak", "Omar agreed to 3 more days", "Omar wants to talk about the delay", "RFQ-0001: send their link again to Xx", "RFQ-0001: ask for a price from Xx", "RFQ-0001: ask for an answer from Xx"]) assert.notEqual(readable(ar, s), s);
+  assert.ok(n > 75, `found only ${n}`);
+  assert.deepEqual(missing, []);
+});
+it("keeps what people wrote, and puts days, hours and amounts in their place", () => {
+  const says = (s: string) => readable(ar, s).replace(/[\u2068\u2069\u200f]/g, "");
+  assert.equal(says("Send me photos of the tile samples"), "Send me photos of the tile samples");
+  assert.equal(says("Measure Palm Apartment, Palm Jumeirah"), "قياس Palm Apartment, Palm Jumeirah");
+  assert.equal(says("Call Sara again"), "اتصل مرة أخرى: Sara");
+  assert.equal(says("PO-0012 is 3 days late"), "PO-0012 متأخر، عدد الأيام: 3");
+  assert.equal(says("Due 28 Dec 2026"), "الموعد 28 ديسمبر 2026");
+  assert.equal(says("Site visit with Noor, 2:30 pm"), "زيارة الموقع مع Noor، الساعة 14:30");
+  assert.equal(says("The numbers are filled in. Add what held you up, and what comes next."), "الأرقام مكتوبة مسبقاً. أضف ما عطّلك وما هي الخطوة التالية.");
+  assert.equal(says("Villa 7 · due 5 Dec 2026 · from Omar"), "Villa 7 · الموعد 5 ديسمبر 2026 · من Omar");
+  assert.equal(says("Demo Owner is waiting for: Measure Villa 7"), "Demo Owner ينتظر: قياس Villa 7");
+  assert.equal(readable(ENGLISH, "Measure Villa 7"), "Measure Villa 7");
+  assert.equal(readable(ar, null), null);
+  const lines = briefText({ tasks: [{ title: "Measure Villa 7", late: true }, { title: "Book the lift" }], reminders: [{ title: "Call Omar", at: "16:00" }], waiting: [{ who: "Sara", title: "Price Q-0001" }], ready: 2 });
+  assert.deepEqual(lines.map(says), ["مهامك اليوم: 2، منها متأخر: 1. ابدأ بهذه: قياس Villa 7.", "الساعة 16:00: اتصل: Omar.", "ما زلت تنتظر من Sara: تسعير Q-0001.", "الجاهز لموافقتك: 2."]);
+  for (const [en, words] of Object.entries(MADE)) { const of = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort(); assert.deepEqual(of(words), of(en), en); assert.doesNotMatch(words.replace(/\{\w+\}/g, ""), /[A-Za-z]/, en); }
+});
+it("reads what a survey still misses, and what was typed wrong", () => {
+  const room = { id: "r", name: "R", w: 4000, w2: null, d: 4000, d2: 4100, h: null, h2: null, doors: null, windows: null };
+  for (const g of [...surveyGaps("f_and_b", {}, [room], []), ...surveyGaps("office", { access: "goods", power: "full", ac: "split", water: "stay", fire: "both" }, [], [])]) { assert.doesNotMatch(bare(gapIn(ar, g.what)).replace(/\u2069/g, ""), /[A-Za-z]/, g.what); assert.equal(gapIn(ENGLISH, g.what), g.what); }
+  for (const v of ["abc", "99"]) assert.doesNotMatch(bare(readable(ar, readSize(v, "w") as string)), /[A-Za-z]/);
+});
+it("understands the usual requests in Arabic", () => {
+  assert.equal(inEnglish("لخّص يومي"), "Brief me");
+  assert.equal(inEnglish("ماذا بعد؟"), "What's next?");
+  assert.equal(inEnglish("المشاريع"), "Jobs");
+  assert.equal(inEnglish("ذكرني غداً الساعة ٤ أن أتصل بالدهان"), "Remind me to أتصل بالدهان tomorrow at 4");
+  assert.equal(inEnglish("كم سعر البلاط"), null);
+});
+it("says how long ago", () => {
+  const now = new Date("2026-12-20T10:00:00Z"), at = (min: number) => agoAr(new Date(now.getTime() - min * 60_000), now);
+  assert.equal(at(0), "الآن"); assert.match(at(5), /5 دقائق/); assert.match(at(180), /3 ساعات/); assert.match(at(3 * 1440), /3 أيام/); assert.match(at(60 * 1440), /2026/);
+});
 it("keeps every blank, and leaves no English behind", () => {
   const blanks = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort();
   for (const [en, ar] of Object.entries(ARABIC)) {
@@ -46,7 +119,6 @@ it("keeps every blank, and leaves no English behind", () => {
   }
 });
 it("speaks either language", () => {
-  const ar = tongueOf("ar", ARABIC);
   assert.equal(ENGLISH.t("{n} to fix", { n: 3 }), "3 to fix");
   assert.equal(ENGLISH.list(["a", null, "b"]), "a · b");
   assert.equal(ENGLISH.day("2026-12-05"), "5 Dec 2026");

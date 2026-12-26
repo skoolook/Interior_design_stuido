@@ -1,5 +1,6 @@
 /** What a site survey has to hold before it counts as done. No database, so it can be unit-tested. */
 import type { ProjectType } from "@/db/schema";
+import type { Tongue } from "./say";
 
 // Rooms -------------------------------------------------------------------------------------
 
@@ -107,6 +108,19 @@ export function surveyGaps(type: ProjectType, answers: Record<string, string>, r
   }
   return out;
 }
+
+/** The same in the reader's language. */
+export function gapIn({ lang, t }: Pick<Tongue, "lang" | "t">, what: string) {
+  if (lang === "en") return what;
+  const [, kind, about] = /^(Answer|Photo): (.*)$/.exec(what) ?? [];
+  if (kind) return t(`${kind}: {what}`, { what: t(kind === "Answer" ? about : (PHOTO_NAMES.get(about) ?? about)) });
+  const [, side, rest, by] = /^(?:Measure the|The two readings of the) (length|width|height)( a second time| differ by (\d+) mm)?$/.exec(what) ?? [];
+  if (!side) return t(what);
+  const name = { side: t(side[0].toUpperCase() + side.slice(1)) };
+  return by ? t("{side}: the two readings differ by {n} mm", { ...name, n: by }) : rest ? t("Measure a second time: {side}", name) : t("Measure: {side}", name);
+}
+/** Photos are named inside a sentence, so their capital is gone. */
+const PHOTO_NAMES = new Map([...Object.values(ROOM_PHOTOS), ...Object.values(SITE_ASKS as Record<string, Ask>).flatMap((a) => a.photo ?? [])].map((x) => [x.toLowerCase(), x]));
 
 /** What estimation should know from the answers: each adds to the risk allowance. */
 export function siteRisks(answers: Record<string, string>): { pct: number; why: string }[] {

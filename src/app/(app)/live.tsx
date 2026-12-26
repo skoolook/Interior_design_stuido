@@ -6,6 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import { readNotifications } from "@/app/actions/studio";
 import { timeAgo } from "@/lib/leads";
 import type { Pulse } from "@/lib/studio-data";
+import { agoAr } from "@/lib/say";
+import { useArabic, useSay } from "@/components/say";
 import { cx } from "@/components/ui";
 
 const EVERY = 10_000;
@@ -17,6 +19,8 @@ const EVERY = 10_000;
  */
 export function Live() {
   const router = useRouter();
+  const t = useSay(), arabic = useArabic();
+  const around = arabic ? ({ lang: "ar", dir: "rtl" } as const) : {};
   // One thing at a time: there, news waits in the bell.
   const quiet = usePathname() === "/focus";
   const [data, setData] = useState<Pulse | null>(null);
@@ -60,8 +64,8 @@ export function Live() {
 
   useEffect(() => {
     if (toasts.length === 0) return;
-    const t = setTimeout(() => setToasts((x) => x.slice(0, -1)), 8_000);
-    return () => clearTimeout(t);
+    const gone = setTimeout(() => setToasts((x) => x.slice(0, -1)), 8_000);
+    return () => clearTimeout(gone);
   }, [toasts]);
 
   const unread = data?.unread ?? 0;
@@ -70,7 +74,7 @@ export function Live() {
       <button
         type="button"
         popoverTarget="bell"
-        aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
+        aria-label={unread ? t("Notifications, {n} new", { n: unread }) : t("Notifications")}
         className="press fixed right-3 top-2 z-20 grid h-10 w-10 place-items-center rounded-full border border-black/5 bg-white text-neutral-800 shadow-card md:right-6 md:top-6"
       >
         <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
@@ -86,7 +90,8 @@ export function Live() {
         ref={panel}
         id="bell"
         popover="auto"
-        aria-label="Notifications"
+        {...around}
+        aria-label={t("Notifications")}
         onToggle={(e) => {
           if (e.newState === "closed" && unread) {
             setData((d) => d && { ...d, unread: 0, items: d.items.map((i) => ({ ...i, read: true })) });
@@ -95,33 +100,33 @@ export function Live() {
         }}
         className="sheet fixed bottom-auto left-auto right-3 top-14 m-0 max-h-[70vh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-black/10 bg-white p-2 text-neutral-900 shadow-2xl md:right-6 md:top-[4.5rem]"
       >
-        <h2 className="px-3 py-2 font-semibold">Notifications</h2>
-        {!data?.items.length && <p className="px-3 pb-4 text-sm text-neutral-600">You&apos;ll hear here when something needs you.</p>}
+        <h2 className="px-3 py-2 font-semibold">{t("Notifications")}</h2>
+        {!data?.items.length && <p className="px-3 pb-4 text-sm text-neutral-600">{t("You'll hear here when something needs you.")}</p>}
         <ul>
           {data?.items.map((i) => (
             <li key={i.id}>
               <Link href={i.href} onClick={() => panel.current?.hidePopover()} className="flex gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-neutral-50">
                 <span aria-hidden className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", i.read ? "bg-transparent" : "bg-red-700")} />
                 <span className="min-w-0">
-                  <span className="block font-medium">{i.title}</span>
-                  {i.detail && <span className="block truncate text-neutral-600">{i.detail}</span>}
-                  <span suppressHydrationWarning className="block text-xs text-neutral-500">{timeAgo(new Date(i.at))}</span>
+                  <span dir="auto" className="block font-medium rtl:text-right">{i.title}</span>
+                  {i.detail && <span dir="auto" className="block truncate rtl:line-clamp-2 rtl:whitespace-normal rtl:text-right text-neutral-600">{i.detail}</span>}
+                  <span suppressHydrationWarning className="block text-xs text-neutral-500">{arabic ? agoAr(new Date(i.at)) : timeAgo(new Date(i.at))}</span>
                 </span>
               </Link>
             </li>
           ))}
         </ul>
       </div>
-      <div aria-live="polite" className="pointer-events-none fixed inset-x-3 top-14 z-30 flex flex-col items-end gap-2 md:right-6 md:top-[4.5rem]">
-        {!quiet && toasts.map((t) => (
+      <div aria-live="polite" {...around} className="pointer-events-none fixed inset-x-3 top-14 z-30 flex flex-col items-end gap-2 md:right-6 md:top-[4.5rem]">
+        {!quiet && toasts.map((n) => (
           <Link
-            key={t.id}
-            href={t.href}
-            onClick={() => setToasts((x) => x.filter((i) => i.id !== t.id))}
+            key={n.id}
+            href={n.href}
+            onClick={() => setToasts((x) => x.filter((i) => i.id !== n.id))}
             className="rise pointer-events-auto w-full max-w-sm rounded-2xl bg-neutral-900 px-5 py-4 text-sm text-white shadow-2xl"
           >
-            <span className="block font-semibold">{t.title}</span>
-            {t.detail && <span className="block truncate text-neutral-300">{t.detail}</span>}
+            <span className="block font-semibold"><bdi>{n.title}</bdi></span>
+            {n.detail && <span className="block truncate text-neutral-300"><bdi>{n.detail}</bdi></span>}
           </Link>
         ))}
       </div>

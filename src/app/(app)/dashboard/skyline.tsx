@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { LeadStage } from "@/db/schema";
 import { OPEN_STAGES, STAGE_LABEL, aed } from "@/lib/leads";
+import type { Say } from "@/lib/say";
 import type { JobRow } from "@/lib/studio-data";
 import { cx } from "@/components/ui";
 
@@ -28,11 +29,11 @@ export const jobTowers = (jobs: JobRow[]) =>
   jobs.filter((j) => !j.over && j.health).slice(0, MOST).map((j): Tower => ({ id: j.id, href: `/projects/${j.id}`, name: j.title, under: `${j.health!.progress}%`, label: `${j.title}, ${j.health!.progress}% built`, height: Math.max(8, j.health!.progress), lit: 6, of: 6, site: true }));
 
 /** The studio's own city, at the foot of the first page. */
-export function Skyline({ towers, total, count }: { towers: Tower[]; total?: number; count: number }) {
+export function Skyline({ towers, total, count, t }: { towers: Tower[]; total?: number; count: number; t: Say }) {
   const site = towers[0]?.site;
   return (
     <div className="mt-auto w-full">
-      <div className="overflow-x-auto [scrollbar-width:none]" tabIndex={towers.length ? 0 : undefined} role="region" aria-label={site || total == null ? "Jobs on site and how far they are" : "Open deals by value and step"}>
+      <div className="overflow-x-auto [scrollbar-width:none]" tabIndex={towers.length ? 0 : undefined} role="region" aria-label={site || total == null ? t("Jobs on site and how far they are") : t("Open deals by value and step")}>
         <div className="w-full min-w-max">
           <div className="relative min-h-28 px-5 pt-9 sm:px-10">
             <svg aria-hidden viewBox="0 0 1200 160" preserveAspectRatio="none" className="skyline-far absolute inset-x-0 bottom-0 h-3/5 w-full"><path d="M0 160V96h52V62h46v40h38V44h16V22h6v22h16v66h58V74h64v34h40V52l28-18 28 18v64h60V86h48V30h40v80h56V70h34v38h48V40h12V8h6v32h12v72h64V80h56v28h36V56h50v50h52V34l22-14 22 14v70h54V72h46v34h52V60h48v40h54V160z" /></svg>
@@ -53,16 +54,16 @@ export function Skyline({ towers, total, count }: { towers: Tower[]; total?: num
             )}
           </div>
           <div className="border-t-2 border-[var(--brand)] bg-white/80 px-5 pt-2.5 sm:px-10">
-            {towers.length > 0 && <ul aria-hidden className="mx-auto flex w-full max-w-6xl justify-center gap-2 sm:gap-3">{towers.map((d) => <li key={d.id} className="w-14 max-w-28 grow text-center sm:w-[4.6rem]"><span className="block truncate text-xs font-medium">{d.name}</span><span className="block text-xs tabular-nums text-neutral-600">{d.under}</span></li>)}</ul>}
+            {towers.length > 0 && <ul aria-hidden className="mx-auto flex w-full max-w-6xl justify-center gap-2 sm:gap-3">{towers.map((d) => <li key={d.id} className="w-14 max-w-28 grow text-center sm:w-[4.6rem]"><span dir="auto" className="block truncate text-xs font-medium">{d.name}</span><span className="block text-xs tabular-nums text-neutral-600">{d.under}</span></li>)}</ul>}
           </div>
         </div>
       </div>
       <div className="bg-white/80 px-5 pb-5 pt-3 sm:px-10">
         <p className="mx-auto flex max-w-6xl flex-wrap items-baseline justify-between gap-x-6 gap-y-1 text-sm">
           {site || total == null ? (
-            <><span className="text-neutral-700">{count ? `${count} ${count === 1 ? "job" : "jobs"} being built. The outline is the finished job.` : "No job on site right now."}</span><Link href="/projects" className="font-medium underline underline-offset-4">All projects</Link></>
+            <><span className="text-neutral-700">{count ? t(count === 1 ? "{n} job being built. The outline is the finished job." : "{n} jobs being built. The outline is the finished job.", { n: count }) : t("No job on site right now.")}</span><Link href="/projects" className="font-medium underline underline-offset-4">{t("All projects")}</Link></>
           ) : (
-            <><span className="text-neutral-700">{count ? <><b className="font-semibold text-neutral-900">{aed(total)}</b> in {count} open {count === 1 ? "deal" : "deals"}. Taller is worth more, lit floors are steps done.</> : "Every open deal becomes a building here."}</span><Link href={count ? "/leads" : "/leads/new"} className="font-medium underline underline-offset-4">{count ? "See as a list" : "Add a lead"}</Link></>
+            <><span className="text-neutral-700">{count ? <><b className="font-semibold text-neutral-900">{aed(total)}</b> {t(count === 1 ? "in {n} open deal. Taller is worth more, lit floors are steps done." : "in {n} open deals. Taller is worth more, lit floors are steps done.", { n: count })}</> : t("Every open deal becomes a building here.")}</span><Link href={count ? "/leads" : "/leads/new"} className="font-medium underline underline-offset-4">{count ? t("See as a list") : t("Add a lead")}</Link></>
           )}
         </p>
       </div>

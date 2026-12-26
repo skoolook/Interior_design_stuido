@@ -64,21 +64,23 @@ export function useVoice() {
     try { e.start(); } catch { done(null); }
   }), []);
 
-  const say = useCallback((text: string) => new Promise<void>((done) => {
+  const say = useCallback((text: string, tongue?: "ar") => new Promise<void>((done) => {
     const voice = window.speechSynthesis;
     if (!voice || !alive.current || !text) return done();
     setState("speaking");
     setWords(text);
     voice.cancel();
     const u = new SpeechSynthesisUtterance(text);
-    u.lang = "en-GB"; u.rate = 1.04;
+    u.lang = tongue === "ar" ? "ar-SA" : "en-GB"; u.rate = tongue ? 1 : 1.04;
+    const theirs = tongue && voice.getVoices().find((v) => v.lang.toLowerCase().startsWith(tongue));
+    if (theirs) u.voice = theirs;
     // Some phones never say that they have finished.
     const late = setTimeout(() => finish(), 3000 + text.length * 95);
     // On a computer, "stop" is heard while it still talks. On a phone the microphone would cut the voice off, so there it is a tap.
     let guard: Ear | null = null, over = false;
     const go = () => { if (!over) { over = true; done(); } };
     const Ear = earOf();
-    if (Ear && !/iPhone|iPad|Android/i.test(navigator.userAgent) && !/stop|hang up|quiet|enough|bye/i.test(text)) {
+    if (Ear && !tongue && !/iPhone|iPad|Android/i.test(navigator.userAgent) && !/stop|hang up|quiet|enough|bye/i.test(text)) {
       try {
         guard = new Ear();
         guard.lang = "en-GB"; guard.interimResults = true; guard.continuous = true; guard.maxAlternatives = 1;

@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { Role } from "@/db/schema";
+import type { Say } from "@/lib/say";
 import { IconTile } from "../icons";
 
 type Door = [href: string, icon: string, group: string, title: string, text: string];
@@ -28,15 +29,15 @@ const FOR: Partial<Record<Role, (keyof typeof D)[]>> = {
 };
 
 /** What this person opens most, one tap away. */
-export function Doors({ role }: { role: Role }) {
+export function Doors({ role, t }: { role: Role; t: Say }) {
   return (
-    <nav aria-label="Go to" className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+    <nav aria-label={t("Go to")} className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
       {(FOR[role] ?? []).map((k) => {
         const [href, icon, group, title, text] = D[k];
         return (
           <Link key={k} href={href} className="group lift relative flex items-center gap-3 overflow-hidden rounded-3xl border border-black/5 bg-white p-3.5 shadow-card sm:gap-4 sm:p-4">
             <IconTile name={icon} group={group} className="h-11 w-11 transition-[scale,rotate] duration-300 group-hover:-rotate-6 group-hover:scale-110 sm:h-14 sm:w-14" />
-            <span className="min-w-0"><span className="block text-[15px] font-semibold leading-tight tracking-tight sm:text-base">{title}</span><span className="mt-0.5 hidden text-sm leading-tight text-neutral-600 sm:block">{text}</span></span>
+            <span className="min-w-0"><span className="block text-[15px] font-semibold leading-tight tracking-tight sm:text-base">{t(title)}</span><span className="mt-0.5 hidden text-sm leading-tight text-neutral-600 sm:block">{t(text)}</span></span>
           </Link>
         );
       })}

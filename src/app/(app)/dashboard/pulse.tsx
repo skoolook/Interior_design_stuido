@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { CashWeek } from "@/lib/cash";
-import { moneyShort, plural } from "@/lib/procurement";
+import { moneyShort } from "@/lib/procurement";
+import type { Say } from "@/lib/say";
 import { cx } from "@/components/ui";
 
 const tile = "relative flex min-w-0 flex-col overflow-hidden rounded-[2.25rem] p-6 text-[#fff] shadow-card sm:p-8";
@@ -73,14 +74,14 @@ export function Coming({ rows, total, wide }: { rows: CashWeek[]; total: number;
 }
 
 /** Today as a ring around the assistant: a piece for everything, finished or not. */
-export function DayRing({ done, open, late }: { done: number; open: number; late: number }) {
+export function DayRing({ done, open, late, t }: { done: number; open: number; late: number; t: Say }) {
   const all = done + open, fit = Math.min(1, 40 / Math.max(1, all)), n = (v: number) => (v ? Math.max(1, Math.round(v * fit)) : 0);
   const parts = [...Array<"done">(n(done)).fill("done"), ...Array<"late">(n(late)).fill("late"), ...Array<"open">(n(open - late)).fill("open")];
   const R = 46, step = 360 / Math.max(1, parts.length), gap = parts.length > 1 ? Math.min(5, step * 0.3) : 0.1;
   // Rounded, so that the server and the browser write the same number.
   const p = (a: number) => { const r = ((a - 90) * Math.PI) / 180; return `${(50 + R * Math.cos(r)).toFixed(2)} ${(50 + R * Math.sin(r)).toFixed(2)}`; };
   return (
-    <svg viewBox="0 0 100 100" role="img" aria-label={all ? `Today: ${plural(done, "thing")} done, ${late} late, ${open - late} to do` : "Nothing waits today"} className="day-ring pointer-events-none absolute inset-0 h-full w-full">
+    <svg viewBox="0 0 100 100" role="img" aria-label={all ? t("Today: done {done}, late {late}, to do {todo}", { done, late, todo: open - late }) : t("Nothing waits today")} className="day-ring pointer-events-none absolute inset-0 h-full w-full">
       {parts.length ? parts.map((k, i) => { const a = i * step + gap / 2, b = (i + 1) * step - gap / 2; return <path key={i} data-is={k} d={`M${p(a)}A${R} ${R} 0 ${b - a > 180 ? 1 : 0} 1 ${p(b)}`} style={{ animationDelay: `${i * 35}ms` }} />; }) : <circle data-is="done" cx="50" cy="50" r={R} />}
     </svg>
   );

@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { pushKey, quietHere, ringHere } from "@/app/actions/assistant";
+import { useSay } from "@/components/say";
 
 const pill = "press rounded-full px-5 py-2.5 text-sm font-medium disabled:opacity-60";
 
@@ -9,6 +10,7 @@ const bytes = (s: string) => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/
 const send = (s: PushSubscription) => { const j = s.toJSON(); return ringHere({ endpoint: j.endpoint, p256dh: j.keys?.p256dh, auth: j.keys?.auth }); };
 /** Reminders on this phone or computer, also when Fitwise is closed. */
 export function RingHere() {
+  const t = useSay();
   const [state, setState] = useState<"?" | "off" | "on" | "no" | "home">("?");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -45,11 +47,11 @@ export function RingHere() {
     setBusy(false);
   };
   if (state === "?" || state === "no") return null;
-  if (state === "home") return <p className="self-center text-sm text-neutral-600">For reminders on this phone, add Fitwise to your home screen first: Share, then Add to Home Screen.</p>;
+  if (state === "home") return <p className="self-center text-sm text-neutral-600">{t("For reminders on this phone, add Fitwise to your home screen first: Share, then Add to Home Screen.")}</p>;
   return (
     <>
-      <button type="button" onClick={flip} disabled={busy} aria-pressed={state === "on"} className={`${pill} border border-neutral-300 bg-white hover:bg-neutral-50`}>{state === "on" ? "This device rings: switch off" : "Ring on this device"}</button>
-      {error && <p role="alert" className="basis-full text-sm text-red-700">{error}</p>}
+      <button type="button" onClick={flip} disabled={busy} aria-pressed={state === "on"} className={`${pill} border border-neutral-300 bg-white hover:bg-neutral-50`}>{state === "on" ? t("This device rings: switch off") : t("Ring on this device")}</button>
+      {error && <p role="alert" className="basis-full text-sm text-red-700">{t(error)}</p>}
     </>
   );
 }

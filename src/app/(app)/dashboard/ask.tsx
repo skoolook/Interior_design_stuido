@@ -6,14 +6,16 @@ import { useEffect, useRef, useState, useTransition } from "react";
 import { ask, doPlan, sayYes, undoTask, type Did } from "@/app/actions/day";
 import type { Reply } from "@/lib/ask-service";
 import { IdeaArt } from "@/components/idea-art";
+import { useArabic, useSay } from "@/components/say";
 import { cx } from "@/components/ui";
 import { NO_SIGNAL, lostSignal } from "@/components/use-saving";
 import { NoMic, useVoice, type VoiceState } from "@/components/use-voice";
 import { aloud, chosen as pick, heard, spoken, verdict } from "@/lib/voice";
 
-const ByClaude = () => <p className="mt-3 text-xs text-neutral-600">Written by Claude, an AI. Check what matters before you rely on it.</p>;
+function ByClaude() { const t = useSay(); return <p className="mt-3 text-xs text-neutral-600">{t("Written by Claude, an AI. Check what matters before you rely on it.")}</p>; }
 /** One box for everything. It says what it is going to do, and does it only after a yes. */
 export function Ask({ chips, panel = false, near, hello, children }: { chips: string[]; /** The first page: the assistant greets, in the middle of it. */ hello?: { date: string; title: string; lines: string[]; ring: React.ReactNode; start?: string };  children?: React.ReactNode; /** In the window that opens on every other page. */ panel?: boolean; /** The lead on screen. */ near?: string }) {
+  const t = useSay(), arabic = useArabic();
   const [text, setText] = useState("");
   const [said, setSaid] = useState<{ you: string; back: string }[]>([]);
   const [asked, setAsked] = useState("");
@@ -37,7 +39,7 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
     begin(async () => {
       try { await work(); } catch (e) {
         if (!lostSignal(e)) throw e;
-        setDid({ error: NO_SIGNAL });
+        setDid({ error: t(NO_SIGNAL) });
       }
     });
   /** What was said stays readable above, short. */
@@ -56,29 +58,31 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
       const r = kept(words, await ask(words, chosen, about ?? near, past.current));
       setReply(r);
       if (r.near) setAbout(r.near);
-      if (panel) setText((t) => (t === words ? "" : t));
+      if (panel) setText((x) => (x === words ? "" : x));
     });
   };
   const carryOut = () => guard(async () => {
     const r = await doPlan(reply!.plan!);
     setDid(r);
-    if (r.ok) { setReply(null); setText((t) => (t === asked ? "" : t)); box.current?.focus(); }
+    if (r.ok) { setReply(null); setText((x) => (x === asked ? "" : x)); box.current?.focus(); }
   });
   /** The others stay, so a list can be worked through one yes at a time. */
   const accept = (key: string) => guard(async () => {
     const r = await sayYes(key);
     setDid(r);
-    if (r.ok) setReply((x) => { const left = x?.ideas?.filter((i) => i.key !== key) ?? []; return x && left.length ? { ...x, say: left.length === 1 ? "One more is ready" : `${left.length} more are ready`, ideas: left } : null; });
+    if (r.ok) setReply((x) => { const left = x?.ideas?.filter((i) => i.key !== key) ?? []; return x && left.length ? { ...x, say: left.length === 1 ? t("One more is ready") : t("{n} more are ready", { n: left.length }), ideas: left } : null; });
   });
   const undo = () => guard(async () => {
     const u = did!.undo!;
     const r: Did = u.task ? await undoTask(u.task) : await doPlan(u.plan!);
-    setDid(r.error ? { error: r.error } : { ok: "Taken back." });
+    setDid(r.error ? { error: r.error } : { ok: t("Taken back.") });
   });
-  const voice = useVoice();
+  const heardWell = useVoice();
+  // It listens in English only, so in Arabic one types and it reads the day aloud.
+  const voice = { ...heardWell, able: heardWell.able && !arabic };
   const router = useRouter();
   // Closing the window closes the microphone.
-  const { stop } = voice;
+  const { stop } = heardWell;
   useEffect(() => {
     const sheet = box.current?.closest("[popover]");
     const shut = (e: Event) => { if ((e as ToggleEvent).newState === "closed") stop(); };
@@ -140,11 +144,11 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
   const meet = () => {
     if (voice.state === "speaking" && voice.able) return voice.interrupt();
     if (voice.state !== "off") return voice.stop();
-    const greet = `${hello!.title}. ${spoken(hello!.lines.join(" "))}`;
+    const greet = arabic ? `${hello!.title}. ${hello!.lines.join(" ")}`.replace(/[\u200f\u2066-\u2069]/g, "") : `${hello!.title}. ${spoken(hello!.lines.join(" "))}`;
     if (voice.able) { void converse(`${greet} What shall we do first?`); return; }
     if (!("speechSynthesis" in window)) { box.current?.focus(); return; }
     voice.start();
-    void voice.say(greet).then(voice.stop);
+    void voice.say(greet, arabic ? "ar" : undefined).then(voice.stop);
   };
 
   const talk = (
@@ -154,21 +158,21 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
         {did && (
           <div className="deal mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl bg-neutral-900 px-6 py-4 text-white">
             <p className="min-w-0 flex-1 font-medium">{did.ok ?? did.error}</p>
-            {did.undo && <button type="button" disabled={pending} onClick={undo} className="rounded-full border border-neutral-500 px-4 py-1.5 text-sm font-medium">Undo</button>}
+            {did.undo && <button type="button" disabled={pending} onClick={undo} className="rounded-full border border-neutral-500 px-4 py-1.5 text-sm font-medium">{t("Undo")}</button>}
           </div>
         )}
         {reply && (
           <div className="deal mt-3 rounded-3xl border border-black/5 bg-white p-6 shadow-card">
             {reply.text && <div className="mb-5 border-b border-neutral-100 pb-5"><p className="whitespace-pre-line text-pretty">{reply.text}</p>{reply.by && <ByClaude />}</div>}
-            <p className="text-balance text-2xl font-semibold leading-tight tracking-[-0.02em]">{reply.say}</p>
-            {reply.detail && <p className="mt-1.5 whitespace-pre-line text-pretty text-neutral-600">{reply.detail}</p>}
+            <p className="text-balance text-2xl font-semibold leading-tight tracking-[-0.02em]"><bdi>{reply.say}</bdi></p>
+            {reply.detail && <p className="mt-1.5 whitespace-pre-line text-pretty text-neutral-600"><bdi>{reply.detail}</bdi></p>}
             {reply.choices && <div className="mt-4 flex flex-wrap gap-2">{reply.choices.map((c) => <button key={c.leadId} type="button" onClick={() => send(reply.again ?? asked, c.leadId)} className={cx(small, "border border-neutral-300 hover:bg-neutral-50")}>{c.name}</button>)}</div>}
             {reply.rows && reply.rows.length > 0 && (
               <ul className="-mx-2 mt-4">
                 {reply.rows.map((r, n) => (
                   <li key={n}>
                     <Link href={r.href} className="block rounded-2xl px-2 py-2.5 hover:bg-neutral-50">
-                      <span className="flex flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:items-baseline sm:justify-between"><span className="min-w-0 text-pretty font-medium">{r.title}</span><span className={cx("text-sm tabular-nums sm:max-w-[60%] sm:shrink-0 sm:text-right", r.hot ? "font-medium text-red-700" : "text-neutral-600")}>{r.detail}</span></span>
+                      <span className="flex flex-col gap-x-4 gap-y-0.5 sm:flex-row sm:items-baseline sm:justify-between"><span className="min-w-0 text-pretty font-medium"><bdi>{r.title}</bdi></span><span className={cx("text-sm tabular-nums sm:max-w-[60%] sm:shrink-0 sm:text-end", r.hot ? "font-medium text-red-700" : "text-neutral-600")}><bdi>{r.detail}</bdi></span></span>
                       {r.part != null && <span aria-hidden className="mt-2 block h-1.5 overflow-hidden rounded-full bg-neutral-200"><span className="grow-x block h-full rounded-full bg-neutral-900" style={{ width: `${Math.min(100, r.part)}%` }} /></span>}
                     </Link>
                   </li>
@@ -193,29 +197,29 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
               <div className="mt-5 flex flex-wrap gap-2">
                 {reply.plan && <button ref={yes} type="button" disabled={pending} onClick={carryOut} className={cx(small, "bg-neutral-900 text-white hover:bg-neutral-700")}>{reply.yes}</button>}
                 {reply.go && <Link href={reply.go.href} className={cx(small, "bg-neutral-900 text-white hover:bg-neutral-700")}>{reply.go.label}</Link>}
-                {reply.plan && <button type="button" onClick={() => { setReply(null); box.current?.focus(); }} className={cx(small, "text-neutral-700 hover:bg-neutral-100")}>No</button>}
+                {reply.plan && <button type="button" onClick={() => { setReply(null); box.current?.focus(); }} className={cx(small, "text-neutral-700 hover:bg-neutral-100")}>{t("No")}</button>}
               </div>
             )}
             {reply.by && !reply.text && <ByClaude />}
           </div>
         )}
-        {pending && !reply && !did && <p role="status" className="mt-4 flex items-center justify-center gap-3 text-neutral-700"><span aria-hidden data-state="thinking" className="orb h-6 w-6 rounded-full"><span /><span /><span /></span>Thinking</p>}
+        {pending && !reply && !did && <p role="status" className="mt-4 flex items-center justify-center gap-3 text-neutral-700"><span aria-hidden data-state="thinking" className="orb h-6 w-6 rounded-full"><span /><span /><span /></span>{t("Thinking")}</p>}
       </div>
   );
   const hints = voice.state === "off" && !reply && !did && !text && !pending && (
-        <ul aria-label="Try one of these" className={cx("mt-4 flex gap-2", hello ? "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:justify-center sm:px-0" : "flex-wrap justify-center")}>
-          {(hello ? chips.filter((c) => c !== "Brief me").slice(0, 4) : chips).map((c) => <li key={c} className="shrink-0"><button type="button" onClick={() => { setText(c); send(c); }} className="press rounded-full border border-black/10 bg-white/70 px-4 py-2 text-sm text-neutral-800 hover:bg-white">{c}</button></li>)}
+        <ul aria-label={t("Try one of these")} className={cx("mt-4 flex gap-2", hello ? "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:justify-center sm:px-0" : "flex-wrap justify-center")}>
+          {(hello ? chips.filter((c) => c !== "Brief me").slice(0, 4) : chips).map((c) => <li key={c} className="shrink-0"><button type="button" onClick={() => { setText(t(c)); send(t(c)); }} className="press rounded-full border border-black/10 bg-white/70 px-4 py-2 text-sm text-neutral-800 hover:bg-white">{t(c)}</button></li>)}
         </ul>
       );
 
   return (
-    <section aria-label="Ask Fitwise" className={panel ? "flex min-h-0 flex-1 flex-col" : "stage relative mb-8 flex flex-col items-center overflow-hidden rounded-[2.5rem] text-center shadow-card"}>
+    <section aria-label={t("Ask Fitwise")} className={panel ? "flex min-h-0 flex-1 flex-col" : "stage relative mb-8 flex flex-col items-center overflow-hidden rounded-[2.5rem] text-center shadow-card"}>
       {panel && <div className="min-h-0 flex-1 overflow-y-auto p-4">{voice.state !== "off" && <Orb state={voice.state} words={voice.words} onTap={voice.interrupt} onStop={voice.stop} />}{talk}{hints}</div>}
       {hello && (
         <div className="flex w-full flex-col items-center px-5 pt-6 sm:pt-7">
           <div className="relative h-32 w-32 sm:h-40 sm:w-40">
             {hello.ring}
-            <div className="absolute inset-[13%]"><button type="button" data-state={voice.state} aria-label={voice.state === "off" ? "Talk to me" : voice.state === "speaking" ? "Interrupt" : DOES[voice.state]} onClick={meet} className="orb press h-full w-full rounded-full"><span aria-hidden /><span aria-hidden /><span aria-hidden /></button></div>
+            <div className="absolute inset-[13%]"><button type="button" data-state={voice.state} aria-label={voice.state === "off" ? (arabic ? t("Hear my day") : "Talk to me") : arabic ? t("Stop") : voice.state === "speaking" ? "Interrupt" : DOES[voice.state]} onClick={meet} className="orb press h-full w-full rounded-full"><span aria-hidden /><span aria-hidden /><span aria-hidden /></button></div>
           </div>
           {voice.state === "off" ? (
             <>
@@ -223,29 +227,29 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
               <h1 className="mt-1 text-balance text-4xl font-semibold leading-[1.02] tracking-[-0.045em] sm:text-6xl">{hello.title}</h1>
               <p className="mt-3 max-w-xl text-pretty text-lg leading-snug text-neutral-800 sm:text-xl">{hello.lines[0]}</p>
               <div className="mt-4 flex flex-wrap justify-center gap-2.5">
-                <button type="button" onClick={meet} className={cx(small, "bg-neutral-900 text-white hover:bg-neutral-700")}>{voice.able ? "Talk to me" : "Hear my day"}</button>
+                <button type="button" onClick={meet} className={cx(small, "bg-neutral-900 text-white hover:bg-neutral-700")}>{voice.able ? "Talk to me" : t("Hear my day")}</button>
                 {hello.start && <Link href="/focus" className={cx(small, "border border-black/15 bg-white/70 hover:bg-white")}>{hello.start}</Link>}
               </div>
             </>
           ) : (
             <div className="mt-5 flex min-h-40 max-w-xl flex-col items-center">
               <h1 className="sr-only">{hello.title}</h1>
-              <p role="status" className="text-2xl font-semibold tracking-tight">{DOES[voice.state]}</p>
+              <p role="status" className="text-2xl font-semibold tracking-tight">{arabic ? t("Your day") : DOES[voice.state]}</p>
               <p className="mt-2 line-clamp-3 text-pretty text-lg text-neutral-800">{voice.words || (voice.state === "listening" ? "Try “How is my day?”" : "")}</p>
-              <button type="button" onClick={voice.stop} className={cx(small, "mt-4 bg-neutral-900 text-white hover:bg-neutral-700")}>Stop</button>
+              <button type="button" onClick={voice.stop} className={cx(small, "mt-4 bg-neutral-900 text-white hover:bg-neutral-700")}>{t("Stop")}</button>
               {voice.able && <p className="mt-3 text-pretty text-xs text-neutral-700">Say “stop” or “hang up” at any time. Your browser turns speech into text, and may use its maker&apos;s service for that. Fitwise gets only the words.</p>}
             </div>
           )}
         </div>
       )}
-      <div className={panel ? "contents" : "relative z-[1] w-full max-w-3xl px-4 pt-5 text-left sm:px-6"}>
+      <div className={panel ? "contents" : "relative z-[1] w-full max-w-3xl px-4 pt-5 text-start sm:px-6"}>
       <form
         onSubmit={(e) => { e.preventDefault(); send(text); }}
         className={cx("rounded-[1.75rem] border bg-white p-2 transition-shadow focus-within:ring-2 focus-within:ring-neutral-900", panel ? "m-3 mt-0 border-neutral-300" : "border-black/5 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.35)]")}
       >
         <div className="flex items-end gap-2">
           <textarea
-            ref={box} value={text} rows={1} maxLength={4000} aria-label="What do you need?" placeholder="What do you need?"
+            ref={box} value={text} rows={1} maxLength={4000} aria-label={t("What do you need?")} placeholder={t("What do you need?")}
             onChange={(e) => { setText(e.target.value); if (!panel) { setReply(null); setDid(null); } }}
             onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }}
             className="field-sizing-content max-h-48 min-h-12 min-w-0 flex-1 resize-none bg-transparent px-3 py-3 text-base text-neutral-900 outline-none sm:px-4 sm:text-lg placeholder:text-neutral-500"
@@ -255,7 +259,7 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
               <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.900" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5.500 11.500a6.500 6.500 0 0013 0M12 18v3" /></svg>
             </button>
           )}
-          <button aria-label="Ask" disabled={pending || !text.trim()} className={cx("press grid h-12 w-12 shrink-0 place-items-center rounded-full", text.trim() ? "bg-neutral-900 text-white" : "bg-neutral-200 text-neutral-600")}>
+          <button aria-label={t("Ask")} disabled={pending || !text.trim()} className={cx("press grid h-12 w-12 shrink-0 place-items-center rounded-full", text.trim() ? "bg-neutral-900 text-white" : "bg-neutral-200 text-neutral-600")}>
             <svg viewBox="0 0 24 24" aria-hidden className={cx("h-5 w-5", pending && "animate-pulse")} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5.500 11.500L12 5l6.500 6.500" /></svg>
           </button>
         </div>
@@ -287,4 +291,4 @@ function Orb({ state, words, onTap, onStop }: { state: Exclude<VoiceState, "off"
   );
 }
 
-const You = ({ children }: { children: React.ReactNode }) => <p className="ml-auto w-fit max-w-[85%] whitespace-pre-line rounded-3xl bg-neutral-200 px-4 py-2">{children}</p>;
+const You = ({ children }: { children: React.ReactNode }) => <p className="ms-auto w-fit max-w-[85%] whitespace-pre-line rounded-3xl bg-neutral-200 px-4 py-2">{children}</p>;

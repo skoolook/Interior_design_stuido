@@ -217,7 +217,9 @@ A material the client approved for an item on the list is shown, with its photo,
 
 ### Arabic for the team
 
-A button in the menu, and on Site today, switches this phone or computer to Arabic (a cookie, so a shared sign-in changes nothing for others). The menu, Site today, Site work and Tasks are translated, right to left; other pages stay in English. Pages call `tongue()` (`src/lib/tongue.ts`) and parts in the browser `useSay()`. The English sentence is the key in `src/lib/arabic.ts`, and `tests/arabic.test.ts` fails when a sentence on those screens has no Arabic.
+A button in the menu, and on Site today, switches this phone or computer to Arabic (a cookie, so a shared sign-in changes nothing for others). The menu, My day, One by one, the bell, Site today, Site work, the site survey and Tasks are translated, right to left; other pages, and the managers' panels on My day, stay in English. Pages call `tongue()` (`src/lib/tongue.ts`) and parts in the browser `useSay()`. The English sentence is the key in `src/lib/arabic.ts`, and `tests/arabic.test.ts` fails when a sentence on those screens has no Arabic.
+
+Task titles, notes and news are stored in English and translated when shown, by the patterns in `src/lib/made.ts`; what a person typed stays as typed. The same test fails when a new automatic task has no pattern. The assistant understands the usual requests in Arabic (`src/lib/ask-ar.ts`) and reads the day aloud; it listens in English only.
 
 ### Reports, and a firm's own Excel lists
 

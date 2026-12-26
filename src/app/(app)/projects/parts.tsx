@@ -1,21 +1,22 @@
 import type { Health } from "@/lib/execution";
 import { daysBetween, dayText } from "@/lib/procurement";
+import { ENGLISH, type Say } from "@/lib/say";
 import type { JobRow } from "@/lib/studio-data";
 import { cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
 
-export function HealthTag({ health }: { health: Health | null }) {
-  if (!health) return <Tag>No programme</Tag>;
-  if (health.state === "done") return <Tag tone="solid">Finished</Tag>;
-  if (health.state === "late") return <Tag tone="red">{health.daysLate} {health.daysLate === 1 ? "day" : "days"} late</Tag>;
-  if (health.state === "risk") return <Tag tone="amber">{health.blocked.length ? "Held up" : "Behind plan"}</Tag>;
-  return <Tag tone="outline">On track</Tag>;
+export function HealthTag({ health, t = ENGLISH.t }: { health: Health | null; t?: Say }) {
+  if (!health) return <Tag>{t("No programme")}</Tag>;
+  if (health.state === "done") return <Tag tone="solid">{t("Finished")}</Tag>;
+  if (health.state === "late") return <Tag tone="red">{t(health.daysLate === 1 ? "{n} day late" : "{n} days late", { n: health.daysLate })}</Tag>;
+  if (health.state === "risk") return <Tag tone="amber">{health.blocked.length ? t("Held up") : t("Behind plan")}</Tag>;
+  return <Tag tone="outline">{t("On track")}</Tag>;
 }
 
 /** Progress, with a mark where the job should be by today. */
-export function ProgressBar({ health }: { health: Health }) {
+export function ProgressBar({ health, t = ENGLISH.t }: { health: Health; t?: Say }) {
   return (
-    <span role="img" aria-label={`${health.progress}% done, ${health.planned}% planned`} className="relative block h-2 rounded-full bg-neutral-200">
+    <span role="img" aria-label={t("{n}% done, {m}% planned", { n: health.progress, m: health.planned })} className="relative block h-2 rounded-full bg-neutral-200">
       <span className={cx("grow-x block h-2 rounded-full", health.state === "late" ? "bg-red-700" : "bg-neutral-900")} style={{ width: `${health.progress}%` }} />
       {health.state !== "done" && <span className="absolute -top-1 h-4 w-0.5 rounded bg-neutral-500" style={{ left: `${Math.min(99.5, health.planned)}%` }} />}
     </span>

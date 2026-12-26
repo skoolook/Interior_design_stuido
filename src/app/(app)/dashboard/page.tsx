@@ -2,6 +2,9 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireStudio } from "@/lib/auth";
+import { readable } from "@/lib/made";
+import { alone } from "@/lib/say";
+import { tongue } from "@/lib/tongue";
 import { dayOf } from "@/lib/day";
 import { SALES_DESK, SELLING_ROLES, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
 import { addDays, moneyShort, plural, today } from "@/lib/procurement";
@@ -45,6 +48,9 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   if (ctx.role === "partner") redirect("/referrals");
   const { user, studio, role } = ctx;
   const { denied } = await searchParams;
+  const speaks = await tongue(), { t, around, lang } = speaks;
+  // What only managers see is still in English, and reads from left to right.
+  const still = lang === "ar" ? ({ lang: "en", dir: "ltr" } as const) : {};
 
   const desk = SALES_DESK.includes(role);
   const [day, habits, people, moves] = await Promise.all([dayOf(ctx), habitsOf(actorOf(ctx)), can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [], board(ctx)]);
@@ -68,7 +74,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const doneOn = (day: string) => mine.filter((at) => today(at) === day).length;
 
   const hour = hourNow();
-  const date = new Intl.DateTimeFormat("en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date());
+  const date = new Intl.DateTimeFormat(lang === "ar" ? "ar-AE-u-nu-latn" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date());
   const towers = jobTowers(jobs);
   const weeks = collect && cashWeeks(collect.rows.map((p) => ({ dueOn: p.dueOn, fils: p.grossFils })), [], now);
   const [y, m, d] = now.split("-").map(Number);
@@ -82,21 +88,22 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
   const panels = <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} orders={orders} people={people} collect={collect} today={now} />;
   return (
-    <>
+    <div {...around}>
       <div data-hour={hour < 11 ? "morning" : hour < 16 ? "day" : "evening"}>
         <Ask
           chips={CHIPS[role] ?? CHIPS.salesperson!}
-          hello={{ date, title: `${greeting()}, ${user.name.split(" ")[0]}`, lines: assistant.lines, ring: <DayRing done={doneOn(now)} open={tasks.length} late={tasks.filter((t) => t.late).length} />, start: tasks.length > 1 ? "Go through them one by one" : tasks.length ? "Start with this" : undefined }}
+          hello={{ date, title: lang === "ar" ? `${t(greeting())}، ${alone(user.name.split(" ")[0])}` : `${greeting()}, ${user.name.split(" ")[0]}`, lines: assistant.lines.map((l) => readable(speaks, l)), ring: <DayRing t={t} done={doneOn(now)} open={tasks.length} late={tasks.filter((t) => t.late).length} />, start: tasks.length > 1 ? t("Go through them one by one") : tasks.length ? t("Start with this") : undefined }}
         >
-          {desk ? <Skyline towers={dealTowers(open)} total={open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)} count={open.length} /> : <Skyline towers={towers} count={towers.length} />}
+          {desk ? <Skyline towers={dealTowers(open)} total={open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)} count={open.length} t={t} /> : <Skyline towers={towers} count={towers.length} t={t} />}
         </Ask>
       </div>
       {denied && (
         <div className="mb-6">
-          <Alert kind="error">Your role doesn&apos;t have access to that page.</Alert>
+          <Alert kind="error">{t("Your role doesn't have access to that page.")}</Alert>
         </div>
       )}
 
+      <div {...still}>
       {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
       {(climb || collect) && (
         <div className="mb-8 grid gap-4 lg:grid-cols-6 lg:gap-5">
@@ -105,20 +112,24 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         </div>
       )}
       {company && (company.people.length > 0 || company.moves.length > 0) && <CompanyCard c={company} />}
-      <Ideas ideas={ideas} />
-      <Assistant desk={assistant} />
+      </div>
+      <Ideas ideas={ideas} speaks={speaks} />
+      <Assistant desk={assistant} speaks={speaks} />
       {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
-      <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} />
+      <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} speaks={speaks} />
 
+      <div {...still}>
       {routes.length > 0 && <div className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{routes.slice(0, 2).map((r) => <RouteCard key={r.day} r={r} />)}</div>}
       {depts && <Departments rows={depts.rows} runs={depts.runs.filter((r) => !r.problem && r.dept !== "all" && r.createdAt >= new Date(`${addDays(now, -6)}T00:00:00+04:00`)).length} />}
       {role === "salesperson" && panels}
-      {role !== "salesperson" && role !== "sales_coordinator" && role !== "accountant" && role !== "estimator" && <Rooms jobs={jobs} />}
+      </div>
+      {role !== "salesperson" && role !== "sales_coordinator" && role !== "accountant" && role !== "estimator" && <Rooms jobs={jobs} speaks={speaks} />}
 
       <details className="group mb-8">
-        <summary className="press mx-auto flex w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-black/10 bg-white px-6 py-3 font-medium shadow-card [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">Show everything</span><span className="hidden group-open:inline">Show less</span></summary>
+        <summary className="press mx-auto flex w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-black/10 bg-white px-6 py-3 font-medium shadow-card [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">{t("Show everything")}</span><span className="hidden group-open:inline">{t("Show less")}</span></summary>
         <div className="mt-8">
-      <Doors role={role} />
+      <Doors role={role} t={t} />
+      <div {...still}>
       {role !== "salesperson" && panels}
 
       {desk && cashCows.length > 0 && (
@@ -150,10 +161,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         <Stat label="Won this month" value={aed(wonThisMonth.reduce((s, r) => s + (r.wonValueAed ?? 0), 0))} hint={plural(wonThisMonth.length, "job")} />
         <Stat label="Win rate" value={winRate == null ? "—" : `${winRate}%`} hint={plural(closed.length, "closed lead")} />
       </div>}
+      </div>
 
         </div>
       </details>
-    </>
+    </div>
   );
 }
 

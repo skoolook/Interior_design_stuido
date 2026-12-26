@@ -5,6 +5,9 @@ import { z } from "zod";
 import { leadChannelEnum, leadStageEnum, projectTypeEnum } from "@/db/schema";
 import { requirePermission, requireStudio } from "@/lib/auth";
 import type { Intent } from "@/lib/ask";
+import { inEnglish } from "@/lib/ask-ar";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { carryOut, type Reply } from "@/lib/ask-service";
 import { claudeCheck, converse, switchClaude, type Past } from "@/lib/claude-service";
 import * as habits from "@/lib/habit-service";
@@ -105,9 +108,24 @@ const planShape = z.discriminatedUnion("do", [
   z.object({ do: z.literal("move"), lead, from: z.enum(leadStageEnum.enumValues), stage: z.enum(leadStageEnum.enumValues) }),
 ]);
 const pastShape = z.array(z.object({ you: z.string().max(4000), back: z.string().max(8000) })).max(20);
+/** The answer as the reader's screen says it. What Claude writes itself is in the language it was asked in. */
+async function inTheirWords(r: Reply): Promise<Reply> {
+  const speaks = await tongue();
+  if (speaks.lang === "en") return r;
+  const s = (x: string | undefined) => (x == null ? x : readable(speaks, x));
+  return {
+    ...r, say: readable(speaks, r.say), detail: s(r.detail), yes: s(r.yes), go: r.go && { ...r.go, label: readable(speaks, r.go.label) },
+    rows: r.rows?.map((x) => ({ ...x, title: readable(speaks, x.title), detail: readable(speaks, x.detail) })), ideas: r.ideas?.map((x) => ({ ...x, say: readable(speaks, x.say), why: readable(speaks, x.why), yes: readable(speaks, x.yes) })),
+  };
+}
+const didWords = async (d: Did): Promise<Did> => { const speaks = await tongue(); return { ...d, ok: d.ok && readable(speaks, d.ok), error: d.error && readable(speaks, d.error) }; };
 export async function ask(text: string, chosen?: string, near?: string, past?: Past): Promise<Reply> {
+  const said = String(text).slice(0, 4000);
+  return inTheirWords(await answerTo((await tongue()).lang === "ar" ? (inEnglish(said) ?? said) : said, chosen, near, past));
+}
+async function answerTo(text: string, chosen?: string, near?: string, past?: Past): Promise<Reply> {
   try {
-    return await converse(await requireStudio(), String(text).slice(0, 4000), { chosen: chosen ? id.parse(chosen) : undefined, near: near ? id.parse(near) : undefined, past: pastShape.safeParse(past).data });
+    return await converse(await requireStudio(), text, { chosen: chosen ? id.parse(chosen) : undefined, near: near ? id.parse(near) : undefined, past: pastShape.safeParse(past).data });
   } catch (e) {
     if (e instanceof ProcurementError) return { say: e.message };
     throw e;
@@ -115,6 +133,9 @@ export async function ask(text: string, chosen?: string, near?: string, past?: P
 }
 export type Did = { ok?: string; error?: string; undo?: { task?: string; plan?: Intent } };
 export async function doPlan(plan: Intent): Promise<Did> {
+  return didWords(await carry(plan));
+}
+async function carry(plan: Intent): Promise<Did> {
   const ctx = await requireStudio();
   const p = planShape.safeParse(plan);
   if (!p.success) return { error: "Something went wrong. Type it again." };
@@ -132,6 +153,9 @@ export async function doPlan(plan: Intent): Promise<Did> {
 }
 /** A yes to one piece of ready work, given in the box. */
 export async function sayYes(key: string): Promise<Did> {
+  return didWords(await agree(key));
+}
+async function agree(key: string): Promise<Did> {
   const ctx = await requireStudio();
   try {
     await doIdea(ctx, z.string().min(5).max(2000).parse(key));

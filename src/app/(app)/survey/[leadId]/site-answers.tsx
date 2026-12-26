@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { saveSiteAnswers } from "@/app/actions/survey";
+import { useSay } from "@/components/say";
 import { Alert, cx } from "@/components/ui";
 import { lostSignal } from "@/components/use-saving";
 import { useAllKept, useMe } from "@/components/me";
@@ -11,6 +12,7 @@ import { PhotoSlot } from "./photo-slot";
 
 /** The questions about the building. Each tap is saved at once, or as soon as there is signal. */
 export function SiteAnswers({ leadId, asks, saved, photos, locked }: { leadId: string; asks: SiteAsk[]; saved: Record<string, string>; photos: Record<string, string>; locked: boolean }) {
+  const t = useSay();
   const [mine, setMine] = useState<Record<string, string>>({});
   const [error, setError] = useState("");
   const [offline, setOffline] = useState(false);
@@ -23,7 +25,7 @@ export function SiteAnswers({ leadId, asks, saved, photos, locked }: { leadId: s
   async function aside(now: Record<string, string>) {
     if (!me) return false;
     try {
-      for (const [k, v] of Object.entries(now)) await keep({ id: crypto.randomUUID(), kind: "answer", userId: me, same: `${leadId}:${k}`, label: `The answer to “${siteAsk(k as SiteAsk).label}”`, at: Date.now(), fields: [["leadId", leadId], ["ask", k], ["answer", v]], text: siteAsk(k as SiteAsk).options?.[v] });
+      for (const [k, v] of Object.entries(now)) await keep({ id: crypto.randomUUID(), kind: "answer", userId: me, same: `${leadId}:${k}`, label: t("The answer to “{what}”", { what: t(siteAsk(k as SiteAsk).label) }), at: Date.now(), fields: [["leadId", leadId], ["ask", k], ["answer", v]], text: t(siteAsk(k as SiteAsk).options?.[v] ?? "") || undefined });
       dispatchEvent(new Event(KEPT_EVENT));
       return true;
     } catch {
@@ -72,26 +74,26 @@ export function SiteAnswers({ leadId, asks, saved, photos, locked }: { leadId: s
 
   return (
     <div className="space-y-4">
-      {kept.length > 0 && <p role="status" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">No signal. Your answers are kept on this phone and will be sent by themselves.</p>}
-      {error && <Alert kind="error">{error}</Alert>}
-      {offline && <Alert kind="error">No signal. Keep this page open, and your answers are saved when it returns.</Alert>}
+      {kept.length > 0 && <p role="status" className="rounded-2xl bg-amber-50 p-4 text-sm text-amber-950">{t("No signal. Your answers are kept on this phone and will be sent by themselves.")}</p>}
+      {error && <Alert kind="error">{t(error)}</Alert>}
+      {offline && <Alert kind="error">{t("No signal. Keep this page open, and your answers are saved when it returns.")}</Alert>}
       {asks.map((k) => {
         const a = siteAsk(k);
         return (
           <fieldset key={k} disabled={locked} className="rounded-3xl border border-black/5 bg-white p-5 shadow-card">
-            <legend className="float-left w-full font-semibold">{a.label}</legend>
-            <p className="clear-both text-sm text-neutral-600">{a.why}</p>
+            <legend className="float-start w-full font-semibold">{t(a.label)}</legend>
+            <p className="clear-both text-sm text-neutral-600">{t(a.why)}</p>
             {a.options && (
               <div className="mt-3 flex flex-wrap gap-2">
                 {Object.entries(a.options).map(([v, label]) => (
                   <label key={v} className={cx("press cursor-pointer rounded-full border px-4 py-2.5 text-sm focus-within:ring-2 focus-within:ring-neutral-900 focus-within:ring-offset-2", answers[k] === v ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white")}>
                     <input type="radio" name={k} value={v} checked={answers[k] === v} className="sr-only" onChange={() => { setMine((m) => ({ ...m, [k]: v })); unsent.current[k] = v; void send(); }} />
-                    {label}
+                    {t(label)}
                   </label>
                 ))}
               </div>
             )}
-            {a.photo && (!a.options || answers[k]) && wantsPhoto(k, answers) && <div className="mt-4 max-w-xs"><PhotoSlot leadId={leadId} roomId={null} slot={k} label={a.photo} of="the building" photoId={photos[k] ?? null} locked={locked} /></div>}
+            {a.photo && (!a.options || answers[k]) && wantsPhoto(k, answers) && <div className="mt-4 max-w-xs"><PhotoSlot leadId={leadId} roomId={null} slot={k} label={t(a.photo)} of={t("the building")} photoId={photos[k] ?? null} locked={locked} /></div>}
           </fieldset>
         );
       })}

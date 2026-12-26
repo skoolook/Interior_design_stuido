@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { sendSurveyPhoto } from "@/app/actions/survey";
 import { useKept, useMe } from "@/components/me";
+import { useSay } from "@/components/say";
 import { cx } from "@/components/ui";
 import { lostSignal } from "@/components/use-saving";
 import { KEPT_EVENT, dropKept, keep } from "@/lib/kept";
@@ -14,6 +15,7 @@ import { shrink } from "@/lib/shrink";
  * also if this page was closed in the meantime.
  */
 export function PhotoSlot({ leadId, roomId, slot, label, of, photoId, locked }: { leadId: string; roomId: string | null; slot: string; label: string; /** Which room, or the building. */ of: string; photoId: string | null; locked: boolean }) {
+  const t = useSay();
   const [preview, setPreview] = useState<string | null>(null);
   const [state, setState] = useState<"idle" | "sending" | "waiting" | "failed">("idle");
   const [error, setError] = useState("");
@@ -35,7 +37,7 @@ export function PhotoSlot({ leadId, roomId, slot, label, of, photoId, locked }: 
     const id = crypto.randomUUID(), at = Date.now();
     fd.set("sendId", id);
     // On the phone first, so a page that is closed while it sends loses nothing.
-    const safe = !!me && (await keep({ id, kind: "photo", userId: me, same, label: `The photo “${label}” of ${of}`, at, fields: [...fd.entries()] }).then(() => true, () => false));
+    const safe = !!me && (await keep({ id, kind: "photo", userId: me, same, label: t("The photo “{what}” of {of}", { what: label, of }), at, fields: [...fd.entries()] }).then(() => true, () => false));
     const arrived = () => (safe ? dropKept(id).catch(() => {}) : undefined);
     try {
       const r = await sendSurveyPhoto(fd);
@@ -57,7 +59,7 @@ export function PhotoSlot({ leadId, roomId, slot, label, of, photoId, locked }: 
       setState("idle");
       dispatchEvent(new Event(KEPT_EVENT));
     }
-  }, [leadId, roomId, slot, me, same, label, of, kept]);
+  }, [leadId, roomId, slot, me, same, label, of, kept, t]);
 
   useEffect(() => {
     if (state !== "waiting") return;
@@ -76,7 +78,7 @@ export function PhotoSlot({ leadId, roomId, slot, label, of, photoId, locked }: 
   const shown = preview ?? (photoId && `/survey-photo/${photoId}`);
   const file = !preview && kept?.fields.find(([n]) => n === "photo")?.[1];
   const seen = shown || file instanceof File;
-  const says = state === "sending" ? "Sending…" : state === "waiting" ? "Waiting for signal" : state === "failed" ? error : kept ? (kept.error ?? "Kept on this phone") : seen ? (locked ? "" : "Take it again") : "Take the photo";
+  const says = state === "sending" ? t("Sending…") : state === "waiting" ? t("Waiting for signal") : state === "failed" ? t(error) : kept ? (kept.error ? t(kept.error) : t("Kept on this phone")) : seen ? (locked ? "" : t("Take it again")) : t("Take the photo");
   return (
     <label className={cx("group relative flex aspect-[4/3] flex-col justify-end overflow-hidden rounded-2xl text-sm", seen ? "bg-neutral-900 text-white" : "border-2 border-dashed border-neutral-400 bg-white", !locked && "press cursor-pointer focus-within:ring-2 focus-within:ring-neutral-900 focus-within:ring-offset-2")}>
       {/* eslint-disable-next-line @next/next/no-img-element -- private photos, straight from our own route */}

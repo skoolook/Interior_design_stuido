@@ -1,7 +1,9 @@
+import type { Say } from "@/lib/say";
+
 /** The day as a bookshelf: a book for everything finished, a dashed place for what is still to do. */
 const PLACES = 18;
 const LOOK = [["#c4714c", 86, 17], ["#48603f", 74, 14], ["#d3a856", 92, 13], ["#3c4d60", 80, 19], ["#94704f", 70, 15], ["#e8dcc6", 88, 16], ["#8d9c80", 78, 13]] as const;
-export function Shelf({ done, open }: { done: number; open: number }) {
+export function Shelf({ done, open, t }: { done: number; open: number; t: Say }) {
   // Too many for the shelf: both sides shrink alike, and neither disappears.
   const all = done + open;
   const fit = Math.min(1, PLACES / Math.max(1, all));
@@ -11,7 +13,7 @@ export function Shelf({ done, open }: { done: number; open: number }) {
   const x = (n: number) => 14 + spots.slice(n < 9 ? 0 : 9, n).reduce((s, p) => s + p.look[2] + 4, 0);
   const two = spots.length > 9;
   return (
-    <svg viewBox={`0 0 200 ${two ? 232 : 120}`} role="img" aria-label={open ? `${done} done today, ${open} to do` : "Everything is done"} className="w-full">
+    <svg viewBox={`0 0 200 ${two ? 232 : 120}`} role="img" aria-label={open ? t("Today: done {done}, to do {open}", { done, open }) : t("Everything is done")} className="w-full">
       {spots.map(({ n, row, book, look: [c, h, w] }) => {
         const y = 108 + row * 112 - h;
         return book ? (
