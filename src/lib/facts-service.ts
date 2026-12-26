@@ -17,6 +17,7 @@ import { lifeOf } from "./lifecycle-service";
 import { visitsAhead } from "./move-service";
 import { addDays, dayText, moneyShort, plural, qtyText, today } from "./procurement";
 import { actorOf, forecastJobs, getOverview, getSchedule, listInvoices, listOrders, listRfqs, listSuppliers } from "./procurement-data";
+import { spentBills } from "./expense-service";
 import { can } from "./roles";
 import { segmentOf } from "./segments";
 import { feed, findProducts, listJobs, listQuotes, stockSummary, type JobRow } from "./studio-data";
@@ -107,8 +108,9 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
         db.select({ fils: sql<string | null>`sum(${clientPayments.vatFils})` }).from(clientPayments).where(and(eq(clientPayments.studioId, studio.id), isNotNull(clientPayments.invoiceNo), gte(clientPayments.invoicedOn, from), lte(clientPayments.invoicedOn, D))),
         db.select({ fils: sql<string | null>`sum(${supplierInvoices.vatFils})` }).from(supplierInvoices).where(and(eq(supplierInvoices.studioId, studio.id), inArray(supplierInvoices.status, ["approved", "paid"]), gte(supplierInvoices.invoicedOn, from), lte(supplierInvoices.invoicedOn, D))),
       ]);
-      const a = Number(got.fils ?? 0), b = Number(paid.fils ?? 0);
-      return { say: a >= b ? `About ${moneyShort(a - b)} VAT to pay so far` : `About ${moneyShort(b - a)} VAT to get back so far`, detail: `Since ${dayText(from)}: ${moneyShort(a)} on invoices to clients, less ${moneyShort(b)} on approved supplier bills. Other costs aren't in it, and your own VAT period can differ, so your accountant has the last word.`, go: { href: "/accounts", label: "Open the accounts" } };
+      const spent = sum((await spentBills(studio.id)).filter((x) => x.status !== "pending" && x.invoicedOn >= from && x.invoicedOn <= D), (x) => x.vatFils);
+      const a = Number(got.fils ?? 0), b = Number(paid.fils ?? 0) + spent;
+      return { say: a >= b ? `About ${moneyShort(a - b)} VAT to pay so far` : `About ${moneyShort(b - a)} VAT to get back so far`, detail: `Since ${dayText(from)}: ${moneyShort(a)} on invoices to clients, less ${moneyShort(b)} on approved supplier bills and spending. Other costs aren't in it, and your own VAT period can differ, so your accountant has the last word.`, go: { href: "/accounts", label: "Open the accounts" } };
     }
     case "profit": case "over": {
       if (!boss) return { say: NO.profit };

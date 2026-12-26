@@ -28,6 +28,8 @@ export type Intent =
   /** Everything of mine that is due goes to tomorrow; everyone who owes me something hears it now. */
   | { do: "shift" }
   | { do: "chase" }
+  /** "I paid 120 for parking at Meadow Villa": noted, with the receipt to follow. */
+  | { do: "spent"; fils: number; what: string; lead: On | null }
   | { do: "repeat"; title: string; every: "day" | "week" | "month"; from: string }
   | { do: "tell"; to: { id: string; name: string } | null; /** No name: the whole team. */ body: string; lead: On | null }
   /** How one person's work is going. */
@@ -138,6 +140,16 @@ export function understand(input: string, now: string, who: Who, chosen?: string
     const stage = STAGE_WORDS.find(([, re]) => re.test(end))?.[0];
     // "Move the sofa to the new design" is about a sofa: what isn't a lead stays untouched.
     if (stage && (named.length || theirs || new RegExp(`^(move|put|set|mark|change) (to|as|in|into) `).test(t))) return needsOne((l) => ({ do: "move", lead: on(l), from: l.stage, stage }));
+  }
+
+  const paid = text.match(/^(?:i|we) (?:have |just |already )*(?:paid|spent) (?:about )?(?:aed |dhs?\.? |dirhams? )?([\d,]+(?:\.\d{1,2})?)(?:\s*(?:aed|dhs?|dirhams?))?(?: cash| in cash)?\s+(?:for|on|to buy)\s+(.+)$/i);
+  if (paid && Number(paid[1].replaceAll(",", "")) > 0) {
+    if (found.length > 1) return { do: "which", leads: found.slice(0, 6).map((l) => ({ leadId: l.id, name: l.title })) };
+    const l = found[0] ?? null;
+    // The client's name says which job, not what was bought.
+    const cut = l ? paid[2].replace(new RegExp(`\\s*(?:\\b(?:at|for|on|in)\\s+)?(?:the\\s+)?${esc(l.client)}(?:'s)?(?:\\s+(?:job|site|project))?`, "i"), "") : paid[2];
+    const what = cut.replace(/[\s.!]+$/, "").trim() || paid[2];
+    return { do: "spent", fils: Math.round(Number(paid[1].replaceAll(",", "")) * 100), what: (what[0].toUpperCase() + what.slice(1)).slice(0, 120), lead: l ? on(l) : null };
   }
 
   const note = (re: RegExp) => { const m = text.match(re); return m ? m[1].trim() : null; };

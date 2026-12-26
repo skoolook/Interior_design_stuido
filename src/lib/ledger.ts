@@ -12,8 +12,10 @@ export type LedgerBill = {
   netFils: number;
   vatFils: number;
   status: InvoiceStatus;
+  /** Spent without an order. */
+  spent?: boolean;
 };
-export type Codes = { codeMaterials: string; codeInputVat: string; codePayables: string; codeBank: string };
+export type Codes = { codeMaterials: string; codeInputVat: string; codePayables: string; codeBank: string; codeCosts: string };
 export type JournalLine = {
   date: string;
   entry: string;
@@ -40,13 +42,13 @@ export function journal(bills: LedgerBill[], codes: Codes, period: Period): Jour
   for (const b of bills) {
     if (b.status !== "approved" && b.status !== "paid") continue;
     const gross = b.netFils + b.vatFils;
-    post(b, b.invoicedOn, `Bill ${b.invoiceNo}`, b.poNumber, [
-      [codes.codeMaterials, "Materials", b.netFils, 0],
+    post(b, b.invoicedOn, `${b.spent ? "Spent:" : "Bill"} ${b.invoiceNo}`, b.poNumber, [
+      b.spent ? [codes.codeCosts, "Job and office costs", b.netFils, 0] : [codes.codeMaterials, "Materials", b.netFils, 0],
       [codes.codeInputVat, "Input VAT", b.vatFils, 0],
       [codes.codePayables, "Accounts payable", 0, gross],
     ]);
     if (b.status === "paid" && b.paidOn)
-      post(b, b.paidOn, `Payment ${b.invoiceNo}`, b.paymentRef ?? "", [
+      post(b, b.paidOn, `${b.spent ? "Paid:" : "Payment"} ${b.invoiceNo}`, b.paymentRef ?? "", [
         [codes.codePayables, "Accounts payable", gross, 0],
         [codes.codeBank, "Bank", 0, gross],
       ]);

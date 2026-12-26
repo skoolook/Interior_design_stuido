@@ -7,6 +7,8 @@ export type ForecastInput = {
   budgetFils: number;
   committedFils: number;
   otherCostsFils: number;
+  /** Really spent without an order, on materials and on everything else. */
+  spent?: { materialsFils: number; otherFils: number };
   minMarginPct: number;
   /** `left` is what isn't on an approved order yet. */
   items: { left: number; budgetRateFils: number | null }[];
@@ -19,12 +21,15 @@ export type ForecastInput = {
  */
 export function forecastJob(i: ForecastInput) {
   const toBuy = i.items.filter((x) => x.left > 0);
-  const scheduled = i.committedFils + toBuy.reduce((s, x) => s + lineTotal(x.left, x.budgetRateFils ?? 0), 0);
+  // Costs count as planned until more than that has really been spent.
+  const otherFils = Math.max(i.otherCostsFils, i.spent?.otherFils ?? 0);
+  const scheduled = i.committedFils + (i.spent?.materialsFils ?? 0) + toBuy.reduce((s, x) => s + lineTotal(x.left, x.budgetRateFils ?? 0), 0);
   const materialsFils = Math.max(i.budgetFils, scheduled);
-  const profitFils = i.contractFils - materialsFils - i.otherCostsFils;
+  const profitFils = i.contractFils - materialsFils - otherFils;
   const marginPct = i.contractFils > 0 ? Math.round((profitFils / i.contractFils) * 1000) / 10 : null;
   return {
     materialsFils,
+    otherFils,
     profitFils,
     marginPct,
     belowMinimum: marginPct != null && marginPct < i.minMarginPct,

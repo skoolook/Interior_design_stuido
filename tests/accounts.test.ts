@@ -46,7 +46,7 @@ it("keeps a balanced journal and counts VAT once approved", () => {
   const b: LedgerBill = {
     invoiceNo: "1", supplier: "S", job: "J", poNumber: "PO-1", invoicedOn: "2027-03-31", paidOn: "2027-04-02", paymentRef: "T", netFils: 1_001, vatFils: 50, status: "paid",
   };
-  const acc = { codeMaterials: "5", codeInputVat: "13", codePayables: "2", codeBank: "1" };
+  const acc = { codeMaterials: "5", codeInputVat: "13", codePayables: "2", codeBank: "1", codeCosts: "6" };
   const all = [b, { ...b, status: "pending" as const }, { ...b, status: "rejected" as const }];
   const lines = journal(all, acc, { from: "2027-01-01", to: "2027-12-31" });
   assert.equal(lines.length, 5);

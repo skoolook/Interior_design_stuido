@@ -51,6 +51,7 @@ export default async function SettingsPage() {
           codeInputVat={settings.codeInputVat}
           codePayables={settings.codePayables}
           codeBank={settings.codeBank}
+          codeCosts={settings.codeCosts}
         />
       </Card>
       <Card className="mt-6 max-w-xl">

@@ -88,6 +88,12 @@ For owners and sales managers:
 
 This covers the buying side. Client invoices, bank reconciliation and payroll are not in the app.
 
+## Spending
+
+`expenses.ts`, `expense-service.ts` and the page `/spending`. What people pay without an order: a taxi, screws, two extra men. Anyone in the team notes it (also by voice: "I paid 120 for parking at Meadow Villa"), with a photo of the receipt. An owner or sales manager says yes, never to their own; the accountant pays back what came out of a person's own pocket, only the exact amount that was shown. People see only their own entries, unless they approve or pay.
+
+It counts in the job's forecast from the day it is noted: other costs are the higher of the plan and what was really spent, and materials bought for cash come on top of the orders. The journal, the VAT and the next 30 days take it along once it is approved. VAT is only claimed with a tax invoice in the picture, and the same amount within three days is pointed out.
+
 ## Departments
 
 `src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, for one department or all at once, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.

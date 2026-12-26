@@ -64,6 +64,7 @@ const accountsSchema = z.object({
   codeInputVat: code,
   codePayables: code,
   codeBank: code,
+  codeCosts: code,
 });
 
 export async function saveAccountsSettings(_: FormState, formData: FormData): Promise<FormState> {

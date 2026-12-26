@@ -195,6 +195,7 @@ export const studioSettings = pgTable("studio_settings", {
   codeInputVat: text("code_input_vat").notNull().default("1300"),
   codePayables: text("code_payables").notNull().default("2000"),
   codeBank: text("code_bank").notNull().default("1000"),
+  codeCosts: text("code_costs").notNull().default("5100"),
   /** SHA-256 of the key that accounting software uses to read the accounts feed. */
   accountsKeyHash: text("accounts_key_hash").unique(),
   /** The address of the public enquiry page. Null = switched off. */
@@ -2312,4 +2313,37 @@ export const passwordLinks = pgTable(
     usedAt: timestamp("used_at", { withTimezone: true }),
   },
   (t) => [index("password_links_user").on(t.userId)],
+);
+
+/** Money spent without a purchase order: a taxi, a box of screws, two extra men for a day. */
+export const expenses = pgTable(
+  "expenses",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    /** Empty: for the office, not for a job. */
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    byId: uuid("by_id").references(() => users.id, { onDelete: "set null" }),
+    kind: text("kind").notNull(),
+    what: text("what").notNull(),
+    paidTo: text("paid_to"),
+    spentOn: day("spent_on").notNull(),
+    netFils: fils("net_fils").notNull(),
+    vatFils: fils("vat_fils").notNull().default(0),
+    /** Paid by the person, so the studio owes it to them. */
+    ownPocket: boolean("own_pocket").notNull().default(false),
+    status: text("status").notNull().default("pending"),
+    decidedById: uuid("decided_by_id").references(() => users.id, { onDelete: "set null" }),
+    reason: text("reason"),
+    repaidOn: day("repaid_on"),
+    receiptType: text("receipt_type"),
+    receipt: bytea("receipt"),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("expenses_studio").on(t.studioId, t.spentOn),
+    index("expenses_lead").on(t.leadId),
+    index("expenses_by").on(t.byId),
+    check("expenses_values", sql`${t.netFils} > 0 and ${t.vatFils} >= 0 and ${t.status} in ('pending', 'approved', 'rejected')`),
+  ],
 );

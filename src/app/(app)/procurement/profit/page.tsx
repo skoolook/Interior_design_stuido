@@ -27,7 +27,7 @@ export default async function ProfitPage() {
   const atRisk = jobs.filter((j) => j.belowMinimum);
   const bought = jobs.reduce((s, j) => s + j.savedFils, 0);
   const canSave = alerts.reduce((s, a) => s + a.savingFils, 0);
-  const noCosts = jobs.filter((j) => !j.otherCostsFils).length;
+  const noCosts = jobs.filter((j) => !j.otherFils).length;
   const combined = combineItems(items);
   const jobName = (id: string) => projects.find((p) => p.leadId === id)?.title ?? "";
 
@@ -117,7 +117,7 @@ export default async function ProfitPage() {
                 </td>
                 <td className={num}>{moneyShort(j.contractFils)}</td>
                 <td className={num}>{moneyShort(j.materialsFils)}</td>
-                <td className={num}>{j.otherCostsFils ? moneyShort(j.otherCostsFils) : <Tag tone="amber">Not entered</Tag>}</td>
+                <td className={num}>{j.otherFils ? moneyShort(j.otherFils) : <Tag tone="amber">Not entered</Tag>}</td>
                 <td className={num}>{moneyShort(j.profitFils)}</td>
                 <td className={num}>{j.marginPct == null ? "—" : j.belowMinimum ? <Tag tone="red">{j.marginPct}%</Tag> : `${j.marginPct}%`}</td>
               </tr>
@@ -126,7 +126,7 @@ export default async function ProfitPage() {
         )}
       </Section>
       <p className="text-sm text-neutral-600">
-        Contract values are taken as before VAT. Materials are the higher of the job&apos;s budget and what&apos;s ordered plus still to buy.
+        Contract values are taken as before VAT. Materials are the higher of the job&apos;s budget and what&apos;s ordered plus still to buy. Other costs are the higher of your plan and what was really spent.
       </p>
     </>
   );

@@ -23,6 +23,7 @@ import { sendNote } from "./note-service";
 import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "./procurement";
 import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procurement-data";
 import { awardRfq, createRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
+import { decideExpense, toDecide } from "./expense-service";
 import { can } from "./roles";
 import { workload } from "./studio-data";
 import { notify, reviewQuote, startPlan } from "./studio-service";
@@ -61,6 +62,9 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
       out.push({ key: `idea:quote:${q.id}:${q.totals.netFils}:${q.totals.profitFils}`, say: `Offer ${q.client} ${moneyShort(q.totals.netFils)}`, why: `${q.number} leaves you ${pct}%, or ${moneyShort(q.totals.profitFils)}. That is below your minimum.${open ? ` ${plural(open, "line has", "lines have")} no cost yet.` : ""}`, yes: "Approve", href: `/quotes/${q.id}`, must: true, covers: `quote-${q.id}`, run: (a) => reviewQuote(a, q.id, true, null) });
     }
   }
+  if (can(role, "approve_spend"))
+    for (const e of await toDecide(ctx))
+      out.push({ key: `idea:spent:${e.id}:${e.grossFils}`, say: `Approve ${moneyShort(e.grossFils)} that ${short(e.by ?? "someone")} spent`, why: `${e.what}, ${e.job ?? "for the office"}, ${dayText(e.spentOn)}. ${e.warn ?? (e.hasReceipt ? "The receipt is there." : "There is no receipt yet.")}`, yes: "Approve", href: `/spending#${e.id}`, must: true, run: (a) => decideExpense(a, e.id, true, null) });
   if (can(role, "manage_money"))
     for (const p of (day.collect?.rows ?? []).filter((x) => !x.invoiceNo && (!x.hold || x.handedOver) && x.dueOn <= addDays(D, 5)))
       out.push({ key: `idea:invoice:${p.id}:${p.grossFils}`, say: `Invoice ${p.client} for ${moneyShort(p.grossFils)}`, why: `${p.name}, ${p.dueOn < D ? "was due" : "due"} ${dayText(p.dueOn)}. The amount can't be changed afterwards.`, yes: "Make the invoice", href: `/projects/${p.leadId}#payments`, must: true, covers: `invoice-${p.id}`, run: (a) => invoicePayment(a, p.id) });

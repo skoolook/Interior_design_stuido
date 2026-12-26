@@ -24,6 +24,7 @@ import {
   type ProcurementItem,
 } from "@/db/schema";
 import type { StudioContext } from "./auth";
+import { spentByJob } from "./expense-service";
 import {
   COMMITTED,
   LIVE,
@@ -363,7 +364,8 @@ export async function listProjects(studioId: string) {
 }
 
 export async function getOverview(studioId: string) {
-  const [projects, orders, rawItems, invoices, openRfqs] = await Promise.all([
+  const [spent, projects, orders, rawItems, invoices, openRfqs] = await Promise.all([
+    spentByJob(studioId),
     listProjects(studioId),
     listOrders(studioId),
     db.select().from(procurementItems).where(eq(procurementItems.studioId, studioId)),
@@ -374,7 +376,7 @@ export async function getOverview(studioId: string) {
   const started = projects.filter((p) => p.started);
   const spend = await Promise.all(started.map((p) => committedNet(db, p.leadId)));
   const committed = new Map(started.map((p, i) => [p.leadId, spend[i]]));
-  return { projects, orders, items, invoices, openRfqs, committed };
+  return { projects, orders, items, invoices, openRfqs, committed, spent };
 }
 
 /** Price requests that should go out now, one for each trade of each started job. */
@@ -650,7 +652,7 @@ export async function buyingSavings(studioId: string) {
 }
 
 /** Where the margin of every started job is heading, worst first. */
-export function forecastJobs({ projects, items, committed }: Awaited<ReturnType<typeof getOverview>>, minMarginPct: number) {
+export function forecastJobs({ projects, items, committed, spent }: Awaited<ReturnType<typeof getOverview>>, minMarginPct: number) {
   const itemsOf = Map.groupBy(items, (i) => i.leadId);
   return projects
     .filter((p) => p.started)
@@ -662,6 +664,7 @@ export function forecastJobs({ projects, items, committed }: Awaited<ReturnType<
         budgetFils: p.budgetFils ?? 0,
         committedFils: committed.get(p.leadId) ?? 0,
         otherCostsFils: p.otherCostsFils ?? 0,
+        spent: spent.get(p.leadId),
         minMarginPct,
         items: (itemsOf.get(p.leadId) ?? []).map((i) => ({ left: Math.max(0, roundQty(i.needed - i.committed)), budgetRateFils: i.budgetRateFils })),
       }),

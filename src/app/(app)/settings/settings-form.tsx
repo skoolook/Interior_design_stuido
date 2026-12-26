@@ -51,7 +51,7 @@ export function ProcurementSettingsForm({ limit, minQuotes }: { limit: number; m
   );
 }
 
-type AccountsProps = { autoApproveBillsAed: number; codeMaterials: string; codeInputVat: string; codePayables: string; codeBank: string };
+type AccountsProps = { autoApproveBillsAed: number; codeMaterials: string; codeInputVat: string; codePayables: string; codeBank: string; codeCosts: string };
 
 export function AccountsSettingsForm(p: AccountsProps) {
   return (
@@ -69,6 +69,7 @@ export function AccountsSettingsForm(p: AccountsProps) {
           <Field label="Input VAT"><Input name="codeInputVat" defaultValue={p.codeInputVat} required maxLength={20} /></Field>
           <Field label="Accounts payable"><Input name="codePayables" defaultValue={p.codePayables} required maxLength={20} /></Field>
           <Field label="Bank"><Input name="codeBank" defaultValue={p.codeBank} required maxLength={20} /></Field>
+          <Field label="Job and office costs"><Input name="codeCosts" defaultValue={p.codeCosts} required maxLength={20} /></Field>
         </div>
       </fieldset>
     </ActionForm>

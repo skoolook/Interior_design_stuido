@@ -2,14 +2,15 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { addItem, importItems, saveProject } from "@/app/actions/procurement";
-import { IMPORT_COLUMNS, addDays, dayText, lineTotal, moneyShort, today } from "@/lib/procurement";
+import { IMPORT_COLUMNS, addDays, dayText, lineTotal, money, moneyShort, today } from "@/lib/procurement";
+import { spentOn } from "@/lib/expense-service";
 import { activeSuppliers, getEvents, getProject, getSchedule, getSpend, listOrders, listRfqs, procurementContext } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
 import { Card, Field, Input, PageHeader, Textarea, cx } from "@/components/ui";
 import { Material } from "@/components/material";
 import { Tag } from "../../../leads/badges";
 import { ItemFields } from "../../item-fields";
-import { Empty, EventLog, OrdersTable, Section, Stat, Table, buttonLink, linkClass, td } from "../../parts";
+import { Empty, EventLog, OrdersTable, Section, Stat, Table, buttonLink, linkClass, num, td } from "../../parts";
 import { Schedule } from "./schedule";
 
 export const metadata: Metadata = { title: "Job procurement" };
@@ -36,7 +37,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
           <Input name="budgetFils" inputMode="decimal" readOnly={!!setup && !approve} defaultValue={setup ? setup.budgetFils / 100 : suggested || ""} />
         </Field>
         {approve && (
-          <Field label="Other costs (AED, before VAT)" hint="Labour, subcontractors, permits and site costs. Used only for the margin forecast.">
+          <Field label="Other costs (AED, before VAT)" hint="Your plan for labour, subcontractors, permits and site costs. Once more than this is really spent, the forecast uses that.">
             <Input name="otherCostsFils" inputMode="decimal" defaultValue={setup?.otherCostsFils ? setup.otherCostsFils / 100 : ""} />
           </Field>
         )}
@@ -82,7 +83,8 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
       </>
     );
 
-  const [rows, orders, requests, suppliers, spend, events] = await Promise.all([
+  const [spent, rows, orders, requests, suppliers, spend, events] = await Promise.all([
+    costs ? spentOn(studioId, leadId) : [],
     getSchedule(leadId),
     listOrders(studioId, { leadId }),
     costs ? listRfqs(studioId, { leadId }) : [],
@@ -108,6 +110,14 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
           <Stat label="Accepted on site" value={moneyShort(spend.delivered)} hint="At order rates" />
           <Stat label="Paid" value={moneyShort(spend.paid)} hint="Before VAT" />
         </div>
+      )}
+
+      {spent.length > 0 && (
+        <Section title="Spent without an order" aside={<Link className={`${linkClass} text-sm`} href={`/spending?job=${leadId}`}>Spending</Link>}>
+          <Table label="Spent without an order" head={["For", { label: "Receipts", right: true }, { label: "Before VAT", right: true }]}>
+            {spent.map((s) => <tr key={s.label}><td className={td}>{s.label}</td><td className={num}>{s.n}</td><td className={num}>{money(s.fils)}</td></tr>)}
+          </Table>
+        </Section>
       )}
 
       <Section title="Material schedule" aside={<span className="text-sm text-neutral-500">{rows.length} items</span>}>

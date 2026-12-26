@@ -1,4 +1,5 @@
 import "server-only";
+import { addExpense, decideExpense } from "./expense-service";
 import { hourNow } from "./today";
 import { momentOf } from "./assistant";
 import { saveOwnRule } from "./own-rule-service";
@@ -303,6 +304,12 @@ async function seed(ownerId: string, again?: string) {
     await seedDay({ owner, sales, seller, coordinator, designer, buyer, accountant }, { villa, office, tower });
     await seedSelling(owner, sales, seller, site, designer);
     await seedMoves(owner, pm, suppliers, { villa, office, tower });
+    // Small money: one waits for a yes, one waits to be paid back, one lost its receipt.
+    const spent = { paidTo: null, taxInvoice: false, ownPocket: true, receipt: null };
+    const men = await addExpense(pm, { ...spent, leadId: tower, kind: "labour", what: "Two extra men to carry the marble up", spentOn: addDays(today(), -3), grossFils: 48_000 });
+    await decideExpense(owner, men!, true, null);
+    await addExpense(site, { ...spent, leadId: villa, kind: "materials", what: "Screws, glue and masking tape", paidTo: "Sample hardware shop", spentOn: addDays(today(), -1), grossFils: 18_650 });
+    await addExpense(owner, { ...spent, leadId: null, kind: "food", what: "Lunch with the owner of Cove Café", spentOn: addDays(today(), -4), grossFils: 31_000, ownPocket: false });
     // The orders and deliveries above took two weeks, not one busy minute. Their order stays.
     await db.execute(sql`update procurement_events e set created_at = e.created_at - make_interval(days => (13 * (o.n - 1) / o.total)::int) from (select id, row_number() over (order by created_at desc, id) n, count(*) over () total from procurement_events where studio_id = ${studio.id}) o where o.id = e.id`);
     return studio.id;

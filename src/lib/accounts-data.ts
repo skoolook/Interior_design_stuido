@@ -5,6 +5,7 @@ import { db } from "@/db";
 import { studioSettings } from "@/db/schema";
 import { getStudioSettings } from "./lead-data";
 import { journal, type Period } from "./ledger";
+import { spentBills } from "./expense-service";
 import { addDays, today } from "./procurement";
 import { auditBills } from "./procurement-service";
 
@@ -19,8 +20,8 @@ export function readPeriod(params: URLSearchParams): Period | null {
 }
 
 export async function getJournal(studioId: string, period: Period) {
-  const [bills, settings] = await Promise.all([auditBills(db, studioId), getStudioSettings(studioId)]);
-  return journal(bills, settings, period);
+  const [bills, spent, settings] = await Promise.all([auditBills(db, studioId), spentBills(studioId), getStudioSettings(studioId)]);
+  return journal([...bills, ...spent], settings, period);
 }
 
 export const hashKey = (key: string) => createHash("sha256").update(key).digest("hex");
