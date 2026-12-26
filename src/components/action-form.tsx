@@ -5,6 +5,7 @@ import type { FormState } from "@/app/actions/auth";
 import { Alert, Button, cx } from "@/components/ui";
 import { KEPT_EVENT, dropSame, keep, type KeptKind } from "@/lib/kept";
 import { useMe } from "./me";
+import { useSay } from "./say";
 import { useSaving } from "./use-saving";
 
 /**
@@ -47,6 +48,7 @@ export function ActionForm({
   keepAs?: { kind: KeptKind; label: string; same?: string; /** Names for its fields, to show what was written if it can't be saved. */ says?: Record<string, string> };
 }) {
   const me = useMe();
+  const say = useSay();
   const last = useRef<{ print: string; id: string } | null>(null);
   const { kind, label, same } = keepAs ?? {};
   const says = useRef(keepAs?.says);
@@ -79,8 +81,8 @@ export function ActionForm({
         <input key={k} type="hidden" name={k} value={v} />
       ))}
       {children}
-      {state?.error && <Alert kind="error">{state.error}</Alert>}
-      {state?.ok && !pending && <Alert kind="ok">{state.ok}</Alert>}
+      {state?.error && <Alert kind="error">{say(state.error)}</Alert>}
+      {state?.ok && !pending && <Alert kind="ok">{say(state.ok)}</Alert>}
       <div className="flex flex-wrap gap-2">
         {buttons.map((b, i) => (
           <Button
@@ -91,10 +93,10 @@ export function ActionForm({
             variant={b.variant ?? (i === 0 ? "primary" : "secondary")}
             disabled={pending}
             onClick={(e) => {
-              if (b.confirm && !window.confirm(b.confirm)) e.preventDefault();
+              if (b.confirm && !window.confirm(say(b.confirm))) e.preventDefault();
             }}
           >
-            {pending && buttons.length === 1 ? "Saving…" : b.label}
+            {pending && buttons.length === 1 ? say("Saving…") : say(b.label)}
           </Button>
         ))}
       </div>

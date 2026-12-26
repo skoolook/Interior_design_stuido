@@ -8,6 +8,7 @@ import { saveSiteAnswers, saveSurveyRoom, sendSurveyPhoto } from "@/app/actions/
 import type { FormState } from "@/app/actions/auth";
 import { KEPT_EVENT, dropKept, formOf, keep, listKept, type Kept, type KeptKind } from "@/lib/kept";
 import { Me, Rows } from "./me";
+import { useSay } from "./say";
 import { lostSignal } from "./use-saving";
 
 const SEND: Record<KeptKind, (s: FormState, fd: FormData) => Promise<FormState>> = {
@@ -19,8 +20,9 @@ const SEND: Record<KeptKind, (s: FormState, fd: FormData) => Promise<FormState>>
 /** Sends what was written without a signal, as soon as there is one, and says so. */
 export function KeptForms({ userId, children }: { userId: string; children: ReactNode }) {
   const router = useRouter();
+  const say = useSay();
   const [rows, setRows] = useState<Kept[]>([]);
-  const [said, setSaid] = useState("");
+  const [said, setSaid] = useState(0);
   const busy = useRef(false);
   const again = useRef(false);
 
@@ -52,7 +54,7 @@ export function KeptForms({ userId, children }: { userId: string; children: Reac
     } while (again.current);
     busy.current = false;
     const left = await listKept(userId).catch(() => []);
-    startTransition(() => { setRows(left); if (sent) { setSaid(sent === 1 ? "Sent what you wrote without a signal" : `Sent ${sent} things you wrote without a signal`); router.refresh(); } });
+    startTransition(() => { setRows(left); if (sent) { setSaid(sent); router.refresh(); } });
   }, [userId, router]);
 
   useEffect(() => {
@@ -73,23 +75,23 @@ export function KeptForms({ userId, children }: { userId: string; children: Reac
   }, [waiting, go]);
   useEffect(() => {
     if (!said) return;
-    const t = setTimeout(() => setSaid(""), 6_000);
+    const t = setTimeout(() => setSaid(0), 6_000);
     return () => clearTimeout(t);
   }, [said]);
 
   const stuck = rows.filter((r) => r.error);
   return (
     <Me.Provider value={userId}>
-      {(rows.length > 0 || said) && <div role="status" className="mb-6 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
-        {said && <p className="font-medium">{said}</p>}
-        {waiting > 0 && <p><span className="font-medium">{waiting === 1 ? rows.find((r) => !r.error)!.label : `${waiting} things`}</span> {waiting === 1 ? "is" : "are"} kept on this phone and will be sent when the signal is back.</p>}
+      {(rows.length > 0 || said > 0) && <div role="status" className="mb-6 rounded-3xl border border-amber-200 bg-amber-50 p-5 text-sm text-amber-950">
+        {said > 0 && <p className="font-medium">{said === 1 ? say("Sent what you wrote without a signal") : say("Sent {n} things you wrote without a signal", { n: said })}</p>}
+        {waiting > 0 && <p>{say("Kept on this phone. It will be sent when the signal is back:")} <span className="font-medium">{waiting === 1 ? rows.find((r) => !r.error)!.label : say("{n} things", { n: waiting })}</span></p>}
         {stuck.map((r) => (
           <div key={r.id} className="mt-2 first:mt-0">
-            <p className="font-medium">{r.label} couldn&apos;t be saved: {r.error}</p>
+            <p className="font-medium">{r.label}. {say("Couldn't be saved:")} {say(r.error!)}</p>
             <p className="mt-1 whitespace-pre-wrap">{r.fields.filter(([n, v]) => ["done", "heldUp", "place", "title"].includes(n) && v).map(([, v]) => String(v)).concat(r.text ?? []).join("\n")}</p>
             <p className="mt-2 flex gap-4">
-              <button type="button" className="font-medium underline" onClick={async () => { await keep({ ...r, error: undefined }); void go(); }}>Try again</button>
-              <button type="button" className="font-medium underline" onClick={async () => { if (confirm("Throw away what you wrote, with its photos?")) { await dropKept(r.id); void go(); } }}>Throw away</button>
+              <button type="button" className="font-medium underline" onClick={async () => { await keep({ ...r, error: undefined }); void go(); }}>{say("Try again")}</button>
+              <button type="button" className="font-medium underline" onClick={async () => { if (confirm(say("Throw away what you wrote, with its photos?"))) { await dropKept(r.id); void go(); } }}>{say("Throw away")}</button>
             </p>
           </div>
         ))}

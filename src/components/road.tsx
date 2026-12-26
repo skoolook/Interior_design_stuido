@@ -4,6 +4,7 @@ import { ActionForm } from "@/components/action-form";
 import { Card, Field, Input, Textarea, cx } from "@/components/ui";
 import { HANDOVER, PHASES, checksFor, leftBehind, phaseOf, type Check, type Facts, type Handover, type HandoverKey } from "@/lib/lifecycle";
 import { dayText } from "@/lib/procurement";
+import { ENGLISH, type Tongue } from "@/lib/say";
 
 /** The customer's road, where they are on it, and what is left to do here. */
 export function Road({ facts, leadId, quoteId, editable, today, sees }: { facts: Facts; leadId: string; quoteId: string | null; editable: boolean; today: string; /** Site staff and designers don't open quotations. */ sees: { quote: boolean; project: boolean } }) {
@@ -43,11 +44,12 @@ export function Road({ facts, leadId, quoteId, editable, today, sees }: { facts:
 }
 
 const KEYS = Object.keys(HANDOVER) as HandoverKey[];
-export function HandoverNotes({ said }: { said: Handover }) {
+export function HandoverNotes({ said, tongue = ENGLISH }: { said: Handover; tongue?: Tongue }) {
+  const { t, day, list } = tongue;
   return (
     <>
-      <dl className="space-y-3 text-sm [&_dt]:text-neutral-600">{KEYS.filter((k) => said[k]).map((k) => <div key={k}><dt>{HANDOVER[k].label}</dt><dd className="whitespace-pre-wrap font-medium">{said[k]}</dd></div>)}</dl>
-      <p className="mt-4 text-sm text-neutral-600">From {said.by}{said.on && `, ${dayText(said.on)}`}</p>
+      <dl className="space-y-3 text-sm [&_dt]:text-neutral-600">{KEYS.filter((k) => said[k]).map((k) => <div key={k}><dt>{t(HANDOVER[k].label)}</dt><dd className="whitespace-pre-wrap font-medium"><bdi>{said[k]}</bdi></dd></div>)}</dl>
+      <p className="mt-4 text-sm text-neutral-600">{list([said.by && t("From {who}", { who: said.by }), said.on && day(said.on)])}</p>
     </>
   );
 }

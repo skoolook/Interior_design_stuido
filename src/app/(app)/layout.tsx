@@ -9,6 +9,9 @@ import { ROLE_LABELS, can } from "@/lib/roles";
 import { team } from "@/lib/studio-data";
 import { StudioMark, FitwiseMark } from "@/components/ui";
 import { KeptForms } from "@/components/kept";
+import { LanguageButton, SayIn } from "@/components/say";
+import { ARABIC } from "@/lib/arabic";
+import { tongue } from "@/lib/tongue";
 import { AskAnywhere } from "./ask-anywhere";
 import { Live } from "./live";
 import { Nav, SearchButton, TabBar, type NavItem } from "./nav";
@@ -17,6 +20,7 @@ import { ViewAs } from "./view-as";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
   const { user, studio, role, studios } = await requireStudio();
+  const { lang, t } = await tongue();
 
   const sells = SALES_DESK.includes(role);
   // A shorter menu where a whole area isn't part of someone's work. Search still finds the pages.
@@ -74,6 +78,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   ];
 
   return (
+    <SayIn words={lang === "ar" ? ARABIC : null}>
     <div className="app flex min-h-screen" style={brandStyle(studio.brandColor, studio.name)}>
       <a href="#main" className="sr-only z-10 rounded-xl bg-white px-4 py-2 font-medium shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         Skip to content
@@ -109,10 +114,11 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         <div className="border-t border-neutral-200 pt-4">
           <p className="truncate px-2 text-sm font-medium">{user.name}</p>
           <p className="truncate px-2 text-xs text-neutral-500">{user.email}</p>
-          <Link href="/account" className="mt-2 block rounded-xl px-2 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100">My account</Link>
+          <Link href="/account" className="mt-2 block rounded-xl px-2 py-1.5 text-sm text-neutral-600 hover:bg-neutral-100">{t("My account")}</Link>
+          {role !== "partner" && <LanguageButton arabic={lang === "ar"} className="w-full rounded-xl px-2 py-1.5 text-left text-sm text-neutral-600 hover:bg-neutral-100" />}
           <form action={logout}>
             <button className="w-full rounded-xl px-2 py-1.5 text-left text-sm text-neutral-600 hover:bg-neutral-100">
-              Sign out
+              {t("Sign out")}
             </button>
           </form>
           <p className="mt-2 flex items-center gap-2 px-2 text-xs text-neutral-600"><FitwiseMark className="h-5 w-5" />Runs on Fitwise</p>
@@ -127,7 +133,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
           <KeptForms userId={`${user.id}:${studio.id}`}>{children}</KeptForms>
         </main>
       </div>
-      <TabBar items={menu} first={first} search={role !== "partner"} />
+      <TabBar items={menu} first={first} search={role !== "partner"} arabic={lang === "ar"} />
       {role !== "partner" && (
         <>
           <Search pages={pages} adds={SALES_DESK.includes(role)} />
@@ -136,5 +142,6 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
         </>
       )}
     </div>
+    </SayIn>
   );
 }

@@ -6,6 +6,7 @@ import type { PinPlan as PlanInfo } from "@/lib/question-service";
 import { toPin } from "@/lib/questions";
 import { ActionForm, type SubmitButton } from "./action-form";
 import { Plan, paper } from "./room/plan";
+import { useSay } from "./say";
 import { Field, Input, cx } from "./ui";
 
 export type PinOn = { no: number; title: string; plan: string; x: number; y: number; done: boolean; /** Fixed, and waiting for someone to look. */ check: boolean; late?: boolean };
@@ -31,6 +32,7 @@ function roomAt(p: PlanInfo, x: number, y: number) {
 export function PinPlan({ plans, pins, action, hidden, buttons, children, summary, open, adds = true, keepAs }: {
   plans: PlanInfo[]; pins: PinOn[]; action: (s: FormState, fd: FormData) => Promise<FormState>; hidden: Record<string, string>; buttons: SubmitButton[]; children: ReactNode; summary: string; open?: boolean; /** This person may add to it. */ adds?: boolean; keepAs?: ComponentProps<typeof ActionForm>["keepAs"];
 }) {
+  const say = useSay();
   const [at, setAt] = useState(0);
   const [tap, setTap] = useState<{ plan: string; x: number; y: number; after: number } | null>(null);
   const [shown, setShown] = useState(!!open);
@@ -47,12 +49,12 @@ export function PinPlan({ plans, pins, action, hidden, buttons, children, summar
       {plan && (
         <div className="p-5">
           {plans.length > 1 && (
-            <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label="Which plan">
+            <div className="mb-3 flex flex-wrap gap-2" role="group" aria-label={say("Which plan")}>
               {plans.map((p, n) => <button key={p.id} type="button" aria-pressed={p === plan} onClick={() => { setAt(n); setTap(null); }} className={cx("press rounded-full border px-4 py-1.5 text-sm font-medium", p === plan ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white")}>{p.name}</button>)}
             </div>
           )}
           <div
-            className={cx("relative mx-auto max-w-3xl", adds && "cursor-crosshair")}
+            dir="ltr" className={cx("relative mx-auto max-w-3xl", adds && "cursor-crosshair")}
             onClick={(e) => {
               if (!adds || (e.target as HTMLElement).closest("a")) return;
               const box = e.currentTarget.getBoundingClientRect();
@@ -73,7 +75,7 @@ export function PinPlan({ plans, pins, action, hidden, buttons, children, summar
             ))}
             {mark && <span aria-hidden style={spot(mark.x, mark.y)} className={cx(dot, "h-7 w-7 animate-pulse sm:h-9 sm:w-9 bg-[#ab4727] text-base text-[#fff]")}>+</span>}
           </div>
-          <p className="mt-3 text-sm text-neutral-600">{[adds && "Tap the plan where something is wrong.", here.length > 0 && `Dark is to fix, yellow is fixed and to be checked, ${here.some((p) => p.late) ? "red is late, " : ""}grey is done.`].filter(Boolean).join(" ")}</p>
+          <p className="mt-3 text-sm text-neutral-600">{[adds && say("Tap the plan where something is wrong."), here.length > 0 && (here.some((p) => p.late) ? say("Dark is to fix, yellow is fixed and to be checked, red is late, grey is done.") : say("Dark is to fix, yellow is fixed and to be checked, grey is done."))].filter(Boolean).join(" ")}</p>
         </div>
       )}
       {adds && (
@@ -81,8 +83,8 @@ export function PinPlan({ plans, pins, action, hidden, buttons, children, summar
           <summary className="text-sm font-semibold">{summary}</summary>
           <ActionForm action={action} hidden={{ ...hidden, pin: mark?.plan ?? "" }} keepAs={keepAs} className="mt-4" buttons={buttons} resetOnOk>
             <div className="grid gap-4 sm:grid-cols-[1fr_2fr]">
-              <Field label="Where is it?" hint={mark ? "Marked on the plan" : undefined}><Input ref={place} name="place" required maxLength={120} placeholder="Master bathroom" /></Field>
-              <Field label="What is wrong?"><Input name="title" required maxLength={300} placeholder="Chipped tile behind the door" /></Field>
+              <Field label={say("Where is it?")} hint={mark ? say("Marked on the plan") : undefined}><Input ref={place} name="place" required maxLength={120} placeholder={say("Master bathroom")} /></Field>
+              <Field label={say("What is wrong?")}><Input name="title" required maxLength={300} placeholder={say("Chipped tile behind the door")} /></Field>
             </div>
             {children}
           </ActionForm>

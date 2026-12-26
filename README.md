@@ -215,6 +215,10 @@ A supplier sends a bill on the order link they already have, with its file (`bil
 
 A material the client approved for an item on the list is shown, with its photo, to whoever checks the delivery in (`src/lib/instead-service.ts`). They have to say if it is what came. Something else is set aside: it isn't counted, paid for or put on a truck, and a buyer gets a task for the same day. Sending it back keeps the right one due and prepares the return. Asking the client puts it on their page with the delivery's photos, and their yes books it in. An item changed after the client's yes needs a manager before it is ordered.
 
+### Arabic for the team
+
+A button in the menu, and on Site today, switches this phone or computer to Arabic (a cookie, so a shared sign-in changes nothing for others). The menu, Site today, Site work and Tasks are translated, right to left; other pages stay in English. Pages call `tongue()` (`src/lib/tongue.ts`) and parts in the browser `useSay()`. The English sentence is the key in `src/lib/arabic.ts`, and `tests/arabic.test.ts` fails when a sentence on those screens has no Arabic.
+
 ### Reports, and a firm's own Excel lists
 
 `/reports` makes the registers a fit-out firm keeps in Excel from today's data: one file with every sheet the person may see (`src/lib/report-service.ts`), or one sheet at a time. It opens with what to decide. Totals and sums are formulas, and the totals above the headings follow the filter. The writer (`src/lib/xlsx-write.ts`) uses no extra package.

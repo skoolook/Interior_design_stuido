@@ -6,7 +6,7 @@ export type CrewKey = keyof typeof CREW;
 export const CREW_KEYS = Object.keys(CREW) as CrewKey[];
 export type Crew = Partial<Record<CrewKey, number>>;
 export const headcount = (crew: Crew) => Object.values(crew).reduce((n, v) => n + (v ?? 0), 0);
-export const crewText = (crew: Crew) => CREW_KEYS.filter((k) => crew[k]).map((k) => `${CREW[k]} ${crew[k]}`).join(", ");
+export const crewText = (crew: Crew, t: (trade: string) => string = (v) => v, comma = ", ") => CREW_KEYS.filter((k) => crew[k]).map((k) => `${t(CREW[k])} ${crew[k]}`).join(comma);
 
 export type SnagStatus = "open" | "fixed" | "closed";
 export const SNAG_SAYS: Record<SnagStatus, string> = { open: "To fix", fixed: "Ready to check", closed: "Closed" };

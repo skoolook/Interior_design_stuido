@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
+import { useSay } from "./say";
 import { Button } from "./ui";
 
 /** Copies a private link, or opens an app with the link at the end of the message. */
 export function CopyLink({ path, share, label = "Copy link", quiet }: { path: string; share?: string; label?: string; quiet?: boolean }) {
+  const say = useSay();
   const [copied, setCopied] = useState(false);
   return (
     <Button
@@ -22,7 +24,7 @@ export function CopyLink({ path, share, label = "Copy link", quiet }: { path: st
         }
       }}
     >
-      <span aria-live="polite">{copied ? "Copied" : label}</span>
+      <span aria-live="polite">{copied ? say("Copied") : label}</span>
     </Button>
   );
 }

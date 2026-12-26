@@ -27,10 +27,10 @@ export function SceneHeader({ children }: { children: ReactNode }) {
   const [picture, tone] = ROOM[usePathname().split("/")[1]] ?? [living, SAND];
   return (
     <div className="scene-wall panel mb-6 flex flex-col rounded-[2.25rem] sm:min-h-72 sm:flex-row sm:items-stretch md:mb-8" style={{ ["--tone" as string]: tone }}>
-      <div className="scene relative h-44 w-full shrink-0 overflow-hidden rounded-t-[2.25rem] print:hidden sm:order-last sm:h-auto sm:w-[46%] sm:rounded-l-none sm:rounded-r-[2.25rem]">
+      <div className="scene relative h-44 w-full shrink-0 overflow-hidden rounded-t-[2.25rem] print:hidden sm:order-last sm:h-auto sm:w-[46%] sm:rounded-s-none sm:rounded-e-[2.25rem]">
         <Image src={picture} alt="" fill unoptimized preload placeholder="blur" className="object-cover" />
       </div>
-      <div className="relative flex min-w-0 flex-1 flex-col justify-center p-6 sm:py-10 sm:pl-10 sm:pr-6">{children}</div>
+      <div className="relative flex min-w-0 flex-1 flex-col justify-center p-6 sm:py-10 sm:pe-6 sm:ps-10">{children}</div>
     </div>
   );
 }
