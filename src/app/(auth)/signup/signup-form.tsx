@@ -1,9 +1,11 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { signup } from "@/app/actions/auth";
+import { keepValues } from "@/components/action-form";
 import { Alert, Button, Card, Field, Input, cx } from "@/components/ui";
+import { useSaving } from "@/components/use-saving";
 
 const types = [
   { value: "studio", title: "Design studio", text: "A company with a team" },
@@ -11,21 +13,21 @@ const types = [
 ] as const;
 
 export function SignupForm() {
-  const [state, action, pending] = useActionState(signup, undefined);
+  const [state, action, pending, formAction] = useSaving(signup);
   const [type, setType] = useState<"studio" | "freelance">("studio");
   return (
     <Card>
       <h1 className="text-xl font-semibold">Create your Fitwise account</h1>
-      <p className="mt-1 text-sm text-stone-600">Free during the pilot.</p>
-      <form action={action} className="mt-6 space-y-4">
+      <p className="mt-1 text-sm text-neutral-600">Free during the pilot.</p>
+      <form action={formAction} onSubmit={keepValues(action)} className="mt-6 space-y-4">
         <fieldset className="grid grid-cols-2 gap-3">
           <legend className="sr-only">Account type</legend>
           {types.map((t) => (
             <label
               key={t.value}
               className={cx(
-                "cursor-pointer rounded-lg border p-3 text-sm",
-                type === t.value ? "border-teal-600 bg-teal-50 ring-2 ring-teal-600/20" : "border-stone-300 bg-white",
+                "cursor-pointer rounded-xl border p-3 text-sm",
+                type === t.value ? "border-neutral-900 bg-white ring-1 ring-neutral-900" : "border-neutral-300 bg-white",
               )}
             >
               <input
@@ -37,7 +39,7 @@ export function SignupForm() {
                 className="sr-only"
               />
               <span className="block font-medium">{t.title}</span>
-              <span className="block text-stone-500">{t.text}</span>
+              <span className="block text-neutral-500">{t.text}</span>
             </label>
           ))}
         </fieldset>
@@ -61,9 +63,9 @@ export function SignupForm() {
           {pending ? "Creating…" : "Create account"}
         </Button>
       </form>
-      <p className="mt-6 text-center text-sm text-stone-600">
+      <p className="mt-6 text-center text-sm text-neutral-600">
         Already have an account?{" "}
-        <Link href="/login" className="font-medium text-teal-700 hover:underline">
+        <Link href="/login" className="link">
           Sign in
         </Link>
       </p>

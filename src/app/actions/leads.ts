@@ -2,13 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import {
   activities,
   activityTypeEnum,
-  clients,
   leadChannelEnum,
   leadStageEnum,
   leads,
@@ -19,8 +18,13 @@ import {
   studioSettings,
 } from "@/db/schema";
 import { requirePermission, requireStudio } from "@/lib/auth";
-import { getLeadForUser, pickAssignee } from "@/lib/lead-data";
-import { CONTACT_ACTIVITIES, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead, scoreLead } from "@/lib/leads";
+import * as auto from "@/lib/automation-service";
+import { hasOpenOrders } from "@/lib/procurement-service";
+import { getLeadForUser } from "@/lib/lead-data";
+import { actorOf } from "@/lib/procurement-data";
+import { addLead, giveLead } from "@/lib/lead-service";
+import { CONTACT_ACTIVITIES, SALES_DESK, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead } from "@/lib/leads";
+import { SEGMENT_KEYS } from "@/lib/segments";
 import type { FormState } from "./auth";
 
 const optionalText = z
@@ -48,6 +52,7 @@ const leadSchema = z
     company: optionalText,
     title: optionalText,
     projectType: z.enum(projectTypeEnum.enumValues),
+    segment: z.enum(SEGMENT_KEYS).nullable().catch(null),
     scope: z.enum(scopeEnum.enumValues),
     channel: z.enum(leadChannelEnum.enumValues),
     partnerUserId: optionalText,
@@ -74,7 +79,7 @@ function defaultTitle(d: { clientName: string; projectType: string; community: s
 export async function createLead(_: FormState, formData: FormData): Promise<FormState> {
   const ctx = await requireStudio();
   const isPartner = ctx.role === "partner";
-  if (!isPartner && !SELLING_ROLES.includes(ctx.role)) return { error: "Your role can't add leads" };
+  if (!isPartner && !SALES_DESK.includes(ctx.role)) return { error: "Your role can't add leads" };
 
   const parsed = leadSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
@@ -94,69 +99,18 @@ export async function createLead(_: FormState, formData: FormData): Promise<Form
   const source = partnerUserId ? "partner" : "self";
   const channel = isPartner ? "referral" : d.channel;
 
-  const { score } = scoreLead({
-    budgetMaxAed: d.budgetMaxAed,
-    areaSqft: d.areaSqft,
-    projectType: d.projectType,
-    scope: d.scope,
-    source,
-    channel,
-    timelineWeeks: d.timelineWeeks,
-    hasPhone: !!d.phone,
-    hasEmail: !!d.email,
-  });
-
   const leadId = await db.transaction(async (tx) => {
     let ownerId: string | null = null;
-    if (!isPartner && d.assignTo === "me") ownerId = ctx.user.id;
+    if (!isPartner && d.assignTo === "me" && SELLING_ROLES.includes(ctx.role)) ownerId = ctx.user.id;
     else if (!isPartner && d.assignTo && d.assignTo !== "auto" && canAssign(ctx.role)) {
       const [m] = await tx
         .select({ userId: memberships.userId })
         .from(memberships)
-        .where(and(eq(memberships.studioId, ctx.studio.id), eq(memberships.userId, d.assignTo)));
+        .where(and(eq(memberships.studioId, ctx.studio.id), eq(memberships.userId, d.assignTo), inArray(memberships.role, SELLING_ROLES)));
       ownerId = m?.userId ?? null;
     }
-    if (!ownerId) ownerId = await pickAssignee(tx, ctx.studio.id);
-
-    const [client] = await tx
-      .insert(clients)
-      .values({ studioId: ctx.studio.id, name: d.clientName, phone: d.phone, email: d.email, company: d.company })
-      .returning({ id: clients.id });
-
-    const now = new Date();
-    const [lead] = await tx
-      .insert(leads)
-      .values({
-        studioId: ctx.studio.id,
-        clientId: client.id,
-        title: d.title ?? defaultTitle(d),
-        source,
-        channel,
-        partnerUserId,
-        projectType: d.projectType,
-        scope: d.scope,
-        community: d.community,
-        building: d.building,
-        areaSqft: d.areaSqft,
-        budgetMinAed: d.budgetMinAed,
-        budgetMaxAed: d.budgetMaxAed,
-        timelineWeeks: d.timelineWeeks,
-        notes: d.notes,
-        score,
-        ownerId,
-        assignedAt: ownerId ? now : null,
-        createdById: ctx.user.id,
-      })
-      .returning({ id: leads.id });
-
-    await tx.insert(activities).values({
-      studioId: ctx.studio.id,
-      leadId: lead.id,
-      userId: ctx.user.id,
-      type: "system",
-      body: isPartner ? "Lead referred by partner" : `Lead created (${source === "partner" ? "partner referral" : "self-generated"})`,
-      partnerVisible: true,
-    });
+    const { projectType, segment, scope, community, building, areaSqft, budgetMinAed, budgetMaxAed, timelineWeeks, notes, clientName, phone, email, company } = d;
+    const lead = await addLead(tx, ctx.studio.id, { projectType, segment, scope, community, building, areaSqft, budgetMinAed, budgetMaxAed, timelineWeeks, notes, title: d.title ?? defaultTitle(d), source, channel, partnerUserId, client: { name: clientName, phone, email, company } }, { userId: ctx.user.id, ownerId, log: isPartner ? "Lead referred by partner" : `Lead created (${source === "partner" ? "partner referral" : "self-generated"})` });
     return lead.id;
   });
 
@@ -175,7 +129,7 @@ export async function addActivity(_: FormState, formData: FormData): Promise<For
   const parsed = activitySchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
   const lead = await getLeadForUser(ctx, parsed.data.leadId);
-  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead)) return { error: "You can't update this lead" };
+  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead, ctx.covers)) return { error: "You can't update this lead" };
 
   const isContact = (CONTACT_ACTIVITIES as readonly string[]).includes(parsed.data.type);
   await db.transaction(async (tx) => {
@@ -190,8 +144,9 @@ export async function addActivity(_: FormState, formData: FormData): Promise<For
       .update(leads)
       .set({ updatedAt: new Date(), ...(isContact && !lead.firstContactAt ? { firstContactAt: new Date() } : {}) })
       .where(eq(leads.id, lead.id));
+    if (isContact) await auto.onContact(tx, lead, ctx.user.id);
   });
-  revalidatePath(`/leads/${lead.id}`);
+  revalidatePath("/", "layout");
   return { ok: "Saved" };
 }
 
@@ -210,7 +165,7 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
   if (!parsed.success) return { error: "Check the values and try again" };
   const d = parsed.data;
   const lead = await getLeadForUser(ctx, d.leadId);
-  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead)) return { error: "You can't update this lead" };
+  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead, ctx.covers)) return { error: "You can't update this lead" };
   if (lead.stage === d.stage) return { ok: "No change" };
 
   const wonValue = d.wonValueAed === "" || d.wonValueAed == null ? null : d.wonValueAed;
@@ -219,16 +174,21 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
   if (d.stage === "lost" && d.lostReason === "Chose a competitor" && !d.lostCompetitor)
     return { error: "Name the competitor the client chose" };
 
+  if (lead.stage === "won" && (await hasOpenOrders(lead.id)))
+    return { error: "This job has open purchase orders. Cancel or close them in Procurement first." };
+
   const closing = d.stage === "won" || d.stage === "lost";
   await db.transaction(async (tx) => {
     await tx
       .update(leads)
       .set({
         stage: d.stage,
+        stageAt: new Date(),
         updatedAt: new Date(),
         closedAt: closing ? new Date() : null,
         wonValueAed: d.stage === "won" ? wonValue : lead.wonValueAed,
         lostReason: d.stage === "lost" ? d.lostReason : null,
+        lostStage: d.stage === "lost" ? lead.stage : null,
         lostCompetitor: d.stage === "lost" ? d.lostCompetitor || null : null,
         lostCompetitorPriceAed:
           d.stage === "lost" && d.lostCompetitorPriceAed !== "" ? (d.lostCompetitorPriceAed ?? null) : null,
@@ -252,6 +212,8 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
       type: "stage_change",
       body,
     });
+    await auto.onStage(tx, { ...lead, lostReason: d.lostReason ?? null }, d.stage);
+    if (d.stage === "won") await auto.onWon(tx, lead, { netFils: wonValue! * 100, vatPct: ctx.studio.trn ? 5 : 0, terms: ctx.studio.paymentTerms, extra: null });
     // Partners see progress, not internal reasons or prices.
     if (lead.partnerUserId) {
       await tx.insert(activities).values({
@@ -264,8 +226,7 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
       });
     }
   });
-  revalidatePath(`/leads/${lead.id}`);
-  revalidatePath("/leads");
+  revalidatePath("/", "layout");
   return { ok: `Moved to ${STAGE_LABEL[d.stage]}` };
 }
 
@@ -275,21 +236,7 @@ export async function assignLead(formData: FormData) {
   const lead = await getLeadForUser(ctx, String(formData.get("leadId")));
   const ownerId = String(formData.get("ownerId"));
   if (!lead || lead.ownerId === ownerId) return;
-  const [m] = await db
-    .select({ role: memberships.role })
-    .from(memberships)
-    .where(and(eq(memberships.studioId, ctx.studio.id), eq(memberships.userId, ownerId)));
-  if (!m || !SELLING_ROLES.includes(m.role)) return;
-  await db.transaction(async (tx) => {
-    await tx.update(leads).set({ ownerId, assignedAt: new Date(), updatedAt: new Date() }).where(eq(leads.id, lead.id));
-    await tx.insert(activities).values({
-      studioId: ctx.studio.id,
-      leadId: lead.id,
-      userId: ctx.user.id,
-      type: "assignment",
-      body: "Lead reassigned",
-    });
-  });
+  if (!(await giveLead(actorOf(ctx), lead.id, ownerId))) return;
   revalidatePath(`/leads/${lead.id}`);
   revalidatePath("/leads");
   revalidatePath("/dashboard");
@@ -332,6 +279,18 @@ export async function saveSpeedToLead(_: FormState, formData: FormData): Promise
     .insert(studioSettings)
     .values({ studioId: ctx.studio.id, speedToLeadMinutes: minutes.data })
     .onConflictDoUpdate({ target: studioSettings.studioId, set: { speedToLeadMinutes: minutes.data } });
+  revalidatePath("/", "layout");
+  return { ok: "Saved" };
+}
+
+export async function setSegment(_: FormState, fd: FormData): Promise<FormState> {
+  const ctx = await requireStudio();
+  const id = z.string().uuid().safeParse(fd.get("leadId"));
+  const lead = id.success && ctx.role !== "partner" ? await getLeadForUser(ctx, id.data) : null;
+  if (!lead || !canEditLead(ctx.role, ctx.user.id, lead, ctx.covers)) return { error: "You can't change this lead" };
+  const segment = z.enum(SEGMENT_KEYS).nullable().safeParse(fd.get("segment") || null);
+  if (!segment.success) return { error: "Choose a kind of customer" };
+  await db.update(leads).set({ segment: segment.data, updatedAt: new Date() }).where(eq(leads.id, lead.id));
   revalidatePath("/", "layout");
   return { ok: "Saved" };
 }

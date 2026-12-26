@@ -1,6 +1,424 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* San Francisco on Apple devices, Geist everywhere else. */
+  --font-sans: -apple-system, BlinkMacSystemFont, var(--font-geist-sans), sans-serif;
+  --font-mono: ui-monospace, var(--font-geist-mono), monospace;
+}
+
+/* Ink, white and cool greys. Red and amber are kept for things that need attention. */
+@theme {
+  --color-neutral-50: #fafafc;
+  --color-neutral-100: #f5f5f7;
+  --color-neutral-200: #e8e8ed;
+  --color-neutral-300: #d2d2d7;
+  --color-neutral-400: #a1a1a6;
+  --color-neutral-500: #68686d;
+  --color-neutral-600: #515154;
+  --color-neutral-700: #424245;
+  --color-neutral-800: #2d2d2f;
+  --color-neutral-900: #1d1d1f;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.03), 0 8px 24px -12px rgb(0 0 0 / 0.08);
+  --default-transition-duration: 200ms;
+}
+
+@utility link {
+  font-weight: 500;
+  color: var(--color-neutral-900);
+  text-decoration: underline;
+  text-decoration-color: var(--color-neutral-300);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 200ms;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* A drawn arrow in place of the browser's own. */
+@utility chevron {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
+}
+
+/* Search and the phone menu float in over a soft backdrop. */
+@utility sheet {
+  transition:
+    opacity 220ms,
+    scale 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+  opacity: 0;
+  scale: 0.97;
+  &:is([open], :popover-open) {
+    opacity: 1;
+    scale: 1;
+    @starting-style {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  &::backdrop {
+    background: rgb(0 0 0 / 0.25);
+  }
+}
+
+/* Buttons give slightly when pressed. */
+@utility press {
+  transition:
+    background-color 200ms,
+    color 200ms,
+    border-color 200ms,
+    scale 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  &:active:not(:disabled) {
+    scale: 0.97;
+  }
+}
+
+/* Pages ease in when you move between them. */
+@utility rise {
+  animation: rise 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Cards you can open lift towards you. */
+@utility lift {
+  transition:
+    translate 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 250ms;
+  &:hover {
+    translate: 0 -3px;
+    box-shadow: 0 18px 36px -18px rgb(0 0 0 / 0.28);
+  }
+  &:active {
+    translate: 0 0;
+  }
+}
+
+/* Bars and the ring draw themselves once. */
+@utility grow-x {
+  transform-origin: left;
+  animation: grow-x 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
+/* The light in the studio: warm from one side, cool from the other, never enough to disturb reading. */
+.daylight {
+  background-image:
+    radial-gradient(60rem 36rem at 88% -8rem, color-mix(in srgb, #d9a441 16%, transparent), transparent 70%),
+    radial-gradient(52rem 34rem at 8% 6rem, color-mix(in srgb, var(--brand) 11%, transparent), transparent 70%),
+    radial-gradient(60rem 40rem at 70% 60rem, color-mix(in srgb, var(--brand) 7%, transparent), transparent 70%);
+}
+/* Small tiles cut from the studio's materials. */
+.tile {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(0 0 0 / 0.18), 0 2px 5px -2px rgb(0 0 0 / 0.4);
+}
+.tile-ink { background: linear-gradient(145deg, #55555b, #232326); }
+.tile-clay { background: linear-gradient(145deg, #c4714c, #964a2b); }
+.tile-sage { background: linear-gradient(145deg, #6f8668, #48603f); }
+.tile-walnut { background: linear-gradient(145deg, #94704f, #5b3f28); }
+.tile-slate { background: linear-gradient(145deg, #64798f, #3c4d60); }
+@utility glass {
+  border: 1px solid rgb(255 255 255 / 0.5);
+  background: color-mix(in srgb, var(--color-white) 82%, transparent);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 12px 40px -12px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(0 0 0 / 0.05);
+}
+/* Cards settle as they scroll into view, where the browser can do it by itself. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    main li > .shadow-card, main section > .shadow-card {
+      animation: settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+@keyframes settle { from { transform: translateY(26px) scale(0.985); } }
+
+/* The next card comes off the pile. */
+.deal { animation: deal 420ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+@keyframes deal { from { opacity: 0; transform: translateY(18px) scale(0.965); } }
+
+/* The studio's colour. "neutral-900" as a fill is the main button, the page one is on, a chosen thing: all of it is brand. */
+.bg-neutral-900 { background-color: var(--brand); }
+.border-neutral-900 { border-color: var(--brand); }
+@media (hover: hover) { :is(a, button):is(.bg-neutral-900):hover { background-color: var(--brand-hover); } }
+/* Second lines on the colour are nearly white, so any brand stays easy to read. */
+@media not (prefers-color-scheme: dark) { .bg-neutral-900.text-neutral-300, .bg-neutral-900 .text-neutral-300 { color: color-mix(in srgb, #fff 94%, var(--brand)); } }
+.monogram { background: linear-gradient(145deg, var(--brand-art), var(--brand)); }
+.tile-brand { background: linear-gradient(145deg, var(--paint1), color-mix(in srgb, var(--paint1) 68%, #000)); }
+.tile-brand-soft { background: linear-gradient(145deg, var(--paint3), color-mix(in srgb, var(--paint3) 60%, #000)); }
+.tile-brand-deep { background: linear-gradient(145deg, var(--paint2), color-mix(in srgb, var(--paint2) 65%, #000)); }
+.tile-brass { background: linear-gradient(145deg, #b8862f, #8a6120); }
+@media screen and (prefers-color-scheme: dark) {
+  .bg-neutral-900 { background-color: var(--brand-lit); }
+  .border-neutral-900 { border-color: var(--brand-lit); }
+  @media (hover: hover) { :is(a, button):is(.bg-neutral-900):hover { background-color: color-mix(in srgb, var(--brand-lit) 82%, #fff); } }
+}
+
+/* The room at the top of each page. */
+html, body { overflow-x: clip; }
+.app { isolation: isolate; overflow-x: clip; }
+/* The studio's light fills the window behind the glass of the menu. */
+.scene-wall { position: relative; }
+.scene-wall::before { content: ""; position: absolute; z-index: -1; inset: -16rem -100vw auto; height: calc(100% + 32rem); background: linear-gradient(var(--brand-haze) 40%, transparent); pointer-events: none; }
+/* A wall in the studio's colour. Sun falls on it through the studio's own screen and moves on slowly. */
+/* A plain, calm panel in the colour of the room beside it. Words and numbers stand here and nothing lies under them. */
+.panel { position: relative; background: var(--tone, var(--brand-haze)); }
+.scene > img { animation: scene-in 1400ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+@keyframes scene-in { from { scale: 1.07; } }
+@media (min-width: 40rem) { .scene { mask-image: linear-gradient(90deg, transparent, #000 16%); } }
+/* Arabic screens. Its letters join, so they are never pulled together. */
+[dir="rtl"] .scene { mask-image: none; }
+@media (min-width: 40rem) { [dir="rtl"] .scene { mask-image: linear-gradient(270deg, transparent, #000 16%); } }
+[lang="ar"], [lang="ar"] * { letter-spacing: normal; }
+/* Lines start on the right, so the voice waits on the left. */
+@media (min-width: 48rem) { .app:has(#main [dir="rtl"]) .orb-button { right: auto; left: 17rem; } }
+[dir="rtl"] :is(input, textarea) { unicode-bidi: plaintext; }
+/* The one large number of a page, on paper. */
+.paper { background: linear-gradient(105deg, var(--color-white) 45%, var(--brand-haze)); }
+/* The head of every page a client or supplier opens, and of the paper it prints on. */
+.letterhead { position: relative; padding-top: 6.5rem; }
+.letterhead::before, .letterhead::after { content: ""; position: absolute; inset: 0 0 auto; height: 5rem; border-radius: 1.75rem; print-color-adjust: exact; }
+.letterhead::before { background: linear-gradient(110deg, var(--brand), var(--brand-art) 60%, var(--brand)); }
+.letterhead::after { background: linear-gradient(100deg, #ffe2ad, #f0cf8c); opacity: 0.42; mask-image: linear-gradient(90deg, transparent 22%, #000 80%), var(--screen); mask-composite: intersect; }
+.brand-card { background: linear-gradient(110deg, var(--brand), var(--brand-art) 60%, var(--brand)); }
+.brand-card .monogram, .monogram.on-brand { box-shadow: inset 0 0 0 1.5px #f3c77a; }
+.letterhead-mark { position: absolute; z-index: 1; inset-inline-start: 1rem; top: 1rem; display: flex; align-items: center; gap: 0.75rem; color: #fff; font-size: 1.125rem; font-weight: 500; letter-spacing: -0.015em; print-color-adjust: exact; }
+.letterhead-mark .monogram { background: none; box-shadow: inset 0 0 0 1.5px #d3a551; }
+@media print { .scene-wall::before { display: none; } .panel { background: none; } }
+.tab-in { animation: rise 480ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+/* A strip of real material over each number: clay, brass, tile, walnut. Red means someone is needed. */
+.stat { position: relative; overflow: hidden; }
+.stat::before { content: ""; position: absolute; inset: 0 0 auto; height: 0.5rem; background: url("../scenes/m-clay.webp") center / 22rem; }
+.stat:nth-child(4n+2)::before, li:nth-child(4n+2) > .stat::before { background-image: url("../scenes/m-brass.webp"); }
+.stat:nth-child(4n+3)::before, li:nth-child(4n+3) > .stat::before { background-image: url("../scenes/m-sage.webp"); }
+.stat:nth-child(4n)::before, li:nth-child(4n) > .stat::before { background-image: url("../scenes/m-walnut.webp"); }
+.stat-hot { background: var(--color-red-50); border-color: var(--color-red-200); color: var(--color-red-800); }
+.stat.stat-hot::before { background: #d02020; }
+/* From page to page. */
+::view-transition-group(.morph) { animation-duration: 520ms; animation-timing-function: cubic-bezier(0.25, 1, 0.3, 1); }
+::view-transition-old(.morph), ::view-transition-new(.morph) { height: 100%; width: 100%; object-fit: cover; }
+::view-transition-old(.page) { animation: page-out 160ms ease-in both; }
+::view-transition-new(.page) { animation: page-in 420ms 60ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+::view-transition-old(root), ::view-transition-new(root) { animation-duration: 300ms; }
+@keyframes page-out { to { opacity: 0; transform: translateY(-6px); } }
+@keyframes page-in { from { opacity: 0; transform: translateY(14px); } }
+@media (prefers-reduced-motion: reduce) { ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; } }
+@media screen and (prefers-color-scheme: dark) {  .scene-wall::before { background: linear-gradient(color-mix(in srgb, var(--brand) 13%, #101012) 30%, transparent); } .panel { background: color-mix(in srgb, var(--tone, var(--brand)) 8%, #1c1b1b); } .scene:not(.scene-day), .scene-still, .mat { filter: brightness(0.72); } .paper { background: linear-gradient(105deg, var(--color-white) 45%, color-mix(in srgb, var(--brand) 22%, var(--color-white))); } }
+
+/* The voice: three veils, two of the brand and one of brass that turn, breathe while it listens and beat while it speaks. */
+.orb { position: relative; isolation: isolate; overflow: hidden; background: #f3ead8; box-shadow: 0 0 34px -6px rgb(227 194 122 / 0.6); animation: orb-breathe 2.6s ease-in-out infinite; }
+.orb > span { position: absolute; inset: -30%; border-radius: 42% 58% 55% 45%; mix-blend-mode: multiply; filter: blur(6px); animation: orb-turn 7s linear infinite; }
+.orb > span:nth-child(1) { background: radial-gradient(circle at 30% 30%, var(--paint1), transparent 62%); }
+.orb > span:nth-child(2) { background: radial-gradient(circle at 70% 40%, #e3b45a, transparent 60%); animation-duration: 9s; animation-direction: reverse; }
+.orb > span:nth-child(3) { background: radial-gradient(circle at 50% 75%, var(--paint2), transparent 58%); animation-duration: 11s; }
+.orb[data-state="thinking"] > span { animation-duration: 1.6s; }
+.orb[data-state="speaking"] { animation: orb-beat 0.7s ease-in-out infinite alternate; }
+@keyframes orb-turn { to { rotate: 360deg; } }
+@keyframes orb-breathe { 50% { transform: scale(1.06); } }
+@keyframes orb-beat { from { transform: scale(0.97); } to { transform: scale(1.09); } }
+
+/* The street and the rooms: buildings rise from the ground, finished parts drop in. */
+.tower { transform-origin: bottom; animation: tower 800ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
+@keyframes tower { from { transform: scaleY(0); } }
+.tide-out { transform-origin: top; animation: tower 800ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
+:root { --cash-in: #2a78c2; --cash-out: #cc6236; --cash-in-soft: #8fbbe3; --desk-line: #4b4b52; --desk-sheet: #cfcfd6; }
+.room-part { animation: room-part 520ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
+@keyframes room-part { from { opacity: 0; transform: translateY(-10px); } }
+.street { background: linear-gradient(transparent, rgb(240 200 150 / 0.22)); }
+
+/* The room on the home page: modules drop into place, finishes cross-fade. */
+.module {
+  animation: module 700ms cubic-bezier(0.2, 1.1, 0.3, 1) backwards;
+}
+@keyframes module {
+  from {
+    opacity: 0;
+    transform: translateY(-46px);
+  }
+}
+.room polygon,
+.room path {
+  transition: fill 600ms;
+}
+
+/* Material finishes, photographed from real light on real surfaces. */
+.mat { background: #ddd center / cover; }
+.mat-oak { background-image: url("../scenes/m-oak.webp"); }
+.mat-marble { background-image: url("../scenes/m-marble.webp"); }
+.mat-terrazzo { background-image: url("../scenes/m-terrazzo.webp"); }
+.mat-brass { background-image: url("../scenes/m-brass.webp"); }
+.mat-fluted { background-image: url("../scenes/m-walnut.webp"); }
+.mat-linen { background-image: url("../scenes/m-linen.webp"); }
+.mat-clay { background-image: url("../scenes/m-clay.webp"); }
+.mat-sage { background-image: url("../scenes/m-sage.webp"); }
+
+@layer base {
+  ::selection {
+    background: var(--brand);
+    color: #fff;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-neutral-900);
+    outline-offset: 2px;
+  }
+  html {
+    color-scheme: light;
+    interpolate-size: allow-keywords;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &::after {
+      content: "";
+      width: 0.5rem;
+      height: 0.5rem;
+      margin-right: 0.25rem;
+      border: solid var(--color-neutral-500);
+      border-width: 0 1.5px 1.5px 0;
+      rotate: 45deg;
+      transition: rotate 250ms;
+    }
+  }
+  details[open] > summary::after {
+    rotate: 225deg;
+  }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      content-visibility 300ms allow-discrete;
+  }
+  details[open]::details-content {
+    height: auto;
+    overflow: visible;
+  }
+  ::file-selector-button {
+    margin-right: 0.75rem;
+    border-radius: 999px;
+    background: var(--color-neutral-200);
+    padding: 0.25rem 0.75rem;
+    font-weight: 500;
+  }
+}
+
+/* Dark mode swaps the scale end for end, so "white" is the card and "neutral-900" the ink. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark !important;
+    --color-white: #1c1c1e;
+    --color-black: #ffffff;
+    --color-neutral-50: #242427;
+    --color-neutral-100: #0b0b0c;
+    --color-neutral-200: #2c2c2e;
+    --color-neutral-300: #3a3a3c;
+    --color-neutral-400: #6e6e73;
+    --color-neutral-500: #a1a1a6;
+    --color-neutral-600: #b8b8bd;
+    --color-neutral-700: #d2d2d7;
+    --color-neutral-800: #e8e8ed;
+    --color-neutral-900: #f5f5f7;
+    --color-red-50: #35181a;
+    --color-red-100: #4a1d20;
+    --color-red-200: #6b2a2e;
+    --color-red-300: #8a363b;
+    --color-red-700: #ff8a84;
+    --color-red-800: #ffb0ab;
+    --color-amber-50: #2e2610;
+    --color-amber-100: #43360f;
+    --color-amber-200: #5c4a12;
+    --color-amber-900: #ffd976;
+    --color-amber-950: #ffe6a3;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  .daylight {
+    background-image:
+      radial-gradient(60rem 36rem at 88% -8rem, rgb(150 95 45 / 0.22), transparent 70%),
+      radial-gradient(52rem 34rem at 8% 6rem, rgb(60 85 115 / 0.2), transparent 70%);
+  }
+  .glass { border-color: rgb(255 255 255 / 0.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  body {
+    background: white !important;
+  }
+}
+
+/* The 3D room filling the screen in front of a client. */
+.room-stage:fullscreen { background: var(--color-neutral-100); padding: 1rem; height: 100vh; }
+.room-stage:fullscreen > * { height: calc(100vh - 2rem); max-height: none; }
+@media print { .room-stage { display: none; } }
+
+/* A long name wraps or is cut inside its card. It never makes the page wider than the phone. */
+@layer base {
+  :where(main .grid) > * { min-width: 0; }
+}
+
+/* Floor plans: symbols that need their own ink. */
+.drawing .dark { fill: #4a423b; stroke: none; }
+.drawing .leaf { fill: #dfe9d8; stroke: #5f7f55; }
+.drawing .rug { fill: none; stroke: #b9a98f; stroke-dasharray: 90 50; }
+
+/* The first page: the assistant as a sun over the studio's own city. */
+.stage { --ghost: #7f8ea3; background: linear-gradient(#cfe6f8, #e9f2f7 38%, #fdeedd 72%, #ffdfc2); }
+[data-hour="morning"] .stage { background: linear-gradient(#fbdcc4, #fdeedd 34%, #e6f1f8 72%, #cfe6f8); }
+[data-hour="evening"] .stage { background: linear-gradient(#e2dcf4, #f6e3e6 36%, #fde3cd 70%, #ffd0a8); }
+.stage .orb { box-shadow: 0 0 70px 6px rgb(255 190 110 / 0.75), 0 0 160px 40px rgb(255 214 160 / 0.6); }
+.stage .orb { background: #ffb35c; }
+.stage .orb[data-state="off"] { animation: none; }
+.stage .orb > span { mix-blend-mode: normal; filter: blur(10px); }
+.stage .orb > span:nth-child(1) { background: radial-gradient(circle at 30% 30%, #ff7a4d, transparent 60%); }
+.stage .orb > span:nth-child(2) { background: radial-gradient(circle at 70% 40%, #ffd76e, transparent 58%); }
+.stage .orb > span:nth-child(3) { background: radial-gradient(circle at 50% 78%, #e2456f, transparent 56%); }
+.stage .orb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.75), transparent 34%); box-shadow: inset 0 -10px 24px rgb(160 40 60 / 0.35); }
+.skyline-far { fill: rgb(90 80 110 / 0.11); }
+.day-ring path, .day-ring circle { fill: none; stroke-width: 3.4; stroke-linecap: round; animation: ring-in 420ms ease-out backwards; }
+.day-ring [data-is="done"] { stroke: var(--brand); }
+.day-ring [data-is="late"] { stroke: #c81e1e; stroke-dasharray: 0.1 4.4; }
+.day-ring [data-is="open"] { stroke: rgb(255 255 255 / 0.95); }
+@keyframes ring-in { from { opacity: 0; } }
+.tile-climb { --climb: #a8432a; background: radial-gradient(120% 140% at 100% 0, #b8512f, transparent 60%), linear-gradient(120deg, #8c3350, #a8432a); }
+.tile-coming { background: radial-gradient(120% 120% at 0 0, #24707a, transparent 65%), linear-gradient(160deg, #1c5a66, #1f4468); }
+.reveal { animation: reveal 1400ms cubic-bezier(0.3, 0.7, 0.2, 1) backwards; }
+@keyframes reveal { from { clip-path: inset(-10% 100% -10% -2%); } to { clip-path: inset(-10% -2% -10% -2%); } }
+@media screen and (prefers-color-scheme: dark) {
+  .stage, [data-hour] .stage { --ghost: #8a93a8; background: linear-gradient(#141a2c, #232138 45%, #3a2733 80%, #4a2f2c); }
+  .stage .orb { box-shadow: 0 0 60px 0 rgb(255 180 110 / 0.45), 0 0 140px 20px rgb(255 170 110 / 0.18); }
+  .skyline-far { fill: rgb(255 255 255 / 0.06); }
+  .day-ring [data-is="open"] { stroke: rgb(255 255 255 / 0.4); }
+  .day-ring [data-is="late"] { stroke: #ff7a6e; }
+  .day-ring [data-is="done"] { stroke: var(--brand-lit); }
 }

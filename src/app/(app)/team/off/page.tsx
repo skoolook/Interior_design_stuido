@@ -1,0 +1,101 @@
+import type { Metadata } from "next";
+import { redirect } from "next/navigation";
+import { askTimeOff, decideTimeOff, endTimeOff } from "@/app/actions/time-off";
+import { ActionForm } from "@/components/action-form";
+import { Card, Field, Input, PageHeader, Select } from "@/components/ui";
+import { requireStudio } from "@/lib/auth";
+import { addDays, dayText, plural, today } from "@/lib/procurement";
+import { ROLE_LABELS, can } from "@/lib/roles";
+import { team } from "@/lib/studio-data";
+import { lengthOf, spanText } from "@/lib/time-off";
+import { listOff, type OffRow } from "@/lib/time-off-service";
+import { Tag } from "../../leads/badges";
+import { Empty, Section } from "../../procurement/parts";
+
+export const metadata: Metadata = { title: "Time off" };
+
+const DAYS = 21;
+
+export default async function TimeOffPage() {
+  const ctx = await requireStudio();
+  if (ctx.role === "partner") redirect("/referrals");
+  const [rows, people] = await Promise.all([listOff(ctx), team(ctx.studio.id)]);
+  const D = today(), me = ctx.user.id, manage = can(ctx.role, "manage_team");
+  const asked = rows.filter((r) => r.status === "asked");
+  const sure = rows.filter((r) => r.status === "approved");
+  const away = sure.filter((r) => r.fromOn <= D && r.toOn >= D);
+  const days = Array.from({ length: DAYS }, (_, i) => addDays(D, i));
+  const soon = [...Map.groupBy(sure.filter((r) => r.toOn >= D && r.fromOn <= days[DAYS - 1]), (r) => r.userId).values()];
+  const covers = (not: string) => people.filter((p) => p.id !== not).map((p) => <option key={p.id} value={p.id}>{p.name}, {ROLE_LABELS[p.role].toLowerCase()}</option>);
+
+  const line = (o: OffRow) => (
+    <li key={o.id} id={o.id} className="scroll-mt-24 px-5 py-4 target:bg-amber-50/60">
+      <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
+        <div className="min-w-0">
+          <p className="font-medium">{o.userId === me ? "You" : o.name}</p>
+          <p className="text-sm text-neutral-600">{spanText(o)} · {plural(lengthOf(o), "day")}{o.cover && ` · ${o.coverId === me ? "you stand in" : `${o.cover} stands in`}`}</p>
+        </div>
+        <Tag tone={o.status === "asked" ? "amber" : o.status === "declined" ? "red" : undefined}>{o.status === "asked" ? "Waiting for a yes" : o.status === "declined" ? "Not approved" : o.toOn < D ? "Over" : o.fromOn <= D ? "Away now" : "Approved"}</Tag>
+      </div>
+      {o.reply && <p className="mt-2 text-sm text-red-700">{o.reply}</p>}
+      {manage && o.status === "asked" && o.also.length > 0 && <p className="mt-2 rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">{o.also.join(" and ")} {o.also.length === 1 ? "is" : "are"} away in those days too, with the same job.</p>}
+      {manage && o.status === "asked" && o.userId !== me && (
+        <div className="mt-3 flex flex-wrap items-end gap-3">
+          <ActionForm action={decideTimeOff} hidden={{ id: o.id }} buttons={[{ label: "Approve", intent: "yes" }]} className="flex flex-wrap items-end gap-3">
+            <Field label="Who stands in?"><Select name="coverId" defaultValue={o.coverId ?? ""}><option value="">Nobody</option>{covers(o.userId)}</Select></Field>
+          </ActionForm>
+          <details>
+            <summary className="cursor-pointer gap-3 px-2 py-2 text-sm font-medium">No</summary>
+            <ActionForm action={decideTimeOff} hidden={{ id: o.id }} buttons={[{ label: "Send the answer", intent: "no", variant: "secondary" }]} className="mt-2 space-y-3">
+              <Field label="Why not?"><Input name="reply" required maxLength={300} /></Field>
+            </ActionForm>
+          </details>
+        </div>
+      )}
+      {(o.userId === me || manage) && (o.status !== "approved" || o.toOn >= D) && (
+        <div className="mt-2"><ActionForm action={endTimeOff} hidden={{ id: o.id }} buttons={[{ label: o.status === "approved" && o.fromOn < D ? "Back early" : "Take it back", variant: "ghost", confirm: o.status === "approved" && o.fromOn < D ? "Back at work today?" : "Take this off the list?" }]} /></div>
+      )}
+    </li>
+  );
+
+  return (
+    <>
+      <PageHeader title="Time off" description={away.length ? `Away today: ${away.map((o) => (o.userId === me ? "you" : o.name)).join(", ")}.` : "Everyone is there today."} />
+
+      <Card className="mb-6">
+        <h2 className="mb-1 text-lg font-semibold tracking-tight">{manage ? "Plan time off" : "Ask for time off"}</h2>
+        <p className="mb-4 text-sm text-neutral-600">No reason is needed. In those days new work goes to others, and nobody is reminded of anything.</p>
+        <ActionForm action={askTimeOff} resetOnOk buttons={[{ label: ctx.role === "owner" ? "Save" : manage ? "Send" : "Ask" }]} className="space-y-4">
+          <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {manage && <Field label="Who"><Select name="userId" defaultValue={me}>{people.map((p) => <option key={p.id} value={p.id}>{p.id === me ? `${p.name} (me)` : p.name}</option>)}</Select></Field>}
+            <Field label="First day"><Input name="fromOn" type="date" required defaultValue={addDays(D, 1)} min={addDays(D, -31)} max={addDays(D, 366)} /></Field>
+            <Field label="Last day"><Input name="toOn" type="date" required defaultValue={addDays(D, 1)} min={addDays(D, -31)} /></Field>
+            <Field label="Who stands in?" hint="Gets the work due in those days"><Select name="coverId"><option value="">{manage ? "Nobody" : "My manager decides"}</option>{covers(manage ? "" : me)}</Select></Field>
+          </div>
+        </ActionForm>
+      </Card>
+
+      {asked.length > 0 && <Section title="Waiting for a yes"><ul className="divide-y divide-neutral-100">{asked.map(line)}</ul></Section>}
+
+      <Section title="The next three weeks">
+        {soon.length ? (
+          <ul className="divide-y divide-neutral-100">
+            {soon.map((list) => (
+              <li key={list[0].userId} className="px-5 py-4">
+                <div className="mb-2 flex flex-wrap justify-between gap-x-4 text-sm"><span className="font-medium">{list[0].name}</span><span className="text-neutral-600">{list.map(spanText).join(", ")}</span></div>
+                <div aria-hidden="true" className="grid gap-1" style={{ gridTemplateColumns: `repeat(${DAYS}, minmax(0, 1fr))` }}>
+                  {days.map((d) => <span key={d} title={dayText(d)} className={`h-5 rounded-md ${list.some((o) => o.fromOn <= d && o.toOn >= d) ? "bg-[var(--cash-in)]" : "bg-neutral-100"}`} />)}
+                </div>
+              </li>
+            ))}
+            <li aria-hidden="true" className="flex justify-between px-5 py-2 text-xs text-neutral-600"><span>Today</span><span>{dayText(days[DAYS - 1])}</span></li>
+          </ul>
+        ) : <Empty>Nobody is away in the next three weeks.</Empty>}
+      </Section>
+
+      <Section title="All time off">
+        {rows.length > asked.length ? <ul className="divide-y divide-neutral-100">{rows.filter((r) => r.status !== "asked").reverse().map(line)}</ul> : <Empty>Nothing planned yet.</Empty>}
+      </Section>
+    </>
+  );
+}

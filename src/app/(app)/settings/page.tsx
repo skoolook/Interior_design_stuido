@@ -1,28 +1,67 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { getStudioSettings } from "@/lib/lead-data";
+import { claudeSwitch } from "@/app/actions/day";
+import { ActionForm } from "@/components/action-form";
+import { claudeState } from "@/lib/claude-service";
+import { timeAgo } from "@/lib/leads";
+import { plural } from "@/lib/procurement";
 import { Card, PageHeader } from "@/components/ui";
-import { SettingsForm, SpeedToLeadForm } from "./settings-form";
+import { AccountsKeyForm, AccountsSettingsForm, ProcurementSettingsForm, SettingsForm, SpeedToLeadForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Studio settings" };
 
 export default async function SettingsPage() {
-  const { studio } = await requirePermission("manage_settings");
-  const settings = await getStudioSettings(studio.id);
+  const { studio, user } = await requirePermission("manage_settings");
+  const [settings, claude] = await Promise.all([getStudioSettings(studio.id), claudeState(studio.id, user.email)]);
   return (
     <>
-      <PageHeader title="Studio settings" description="Branding and commercial defaults for your studio." />
+      <PageHeader title="Studio settings" description="Your brand, your rules for money, and your data." />
       <Card className="max-w-xl">
         <SettingsForm
           name={studio.name}
+          trn={studio.trn}
+          address={studio.address}
+          logoUrl={studio.logoUrl}
           brandColor={studio.brandColor}
           minMarginPct={studio.minMarginPct}
           paymentTerms={studio.paymentTerms}
         />
       </Card>
+      <Card className="mt-6 max-w-xl" id="claude">
+        <h2 className="mb-1 font-semibold">Claude</h2>
+        <p className="text-sm text-neutral-600">{claude.ready ? (claude.on ? `On. Today: ${plural(claude.calls, "request")}, about $${claude.usd.toFixed(2)} of at most $${claude.capUsd.toFixed(2)}.` : "Connected, but off for your studio.") : "Not connected yet. Whoever runs this site has to add an Anthropic key."}</p>
+        <p className="mb-4 mt-2 text-sm text-neutral-600">With Claude, your assistant answers questions in any words, explains and writes for you. The question, and the facts about your studio and clients that it needs, are sent to Anthropic, an outside company that can keep them for 30 days or longer. Nobody gets answers that their role can&apos;t see, and nothing happens without a yes.</p>
+        <ActionForm key={String(claude.on)} action={claudeSwitch} buttons={claude.on ? [...(claude.ready ? [{ label: "Check the connection", intent: "check", variant: "secondary" } as const] : []), { label: "Turn off", intent: "off", variant: "ghost" }] : [{ label: "Turn on", intent: "on" }]} />
+      </Card>
       <Card className="mt-6 max-w-xl">
         <h2 className="mb-4 font-semibold">Sales</h2>
         <SpeedToLeadForm minutes={settings.speedToLeadMinutes} />
+      </Card>
+      <Card className="mt-6 max-w-xl">
+        <h2 className="mb-4 font-semibold">Procurement</h2>
+        <ProcurementSettingsForm limit={settings.poApprovalLimitAed} minQuotes={settings.minQuotes} />
+      </Card>
+      <Card className="mt-6 max-w-xl">
+        <h2 className="mb-4 font-semibold">Accounts</h2>
+        <AccountsSettingsForm
+          autoApproveBillsAed={settings.autoApproveBillsAed}
+          codeMaterials={settings.codeMaterials}
+          codeInputVat={settings.codeInputVat}
+          codePayables={settings.codePayables}
+          codeBank={settings.codeBank}
+          codeCosts={settings.codeCosts}
+        />
+      </Card>
+      <Card className="mt-6 max-w-xl">
+        <h2 className="mb-1 font-semibold">Backup</h2>
+        <p className="mb-4 text-sm text-neutral-600">{settings.backedUpAt ? `Last copy saved ${timeAgo(settings.backedUpAt)}.` : "No copy saved yet."} One file holds everything in this studio, and can be put back.</p>
+        <Link href="/settings/backup" className="press inline-block rounded-full border border-neutral-300 bg-white px-5 py-2.5 text-sm font-medium hover:bg-neutral-100">Save or restore a copy</Link>
+      </Card>
+      <Card className="mt-6 max-w-xl" id="accounts-key">
+        <h2 className="mb-1 font-semibold">Link your accounting software</h2>
+        <AccountsKeyForm active={!!settings.accountsKeyHash} />
       </Card>
     </>
   );

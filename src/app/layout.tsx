@@ -1,4 +1,5 @@
-import type { Metadata } from "next";
+import { FITWISE, brandStyle } from "@/lib/brand";
+import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -10,10 +11,18 @@ export const metadata: Metadata = {
   description: "The AI back office for interior design and fit-out studios.",
 };
 
+export const viewport: Viewport = {
+  viewportFit: "cover",
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#f5f5f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#0b0b0c" },
+  ],
+};
+
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full bg-stone-50 text-stone-900">{children}</body>
+    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} style={brandStyle(FITWISE)}>
+      <body className="daylight min-h-screen bg-neutral-100 text-neutral-900">{children}</body>
     </html>
   );
 }

@@ -1,0 +1,1 @@
+ALTER TYPE "public"."doc_kind" ADD VALUE 'cn' BEFORE 'trip';

@@ -1,54 +1,68 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { desc, eq } from "drizzle-orm";
-import { db } from "@/db";
-import { clients, leads } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
-import { getStudioSettings, visibleLeads } from "@/lib/lead-data";
-import { OPEN_STAGES, aed, isCashCow, isOverdue, timeAgo } from "@/lib/leads";
+import { readable } from "@/lib/made";
+import { alone } from "@/lib/say";
+import { tongue } from "@/lib/tongue";
+import { dayOf } from "@/lib/day";
+import { SALES_DESK, SELLING_ROLES, STAGE_LABEL, aed, isCashCow, isOverdue } from "@/lib/leads";
+import { addDays, moneyShort, plural, today } from "@/lib/procurement";
+import { workLog } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
-import { Alert, Card, PageHeader } from "@/components/ui";
+import { board, sellers } from "@/lib/team-data";
+import { isDemo } from "@/lib/demo-account";
+import { greeting, hourNow, weekOf } from "@/lib/today";
+import { Material } from "@/components/material";
+import { habitsOf } from "@/lib/habit-service";
+import { habitText } from "@/lib/habits";
+import { actorOf } from "@/lib/procurement-data";
+import { cardOf, ideasOf } from "@/lib/idea-service";
+import { CHIPS } from "@/lib/ask";
+import { Ask } from "./ask";
+import { Ideas } from "./ideas";
+import { departments } from "@/lib/department-service";
+import { Departments } from "./departments";
+import { companyOf } from "@/lib/coach-service";
+import { CompanyCard } from "../overview/track";
+import { visitsAhead } from "@/lib/move-service";
+import { RouteCard } from "../logistics/route-card";
+import { Doors } from "./doors";
+import { HabitCard } from "./habit-card";
+import { Rooms } from "./rooms";
+import { Skyline, dealTowers, jobTowers } from "./skyline";
+import { Climb, Coming, DayRing } from "./pulse";
+import { Alert, Card } from "@/components/ui";
 import { ScoreBadge } from "../leads/badges";
+import { RolePanels } from "./panels";
+import { Setup } from "./setup";
+import { Today } from "./today";
+import { Assistant } from "./assistant";
+import { cashWeeks } from "@/lib/cash";
+import { deskOf } from "@/lib/assistant-service";
 
-export const metadata: Metadata = { title: "Dashboard" };
-
-const roadmap = [
-  { week: "Week 4", title: "AI sales assistant", text: "Voice-note qualification and client profile, including taste inputs and competitors." },
-  { week: "Week 5–6", title: "Site survey app", text: "Photo checklist, double-checked measurements, authority and logistics." },
-  { week: "Week 7", title: "Rate library", text: "Import past quotations from PDF and Excel." },
-  { week: "Week 8–9", title: "Design options", text: "Two to three options with layouts, renders and materials." },
-  { week: "Week 10–11", title: "Quotation and proposal", text: "Negotiable quotes and proposals with client comments and approval." },
-];
+export const metadata: Metadata = { title: "My day" };
 
 export default async function DashboardPage({ searchParams }: PageProps<"/dashboard">) {
   const ctx = await requireStudio();
   if (ctx.role === "partner") redirect("/referrals");
   const { user, studio, role } = ctx;
   const { denied } = await searchParams;
+  const speaks = await tongue(), { t, around, lang } = speaks;
+  // What only managers see is still in English, and reads from left to right.
+  const still = lang === "ar" ? ({ lang: "en", dir: "ltr" } as const) : {};
 
-  const settings = await getStudioSettings(studio.id);
-  const rows = await db
-    .select({
-      id: leads.id,
-      title: leads.title,
-      clientName: clients.name,
-      stage: leads.stage,
-      score: leads.score,
-      budgetMaxAed: leads.budgetMaxAed,
-      wonValueAed: leads.wonValueAed,
-      createdAt: leads.createdAt,
-      assignedAt: leads.assignedAt,
-      firstContactAt: leads.firstContactAt,
-      closedAt: leads.closedAt,
-      ownerId: leads.ownerId,
-    })
-    .from(leads)
-    .innerJoin(clients, eq(clients.id, leads.clientId))
-    .where(visibleLeads(ctx))
-    .orderBy(desc(leads.score));
+  const desk = SALES_DESK.includes(role);
+  const [day, habits, people, moves] = await Promise.all([dayOf(ctx), habitsOf(actorOf(ctx)), can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [], board(ctx)]);
+  const { settings, orders, quotes, jobs, collect, rows, open, later, now } = day;
+  const routes = SELLING_ROLES.includes(role) ? await visitsAhead(ctx) : [];
+  const [ideas, depts] = await Promise.all([ideasOf(ctx, day).then((l) => l.map(cardOf)), can(role, "manage_team") ? departments(ctx, day) : null]);
+  const company = depts ? await companyOf(ctx, { day, depts }) : null;
+  const assistant = await deskOf(ctx, { tasks: day.tasks.filter((t) => !ideas.some((i) => i.covers === t.key)), ready: ideas.length });
+  // What a yes settles isn't listed a second time.
+  const tasks = day.tasks.filter((t) => !ideas.some((i) => i.covers === t.key));
+  const days = weekOf(now);
 
-  const open = rows.filter((r) => OPEN_STAGES.includes(r.stage));
   const overdue = open.filter((r) => isOverdue(r, settings.speedToLeadMinutes));
   const cashCows = open.filter((r) => isCashCow(r.score, r.budgetMaxAed));
   const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
@@ -56,100 +70,111 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const closed = rows.filter((r) => r.stage === "won" || r.stage === "lost");
   const winRate = closed.length ? Math.round((rows.filter((r) => r.stage === "won").length / closed.length) * 100) : null;
 
+  const mine = await workLog(studio.id, user.id, days[0]);
+  const doneOn = (day: string) => mine.filter((at) => today(at) === day).length;
+
+  const hour = hourNow();
+  const date = new Intl.DateTimeFormat(lang === "ar" ? "ar-AE-u-nu-latn" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date());
+  const towers = jobTowers(jobs);
+  const weeks = collect && cashWeeks(collect.rows.map((p) => ({ dueOn: p.dueOn, fils: p.grossFils })), [], now);
+  const [y, m, d] = now.split("-").map(Number);
+  const seller = role === "salesperson" ? people.find((p) => p.id === user.id) : undefined;
+  const climb = people.length > 0 ? {
+    wins: rows.filter((r) => r.stage === "won" && r.closedAt && today(r.closedAt).startsWith(now.slice(0, 7))).map((r) => ({ day: Number(today(r.closedAt!).slice(8)), aed: r.wonValueAed ?? 0 })),
+    targetAed: people.reduce((s, p) => s + (p.targetAed ?? 0), 0), day: d, days: new Date(Date.UTC(y, m, 0)).getUTCDate(), own: role === "salesperson",
+    note: company?.pace?.likelyFils ? `Open quotations usually bring about ${moneyShort(company.pace.likelyFils)} more.` : seller ? `${plural(seller.quotes, "quotation")} sent, ${plural(seller.talks, "call or visit", "calls and visits")} logged, ${plural(seller.wonCount, "job")} won.` : undefined,
+    call: seller?.goal.toCall,
+  } : null;
+
+  const panels = <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} orders={orders} people={people} collect={collect} today={now} />;
   return (
-    <>
-      <PageHeader title={`Welcome, ${user.name.split(" ")[0]}`} description={`You're working in ${studio.name}.`} />
+    <div {...around}>
+      <div data-hour={hour < 11 ? "morning" : hour < 16 ? "day" : "evening"}>
+        <Ask
+          chips={CHIPS[role] ?? CHIPS.salesperson!}
+          hello={{ date, title: lang === "ar" ? `${t(greeting())}، ${alone(user.name.split(" ")[0])}` : `${greeting()}, ${user.name.split(" ")[0]}`, lines: assistant.lines.map((l) => readable(speaks, l)), ring: <DayRing t={t} done={doneOn(now)} open={tasks.length} late={tasks.filter((t) => t.late).length} />, start: tasks.length > 1 ? t("Go through them one by one") : tasks.length ? t("Start with this") : undefined }}
+        >
+          {desk ? <Skyline towers={dealTowers(open)} total={open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)} count={open.length} t={t} /> : <Skyline towers={towers} count={towers.length} t={t} />}
+        </Ask>
+      </div>
       {denied && (
         <div className="mb-6">
-          <Alert kind="error">Your role doesn&apos;t have access to that page.</Alert>
+          <Alert kind="error">{t("Your role doesn't have access to that page.")}</Alert>
         </div>
       )}
 
-      <div className="mb-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+      <div {...still}>
+      {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
+      {(climb || collect) && (
+        <div className="mb-8 grid gap-4 lg:grid-cols-6 lg:gap-5">
+          {climb && <Climb {...climb} wide={!collect} />}
+          {collect && <Coming rows={weeks!.rows} total={collect.rows.reduce((s, p) => s + p.grossFils, 0)} wide={!climb} />}
+        </div>
+      )}
+      {company && (company.people.length > 0 || company.moves.length > 0) && <CompanyCard c={company} />}
+      </div>
+      <Ideas ideas={ideas} speaks={speaks} />
+      <Assistant desk={assistant} speaks={speaks} />
+      {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
+      <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} speaks={speaks} />
+
+      <div {...still}>
+      {routes.length > 0 && <div className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{routes.slice(0, 2).map((r) => <RouteCard key={r.day} r={r} />)}</div>}
+      {depts && <Departments rows={depts.rows} runs={depts.runs.filter((r) => !r.problem && r.dept !== "all" && r.createdAt >= new Date(`${addDays(now, -6)}T00:00:00+04:00`)).length} />}
+      {role === "salesperson" && panels}
+      </div>
+      {role !== "salesperson" && role !== "sales_coordinator" && role !== "accountant" && role !== "estimator" && <Rooms jobs={jobs} speaks={speaks} />}
+
+      <details className="group mb-8">
+        <summary className="press mx-auto flex w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-black/10 bg-white px-6 py-3 font-medium shadow-card [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">{t("Show everything")}</span><span className="hidden group-open:inline">{t("Show less")}</span></summary>
+        <div className="mt-8">
+      <Doors role={role} t={t} />
+      <div {...still}>
+      {role !== "salesperson" && panels}
+
+      {desk && cashCows.length > 0 && (
+        <section className="mb-8">
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">Your best opportunities</h2>
+          <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+            {cashCows.slice(0, 4).map((r) => (
+              <li key={r.id}>
+                <Link href={`/leads/${r.id}`} className="lift block overflow-hidden rounded-2xl border border-black/5 bg-white shadow-card">
+                  <Material id={r.id} className="h-24 sm:h-28" />
+                  <span className="block p-4">
+                    <span className="flex items-start justify-between gap-2">
+                      <span className="min-w-0 truncate font-medium">{r.clientName}</span>
+                      <ScoreBadge score={r.score} />
+                    </span>
+                    <span className="mt-1 block truncate text-sm text-neutral-600">{STAGE_LABEL[r.stage]}{r.community && `, ${r.community}`}</span>
+                    <span className="mt-2 block text-sm font-medium tabular-nums">{aed(r.budgetMaxAed)}</span>
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {desk && <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Open leads" value={String(open.length)} hint={aed(open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)) + " in budgets"} />
         <Stat label="Not contacted in time" value={String(overdue.length)} hint={`Target: ${settings.speedToLeadMinutes} min`} alert={overdue.length > 0} />
-        <Stat label="Won this month" value={aed(wonThisMonth.reduce((s, r) => s + (r.wonValueAed ?? 0), 0))} hint={`${wonThisMonth.length} jobs`} />
-        <Stat label="Win rate" value={winRate == null ? "—" : `${winRate}%`} hint={`${closed.length} closed leads`} />
+        <Stat label="Won this month" value={aed(wonThisMonth.reduce((s, r) => s + (r.wonValueAed ?? 0), 0))} hint={plural(wonThisMonth.length, "job")} />
+        <Stat label="Win rate" value={winRate == null ? "—" : `${winRate}%`} hint={plural(closed.length, "closed lead")} />
+      </div>}
       </div>
 
-      {(overdue.length > 0 || cashCows.length > 0) && (
-        <div className="mb-8 grid gap-6 lg:grid-cols-2">
-          {overdue.length > 0 && (
-            <LeadList title="Reach these now" tone="red" rows={overdue} note={(r) => `waiting ${timeAgo(r.assignedAt ?? r.createdAt).replace(" ago", "")}`} />
-          )}
-          {cashCows.length > 0 && (
-            <LeadList title="Cash cows" tone="amber" rows={cashCows.slice(0, 6)} note={(r) => `up to ${aed(r.budgetMaxAed)}`} />
-          )}
         </div>
-      )}
-
-      {open.length === 0 && (
-        <Card className="mb-8 border-teal-200 bg-teal-50/50">
-          <h2 className="font-semibold">Get started</h2>
-          <ol className="mt-3 list-decimal space-y-1 pl-5 text-sm text-stone-700">
-            <li>
-              <Link href="/leads/new" className="font-medium text-teal-700 hover:underline">Add your first lead</Link> — it&apos;s scored and
-              assigned automatically.
-            </li>
-            {can(role, "manage_team") && (
-              <li>
-                <Link href="/team" className="font-medium text-teal-700 hover:underline">Invite your team and referral partners</Link>.
-              </li>
-            )}
-            {can(role, "manage_settings") && (
-              <li>
-                <Link href="/settings" className="font-medium text-teal-700 hover:underline">Set your branding, margin and response time</Link>.
-              </li>
-            )}
-          </ol>
-        </Card>
-      )}
-
-      <h2 className="mb-3 text-sm font-semibold uppercase tracking-wider text-stone-500">Coming next</h2>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {roadmap.map((r) => (
-          <Card key={r.title} className="p-5">
-            <p className="text-xs font-medium text-teal-700">{r.week}</p>
-            <h3 className="mt-1 font-semibold">{r.title}</h3>
-            <p className="mt-2 text-sm text-stone-600">{r.text}</p>
-          </Card>
-        ))}
-      </div>
-    </>
+      </details>
+    </div>
   );
 }
 
 function Stat({ label, value, hint, alert }: { label: string; value: string; hint?: string; alert?: boolean }) {
   return (
-    <Card className={`p-5 ${alert ? "border-red-200 bg-red-50/40" : ""}`}>
-      <p className="text-sm text-stone-500">{label}</p>
-      <p className={`mt-1 text-2xl font-semibold tabular-nums ${alert ? "text-red-700" : ""}`}>{value}</p>
-      {hint && <p className="mt-1 text-xs text-stone-500">{hint}</p>}
-    </Card>
-  );
-}
-
-type Row = { id: string; title: string; clientName: string; score: number; budgetMaxAed: number | null; assignedAt: Date | null; createdAt: Date };
-
-function LeadList({ title, tone, rows, note }: { title: string; tone: "red" | "amber"; rows: Row[]; note: (r: Row) => string }) {
-  return (
-    <Card className="p-0">
-      <h2 className={`border-b px-5 py-3 font-semibold ${tone === "red" ? "border-red-100 text-red-800" : "border-amber-100 text-amber-900"}`}>
-        {title}
-      </h2>
-      <ul>
-        {rows.map((r) => (
-          <li key={r.id} className="border-b border-stone-100 last:border-0">
-            <Link href={`/leads/${r.id}`} className="flex items-center justify-between gap-3 px-5 py-3 text-sm hover:bg-stone-50">
-              <span className="min-w-0">
-                <span className="block truncate font-medium">{r.clientName}</span>
-                <span className="block truncate text-xs text-stone-500">{note(r)}</span>
-              </span>
-              <ScoreBadge score={r.score} />
-            </Link>
-          </li>
-        ))}
-      </ul>
+    <Card className={`p-4 sm:p-5 ${alert ? "border-red-200" : ""}`}>
+      <p className="text-sm text-neutral-500">{label}</p>
+      <p className={`mt-1 whitespace-nowrap text-lg font-semibold tracking-tight tabular-nums sm:text-2xl ${alert ? "text-red-700" : ""}`}>{value}</p>
+      {hint && <p className="mt-1 text-xs text-neutral-500">{hint}</p>}
     </Card>
   );
 }

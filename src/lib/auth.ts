@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, studios, users, type Role } from "@/db/schema";
+import { coversFor } from "./cover";
 import { can, type Permission } from "./roles";
 import { getSession, setSession } from "./session";
 
@@ -57,6 +58,8 @@ export type StudioContext = {
   studio: typeof studios.$inferSelect;
   role: Role;
   studios: Awaited<ReturnType<typeof getUserStudios>>;
+  /** Colleagues who are away, whose leads this person looks after today. */
+  covers?: string[];
 };
 
 /**
@@ -72,7 +75,9 @@ export const requireStudio = cache(async (): Promise<StudioContext> => {
   const { studioId } = await getSession();
   const current = all.find((s) => s.studioId === studioId) ?? all[0];
   const [studio] = await db.select().from(studios).where(eq(studios.id, current.studioId));
-  return { user, studio, role: current.role, studios: all };
+  // Everyone else in the team sees every lead already.
+  const covers = current.role === "salesperson" ? await coversFor(studio.id, user.id) : [];
+  return { user, studio, role: current.role, studios: all, covers };
 });
 
 export async function requirePermission(permission: Permission) {

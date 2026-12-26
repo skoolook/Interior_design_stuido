@@ -1,0 +1,310 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import type { Level } from "@/lib/levels";
+import { goesInQuote, pickProducts, saveQuote, type ProductHit } from "@/app/actions/studio";
+import type { Trade } from "@/db/schema";
+import { TRADES, TRADE_LABEL, lineTotal, money, moneyShort, qtyText } from "@/lib/procurement";
+import { USUAL_EXCLUSIONS, type Lang } from "@/lib/proposal";
+import { linePicture, quoteTotals, worstMargin, type LinePicture } from "@/lib/quotes";
+import type { Pick, Suggestion } from "@/lib/room-service";
+import { Alert, Button, Card, Field, Input, Select, Textarea, cx } from "@/components/ui";
+import { LinePic, Picture } from "../../catalogue/picture";
+import { keepValues } from "@/components/action-form";
+import { useSaving } from "@/components/use-saving";
+
+export type EditorLine = {
+  key: string; boqKey: string | null; productId: string | null; room: string; name: string; spec: string; trade: Trade; labour: boolean; optional: boolean;
+  unit: string; quantity: string; cost: string; price: string; picture: LinePicture | null;
+};
+type Props = {
+  id: string; seen: string; vatPct: number; minMarginPct: number; level: Level; today: string;
+  head: { discountPct: number; offFils: number; riskPct: number; lang: Lang; weeks: number | null; intro: string; exclusions: string; validUntil: string; paymentTerms: string; notes: string };
+  risk: { pct: number; why: string[] };
+  lines: EditorLine[];
+};
+
+const amount = (v: string) => Number(v.replace(/,/g, "") || NaN);
+const inFils = (v: string) => Math.round((amount(v) || 0) * 100);
+const cell = "w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-sm focus:border-neutral-900";
+let made = 0;
+const newKey = () => `n${++made}`;
+
+export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head, risk, lines: initial }: Props) {
+  const [state, action, pending, formAction] = useSaving(saveQuote);
+  const [h, setHead] = useState({ ...head, discountPct: String(head.discountPct), off: head.offFils ? String(head.offFils / 100) : "", riskPct: String(head.riskPct), weeks: String(head.weeks ?? "") });
+  const [lines, setLines] = useState(initial);
+  const [dirty, setDirty] = useState(false);
+  const [sent, setSent] = useState(seen);
+  // A save returns with a new timestamp; from then on the page is clean again.
+  if (sent !== seen) {
+    setSent(seen);
+    setDirty(false);
+  }
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  const change = (key: string, patch: Partial<EditorLine>) => {
+    setDirty(true);
+    setLines((all) => all.map((l) => (l.key === key ? { ...l, ...patch } : l)));
+  };
+  const setTop = (patch: Partial<typeof h>) => {
+    setDirty(true);
+    setHead({ ...h, ...patch });
+  };
+  const lastRoom = lines.at(-1)?.room ?? "";
+  const add = (l: Partial<EditorLine>) => {
+    setDirty(true);
+    setLines((all) => [
+      ...all,
+      { key: newKey(), boqKey: null, productId: null, room: lastRoom, name: "", spec: "", trade: "other", labour: false, optional: false, unit: "pcs", quantity: "1", cost: "", price: "", picture: null, ...l },
+    ]);
+  };
+  const addProduct = (p: ProductHit) =>
+    add({ productId: p.id, name: p.name, spec: p.spec ?? "", trade: p.trade, labour: p.labour, unit: p.unit, cost: String(p.costFils / 100), price: String(p.priceFils / 100), picture: linePicture(p, p) });
+  const addPick = (s: Suggestion, p: Pick, optional: boolean) =>
+    add({ productId: p.id, room: s.room, name: p.name, spec: p.spec ?? "", trade: p.trade, labour: p.labour, unit: p.unit, quantity: String(s.quantity), optional, cost: String(p.costFils / 100), price: String(p.priceFils / 100), picture: linePicture(p, { imageUrl: p.image, shape: p.shape, widthMm: p.w, depthMm: p.d, heightMm: p.h }) });
+  const move = (n: number, by: number) => {
+    setDirty(true);
+    setLines((all) => {
+      const next = [...all];
+      const [l] = next.splice(n, 1);
+      next.splice(n + by, 0, l);
+      return next;
+    });
+  };
+
+  const parsed = lines.map((l) => ({ ...l, quantity: amount(l.quantity) || 0, costFils: inFils(l.cost), priceFils: inFils(l.price) }));
+  const terms = { discountPct: Number(h.discountPct) || 0, offFils: inFils(h.off), riskPct: Number(h.riskPct) || 0, vatPct };
+  const t = quoteTotals(terms, parsed);
+  const worst = worstMargin(terms, parsed, minMarginPct);
+  const low = t.marginPct != null && worst < minMarginPct;
+  const data = JSON.stringify({
+    lang: h.lang, intro: h.intro, exclusions: h.exclusions, validUntil: h.validUntil, paymentTerms: h.paymentTerms, notes: h.notes,
+    discountPct: Number(h.discountPct || 0), offFils: terms.offFils, riskPct: Number(h.riskPct || 0), weeks: h.weeks ? Number(h.weeks) : null,
+    lines: parsed.map(({ boqKey, productId, room, name, spec, trade, labour, optional, unit, quantity, costFils, priceFils }) => ({ boqKey, productId, room, name, spec, trade, labour, optional, unit, quantity, costFils, priceFils })),
+  });
+
+  return (
+    <form action={formAction} onSubmit={keepValues(action)} className="grid gap-6 lg:grid-cols-[1fr_18rem]">
+      <input type="hidden" name="id" value={id} />
+      <input type="hidden" name="seen" value={seen} />
+      <input type="hidden" name="data" value={data} />
+      <div className="min-w-0 space-y-6">
+        <Card className="p-5">
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">What&apos;s included</h2>
+          <Picker onPick={addProduct} />
+          {lines.length === 0 && <p className="py-10 text-center text-sm text-neutral-600">Search your catalogue above to add the first line.</p>}
+          <ul className="mt-4 space-y-3">
+            {lines.map((l, n) => (
+              <li key={l.key} className={cx("rounded-xl border border-neutral-200 p-3", l.optional && "bg-neutral-50")}>
+                <div className="grid grid-cols-[3.5rem_1fr] items-center gap-2 sm:grid-cols-[3.5rem_8rem_1fr]">
+                  <LinePic p={l.picture} className="row-span-2 sm:row-span-1" />
+                  <input aria-label={`Room, line ${n + 1}`} placeholder="Room" value={l.room} onChange={(e) => change(l.key, { room: e.target.value })} className={cell} />
+                  <input aria-label={`Item, line ${n + 1}`} placeholder="Item" value={l.name} onChange={(e) => change(l.key, { name: e.target.value })} className={cx(cell, "font-medium")} />
+                </div>
+                <input aria-label={`Description, line ${n + 1}`} placeholder="Description for the client" value={l.spec} onChange={(e) => change(l.key, { spec: e.target.value })} className={cx(cell, "mt-2")} />
+                <div className="mt-2 grid grid-cols-2 items-end gap-2 sm:grid-cols-[1fr_1fr_1.2fr_1.2fr_auto]">
+                  {([["quantity", "Quantity"], ["unit", "Unit"], ["cost", "Cost (AED)"], ["price", "Price (AED)"]] as const).map(([k, label]) => (
+                    <label key={k} className="text-xs text-neutral-600">
+                      {label}
+                      <input inputMode={k === "unit" ? undefined : "decimal"} value={l[k]} onChange={(e) => change(l.key, { [k]: e.target.value })} aria-label={`${label}, line ${n + 1}`} className={cx(cell, "mt-0.5 tabular-nums text-neutral-900")} />
+                    </label>
+                  ))}
+                  <p className="col-span-2 min-w-28 pb-1.5 text-right font-medium tabular-nums sm:col-span-1">{moneyShort(lineTotal(parsed[n].quantity, parsed[n].priceFils))}</p>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-neutral-700">
+                  <select aria-label={`Category, line ${n + 1}`} value={l.trade} onChange={(e) => change(l.key, { trade: e.target.value as Trade })} className="chevron rounded-lg border border-neutral-300 bg-white py-1 pl-2">
+                    {TRADES.map((x) => <option key={x} value={x}>{TRADE_LABEL[x]}</option>)}
+                  </select>
+                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={l.labour} onChange={(e) => change(l.key, { labour: e.target.checked })} /> Labour</label>
+                  <label className="flex items-center gap-1.5"><input type="checkbox" checked={l.optional} onChange={(e) => change(l.key, { optional: e.target.checked })} /> Optional extra</label>
+                  <span className="ml-auto flex gap-1">
+                    <Small label={`Move line ${n + 1} up`} disabled={n === 0} onClick={() => move(n, -1)}>↑</Small>
+                    <Small label={`Move line ${n + 1} down`} disabled={n === lines.length - 1} onClick={() => move(n, 1)}>↓</Small>
+                    <Small label={`Copy line ${n + 1}`} onClick={() => add({ ...l, key: newKey(), boqKey: null })}>Copy</Small>
+                    <Small label={`Remove line ${n + 1}`} onClick={() => { setDirty(true); setLines(lines.filter((x) => x.key !== l.key)); }}>Remove</Small>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+          <Button type="button" variant="secondary" className="mt-4" onClick={() => add({})}>Add a line by hand</Button>
+        </Card>
+        <GoesWell level={level} lines={lines} onAdd={addPick} />
+        <Card className="space-y-4 p-5">
+          <h2 className="text-lg font-semibold tracking-tight">Terms</h2>
+          <div className="grid gap-4 sm:grid-cols-2">
+            <Field label="Valid until" hint="30 days if left blank."><Input type="date" min={today} value={h.validUntil} onChange={(e) => setTop({ validUntil: e.target.value })} /></Field>
+            <Field label="Weeks to finish" hint="Shows the client a programme."><Input type="number" min={1} max={208} value={h.weeks} onChange={(e) => setTop({ weeks: e.target.value })} /></Field>
+            <Field label="Discount (%)"><Input type="number" min={0} max={100} value={h.discountPct} onChange={(e) => setTop({ discountPct: e.target.value })} /></Field>
+            <Field label="Extra reduction (AED)" hint="A price agreed with the client ends up here."><Input inputMode="decimal" value={h.off} onChange={(e) => setTop({ off: e.target.value })} /></Field>
+          </div>
+          <div className="rounded-2xl bg-neutral-100 p-4">
+            <Field label="Risk allowance (% of cost)" hint="Money kept back for surprises. The client never sees it."><Input type="number" min={0} max={50} value={h.riskPct} onChange={(e) => setTop({ riskPct: e.target.value })} className="max-w-32" /></Field>
+            {Number(h.riskPct) !== risk.pct && <p className="mt-3 text-sm text-neutral-700">We suggest {risk.pct}%{risk.why.length ? `: ${risk.why.join(". ").replace(/\. ([A-Z])/g, (_, c: string) => `, ${c.toLowerCase()}`).replace(/^[A-Z]/, (c) => c.toLowerCase())}` : ""}. <button type="button" className="font-medium underline underline-offset-4" onClick={() => setTop({ riskPct: String(risk.pct) })}>Use {risk.pct}%</button></p>}
+          </div>
+          <Field label="Payment terms" hint="With shares that add up to 100%, the client sees each payment."><Input value={h.paymentTerms} onChange={(e) => setTop({ paymentTerms: e.target.value })} /></Field>
+          <Field label="Language of the proposal"><Select value={h.lang} onChange={(e) => setTop({ lang: e.target.value as Lang, ...(h.exclusions === USUAL_EXCLUSIONS[h.lang] && { exclusions: USUAL_EXCLUSIONS[e.target.value as Lang] }) })}><option value="en">English</option><option value="ar">Arabic</option></Select></Field>
+          <Field label="First words to the client" hint="Left empty, a short thank you is written for you."><Textarea rows={3} dir="auto" value={h.intro} onChange={(e) => setTop({ intro: e.target.value })} /></Field>
+          <Field label="Not included" hint="One on each line. This prevents arguments later."><Textarea rows={4} dir="auto" value={h.exclusions} onChange={(e) => setTop({ exclusions: e.target.value })} /></Field>
+          {!h.exclusions && <Button type="button" variant="secondary" onClick={() => setTop({ exclusions: USUAL_EXCLUSIONS[h.lang] })}>Use the usual list</Button>}
+          <Field label="Notes for the client"><Textarea rows={3} value={h.notes} onChange={(e) => setTop({ notes: e.target.value })} /></Field>
+        </Card>
+      </div>
+      <div>
+        <Card className="sticky top-20 space-y-4 p-5 text-sm">
+          <div>
+            <p className="text-neutral-600">Before VAT</p>
+            <p className="text-3xl font-semibold tracking-tight tabular-nums" aria-live="polite">{moneyShort(t.netFils)}</p>
+            <p className="text-neutral-600">{money(t.totalFils)} with VAT</p>
+          </div>
+          <div>
+            <p className="flex justify-between"><span>Margin</span><span className={cx("font-semibold tabular-nums", low && "text-red-700")}>{t.marginPct == null ? "—" : `${t.marginPct}%`}</span></p>
+            <div className="relative mt-2 h-2 rounded-full bg-neutral-200">
+              <div className={cx("h-2 rounded-full transition-[width] duration-300", low ? "bg-red-700" : "bg-neutral-900")} style={{ width: `${Math.max(0, Math.min(100, (t.marginPct ?? 0) * 2))}%` }} />
+              <span aria-hidden className="absolute -top-1 h-4 w-0.5 rounded bg-neutral-500" style={{ left: `${Math.min(100, minMarginPct * 2)}%` }} />
+            </div>
+            <p className="mt-2 text-xs text-neutral-600">{low && worst < (t.marginPct ?? 0) && (t.marginPct ?? 0) >= minMarginPct ? `Falls to ${worst}% if the client adds only the cheap extras, so a manager has to approve it.` : low ? `Below your ${minMarginPct}% minimum, so a manager has to approve it.` : `Your minimum is ${minMarginPct}%.`}</p>
+          </div>
+          <dl className="space-y-1 border-t border-neutral-200 pt-3 tabular-nums [&>div]:flex [&>div]:justify-between">
+            <div><dt>Materials</dt><dd>{moneyShort(t.materialsFils)}</dd></div>
+            <div><dt>Labour</dt><dd>{moneyShort(t.labourFils)}</dd></div>
+            {t.riskFils > 0 && <div><dt>Risk allowance</dt><dd>{moneyShort(t.riskFils)}</dd></div>}
+            {t.discountFils > 0 && <div><dt>Discount</dt><dd>−{moneyShort(t.discountFils)}</dd></div>}
+            <div className="font-medium"><dt>Profit</dt><dd>{moneyShort(t.profitFils)}</dd></div>
+          </dl>
+          {state?.error && <Alert kind="error">{state.error}</Alert>}
+          {state?.ok && !pending && !dirty && <Alert kind="ok">{state.ok}</Alert>}
+          <div className="space-y-2">
+            <Button name="intent" value="submit" disabled={pending} className="w-full justify-center">{low ? "Send for approval" : "Finish and tell sales"}</Button>
+            <Button name="intent" value="save" variant="secondary" disabled={pending} className="w-full justify-center">{pending ? "Saving…" : dirty ? "Save draft" : "Saved"}</Button>
+          </div>
+        </Card>
+      </div>
+    </form>
+  );
+}
+
+const Small = ({ label, ...p }: { label: string; disabled?: boolean; onClick: () => void; children: React.ReactNode }) => (
+  <button type="button" aria-label={label} className="press rounded-lg px-2 py-1 font-medium hover:bg-neutral-200 disabled:opacity-30" {...p} />
+);
+
+function Picker({ onPick }: { onPick: (p: ProductHit) => void }) {
+  const [q, setQ] = useState("");
+  const [hits, setHits] = useState<ProductHit[] | null>(null);
+  const [at, setAt] = useState(0);
+  const run = useRef(0);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  const input = useRef<HTMLInputElement>(null);
+  function type(v: string) {
+    setQ(v);
+    setAt(0);
+    clearTimeout(timer.current);
+    const mine = ++run.current;
+    if (v.trim().length < 2) return setHits(null);
+    timer.current = setTimeout(async () => {
+      const found = await pickProducts(v).catch(() => []);
+      if (mine === run.current) setHits(found);
+    }, 180);
+  }
+  const pick = (p: ProductHit) => {
+    onPick(p);
+    type("");
+    input.current?.focus();
+  };
+  return (
+    <div className="relative">
+      <input
+        ref={input}
+        role="combobox"
+        aria-label="Add from the catalogue"
+        aria-expanded={!!hits}
+        aria-controls="products"
+        aria-activedescendant={hits?.[at] ? `product-${at}` : undefined}
+        placeholder="Add from the catalogue: sofa, oak, tile…"
+        autoComplete="off"
+        value={q}
+        onChange={(e) => type(e.target.value)}
+        onKeyDown={(e) => {
+          if (e.key === "Enter") {
+            e.preventDefault();
+            if (hits?.[at]) pick(hits[at]);
+          } else if (e.key === "Escape") type("");
+          else if (hits?.length && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+            e.preventDefault();
+            setAt((at + (e.key === "ArrowDown" ? 1 : -1) + hits.length) % hits.length);
+          }
+        }}
+        className="w-full rounded-xl border border-neutral-300 bg-white px-4 py-3"
+      />
+      <ul id="products" role="listbox" aria-label="Products" className={cx("absolute inset-x-0 top-full z-10 mt-1 max-h-80 overflow-y-auto rounded-2xl border border-black/10 bg-white p-2 shadow-2xl", !hits?.length && "hidden")}>
+        {hits?.map((p, n) => (
+          <li key={p.id} id={`product-${n}`} role="option" aria-selected={n === at} onMouseMove={() => at !== n && setAt(n)} onClick={() => pick(p)} className={cx("flex cursor-pointer items-center justify-between gap-4 rounded-xl px-3 py-2 text-sm", n === at && "bg-neutral-900 text-white")}>
+            <LinePic p={linePicture(p, p)} className="h-11 w-11" />
+            <span className="min-w-0 flex-1">
+              <span className="block truncate font-medium">{p.name}</span>
+              <span className={cx("block truncate text-xs", n === at ? "text-neutral-300" : "text-neutral-600")}>{p.code}{p.onHand != null && `, ${qtyText(p.onHand, p.unit)} in stock`}</span>
+            </span>
+            <span className="shrink-0 tabular-nums">{moneyShort(p.priceFils)}/{p.unit}</span>
+          </li>
+        ))}
+      </ul>
+      {hits?.length === 0 && <p role="status" className="mt-2 text-sm text-neutral-600">Nothing in the catalogue matches. Add the line by hand below.</p>}
+    </div>
+  );
+}
+
+/** The pieces that usually go with what is on the quotation, with pictures. */
+function GoesWell({ lines, level, onAdd }: { level: Level; lines: EditorLine[]; onAdd: (s: Suggestion, p: Pick, optional: boolean) => void }) {
+  const [found, setFound] = useState<Suggestion[]>([]);
+  const [turn, setTurn] = useState<Record<string, number>>({});
+  const [hidden, setHidden] = useState<string[]>([]);
+  const key = JSON.stringify(lines.flatMap((l) => (l.productId ? [{ room: l.room.trim(), productId: l.productId, quantity: amount(l.quantity) || 1 }] : [])));
+  useEffect(() => {
+    let old = false;
+    const t = setTimeout(async () => {
+      const next = await goesInQuote(JSON.parse(key), level).catch(() => null);
+      if (!old && next) setFound(next);
+    }, 400);
+    return () => {
+      old = true;
+      clearTimeout(t);
+    };
+  }, [key, level]);
+  const idOf = (s: Suggestion) => `${s.room}/${s.category}/${s.picks[0].id}`;
+  const shown = found.filter((s) => !hidden.includes(idOf(s)));
+  if (!shown.length) return null;
+  return (
+    <Card className="p-5">
+      <h2 className="text-lg font-semibold tracking-tight">Goes well with this</h2>
+      <p className="mb-4 text-sm text-neutral-600">Missing pieces, room by room. Add one, or offer it as an extra the client can choose.</p>
+      <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+        {shown.map((s) => {
+          const id = idOf(s);
+          const p = s.picks[(turn[id] ?? 0) % s.picks.length];
+          return (
+            <li key={id} className="flex flex-col overflow-hidden rounded-2xl border border-black/5 bg-white text-sm shadow-card">
+              <Picture p={{ name: p.name, imageUrl: p.image, shape: p.shape, widthMm: p.w, depthMm: p.d, heightMm: p.h }} className="h-32" />
+              <div className="flex flex-1 flex-col p-4">
+                <p className="font-medium leading-snug">{p.name}</p>
+                <p className="mt-1 flex-1 text-xs text-neutral-600">{p.often ? "You quote this often. " : ""}With: {s.because.split(",")[0]}{s.room && ` in ${s.room}`}</p>
+                <p className="my-3 font-semibold tabular-nums">{s.quantity} × {moneyShort(p.priceFils)}</p>
+                <div className="flex flex-wrap gap-1.5">
+                  <Button type="button" className="px-4 py-1.5" aria-label={`Add ${p.name}`} onClick={() => onAdd(s, p, false)}>Add</Button>
+                  <Button type="button" variant="secondary" className="px-3 py-1.5" aria-label={`Offer ${p.name} as an extra`} onClick={() => onAdd(s, p, true)}>As extra</Button>
+                  {s.picks.length > 1 && <Small label={`Another choice instead of ${p.name}`} onClick={() => setTurn({ ...turn, [id]: (turn[id] ?? 0) + 1 })}>Another</Small>}
+                  <Small label={`Hide ${p.name}`} onClick={() => setHidden([...hidden, id])}>Hide</Small>
+                </div>
+              </div>
+            </li>
+          );
+        })}
+      </ul>
+    </Card>
+  );
+}

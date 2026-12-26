@@ -5,16 +5,19 @@ import { db } from "@/db";
 import { memberships, users } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import { sellingMembers } from "@/lib/lead-data";
-import { SELLING_ROLES, canAssign } from "@/lib/leads";
+import { SALES_DESK, SELLING_ROLES, canAssign } from "@/lib/leads";
 import { Card, PageHeader } from "@/components/ui";
 import { LeadForm } from "@/components/lead-form";
 
 export const metadata: Metadata = { title: "Add lead" };
 
-export default async function NewLeadPage() {
+export default async function NewLeadPage({ searchParams }: PageProps<"/leads/new">) {
+  // Phones that have the app installed can share a chat straight into this page.
+  const q = await searchParams;
+  const pasted = [q.title, q.text, q.url].filter((x): x is string => typeof x === "string").join("\n").slice(0, 4000);
   const ctx = await requireStudio();
   if (ctx.role === "partner") redirect("/referrals");
-  if (!SELLING_ROLES.includes(ctx.role)) redirect("/leads");
+  if (!SALES_DESK.includes(ctx.role)) redirect("/leads");
   const members = canAssign(ctx.role) ? await sellingMembers(ctx.studio.id) : [];
   const partners = await db
     .select({ id: users.id, name: users.name })
@@ -26,7 +29,7 @@ export default async function NewLeadPage() {
     <>
       <PageHeader title="Add lead" description="The lead is scored and assigned as soon as you save it." />
       <Card className="max-w-3xl">
-        <LeadForm mode="staff" members={members} partners={partners} canAssignOthers={canAssign(ctx.role)} />
+        <LeadForm mode="staff" pasted={pasted} members={members} partners={partners} sells={SELLING_ROLES.includes(ctx.role)} canAssignOthers={canAssign(ctx.role)} />
       </Card>
     </>
   );
