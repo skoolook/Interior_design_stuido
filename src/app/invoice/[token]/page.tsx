@@ -2,6 +2,8 @@ import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { invoiceByToken } from "@/lib/client-money";
+import { creditsOn } from "@/lib/credit-service";
+import { leftOf } from "@/lib/owing";
 import { dayText, money, today } from "@/lib/procurement";
 import { Alert, Card, StudioMark } from "@/components/ui";
 import { PrintButton } from "../../po/[token]/print-button";
@@ -13,12 +15,12 @@ export default async function InvoicePage({ params }: PageProps<"/invoice/[token
   const row = await invoiceByToken((await params).token);
   if (!row) notFound();
   const { p, lead, client, studio } = row;
-  const total = p.netFils + p.vatFils;
+  const total = leftOf(p), credits = await creditsOn(p.id);
   const taxed = !!studio.trn && p.vatFils > 0;
   return (
     <main style={brandStyle(studio.brandColor, studio.name)} className="mx-auto max-w-3xl px-4 py-8 sm:py-12 print:p-0">
       <div className="mb-6 space-y-3 print:hidden">
-        {p.paidOn ? <Alert kind="ok">Paid on {dayText(p.paidOn)}. Thank you.</Alert> : p.dueOn < today() && <Alert kind="error">This invoice was due on {dayText(p.dueOn)}.</Alert>}
+        {p.paidOn ? <Alert kind="ok">Paid on {dayText(p.paidOn)}. Thank you.</Alert> : !total ? <Alert kind="ok">This invoice was credited in full. Nothing is due.</Alert> : p.dueOn < today() && <Alert kind="error">This invoice was due on {dayText(p.dueOn)}.</Alert>}
         <PrintButton />
       </div>
       <Card className="p-6 sm:p-10 print:border-0 print:shadow-none">
@@ -45,10 +47,11 @@ export default async function InvoicePage({ params }: PageProps<"/invoice/[token
         <dl className="ml-auto mt-6 max-w-sm space-y-2 tabular-nums [&>div]:flex [&>div]:justify-between">
           <div><dt>Total before VAT</dt><dd>{money(p.netFils)}</dd></div>
           <div><dt>VAT {p.vatFils ? `${Math.round((p.vatFils / p.netFils) * 100)}%` : ""}</dt><dd>{money(p.vatFils)}</dd></div>
+          {credits.map((c) => <div key={c.id}><dt><a className="underline underline-offset-4" href={`/credit/${c.token}`}>Credit note {c.number}</a></dt><dd>−{money(c.netFils + c.vatFils)}</dd></div>)}
           <div className="border-t border-neutral-300 pt-3 text-xl font-semibold"><dt>To pay</dt><dd>{money(p.paidOn ? 0 : total)}</dd></div>
-          {p.paidOn && <div className="text-neutral-600"><dt>Paid {dayText(p.paidOn)}</dt><dd>{money(total)}</dd></div>}
+          {p.paidOn && <div className="text-neutral-600"><dt>Paid {dayText(p.paidOn)}</dt><dd>{money(p.netFils + p.vatFils - credits.filter((c) => !c.refund).reduce((s, c) => s + c.netFils + c.vatFils, 0))}</dd></div>}
         </dl>
-        <p className="mt-10 text-sm text-neutral-600">Please write {p.invoiceNo} on your transfer.</p>
+        {total > 0 && !p.paidOn && <p className="mt-10 text-sm text-neutral-600">Please write {p.invoiceNo} on your transfer.</p>}
       </Card>
     </main>
   );

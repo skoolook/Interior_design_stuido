@@ -198,7 +198,7 @@ export async function sweepTerms(tx: Tx, studioId: string, r: Rules) {
     const [changes, permits, unpaid, asked] = await Promise.all([
       tx.select({ x: siteChanges, lead: leads }).from(siteChanges).innerJoin(leads, eq(leads.id, siteChanges.leadId)).where(and(live, eq(siteChanges.status, "sent"), lt(siteChanges.sentAt, new Date(Date.now() - 7 * 86_400_000)))),
       tx.select({ x: approvals, lead: leads }).from(approvals).innerJoin(leads, eq(leads.id, approvals.leadId)).where(and(live, eq(approvals.stage, "start"), eq(approvals.status, "submitted"), lt(approvals.submittedOn, addDays(D, -21)))),
-      tx.select({ x: clientPayments, lead: leads }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(live, isNull(clientPayments.paidOn), isNotNull(clientPayments.invoicedOn), lt(clientPayments.dueOn, addDays(D, -14)))),
+      tx.select({ x: clientPayments, lead: leads }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(live, isNull(clientPayments.paidOn), sql`${clientPayments.netFils} > ${clientPayments.creditNetFils}`, isNotNull(clientPayments.invoicedOn), lt(clientPayments.dueOn, addDays(D, -14)))),
       tx.select({ x: jobQuestions, lead: leads }).from(jobQuestions).innerJoin(leads, eq(leads.id, jobQuestions.leadId)).where(and(live, eq(jobQuestions.status, "sent"), lt(jobQuestions.dueOn, D))),
     ]);
     const seen = [

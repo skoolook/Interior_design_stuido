@@ -1,5 +1,7 @@
 "use server";
 
+import * as credit from "@/lib/credit-service";
+import { sentOf } from "@/lib/once";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { and, eq } from "drizzle-orm";
@@ -93,6 +95,10 @@ export async function paymentAction(_: FormState, fd: FormData): Promise<FormSta
   const pay = () => id.parse(fd.get("id"));
   if (intent === "invoice") return save("Invoiced. Copy the link for your client.", (a) => money.invoicePayment(a, pay()));
   if (intent === "remove") return save("Removed", (a) => money.removePayment(a, pay()));
+  if (intent === "credit")
+    return save("Credit note made. Copy its link for your client.", (a) => credit.creditInvoice(a, pay(), { netFils: formAmount("The amount").parse(fd.get("amount")) ?? fail("Enter an amount"), reason: String(fd.get("reason") ?? "") }, sentOf(fd)));
+  if (intent === "back")
+    return save("Noted", (a) => credit.sendBack(a, pay(), { on: formDay("date").parse(fd.get("on")) ?? fail("Enter the date"), ref: z.string().trim().min(1, "Enter the bank reference").max(100).parse(fd.get("ref") ?? "") }));
   if (intent === "paid")
     return save("Paid", (a) => money.receivePayment(a, pay(), { paidOn: formDay("payment date").parse(fd.get("paidOn")) ?? fail("Enter the payment date"), paymentRef: z.string().trim().min(1, "Enter the bank reference or receipt number").max(100).parse(fd.get("paymentRef") ?? "") }));
   return save("Saved", (a) =>

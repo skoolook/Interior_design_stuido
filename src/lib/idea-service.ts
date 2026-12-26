@@ -24,6 +24,7 @@ import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "
 import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procurement-data";
 import { awardRfq, createRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
 import { decideExpense, toDecide } from "./expense-service";
+import { creditInvoice, creditsDue } from "./credit-service";
 import { spanText } from "./time-off";
 import { decideOff, listOff } from "./time-off-service";
 import { can } from "./roles";
@@ -70,6 +71,9 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
   if (can(role, "approve_spend"))
     for (const e of await toDecide(ctx))
       out.push({ key: `idea:spent:${e.id}:${e.grossFils}`, say: `Approve ${moneyShort(e.grossFils)} that ${short(e.by ?? "someone")} spent`, why: `${e.what}, ${e.job ?? "for the office"}, ${dayText(e.spentOn)}. ${e.warn ?? (e.hasReceipt ? "The receipt is there." : "There is no receipt yet.")}`, yes: "Approve", href: `/spending#${e.id}`, must: true, run: (a) => decideExpense(a, e.id, true, null) });
+  if (can(role, "manage_money"))
+    for (const c of await creditsDue(ctx.studio.id))
+      out.push({ key: `idea:credit:${c.payment.id}:${c.netFils}:${c.payment.creditNetFils}`, say: `Credit ${c.client} ${moneyShort(c.netFils)} before VAT`, why: `The contract of ${c.title} is now less than what you invoiced. The credit note is for ${c.payment.invoiceNo}${c.payment.paidOn ? ", which is paid, so this money goes back to them" : ", which isn't paid yet"}. It can't be changed afterwards.`, yes: "Make the credit note", href: `/projects/${c.payment.leadId}#payments`, must: true, run: (a) => creditInvoice(a, c.payment.id, { netFils: c.netFils, reason: "Adjusted to the agreed contract" }) });
   if (can(role, "manage_money"))
     for (const p of (day.collect?.rows ?? []).filter((x) => !x.invoiceNo && (!x.hold || x.handedOver) && x.dueOn <= addDays(D, 5)))
       out.push({ key: `idea:invoice:${p.id}:${p.grossFils}`, say: `Invoice ${p.client} for ${moneyShort(p.grossFils)}`, why: `${p.name}, ${p.dueOn < D ? "was due" : "due"} ${dayText(p.dueOn)}. The amount can't be changed afterwards.`, yes: "Make the invoice", href: `/projects/${p.leadId}#payments`, must: true, covers: `invoice-${p.id}`, run: (a) => invoicePayment(a, p.id) });

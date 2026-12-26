@@ -394,7 +394,7 @@ export const poProgressEnum = pgEnum("po_progress", [
   "out_for_delivery",
 ]);
 export const invoiceStatusEnum = pgEnum("invoice_status", ["pending", "approved", "paid", "rejected"]);
-export const docKindEnum = pgEnum("doc_kind", ["rfq", "po", "grn", "qt", "inv", "trip", "gp"]);
+export const docKindEnum = pgEnum("doc_kind", ["rfq", "po", "grn", "qt", "inv", "cn", "trip", "gp"]);
 
 const fils = (name: string) => bigint(name, { mode: "number" });
 const qty = (name: string) => numeric(name, { precision: 14, scale: 3, mode: "number" });
@@ -1274,6 +1274,9 @@ export const clientPayments = pgTable(
     heldFils: fils("held_fils").notNull().default(0),
     /** The kept money itself: 1 falls due at the handover, 2 when the defects period ends. */
     hold: integer("hold"),
+    /** Taken off again by credit notes. The invoice itself never changes. */
+    creditNetFils: fils("credit_net_fils").notNull().default(0),
+    creditVatFils: fils("credit_vat_fils").notNull().default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -1281,6 +1284,7 @@ export const clientPayments = pgTable(
     index("client_payments_open").on(t.studioId, t.dueOn),
     uniqueIndex("client_payments_invoice").on(t.studioId, t.invoiceNo),
     check("client_payments_amounts", sql`${t.netFils} > 0 and ${t.vatFils} >= 0`),
+    check("client_payments_credit", sql`${t.creditNetFils} between 0 and ${t.netFils} and ${t.creditVatFils} between 0 and ${t.vatFils}`),
   ],
 );
 
@@ -2369,5 +2373,33 @@ export const timeOff = pgTable(
     index("time_off_studio").on(t.studioId, t.toOn),
     index("time_off_user").on(t.userId),
     check("time_off_values", sql`${t.toOn} >= ${t.fromOn} and ${t.status} in ('asked', 'approved', 'declined')`),
+  ],
+);
+
+/** Takes back part of an invoice, or all of it. Like the invoice, it can't be changed afterwards. */
+export const creditNotes = pgTable(
+  "credit_notes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+    paymentId: uuid("payment_id").notNull().references(() => clientPayments.id, { onDelete: "cascade" }),
+    number: text("number").notNull(),
+    netFils: fils("net_fils").notNull(),
+    vatFils: fils("vat_fils").notNull(),
+    reason: text("reason").notNull(),
+    madeOn: day("made_on").notNull(),
+    madeById: uuid("made_by_id").references(() => users.id, { onDelete: "set null" }),
+    token: text("token").notNull().unique(),
+    /** The invoice was paid already, so this goes back to the client. */
+    refund: boolean("refund").notNull().default(false),
+    refundedOn: day("refunded_on"),
+    refundRef: text("refund_ref"),
+  },
+  (t) => [
+    index("credit_notes_payment").on(t.paymentId),
+    index("credit_notes_lead").on(t.leadId),
+    uniqueIndex("credit_notes_number").on(t.studioId, t.number),
+    check("credit_notes_amounts", sql`${t.netFils} > 0 and ${t.vatFils} >= 0`),
   ],
 );

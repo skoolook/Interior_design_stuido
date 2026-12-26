@@ -94,6 +94,12 @@ This covers the buying side. Client invoices, bank reconciliation and payroll ar
 
 It counts in the job's forecast from the day it is noted: other costs are the higher of the plan and what was really spent, and materials bought for cash come on top of the orders. The journal, the VAT and the next 30 days take it along once it is approved. VAT is only claimed with a tax invoice in the picture, and the same amount within three days is pointed out.
 
+## Credit notes and VAT
+
+`owing.ts`, `credit-service.ts`, the paper at `/credit/<token>`. An invoice never changes. A credit note takes back part of it, or all, with the VAT that belongs to it. On an unpaid invoice the client pays that much less; on a paid one the money goes back, and Accounts lists it until it is sent. When a contract gets smaller than what is invoiced, the assistant prepares the credit note, for unpaid invoices first, and waits for a yes.
+
+Accounts shows both sides of the VAT for each calendar quarter: invoices less credit notes, and approved bills and spending. It is a help for the accountant, not a VAT return.
+
 ## Time off
 
 `time-off.ts`, `time-off-service.ts`, `cover.ts` and the page `/team/off`. Anyone asks for days (also by voice: "I need Monday off"), a manager says yes, never to their own. No reason is asked or kept. Everyone sees who is away; requests and refusals only the person and their managers.

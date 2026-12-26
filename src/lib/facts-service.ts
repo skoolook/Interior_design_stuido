@@ -1,7 +1,7 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNotNull, isNull, lte, max, ne, sql } from "drizzle-orm";
+import { and, desc, eq, gte, inArray, isNotNull, isNull, max, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, autoRuns, clientPayments, clients, leads, poLines, purchaseOrders, snags, supplierInvoices, surveys, users } from "@/db/schema";
+import { activities, autoRuns, clients, leads, poLines, purchaseOrders, snags, surveys, users } from "@/db/schema";
 import type { AnswerRow, Reply } from "./ask-service";
 import type { StudioContext } from "./auth";
 import { buyingWins } from "./bargain-service";
@@ -17,6 +17,8 @@ import { lifeOf } from "./lifecycle-service";
 import { visitsAhead } from "./move-service";
 import { addDays, dayText, moneyShort, plural, qtyText, today } from "./procurement";
 import { actorOf, forecastJobs, getOverview, getSchedule, listInvoices, listOrders, listRfqs, listSuppliers } from "./procurement-data";
+import { billedToClients } from "./credit-service";
+import { leftOf } from "./owing";
 import { spentBills } from "./expense-service";
 import { can } from "./roles";
 import { segmentOf } from "./segments";
@@ -101,8 +103,8 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
         const permits = (await approvalBoard(actorOf(ctx))).find((j) => j.id === lead.leadId);
         if (permits && permits.health.toStart + permits.health.toHandover) rows.push({ title: `${plural(permits.health.toStart + permits.health.toHandover, "approval")} still open`, detail: permits.next ? `Next: ${permits.next.name}` : "", href: `/design/${lead.leadId}`, hot: permits.health.changes > 0 });
         if (can(role, "view_procurement")) { const left = (await getSchedule(lead.leadId)).filter((i) => i.committed < i.needed); if (left.length) rows.push({ title: `${plural(left.length, "item")} to order`, detail: left.slice(0, 3).map((i) => i.name).join(", "), href: `/procurement/projects/${lead.leadId}` }); }
-        const late = ((await paymentsOf(ctx, lead.leadId))?.rows ?? []).filter((r) => !r.paidOn && r.dueOn < D);
-        if (late.length) rows.push({ title: "Money from the client", detail: `${moneyShort(sum(late, (r) => r.netFils + r.vatFils))} is late`, href: `${page}#payments`, hot: true });
+        const late = ((await paymentsOf(ctx, lead.leadId))?.rows ?? []).filter((r) => !r.paidOn && leftOf(r) && r.dueOn < D);
+        if (late.length) rows.push({ title: "Money from the client", detail: `${moneyShort(sum(late, leftOf))} is late`, href: `${page}#payments`, hot: true });
       } else {
         const [life, early, quotes] = await Promise.all([lifeOf(lead.leadId), progressOf(lead.leadId), listQuotes(ctx, { leadId: lead.leadId })]), q = quotes.find((x) => x.status !== "superseded"), ask = questionsFor(segmentOf(l.leads));
         const f = factsOf(l.leads, l.clients, life, early, q ? { status: q.status, opened: !!q.viewedAt } : null, ask);
@@ -113,12 +115,9 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
     case "vat": {
       if (!money) return { say: NO.money };
       const m = Number(D.slice(5, 7)), from = `${D.slice(0, 4)}-${String(m - ((m - 1) % 3)).padStart(2, "0")}-01`;
-      const [[got], [paid]] = await Promise.all([
-        db.select({ fils: sql<string | null>`sum(${clientPayments.vatFils})` }).from(clientPayments).where(and(eq(clientPayments.studioId, studio.id), isNotNull(clientPayments.invoiceNo), gte(clientPayments.invoicedOn, from), lte(clientPayments.invoicedOn, D))),
-        db.select({ fils: sql<string | null>`sum(${supplierInvoices.vatFils})` }).from(supplierInvoices).where(and(eq(supplierInvoices.studioId, studio.id), inArray(supplierInvoices.status, ["approved", "paid"]), gte(supplierInvoices.invoicedOn, from), lte(supplierInvoices.invoicedOn, D))),
-      ]);
-      const spent = sum((await spentBills(studio.id)).filter((x) => x.status !== "pending" && x.invoicedOn >= from && x.invoicedOn <= D), (x) => x.vatFils);
-      const a = Number(got.fils ?? 0), b = Number(paid.fils ?? 0) + spent;
+      const [billed, bills, spent] = await Promise.all([billedToClients(studio.id), listInvoices(studio.id), spentBills(studio.id)]);
+      const inside = (on: string) => on >= from && on <= D, sure = (x: { status: string }) => x.status === "approved" || x.status === "paid";
+      const a = sum(billed.filter((x) => inside(x.on)), (x) => x.vatFils), b = sum([...bills, ...spent].filter((x) => sure(x) && inside(x.invoicedOn)), (x) => x.vatFils);
       return { say: a >= b ? `About ${moneyShort(a - b)} VAT to pay so far` : `About ${moneyShort(b - a)} VAT to get back so far`, detail: `Since ${dayText(from)}: ${moneyShort(a)} on invoices to clients, less ${moneyShort(b)} on approved supplier bills and spending. Other costs aren't in it, and your own VAT period can differ, so your accountant has the last word.`, go: { href: "/accounts", label: "Open the accounts" } };
     }
     case "profit": case "over": {
@@ -147,7 +146,7 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
       const p = lead && (await paymentsOf(ctx, lead.leadId));
       if (!p) return { say: "Client payments are with your accountant." };
       if (!p.rows.length) return { say: `${lead.name} has no payment plan yet.`, go: { href: `/projects/${lead.leadId}`, label: "Open the job" } };
-      const all = (r: (typeof p.rows)[number]) => r.netFils + r.vatFils, paid = p.rows.filter((r) => r.paidOn), open = p.rows.filter((r) => !r.paidOn), late = open.filter((r) => r.invoiceNo && r.dueOn < D);
+      const all = leftOf, paid = p.rows.filter((r) => r.paidOn), open = p.rows.filter((r) => !r.paidOn && leftOf(r)), late = open.filter((r) => r.invoiceNo && r.dueOn < D);
       return { say: open.length ? `${lead.name} has paid ${moneyShort(sum(paid, all))} of ${moneyShort(sum(p.rows, all))}` : `${lead.name} has paid everything, ${moneyShort(sum(paid, all))}`, detail: late.length ? `${moneyShort(sum(late, all))} is late.` : open.length ? "Nothing is late." : undefined, rows: some(open).map((r) => ({ title: r.name, detail: `${moneyShort(all(r))}, ${r.invoiceNo ? `invoice ${r.invoiceNo}, ` : "not invoiced yet, "}${r.dueOn < D ? "was due" : "due"} ${dayText(r.dueOn)}`, href: `/projects/${lead.leadId}#payments`, hot: late.includes(r) })) };
     }
     case "opened": case "expiring": case "follow": case "price": {

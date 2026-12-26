@@ -66,7 +66,7 @@ export async function reviewOf(leadId: string) {
 export async function lifeOf(leadId: string) {
   const [said, [pay], [steps], [friends], [wrote]] = await Promise.all([
     reviewOf(leadId),
-    db.select({ all: count(), paid: sql<number>`(count(*) filter (where ${clientPayments.paidOn} is not null))::int` }).from(clientPayments).where(eq(clientPayments.leadId, leadId)),
+    db.select({ all: count(), paid: sql<number>`(count(*) filter (where ${clientPayments.paidOn} is not null or ${clientPayments.netFils} = ${clientPayments.creditNetFils}))::int` }).from(clientPayments).where(eq(clientPayments.leadId, leadId)),
     db.select({ n: count() }).from(milestones).where(eq(milestones.leadId, leadId)),
     db.select({ n: count() }).from(leads).where(eq(leads.referredById, leadId)),
     db.select({ n: count() }).from(tasks).where(and(eq(tasks.leadId, leadId), sql`${tasks.doneAt} is null`, sql`${tasks.autoKey} like 'answer:%'`)),

@@ -1,8 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/db";
+import { billedToClients, toSendBack } from "@/lib/credit-service";
 import { spentBills } from "@/lib/expense-service";
-import { inputVat, quarterOf } from "@/lib/ledger";
+import { vatByQuarter, quarterOf } from "@/lib/ledger";
 import { addDays, dayText, money, moneyShort, today } from "@/lib/procurement";
 import { procurementContext } from "@/lib/procurement-data";
 import { toCollect } from "@/lib/client-money";
@@ -15,7 +16,7 @@ export const metadata: Metadata = { title: "Accounts" };
 
 export default async function AccountsPage() {
   const { studioId } = await procurementContext("manage_money");
-  const [bills, collect, spent] = await Promise.all([auditBills(db, studioId), toCollect(studioId), spentBills(studioId)]);
+  const [bills, collect, spent, sentOut, refunds] = await Promise.all([auditBills(db, studioId), toCollect(studioId), spentBills(studioId), billedToClients(studioId), toSendBack(studioId)]);
   const back = spent.filter((e) => e.status === "approved").reduce((s, e) => s + e.netFils + e.vatFils, 0);
   const now = today();
   const gross = (rows: typeof bills) => rows.reduce((s, b) => s + b.netFils + b.vatFils, 0);
@@ -24,7 +25,7 @@ export default async function AccountsPage() {
     .sort((a, b) => (a.dueOn ?? "9999").localeCompare(b.dueOn ?? "9999"));
   const late = owed.filter((b) => b.dueOn && b.dueOn < now);
   const soon = owed.filter((b) => b.dueOn && b.dueOn >= now && b.dueOn <= addDays(now, 7));
-  const vat = inputVat([...bills, ...spent]);
+  const vat = vatByQuarter(sentOut, [...bills, ...spent]), quarter = vat.find((v) => v.quarter === quarterOf(now))?.dueFils ?? 0;
   const review = bills.filter((b) => b.findings.some((f) => f.level !== "low"));
 
   const sum = (rows: typeof collect.rows) => rows.reduce((s, p) => s + p.grossFils, 0);
@@ -32,7 +33,7 @@ export default async function AccountsPage() {
   const overdue = collect.rows.filter((p) => p.dueOn < now);
   const month = addDays(now, 30);
   const inSoon = sum(collect.rows.filter((p) => p.dueOn <= month));
-  const outSoon = gross(owed.filter((b) => !b.dueOn || b.dueOn <= month)) + back;
+  const outSoon = gross(owed.filter((b) => !b.dueOn || b.dueOn <= month)) + back + refunds.reduce((s, { c }) => s + c.netFils + c.vatFils, 0);
 
   return (
     <>
@@ -70,7 +71,7 @@ export default async function AccountsPage() {
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
         <Stat label="Owed to suppliers" value={moneyShort(gross(owed))} hint={`${owed.length} unpaid ${owed.length === 1 ? "bill" : "bills"}`} />
         <Stat label="Overdue" value={moneyShort(gross(late))} hint={`${moneyShort(gross(soon))} due within 7 days`} alert={late.length > 0} />
-        <Stat label={`VAT on bills, ${quarterOf(now)}`} value={moneyShort(vat.find((v) => v.quarter === quarterOf(now))?.vatFils ?? 0)} hint="Approved bills and spending" />
+        <Stat label={`VAT to ${quarter < 0 ? "get back" : "pay"}, ${quarterOf(now)}`} value={moneyShort(Math.abs(quarter))} hint="So far, on what is in Fitwise" />
         <Stat label="Bills to review" value={String(review.length)} hint={`${bills.length} checked automatically`} alert={review.length > 0} />
       </div>
 
@@ -97,20 +98,31 @@ export default async function AccountsPage() {
         {owed.length > 25 && <p className="px-5 py-3 text-sm text-neutral-600">And {owed.length - 25} more.</p>}
       </Section>
 
-      <Section title="VAT on what you bought" aside={<span className="text-sm text-neutral-600">Calendar quarters</span>}>
-        {vat.length === 0 ? (
-          <Empty>No approved bills yet.</Empty>
-        ) : (
-          <Table label="VAT by quarter" head={["Quarter", { label: "Bills and receipts", right: true }, { label: "Before VAT", right: true }, { label: "VAT", right: true }]}>
-            {vat.slice(0, 8).map((v) => (
-              <tr key={v.quarter}>
-                <td className={`${td} font-medium`}>{v.quarter}</td>
-                <td className={num}>{v.count}</td>
-                <td className={num}>{money(v.netFils)}</td>
-                <td className={num}>{money(v.vatFils)}</td>
-              </tr>
-            ))}
+      {refunds.length > 0 && (
+        <Section title="To send back to clients">
+          <Table label="To send back" head={["Credit note", "Client", "For", { label: "Including VAT", right: true }]}>
+            {refunds.map(({ c, client, title }) => <tr key={c.id}><td className={td}><Link className={linkClass} href={`/projects/${c.leadId}#payments`}>{c.number}</Link></td><td className={td}>{client}<span className="block text-xs text-neutral-600">{title}</span></td><td className={td}>{c.reason}</td><td className={num}>{money(c.netFils + c.vatFils)}</td></tr>)}
           </Table>
+        </Section>
+      )}
+
+      <Section title="VAT" aside={<span className="text-sm text-neutral-600">Calendar quarters</span>}>
+        {vat.length === 0 ? (
+          <Empty>No invoices or approved bills yet.</Empty>
+        ) : (
+          <>
+            <Table label="VAT by quarter" head={["Quarter", { label: "On your invoices", right: true }, { label: "On what you bought", right: true }, { label: "To pay", right: true }]}>
+              {vat.slice(0, 8).map((v) => (
+                <tr key={v.quarter}>
+                  <td className={`${td} font-medium`}>{v.quarter}</td>
+                  <td className={num}>{money(v.outVatFils)}<span className="block text-xs text-neutral-600">of {money(v.outNetFils)}</span></td>
+                  <td className={num}>{money(v.inVatFils)}<span className="block text-xs text-neutral-600">of {money(v.inNetFils)}</span></td>
+                  <td className={`${num} font-medium`}>{v.dueFils < 0 ? `${money(-v.dueFils)} back` : money(v.dueFils)}</td>
+                </tr>
+              ))}
+            </Table>
+            <p className="px-5 py-3 text-sm text-neutral-600">Credit notes are taken off. Your own VAT period can differ, and costs that aren&apos;t in Fitwise are missing, so let your accountant check before you file.</p>
+          </>
         )}
       </Section>
     </>

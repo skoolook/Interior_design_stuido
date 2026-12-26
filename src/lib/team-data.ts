@@ -2,6 +2,7 @@ import "server-only";
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { activities, contactCalls, contacts, clientPayments, clients, leads, memberships, milestones, procurementEvents, quotationLines, quotations, tasks, users } from "@/db/schema";
+import { stillOwed } from "./client-money";
 import type { StudioContext } from "./auth";
 import { whoseMove, type Move } from "./flow";
 import { targetsOf } from "./contact-service";
@@ -27,7 +28,7 @@ export async function board(ctx: StudioContext) {
   const [quotes, steps, late] = await Promise.all([
     db.select({ q: quotations, estimator: users.name }).from(quotations).leftJoin(users, eq(users.id, quotations.estimatorId)).where(and(inArray(quotations.leadId, ids), sql`${quotations.status} <> 'superseded'`)).orderBy(desc(quotations.createdAt)),
     db.select().from(milestones).where(inArray(milestones.leadId, ids)).orderBy(milestones.startOn, milestones.dueOn),
-    db.select().from(clientPayments).where(and(inArray(clientPayments.leadId, ids), isNull(clientPayments.paidOn), lt(clientPayments.dueOn, today()))).orderBy(clientPayments.dueOn),
+    db.select().from(clientPayments).where(and(inArray(clientPayments.leadId, ids), isNull(clientPayments.paidOn), stillOwed, lt(clientPayments.dueOn, today()))).orderBy(clientPayments.dueOn),
   ]);
   const D = today();
   return rows.flatMap(({ lead, client, owner }) => {
@@ -67,7 +68,7 @@ export async function sellers(studioId: string, userId?: string) {
     db.select({ id: activities.userId, n: sql<string>`count(*)` }).from(activities).where(and(eq(activities.studioId, studioId), gte(activities.createdAt, month), inArray(activities.type, [...CONTACT_ACTIVITIES]), inArray(activities.userId, ids))).groupBy(activities.userId),
   ]);
   const targets = await targetsOf(studioId, thisMonth, ids);
-  const paid = await db.select({ id: leads.ownerId, net: sql<string>`sum(${clientPayments.netFils})` }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), gte(clientPayments.paidOn, `${thisMonth}-01`), inArray(leads.ownerId, ids))).groupBy(leads.ownerId);
+  const paid = await db.select({ id: leads.ownerId, net: sql<string>`sum(${clientPayments.netFils} - ${clientPayments.creditNetFils})` }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), gte(clientPayments.paidOn, `${thisMonth}-01`), inArray(leads.ownerId, ids))).groupBy(leads.ownerId);
   const lines = sent.length ? Map.groupBy(await db.select().from(quotationLines).where(inArray(quotationLines.quotationId, sent.map((s) => s.q.id))), (l) => l.quotationId) : new Map();
   return people.map((p) => {
     const mine = rows.filter((r) => r.ownerId === p.id);

@@ -1,13 +1,14 @@
 import "server-only";
 import { and, asc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { clientPayments, clients, leads, quotations, studios } from "@/db/schema";
+import { clientPayments, clients, creditNotes, leads, quotations, studios } from "@/db/schema";
 import { planPayments, seesPayments } from "./automation-service";
 import type { StudioContext } from "./auth";
 import { fire } from "./own-rule-service";
 import { addDays, dayText, isId, today } from "./procurement";
 import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 import { rehold } from "./hold";
+import { leftNet, leftOf } from "./owing";
 import { leadFor } from "./studio-service";
 import { can } from "./roles";
 
@@ -19,8 +20,12 @@ export async function paymentsOf(ctx: StudioContext, leadId: string) {
   const [lead] = await db.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.studioId, ctx.studio.id)));
   if (!lead || !seesPayments(ctx.role, ctx.user.id, lead, ctx.covers)) return null;
   const rows = await db.select().from(clientPayments).where(eq(clientPayments.leadId, leadId)).orderBy(asc(clientPayments.position));
-  return { rows, contractFils: (lead.wonValueAed ?? 0) * 100, plannedFils: rows.reduce((s, r) => s + r.netFils, 0) };
+  const credits = await db.select().from(creditNotes).where(eq(creditNotes.leadId, leadId)).orderBy(asc(creditNotes.number));
+  return { rows, credits, contractFils: (lead.wonValueAed ?? 0) * 100, plannedFils: rows.reduce((s, r) => s + leftNet(r), 0) };
 }
+
+/** Something is left after its credit notes. */
+export const stillOwed = sql`${clientPayments.netFils} > ${clientPayments.creditNetFils}`;
 
 /** Every unpaid stage in the studio, soonest first, and what came in this month. */
 export async function toCollect(studioId: string) {
@@ -31,15 +36,15 @@ export async function toCollect(studioId: string) {
       .from(clientPayments)
       .innerJoin(leads, eq(leads.id, clientPayments.leadId))
       .innerJoin(clients, eq(clients.id, leads.clientId))
-      .where(and(eq(clientPayments.studioId, studioId), isNull(clientPayments.paidOn), eq(leads.stage, "won")))
+      .where(and(eq(clientPayments.studioId, studioId), isNull(clientPayments.paidOn), stillOwed, eq(leads.stage, "won")))
       .orderBy(asc(clientPayments.dueOn)),
-    db.select({ fils: sql<string | null>`sum(${clientPayments.netFils} + ${clientPayments.vatFils})` }).from(clientPayments).where(and(eq(clientPayments.studioId, studioId), sql`to_char(${clientPayments.paidOn}, 'YYYY-MM') = ${month}`)),
+    db.select({ fils: sql<string | null>`sum(${clientPayments.netFils} + ${clientPayments.vatFils} - coalesce((select sum(c.net_fils + c.vat_fils) from credit_notes c where c.payment_id = client_payments.id and not c.refund), 0))` }).from(clientPayments).where(and(eq(clientPayments.studioId, studioId), sql`to_char(${clientPayments.paidOn}, 'YYYY-MM') = ${month}`)),
   ]);
-  return { rows: rows.map(({ p, ...r }) => ({ ...p, ...r, grossFils: p.netFils + p.vatFils })), monthFils: Number(got.fils ?? 0) };
+  return { rows: rows.map(({ p, ...r }) => ({ ...p, ...r, grossFils: leftOf(p) })), monthFils: Number(got.fils ?? 0) };
 }
 export type CollectRow = Awaited<ReturnType<typeof toCollect>>["rows"][number];
 
-async function lockPayment(tx: Tx, actor: Actor, id: string) {
+export async function lockPayment(tx: Tx, actor: Actor, id: string) {
   const [ref] = await tx.select({ leadId: clientPayments.leadId }).from(clientPayments).where(and(eq(clientPayments.id, id), eq(clientPayments.studioId, actor.studioId)));
   if (!ref) fail("Payment not found");
   const lead = await leadFor(tx, actor, ref.leadId);
@@ -127,6 +132,7 @@ export async function receivePayment(actor: Actor, id: string, input: { paidOn: 
     const { payment, lead } = await lockPayment(tx, actor, id);
     if (!payment.invoicedOn) fail("Make the invoice first");
     if (payment.paidOn) fail("This invoice is already paid");
+    if (!leftNet(payment)) fail("This invoice was credited in full, so nothing is due");
     await tx.update(clientPayments).set({ ...input, updatedAt: new Date() }).where(eq(clientPayments.id, id));
     // The call to ask for the money is no longer needed.
     await tx.execute(sql`update tasks set done_at = now() where studio_id = ${actor.studioId} and done_at is null and auto_key like ${`late:${id}:%`}`);

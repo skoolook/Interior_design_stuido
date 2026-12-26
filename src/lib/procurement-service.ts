@@ -88,7 +88,7 @@ export async function record(tx: Tx, actor: Pick<Actor, "studioId" | "name" | "a
     .values({ studioId: actor.studioId, userId: actor.auto ? null : (actor.userId ?? null), actor: actor.name, body, ...ref });
 }
 
-export async function nextNumber(tx: Tx, studioId: string, kind: "rfq" | "po" | "grn" | "qt" | "inv" | "trip" | "gp") {
+export async function nextNumber(tx: Tx, studioId: string, kind: "rfq" | "po" | "grn" | "qt" | "inv" | "cn" | "trip" | "gp") {
   const [row] = await tx
     .insert(docCounters)
     .values({ studioId, kind, last: 1 })

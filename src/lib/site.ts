@@ -30,6 +30,6 @@ export function priceStory(stages: Stage[], approved: { title: string; netFils: 
   const totalFils = sum((s) => s.net + s.vat);
   const changes = approved.filter((c) => c.netFils).map((c) => ({ title: c.title, fils: c.netFils + c.vatFils }));
   const paidFils = sum((s) => (s.paidOn ? s.net + s.vat : 0));
-  const next = stages.filter((s) => !s.paidOn).sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0];
+  const next = stages.filter((s) => !s.paidOn && s.net).sort((a, b) => a.dueOn.localeCompare(b.dueOn))[0];
   return { signedFils: totalFils - changes.reduce((t, c) => t + c.fils, 0), changes, totalFils, paidFils, leftFils: totalFils - paidFils, next: next ? { fils: next.net + next.vat, dueOn: next.dueOn } : null };
 }

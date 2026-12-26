@@ -232,7 +232,7 @@ export async function withdrawChange(actor: Actor, id: string) {
 
 /** The price as the client agreed it. While the stages don't add up to the contract, nothing is claimed. */
 export async function priceOf(tx: Tx | typeof db, lead: Pick<Lead, "id" | "wonValueAed">) {
-  const stages = await tx.select({ net: clientPayments.netFils, vat: clientPayments.vatFils, paidOn: clientPayments.paidOn, dueOn: clientPayments.dueOn }).from(clientPayments).where(eq(clientPayments.leadId, lead.id)).orderBy(asc(clientPayments.dueOn));
+  const stages = await tx.select({ net: sql<number>`${clientPayments.netFils} - ${clientPayments.creditNetFils}`.mapWith(Number), vat: sql<number>`${clientPayments.vatFils} - ${clientPayments.creditVatFils}`.mapWith(Number), paidOn: clientPayments.paidOn, dueOn: clientPayments.dueOn }).from(clientPayments).where(eq(clientPayments.leadId, lead.id)).orderBy(asc(clientPayments.dueOn));
   const approved = await tx.select({ title: siteChanges.title, netFils: siteChanges.netFils, vatFils: siteChanges.vatFils }).from(siteChanges).where(and(eq(siteChanges.leadId, lead.id), eq(siteChanges.status, "approved"))).orderBy(asc(siteChanges.no));
   return priceStory(stages, approved, (lead.wonValueAed ?? 0) * 100);
 }

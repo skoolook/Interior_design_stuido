@@ -58,6 +58,16 @@ export function journal(bills: LedgerBill[], codes: Codes, period: Period): Jour
 
 export const quarterOf = (day: string) => `${day.slice(0, 4)} Q${Math.ceil(Number(day.slice(5, 7)) / 3)}`;
 
+export type VatQuarter = { quarter: string; outNetFils: number; outVatFils: number; inNetFils: number; inVatFils: number; /** Above 0: to pay. Below: to get back. */ dueFils: number };
+/** Both sides of the VAT, newest calendar quarter first. Credit notes come in with a minus. */
+export function vatByQuarter(billed: { on: string; netFils: number; vatFils: number }[], bills: LedgerBill[]): VatQuarter[] {
+  const all = new Map<string, VatQuarter>();
+  const at = (quarter: string) => all.get(quarter) ?? all.set(quarter, { quarter, outNetFils: 0, outVatFils: 0, inNetFils: 0, inVatFils: 0, dueFils: 0 }).get(quarter)!;
+  for (const b of billed) { const q = at(quarterOf(b.on)); q.outNetFils += b.netFils; q.outVatFils += b.vatFils; q.dueFils += b.vatFils; }
+  for (const v of inputVat(bills)) { const q = at(v.quarter); q.inNetFils += v.netFils; q.inVatFils += v.vatFils; q.dueFils -= v.vatFils; }
+  return [...all.values()].sort((a, b) => b.quarter.localeCompare(a.quarter));
+}
+
 /** VAT on approved bills, newest calendar quarter first. */
 export function inputVat(bills: LedgerBill[]) {
   const totals = new Map<string, { quarter: string; count: number; netFils: number; vatFils: number }>();

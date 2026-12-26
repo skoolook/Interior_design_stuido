@@ -288,6 +288,20 @@
       "when": 1798251864247,
       "tag": "0040_time_off",
       "breakpoints": true
+    },
+    {
+      "idx": 41,
+      "version": "7",
+      "when": 1798253541732,
+      "tag": "0041_credit_notes",
+      "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1798253632147,
+      "tag": "0042_doc_kind_cn",
+      "breakpoints": true
     }
   ]
 }
