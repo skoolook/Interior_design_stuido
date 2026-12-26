@@ -1,0 +1,227 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { askForProduct, makeDraft, reviewQuote, reviseQuote, sendQuote } from "@/app/actions/studio";
+import { requireStudio } from "@/lib/auth";
+import type { quotations } from "@/db/schema";
+import { PROJECT_TYPE_LABEL, SCOPE_LABEL, SALES_DESK, aed, timeAgo } from "@/lib/leads";
+import { dayText, lineTotal, money, moneyShort, qtyText, today } from "@/lib/procurement";
+import { talkOf } from "@/lib/negotiation-service";
+import { EDITABLE, byRoom, offFor, worstMargin } from "@/lib/quotes";
+import { suggestRisk } from "@/lib/survey";
+import { surveyOf } from "@/lib/survey-service";
+import { LEVEL_LABEL } from "@/lib/levels";
+import { can } from "@/lib/roles";
+import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
+import { suggest, suggestRooms } from "@/lib/room-service";
+import { getQuote } from "@/lib/studio-data";
+import { waNumber } from "@/lib/uae";
+import { ActionForm } from "@/components/action-form";
+import { CopyLink } from "@/components/copy-link";
+import { Material } from "@/components/material";
+import { DesignIdeas } from "@/components/room/design-ideas";
+import { Alert, Card, Field, Input } from "@/components/ui";
+import { Tag } from "../../leads/badges";
+import { LinePic, Picture } from "../../catalogue/picture";
+import { Section, linkClass } from "../../procurement/parts";
+import { QuoteTag, QuoteTrack } from "../parts";
+import { QuoteEditor } from "./editor";
+import { Talk } from "./talk";
+
+export const metadata: Metadata = { title: "Quotation" };
+
+function DraftCard({ draft, raw }: { draft: NonNullable<typeof quotations.$inferSelect.draft>; raw: boolean }) {
+  return (
+    <Card className="mb-6 p-6">
+      <h2 className="text-lg font-semibold tracking-tight">{draft.by === "Fitwise" ? "Fitwise made this draft" : "This started as a draft"}</h2>
+      <p className="mt-1 text-neutral-600">Made {timeAgo(new Date(draft.at))}.{raw && " Sales sees no numbers until you save it, and the client none until it is sent."}</p>
+      {draft.ask.length > 0 && (
+        <>
+          <h3 className="mt-5 text-sm font-semibold">Decide these first</h3>
+          <ul className="mt-2 list-disc space-y-1.5 pl-5 text-sm">{draft.ask.map((a) => <li key={a}>{a}</li>)}</ul>
+        </>
+      )}
+      <details className="mt-5 text-sm">
+        <summary className="font-medium">Where each number comes from</summary>
+        <ul className="mt-3 divide-y divide-neutral-100">{draft.lines.map((l, n) => <li key={n} className="py-2"><span className="font-medium">{l.name}</span>{l.room && <span className="text-neutral-600">, {l.room}</span>}<span className="block text-neutral-600">{l.why}</span></li>)}</ul>
+      </details>
+    </Card>
+  );
+}
+
+export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
+  const ctx = await requireStudio();
+  const data = await getQuote(ctx, (await params).id);
+  if (!data) notFound();
+  const { quote: q, lead, client, lines, totals, versions } = data;
+  const price = can(ctx.role, "price_quotes");
+  const costs = can(ctx.role, "view_costs");
+  const sells = SALES_DESK.includes(ctx.role);
+  const editing = price && EDITABLE.includes(q.status);
+  const asks = !editing && sells && EDITABLE.includes(q.status);
+  const segment = segmentOf(lead);
+  const level = levelFor(lead);
+  const [talk, survey] = await Promise.all([talkOf(q), editing ? surveyOf(lead.id) : null]);
+  const marginAt = (net: number) => { const off = offFor(q, lines, net); return off == null ? null : worstMargin({ ...q, offFils: off }, lines, ctx.studio.minMarginPct); };
+  const [ideas, rooms] = await Promise.all([
+    asks ? suggest(ctx.studio.id, lines.flatMap((l) => (l.productId ? [{ productId: l.productId, room: l.room ?? "", quantity: l.quantity }] : [])), false, 8, level) : [],
+    lines.length === 0 && EDITABLE.includes(q.status) ? suggestRooms(ctx.studio.id, segment, level, lead.areaSqft ? lead.areaSqft * 0.0929 : null) : [],
+  ]);
+  const phone = waNumber(client.phone);
+  const message = encodeURIComponent(q.lang === "ar" ? `مرحباً ${client.name}، إليكم عرض السعر ${q.number} من ${ctx.studio.name}: ` : `Hello ${client.name}, here is your proposal ${q.number} from ${ctx.studio.name}: `);
+
+  return (
+    <>
+      <Link href="/quotes" className="text-sm text-neutral-600 hover:text-neutral-900">← Quotations</Link>
+      <Material id={lead.id} className="mt-3 h-20 rounded-3xl sm:h-28" />
+      <div className="mb-6 mt-5 flex flex-wrap items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{lead.title}</h1>
+          <p className="mt-2 flex flex-wrap items-center gap-2 text-sm text-neutral-600">
+            {q.number}, version {q.version} <QuoteTag status={q.status} />
+            {versions.filter((v) => v.id !== q.id).map((v) => <Link key={v.id} className={linkClass} href={`/quotes/${v.id}`}>Version {v.version}</Link>)}
+          </p>
+        </div>
+        <p className="sm:text-right"><span className="block text-3xl font-semibold tracking-tight tabular-nums">{moneyShort(totals.netFils)}</span><span className="text-sm text-neutral-600">before VAT</span></p>
+      </div>
+      <div className="mb-6"><QuoteTrack status={q.status} /></div>
+
+      <Card className="mb-6 p-5 text-sm">
+        <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4 [&_dd]:font-medium [&_dt]:text-neutral-600">
+          <div><dt>Client</dt><dd><Link className={linkClass} href={`/leads/${lead.id}`}>{client.name}</Link></dd></div>
+          <div><dt>Job</dt><dd>{PROJECT_TYPE_LABEL[lead.projectType]}, {SCOPE_LABEL[lead.scope].toLowerCase()}{lead.areaSqft && `, ${lead.areaSqft.toLocaleString("en-US")} sq ft`}</dd></div>
+          <div><dt>Client&apos;s budget</dt><dd>{lead.budgetMaxAed ? `up to ${aed(lead.budgetMaxAed)}` : "Not known"}</dd></div>
+          <div><dt>{q.neededOn ? "Needed" : "Estimator"}</dt><dd>{q.neededOn ? dayText(q.neededOn) : (data.estimator ?? "Nobody yet")}</dd></div>
+        </dl>
+        {q.brief && <p className="mt-4 whitespace-pre-wrap rounded-xl bg-neutral-100 p-3"><span className="font-medium">Brief: </span>{q.brief}</p>}
+        {lead.notes && lead.notes !== q.brief && <p className="mt-2 whitespace-pre-wrap rounded-xl bg-neutral-100 p-3"><span className="font-medium">From the lead: </span>{lead.notes}</p>}
+      </Card>
+
+      {q.reason && editing && <div className="mb-6"><Alert kind="error">To change: {q.reason}</Alert></div>}
+      {q.status === "review" && (
+        <Card className="mb-6 border-amber-200">
+          <h2 className="text-lg font-semibold tracking-tight">{worstMargin(q, lines, ctx.studio.minMarginPct)}% margin{worstMargin(q, lines, ctx.studio.minMarginPct) < (totals.marginPct ?? 0) && " with only the cheap extras"}, below your {ctx.studio.minMarginPct}% minimum</h2>
+          {can(ctx.role, "approve_spend") ? (
+            <ActionForm action={reviewQuote} hidden={{ id: q.id }} className="mt-4" buttons={[{ label: "Approve", intent: "approve" }, { label: "Send back", intent: "return" }]}>
+              <Field label="What to change" hint="Needed if you send it back."><Input name="reason" /></Field>
+            </ActionForm>
+          ) : (
+            <p className="mt-2 text-neutral-600">A manager has been asked to approve it.</p>
+          )}
+        </Card>
+      )}
+      {q.status === "ready" && (
+        <Card className="mb-6 bg-neutral-900 text-white">
+          <h2 className="text-2xl font-semibold tracking-tight">Ready for the client.</h2>
+          <p className="mt-1 text-neutral-300">{data.owner ?? "Sales"} can send it now. Sending opens the client&apos;s private link and books a follow-up.</p>
+          {sells && (
+            <div className="mt-5 [&_button]:bg-white [&_button]:text-neutral-900 [&_button]:hover:bg-neutral-200">
+              <ActionForm action={sendQuote} hidden={{ id: q.id }} buttons={[{ label: "Open the client's link" }]} />
+            </div>
+          )}
+        </Card>
+      )}
+      {q.status === "sent" && (
+        <Card className="mb-6">
+          <h2 className="text-lg font-semibold tracking-tight">{q.viewedAt ? `The client opened it ${timeAgo(q.viewedAt)}` : "Send this link to the client"}</h2>
+          <div className="mt-4 flex flex-wrap items-center gap-2 text-sm">
+            <CopyLink path={`/quote/${q.token}`} />
+            {phone && <CopyLink path={`/quote/${q.token}`} share={`https://wa.me/${phone}?text=${message}`} label="Send on WhatsApp" />}
+            {client.email && <CopyLink path={`/quote/${q.token}`} share={`mailto:${client.email}?subject=${encodeURIComponent(`Quotation ${q.number}`)}&body=${message}`} label="Send by email" />}
+            <Link className={linkClass} href={`/quote/${q.token}`}>Preview</Link>
+          </div>
+        </Card>
+      )}
+      {q.status === "accepted" && <div className="mb-6"><Alert kind="ok">Accepted by {q.decidedBy} {timeAgo(q.decidedAt!)}. <Link className="underline" href={`/projects/${lead.id}`}>Open the job</Link></Alert></div>}
+      {q.status === "declined" && <div className="mb-6"><Alert kind="error">Declined by {q.decidedBy}{q.reason && `: ${q.reason}`}</Alert></div>}
+      {q.status === "superseded" && <div className="mb-6"><Alert kind="error">A newer version replaced this one.</Alert></div>}
+
+      {editing && q.draft && <DraftCard draft={q.draft} raw={q.status === "requested"} />}
+      {editing && !lines.length && (
+        <Card className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-6">
+          <div className="min-w-0 flex-1 basis-72">
+            <h2 className="text-lg font-semibold tracking-tight">Start with a draft</h2>
+            <p className="mt-1 text-neutral-600">Fitwise reads the brief, the size and the survey, and fills in lines from your catalogue, your past jobs and your last orders. You check them.</p>
+          </div>
+          <ActionForm action={makeDraft} hidden={{ id: q.id }} buttons={[{ label: "Make the draft" }]} />
+        </Card>
+      )}
+      {editing ? (
+        <QuoteEditor
+          key={q.draft?.at ?? "own"}
+          id={q.id}
+          seen={q.updatedAt.toISOString()}
+          vatPct={q.vatPct}
+          minMarginPct={ctx.studio.minMarginPct}
+          level={level}
+          today={today()}
+          risk={suggestRisk(survey && { answers: survey.answers, done: !!survey.doneAt })}
+          head={{ discountPct: q.discountPct, offFils: q.offFils, riskPct: q.riskPct, lang: q.lang, weeks: q.weeks, intro: q.intro ?? "", exclusions: q.exclusions ?? "", validUntil: q.validUntil ?? "", paymentTerms: q.paymentTerms ?? "", notes: q.notes ?? "" }}
+          lines={lines.map((l) => ({
+            key: l.id, picture: l.picture, productId: l.productId, room: l.room ?? "", name: l.name, spec: l.spec ?? "", trade: l.trade, labour: l.labour, optional: l.optional,
+            unit: l.unit, quantity: String(l.quantity), cost: String(l.costFils / 100), price: String(l.priceFils / 100),
+          }))}
+        />
+      ) : (
+        <Card className="p-5 text-sm">
+          {lines.length === 0 && <p className="py-6 text-center text-neutral-600">{data.estimator ?? "The estimator"} is pricing this. You&apos;ll be told when it&apos;s ready.</p>}
+          {byRoom(lines).map(({ room, rows }) => (
+            <section key={room} className="mb-5">
+              {room && <h2 className="mb-1 font-semibold">{room}</h2>}
+              <ul className="divide-y divide-neutral-100">
+                {rows.map((l) => (
+                  <li key={l.id} className="flex items-center justify-between gap-4 py-2.5">
+                    <LinePic p={l.picture} />
+                    <span className="min-w-0 flex-1">{l.name} {l.optional && <Tag tone={l.chosen ? "solid" : undefined}>{l.chosen ? "Added by the client" : "Optional"}</Tag>}<span className="block text-xs text-neutral-600">{qtyText(l.quantity, l.unit)} at {money(l.priceFils)}{costs && `, cost ${money(l.costFils)}`}</span></span>
+                    <span className="shrink-0 font-medium tabular-nums">{money(lineTotal(l.quantity, l.priceFils))}</span>
+                  </li>
+                ))}
+              </ul>
+            </section>
+          ))}
+          {lines.length > 0 && (
+            <dl className="ml-auto max-w-xs space-y-1 border-t border-neutral-200 pt-3 tabular-nums [&>div]:flex [&>div]:justify-between">
+              {totals.discountFils > 0 && <div><dt>Discount{q.offFils ? "" : ` ${q.discountPct}%`}</dt><dd>−{money(totals.discountFils)}</dd></div>}
+              <div><dt>VAT {q.vatPct}%</dt><dd>{money(totals.vatFils)}</dd></div>
+              <div className="font-semibold"><dt>Total</dt><dd>{money(totals.totalFils)}</dd></div>
+              {costs && totals.riskFils > 0 && <div className="text-neutral-600"><dt>Risk allowance {q.riskPct}%</dt><dd>{money(totals.riskFils)}</dd></div>}
+              {costs && <div className="text-neutral-600"><dt>Margin</dt><dd>{totals.marginPct}%</dd></div>}
+            </dl>
+          )}
+        </Card>
+      )}
+      <Talk id={q.id} rows={talk.map((m) => ({ ...m, margin: costs && m.offerFils ? marginAt(m.offerFils) : null }))} open={q.status === "sent"} writes={sells || price} manager={can(ctx.role, "approve_spend")} minPct={ctx.studio.minMarginPct} nowFils={totals.netFils} />
+      {asks && ideas.length > 0 && (
+        <div className="mt-6"><Section title="Goes well with this">
+          <p className="px-5 pt-4 text-sm text-neutral-600">{segmentInfo(segment).label}, {LEVEL_LABEL[level].toLowerCase()} prices first. One tap asks {data.estimator ?? "the estimator"} to add them.</p>
+          <ul className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
+            {ideas.map((s) => {
+              const p = s.picks[0];
+              return (
+                <li key={`${s.room}${p.id}`} className="flex flex-col overflow-hidden rounded-2xl border border-black/5 bg-white shadow-card">
+                  <Picture p={{ name: p.name, imageUrl: p.image, shape: p.shape, widthMm: p.w, depthMm: p.d, heightMm: p.h }} className="h-32" />
+                  <div className="flex flex-1 flex-col p-4 text-sm">
+                    <p className="font-medium leading-snug">{p.name}</p>
+                    <p className="mt-1 flex-1 text-xs text-neutral-600">With: {s.because.split(",")[0]}{s.room && ` in ${s.room}`}</p>
+                    <p className="my-3 font-semibold tabular-nums">{s.quantity} × {moneyShort(p.priceFils)}</p>
+                    <ActionForm action={askForProduct} hidden={{ id: q.id, productId: p.id, quantity: String(s.quantity), room: s.room }} buttons={[{ label: "Ask for this", variant: "secondary" }]} />
+                  </div>
+                </li>
+              );
+            })}
+          </ul>
+        </Section></div>
+      )}
+      {rooms.length > 0 && <DesignIdeas rooms={rooms} segment={segment} leadId={lead.id} budgetAed={lead.budgetMaxAed} sized={lead.areaSqft ? lead.areaSqft * 0.0929 : null} />}
+      {(asks || editing) && <p className="mt-6 text-sm"><Link className={linkClass} href={`/experience/services?quote=${q.id}`}>Services, A to Z</Link></p>}
+      {(sells || price) && ["ready", "sent", "declined"].includes(q.status) && (
+        <details className="mt-6 rounded-2xl border border-black/5 bg-white p-5 shadow-card">
+          <summary className="font-medium">Change something</summary>
+          <ActionForm action={reviseQuote} hidden={{ id: q.id }} className="mt-4" buttons={[{ label: "Start a new version", variant: "secondary" }]}>
+            <p className="text-sm text-neutral-600">This copies everything into version {versions[0].version + 1}. Anyone who opens the old link is shown the way to the new one.</p>
+          </ActionForm>
+        </details>
+      )}
+    </>
+  );
+}

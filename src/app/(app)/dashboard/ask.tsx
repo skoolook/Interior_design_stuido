@@ -1,0 +1,136 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useRef, useState, useTransition } from "react";
+import { ask, doPlan, undoTask, type Did } from "@/app/actions/day";
+import type { Reply } from "@/lib/ask-service";
+import { cx } from "@/components/ui";
+import { NO_SIGNAL, lostSignal } from "@/components/use-saving";
+
+/** One box for everything. It says what it is going to do, and does it only after a yes. */
+export function Ask({ chips, panel = false, near }: { chips: string[]; /** In the window that opens on every other page. */ panel?: boolean; /** The lead on screen. */ near?: string }) {
+  const [text, setText] = useState("");
+  const [said, setSaid] = useState<{ you: string; back: string }[]>([]);
+  const [asked, setAsked] = useState("");
+  const [about, setAbout] = useState<string>();
+  const [reply, setReply] = useState<Reply | null>(null);
+  const [did, setDid] = useState<Did | null>(null);
+  const waiting = useRef(false);
+  const [pending, begin] = useTransition();
+  const box = useRef<HTMLTextAreaElement>(null);
+  const yes = useRef<HTMLButtonElement>(null);
+
+  // Enter once more says yes. It can only be focused once the wait is over.
+  useEffect(() => { if (reply?.plan && !pending) yes.current?.focus(); }, [reply, pending]);
+
+  useEffect(() => { if (!pending && waiting.current) { waiting.current = false; box.current?.form?.requestSubmit(); } }, [pending]);
+
+  const guard = (work: () => Promise<void>) =>
+    begin(async () => {
+      try { await work(); } catch (e) {
+        if (!lostSignal(e)) throw e;
+        setDid({ error: NO_SIGNAL });
+      }
+    });
+  /** What was said stays readable above, short. */
+  const remember = () => {
+    const back = did?.ok ?? did?.error ?? reply?.say;
+    if (panel && back) setSaid((x) => [...x.slice(-7), { you: asked, back }]);
+  };
+  const send = (words: string, chosen?: string) => {
+    if (!words.trim()) return;
+    // Typed faster than the answer came: it goes as soon as the last one is done.
+    if (pending) { waiting.current = true; return; }
+    remember();
+    setDid(null);
+    setAsked(words);
+    guard(async () => {
+      const r = await ask(words, chosen, about ?? near);
+      setReply(r);
+      if (r.near) setAbout(r.near);
+      if (panel) setText((t) => (t === words ? "" : t));
+    });
+  };
+  const carryOut = () => guard(async () => {
+    const r = await doPlan(reply!.plan!);
+    setDid(r);
+    if (r.ok) { setReply(null); setText((t) => (t === asked ? "" : t)); box.current?.focus(); }
+  });
+  const undo = () => guard(async () => {
+    const u = did!.undo!;
+    const r: Did = u.task ? await undoTask(u.task) : await doPlan(u.plan!);
+    setDid(r.error ? { error: r.error } : { ok: "Taken back." });
+  });
+  const small = "press rounded-full px-5 py-2.5 text-sm font-medium";
+
+  const talk = (
+    <div aria-live="polite">
+        {said.length > 0 && <ul className="mb-4 space-y-3">{said.map((x, n) => <li key={n} className="space-y-1.5"><You>{x.you}</You><p className="text-neutral-700">{x.back}</p></li>)}</ul>}
+        {panel && asked && (reply || did || pending) && <You>{asked}</You>}
+        {did && (
+          <div className="deal mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-3xl bg-neutral-900 px-6 py-4 text-white">
+            <p className="min-w-0 flex-1 font-medium">{did.ok ?? did.error}</p>
+            {did.undo && <button type="button" disabled={pending} onClick={undo} className="rounded-full border border-neutral-500 px-4 py-1.5 text-sm font-medium">Undo</button>}
+          </div>
+        )}
+        {reply && (
+          <div className="deal mt-3 rounded-3xl border border-black/5 bg-white p-6 shadow-card">
+            <p className="text-balance text-2xl font-semibold leading-tight tracking-[-0.02em]">{reply.say}</p>
+            {reply.detail && <p className="mt-1.5 text-neutral-600">{reply.detail}</p>}
+            {reply.choices && <div className="mt-4 flex flex-wrap gap-2">{reply.choices.map((c) => <button key={c.leadId} type="button" onClick={() => send(asked, c.leadId)} className={cx(small, "border border-neutral-300 hover:bg-neutral-50")}>{c.name}</button>)}</div>}
+            {reply.rows && reply.rows.length > 0 && (
+              <ul className="-mx-2 mt-4">
+                {reply.rows.map((r, n) => (
+                  <li key={n}>
+                    <Link href={r.href} className="block rounded-2xl px-2 py-2.5 hover:bg-neutral-50">
+                      <span className="flex items-baseline justify-between gap-4"><span className="min-w-0 truncate font-medium">{r.title}</span><span className={cx("shrink-0 text-sm tabular-nums", r.hot ? "font-medium text-red-700" : "text-neutral-600")}>{r.detail}</span></span>
+                      {r.part != null && <span aria-hidden className="mt-2 block h-1.5 overflow-hidden rounded-full bg-neutral-200"><span className="grow-x block h-full rounded-full bg-neutral-900" style={{ width: `${Math.min(100, r.part)}%` }} /></span>}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {(reply.plan || reply.go) && (
+              <div className="mt-5 flex flex-wrap gap-2">
+                {reply.plan && <button ref={yes} type="button" disabled={pending} onClick={carryOut} className={cx(small, "bg-neutral-900 text-white hover:bg-neutral-700")}>{reply.yes}</button>}
+                {reply.go && <Link href={reply.go.href} className={cx(small, "bg-neutral-900 text-white hover:bg-neutral-700")}>{reply.go.label}</Link>}
+                {reply.plan && <button type="button" onClick={() => { setReply(null); box.current?.focus(); }} className={cx(small, "text-neutral-700 hover:bg-neutral-100")}>No</button>}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+  );
+  const hints = !reply && !did && !text && !pending && (
+        <ul aria-label="Try one of these" className="mt-4 flex flex-wrap justify-center gap-2">
+          {chips.map((c) => <li key={c}><button type="button" onClick={() => { setText(c); send(c); }} className="press rounded-full border border-black/10 bg-white/70 px-4 py-2 text-sm text-neutral-800 hover:bg-white">{c}</button></li>)}
+        </ul>
+      );
+
+  return (
+    <section aria-label="Ask Fitwise" className={panel ? "flex min-h-0 flex-1 flex-col" : "relative z-[1] mx-auto -mt-16 mb-8 max-w-3xl sm:-mt-20"}>
+      {panel && <div className="min-h-0 flex-1 overflow-y-auto p-4">{talk}{hints}</div>}
+      <form
+        onSubmit={(e) => { e.preventDefault(); send(text); }}
+        className={cx("rounded-[1.75rem] border bg-white p-2 transition-shadow focus-within:ring-2 focus-within:ring-neutral-900", panel ? "m-3 mt-0 border-neutral-300" : "border-black/5 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.35)]")}
+      >
+        <div className="flex items-end gap-2">
+          <textarea
+            ref={box} value={text} rows={1} maxLength={4000} aria-label="What do you need?" placeholder="What do you need?"
+            onChange={(e) => { setText(e.target.value); if (!panel) { setReply(null); setDid(null); } }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(text); } }}
+            className="field-sizing-content max-h-48 min-h-12 min-w-0 flex-1 resize-none bg-transparent px-4 py-3 text-lg text-neutral-900 outline-none placeholder:text-neutral-500"
+          />
+          <button aria-label="Ask" disabled={pending || !text.trim()} className="press grid h-12 w-12 shrink-0 place-items-center rounded-full bg-neutral-900 text-white disabled:bg-neutral-200 disabled:text-neutral-500">
+            <svg viewBox="0 0 24 24" aria-hidden className={cx("h-5 w-5", pending && "animate-pulse")} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 19V5M5.500 11.500L12 5l6.500 6.500" /></svg>
+          </button>
+        </div>
+      </form>
+
+      {!panel && talk}
+      {!panel && hints}
+    </section>
+  );
+}
+
+const You = ({ children }: { children: React.ReactNode }) => <p className="ml-auto w-fit max-w-[85%] whitespace-pre-line rounded-3xl bg-neutral-200 px-4 py-2">{children}</p>;

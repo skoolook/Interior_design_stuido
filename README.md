@@ -6,9 +6,166 @@ Product plan: [Phase 1A build plan](https://claude.ai/artifact/CT2ndcABkz7ERgSWU
 
 ## Status
 
+**Daily work (done):** a home page per role, automations, a live board, daily reports, sales targets and client payments. See [Everyone's day](#everyones-day).
+
+**Procurement and supply chain (done, brought forward from Phase 2):** see [Procurement](#procurement) below.
+
 **Week 2–3 (done):** leads with a board and list view, transparent lead scoring with "cash cow" flags, round-robin assignment, speed-to-lead alerts, activity log with click-to-call and WhatsApp, won/lost capture with competitor and price, a partner portal for referrers with commission tracking, and sales numbers on the dashboard.
 
 **Week 1 (done):** sign-up for studios and freelance project managers, sign-in, studios with branding and commercial defaults, team invitations with eight roles, studio switching for people in several studios, and a platform admin page.
+
+## Demo
+
+When `DEMO_PASSWORD` is set (12 characters or more), the home and sign-in pages offer "Try the demo". It opens one shared studio with sample data, rebuilt on every deploy and when it is over a day old. Invitations, file uploads and studio settings are switched off there. `npm run db:demo` prepares it on deploy and sets the password of `demo@fitwise.example`.
+
+## From enquiry to site
+
+- **Owner view:** money, quotations waiting, held-up jobs, team workload and a live feed on one page.
+- **Quotations:** sales asks, the estimator prices from the catalogue, thin margins go to a manager, and sales is told the moment it is ready to send. The client accepts through a private link, which opens the job, its budget and its programme.
+- **Tasks and projects:** follow-ups with due dates, and each job's steps with progress and what is holding it up.
+- **Live updates:** open pages check `/api/pulse` every 10 seconds and refresh when something changed.
+
+Rules are in `src/lib/quotes.ts` and `src/lib/execution.ts`; writes go through `src/lib/studio-service.ts`.
+
+## Everyone's day
+
+Eleven roles, from the owner to a referral partner (`src/lib/roles.ts`). Each opens on "My day": what to do next, then the part of the studio they carry.
+
+- **One box** (first page, and a button on every other page): "call Noor tomorrow", "move Palm to design", "who hasn't paid?", "tell Omar ...". Fixed rules in `src/lib/ask.ts`, no AI service: when unsure it asks or does nothing. Everything it does can be undone.
+- **Ready for your yes:** orders, bills, quotations and invoices prepared up to the last step (`src/lib/idea-service.ts`). A yes is refused if the facts changed.
+- **Habits:** work someone repeats by hand is offered as an automation, and stops itself after two misses in a row (`src/lib/habits.ts`).
+- **Messages** (`/messages`): between colleagues, about a job if wanted, and turned into a task with one press.
+- **Automations** (`/automations`): reminders and hand-overs, each with a switch and most with a number of days. Definitions are in `src/lib/automations.ts`, the work in `src/lib/automation-service.ts`. Some react to an event in its own transaction; the rest run from `src/instrumentation.ts` every 10 minutes. Every task has a key, so running twice makes nothing twice.
+- **Live board** (`/board`): whose move it is on every lead and job, and for how long (`src/lib/flow.ts`).
+- **Daily reports** (`/team/day`): written from what people did in the app. **Sales results** (`/team/results`): wins against the monthly target, first-call time, win rate.
+- **Client payments:** stages from the payment terms, made when a job is won. Accepted extra work adds a stage. Accounts makes the invoice (`/invoice/[token]`, a private link to print) and records the payment. It is not a connection to the UAE e-invoicing network.
+- **Demo:** "See the demo as" switches between sample people. It works for demo accounts only.
+
+## Space planner
+
+`/experience/plan` asks what kind of place it is, which rooms and partitions it needs, its size and its shape, and draws furnished 3D layouts from that (`src/lib/planner.ts`). It is a first layout, not a check of building or fire rules.
+
+## Ready sets
+
+**Experience centre, Ready sets** is the library in small pieces that every kind of space shares: 35 sets such as a manager's cabin, a meeting room, workstations, a reception, a TV wall, a room partition, booths and a kitchen. Each has its own types and numbers (people, desks, visitors, metres), three price levels and eight looks, and shows itself in 3D and on a plan with the floor it needs and a counted, priced list. It can open as a new room, join a room that exists where there is free floor, or go straight into a client's quotation, several times over. Inside a product category, the kinds at the top (corner desk, sit-stand desk) narrow the list.
+
+**Join sets into a space** (`src/lib/space.ts`) starts from one question, such as how many people work there, and lists the sets that usually answer it. Change how many of each; it works out the floor area, a first layout with walls and doors, whether it fits the client's space, and one price. It opens as a 3D room, or each set becomes its own part of the quotation. A set added to a quotation never replaces one with the same name.
+
+The sets are in `src/lib/sets.ts`. They are made of library products by code (`SET_CODES`), so a set shows only pieces the studio sells. The server builds the set again from the choices before it saves or prices anything.
+
+## Marketplace
+
+`/market` is a public shop front for sellers' products, with a basket, orders and a desk for the operator. Rules are in `src/lib/marketplace.ts`, writes in `src/lib/marketplace-service.ts`. Buyers pay shops directly, and commission is recorded by hand. Sample shops show until the first real shop is approved.
+
+## Experience centre
+
+For selling with the client in the room, or through a private link.
+
+- **Library:** about 25,900 products in 85 categories (`src/lib/library*.ts`), from furniture to boards, laminates, acrylics, floors, ceilings and partitions, and over 200 services covering A to Z. The large ranges are written as families with their sizes, colours and grades. Adding the library never changes products a studio already has. Names, descriptions and drawings are our own; rates are samples to replace. CSV import takes any number of rows, including Odoo exports.
+- **Customer types:** each lead gets a kind of customer, chosen by the team or worked out from the project and budget (`src/lib/segments.ts`). Rooms, products, services and price level follow it.
+- **Standard choices:** one product per category at budget, mid-range and premium. The studio picks them on the product page; until then the app picks from prices and stock.
+- **Materials:** over 1,000 laminates, veneers, stone, tiles, fabrics and paints by vendor, each marked available, made to order or not available. What is unavailable can't be picked, and the room offers the closest replacements.
+- **3D room:** products and made-to-measure cabinets with a live price. One tap puts a look on the floor, walls, ceiling, cabinets and furniture at a price level (`src/lib/levels.ts`). For the team, the room also shows the client's budget, can bring the price under it, and checks what is on the shelf. A finish shares its code with a product, so stock is counted once. Clients can change the room on their own link and choose it, which puts it straight into a quotation at the studio's prices.
+- **Small parts:** tile size, joint width, laying pattern and grout colour for floors and tiled walls, plus handles, skirting and cornice (`src/lib/parts.ts`). Each is a catalogue product with its own price, stock and quotation line. Grout is an estimate from joint size, 9 mm tile depth and 10% waste.
+- **Sofas and chairs:** separate fabric or finish for the body, cushions, accents and legs.
+- **Suppliers live:** a supplier gets a private page without a login (`/supplier/[token]`) to confirm stock and add products or a price list. The team asks from the 3D room and the answer appears there within about 15 seconds. New products wait for the studio to price them. Answers count for 14 days. Suppliers never see clients, rooms or selling prices (`src/lib/supplier-link.ts`).
+- **Workshop:** dimensioned plan and elevations, cut list (CSV) and sheet layouts (DXF outlines, no drill holes), from the same data (`src/lib/cabinet.ts`).
+
+- **Suggestions:** quotations suggest what goes well with their lines, with pictures, at the customer's price level.
+- **Approvals and files:** each job has its list of permits and fire safety approvals with papers, dates and expiry, and keeps 3D models, drawings and certificates. The list is a starting point: the authority and the building decide, and nothing is submitted from the app.
+
+Pages for clients never include costs, codes or suppliers. The sample vendors are made up. UAE price ranges in `src/lib/market.ts` are a guide for staff only.
+
+## Accounts
+
+For owners and sales managers:
+
+- **Overview:** what is owed and when, and VAT to reclaim per calendar quarter.
+- **Bill audit:** every bill is checked, every time, for a mismatch with the order or the goods accepted, wrong VAT, duplicates (also when the number is written differently), a missing VAT number, an expired licence, a date before the order, late payment, and one person entering and approving. A manager signs off findings with a note; a finding that changes comes back. The rules are in `src/lib/audit.ts`.
+- **Automatic approval:** off by default. When on, bills up to a set amount that pass every check are approved. Payments are always made by a person.
+- **Export:** a balanced double-entry journal, bills and the audit report as CSV, with the studio's own account codes.
+- **Feed:** `GET /api/accounts?from=2027-01-01&to=2027-03-31` with `Authorization: Bearer <key>` returns the journal as JSON. The key is made in Studio settings, stored as a hash, and read-only.
+
+This covers the buying side. Client invoices, bank reconciliation and payroll are not in the app.
+
+## Departments
+
+`src/lib/depts.ts` and `department-service.ts`. The owner sees what waits in each department, what is late and how it moves. A department can be closed: its open work goes to one person or is shared, and new work follows. Where it is switched on, for one department or all at once, Fitwise does the routine steps itself (`autopilot.ts`), each once and written down first. Money, approvals and anything a client sees always wait for a person. Someone who leaves the team hands over their work.
+
+## Draft prices
+
+`estimate.ts` and `estimate-service.ts`. A new price request gets a first draft: furniture from the rooms and numbers in the brief or the survey, building work from the measured or given size, work that keeps coming back in the studio's own similar jobs, and costs from the last real order. Each line says where it comes from, and open points are listed first. A draft stays "Requested": a person finishes it, and sales sees no numbers until it has been saved. The rules are fixed (for example a light for every 5 m²) and meant as a start, not a bill of quantities.
+
+## Trips and gate passes
+
+- **Trips** (`logistics.ts`, `move-service.ts`): orders from suppliers marked "We collect" become loads. Fitwise works out weight and size, picks the smallest truck, puts orders on one trip when that saves driving and nothing comes late, and finds the shortest order of stops. Boards go to the workshop first; the finished joinery goes to site before it is fitted. Rejected goods go back. A trip somebody settled is left alone. Weights, distances and times are estimates from trade sizes and the middle of each area. They are not live traffic.
+- **The driver** opens a private page with stops, goods and the gate's pass number, and ticks off each stop.
+- **Gate passes** (`gate.ts`, `pass-service.ts`, `gate-papers.ts`): for jobs behind a gate, a pass is filled in for every delivery, return and set of tools. It makes a letter, fills the gate's own PDF form where it has boxes, and adds the company's papers and only this driver's and truck's. Changing the day, goods or truck means asking again. What went in for a while gets a matching pass out.
+- **DP World and Jebel Ali Free Zone:** no open connection to their system is known, so the licensed company there still applies on its own account. The rules listed in the app are a starting point. Ask the gate.
+- **Email** (`mail.ts`): without a mail account you get a ready email with everything attached. With `MAIL_API_KEY` and `MAIL_FROM` (Resend, or a service with the same API at `MAIL_API_URL`), the app sends it after a yes, or by itself if the owner allows that. This has been tested against a stand-in, not a live account.
+- **Personal papers:** only people who run orders can open IDs. A driver's ID number is removed from passes and trips 90 days later; saved copies and trucks stay until someone removes them.
+- The letter uses Latin type only. Arabic names are left out of it, so write those in English.
+
+## Look and feel
+
+The dashboard opens on **Today**: one list of what needs this person next, with a ring that fills as work is logged (`src/lib/today.ts`). Each job has its own material finish, picked from its id and drawn in CSS (`src/components/material.tsx`). The home page has a modular room whose finish visitors can change (`src/components/room.tsx`).
+
+Ink, white and cool greys, defined in `src/app/globals.css`. Red and amber are only for things that need attention. Shared pieces are in `src/components/ui.tsx`. Motion is switched off for people who ask their device for less of it.
+- **Window scene** (`components/window-scene.tsx`): the first page and the enquiry page show a room whose light follows the hour in Dubai.
+- **Material tiles** (`IconTile`): Sales is clay, Design sage, Delivery walnut, Studio slate. Red and amber stay for what needs attention.
+
+## Procurement
+
+Buying starts when a lead is marked as won. The chain is:
+
+1. **Schedule:** what the job needs, typed in or pasted from Excel, with wastage, budget rate, site date and lead time. The app works out the last day to order each item.
+2. **Quote request (RFQ):** each supplier gets a private link and enters prices without an account. They never see the client, the job title or the budget. The studio can also type quotes in.
+3. **Award:** quotes are compared side by side, and each item can go to a different supplier. Each winner gets a draft purchase order.
+   - **Asked in time:** two weeks before an order has to leave, a price request per trade is prepared with up to three of the best rated suppliers, and waits for a yes (`src/lib/buy-plan.ts`). Suppliers who stay quiet become a reminder.
+   - **Better prices:** every line is compared with what was last paid, the budget and the other quotes. Fitwise suggests what to ask (never more than 12% off, at most three rounds), the supplier answers line by line on their link, and never sees why or who else quoted. `src/lib/bargain.ts`, `src/lib/bargain-service.ts`.
+   - **Best buy:** the mix of suppliers that is cheapest once record, delivery dates, expired quotes and extra deliveries count, with the reason. Both appear on the first page under "Ready for your yes".
+   - **Rating:** A to D from deliveries, accepted goods and prices. Savings are on Profit and the Owner view.
+4. **Purchase order (PO):** approved automatically within limits, otherwise by a manager. The supplier confirms it and reports progress through a link, which also prints as a PDF.
+5. **Delivery:** site staff check goods in on a phone, accepting or rejecting quantities. They don't see prices.
+6. **Invoice:** compared with the order and the goods accepted (three-way match) before it can be approved and paid.
+
+Suppliers are scored on on-time deliveries, goods accepted and quote requests answered. The price book lists what was really paid per item.
+
+Delivery notes, photos, quotes and invoices can be attached to an order (PDF, JPG, PNG or WebP, 5 MB each, 40 per order). Site staff only see delivery notes and photos. Files are stored in PostgreSQL, so they are part of the database backup.
+
+### Profit and hold-ups
+
+Owners and sales managers get a **Profit** tab: forecast margin per job against the studio's minimum, order lines priced above what was paid in the last year, and items that several jobs could buy together. The forecast needs each job's labour and other costs, entered under "Site and budget details". The overview lists work that has waited too long and who has to act. The rules and time limits are in `src/lib/profit.ts`.
+
+### Controls
+
+| Rule | Where it is set |
+| --- | --- |
+| Orders above a set value need approval (default AED 10,000) | Studio settings |
+| So do orders that take a job over budget, or go to a supplier with an expired trade licence | Job and supplier pages |
+| Small automatic orders to one supplier on one job within 7 days are added together, so splitting a purchase doesn't avoid approval | Always on |
+| A won job can't be reopened or marked lost while it has open orders | Always on |
+| Nobody approves an order they submitted or an invoice they entered, unless they are the only approver | Always on |
+| Awarding with too few quotes (default 3), above the lowest rate, or on an expired quote needs a reason | Studio settings |
+| An item can't be ordered twice or over-received, and an invoice number can't be entered twice for a supplier | Always on |
+| Every step is kept in the job's history | Always on |
+
+| | Owner, sales manager | Estimator | Project manager | Designer | Surveyor |
+| --- | --- | --- | --- | --- | --- |
+| See schedule and orders | Yes | Yes | Yes | Yes | Yes, no prices |
+| Buy | Yes | Yes | Yes | | |
+| Check in deliveries | Yes | | Yes | | Yes |
+| Approve spend, pay invoices | Yes | | | | |
+
+Salespeople and partners don't have access.
+
+### Not covered yet
+
+Everything is in AED (enter foreign quotes converted, with freight and customs in the delivery field). The app doesn't send email or WhatsApp by itself. Stock is kept for one location.
+
+### Code
+
+Rules without a database are in `src/lib/procurement.ts`. All writes go through `src/lib/procurement-service.ts`, which checks role and studio and locks the job while it works. Money is stored as whole fils.
 
 ## Stack
 
@@ -34,6 +191,48 @@ npm run db:migrate
 npm run dev
 ```
 
+## Checks
+
+```bash
+npm run lint && npm run typecheck && npm test
+```
+
+`npm test` runs the buying chain against the database in `DATABASE_URL`, so point it at a local, migrated one. It creates its own studios and deletes them. GitHub Actions runs the same checks and a build on every push.
+
+`/api/health` returns 200 when the app can reach its database, for uptime checks.
+
+## Site work
+
+Each won job has a **Site work** page, and **Site today** shows them all.
+
+- **Daily report**: people by trade, what was done, what held the site up, photos. One per day, open for a week, then fixed as a record.
+- **Snag list**: anyone on the job adds a point. Site marks it fixed, whoever runs the job closes it or sends it back.
+- **Changes**: written with a price, a cost and extra days, then approved by the client before the work starts. Approval moves the contract value, the payment stages, the budget and the finish date together. Below the minimum margin, a manager has to send it.
+- **The client's page** (`/job/…`): progress, shared photos, changes to answer, points to report, and the handover once everything is closed. It never shows costs, crews or what held the site up.
+
+`tests/site.test.ts` runs one job with the usual trouble: late snags, silent clients, a price that changes while the client is looking, and several people pressing at once. Forms keep what was typed when the signal drops (`src/components/use-saving.ts`).
+
+## Backups
+
+**Studio settings, Backup** gives the owner one `.fitwise` file with everything in the studio: every table, photo and file, as it was at one moment. Putting it back makes a new studio beside the others, with new ids, so it never changes one that exists. The owner's colleagues join it by email; anyone else is listed to invite. Links that clients hold keep working if the original studio is gone. After a week without a copy, the owner gets a task.
+
+The file is packed lines of JSON, signed with a key made from `SESSION_PASSWORD`. **Keep that password: a backup can't be restored on a server that has a different one.** `src/lib/backup-service.ts` finds the tables from the schema, and a test fails if a new one can't be reached.
+
+This protects a studio's data, not the whole server. Add the host's own database backups before relying on it.
+
+## Customers, from the first call to their friends
+
+- **Customer database** (`src/lib/contacts.ts`, `contact-service.ts`): the studio's own lists, pasted or as CSV. Duplicates are found by phone and email. Shared out as call lists, called between 9 and 18 Dubai time.
+- **Campaigns, plans, funnel, targets** (`funnel.ts`): a page, questions, follow-up steps and a funnel for each kind of customer. Targets by person, month and kind.
+- **Survey, options, proposals** (`survey-service.ts`, `design-options.ts`): a survey that can't be finished with photos or measurements missing, two or three design options within budget, quotations the client can discuss, in English or Arabic.
+- **The road** (`lifecycle.ts`, `components/road.tsx`): eight steps on every lead, with what is still missing. It advises and never blocks.
+- **Forecast**: value × chance in the month the client said they decide, or an estimate from the stage.
+- **Handover to the team, reviews, after-care**: what sales promised, stars from the client's page, calls after 30, 180 and 330 days.
+- **Partners and referrals** (`allies.ts`, `ally-service.ts`): building managers, developers, brokers, malls, designers, companies, clients and suppliers. Each has a page, a QR sheet, first steps for the diary and an agreed reward. A known customer never earns a reward. Rewards are paid by the owner or accountant.
+- **Commission**: a percentage per person, earned as clients pay.
+
+`tests/customers.test.ts`, `tests/survey.test.ts` and `tests/lifecycle.test.ts` cover these with the usual trouble: double taps, own links, cancelled jobs, someone else's leads.
+
 ## Database changes
 
 Edit `src/db/schema.ts`, then generate a migration and apply it:
@@ -55,3 +254,11 @@ On Railway, the `web` service runs `npm run db:migrate` as its pre-deploy comman
 | `DATABASE_URL` | Postgres connection string |
 | `SESSION_PASSWORD` | 32+ random characters used to encrypt the session cookie |
 | `PLATFORM_ADMIN_EMAILS` | Comma-separated emails that get the platform admin page |
+
+## Sales automation and UAE figures
+
+- **Enquiry page** (`/enquire/[token]`, switched on under Automations): a public form. The lead is scored, goes to the next salesperson, or to the one who already knows the client. At most 30 an hour for each studio.
+- **Site visits** (`/visit/[token]`): the client picks a free hour or moves the visit. Hours and days are set by the studio; visits of one salesperson are 90 minutes apart. The day before, the salesperson gets a task to confirm.
+- **Ready messages** (`src/lib/messages.ts`): English and Arabic. The lead shows the one that fits its moment. The app opens WhatsApp or email with the text filled in; a person sends it.
+- **Chance of winning** (`winChance` in `src/lib/leads.ts`): a rule of thumb that lists its reasons.
+- **UAE figures** (`src/lib/uae.ts`): price ranges and usual unit sizes collected from published prices in December 2026. They are for checking, not for quoting. Update `CHECKED` whenever they are reviewed.

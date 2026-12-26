@@ -1,13 +1,38 @@
+import type { DraftNote } from "@/lib/estimate";
+import type { GateKind, PassItem, PassStatus } from "@/lib/gate";
+import type { TruckKey } from "@/lib/logistics";
+import type { DesignKind } from "@/lib/approvals";
+import type { DesignOption } from "@/lib/design-options";
+import type { PlanStep } from "@/lib/funnel";
+import type { AllyKind } from "@/lib/allies";
+import type { Only, OwnStep, Trigger } from "@/lib/own-rules";
+import type { Handover } from "@/lib/lifecycle";
+import type { Level } from "@/lib/levels";
+import type { ListingStatus, OrderStatus, PayBy, ShopStatus } from "@/lib/marketplace";
+import type { Segment } from "@/lib/segments";
+import type { MakingRates, RoomData } from "@/lib/cabinet";
+import type { Availability, MaterialKind, Pattern } from "@/lib/materials";
+import { sql } from "drizzle-orm";
 import {
+  bigint,
   boolean,
+  check,
+  customType,
+  date,
+  index,
   integer,
+  jsonb,
+  numeric,
   pgEnum,
   pgTable,
+  primaryKey,
   text,
   timestamp,
   uniqueIndex,
   uuid,
+  type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { ChangeStatus, Crew, CrewKey, SnagStatus } from "../lib/site";
 
 export const roleEnum = pgEnum("role", [
   "owner",
@@ -18,6 +43,9 @@ export const roleEnum = pgEnum("role", [
   "estimator",
   "project_manager",
   "partner",
+  "sales_coordinator",
+  "buyer",
+  "accountant",
 ]);
 
 export const studioKindEnum = pgEnum("studio_kind", ["studio", "freelance"]);
@@ -36,8 +64,11 @@ export const studios = pgTable("studios", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   kind: studioKindEnum("kind").notNull().default("studio"),
-  brandColor: text("brand_color").notNull().default("#0f766e"),
+  brandColor: text("brand_color").notNull().default("#1d1d1f"),
   logoUrl: text("logo_url"),
+  /** UAE tax registration number and address, printed on purchase orders. */
+  trn: text("trn"),
+  address: text("address"),
   minMarginPct: integer("min_margin_pct").notNull().default(20),
   paymentTerms: text("payment_terms").notNull().default("40% advance, 40% on progress, 20% on handover"),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -54,6 +85,10 @@ export const memberships = pgTable(
       .notNull()
       .references(() => studios.id, { onDelete: "cascade" }),
     role: roleEnum("role").notNull(),
+    /** Sales to win each month, before VAT. For people who sell. */
+    monthlyTargetAed: integer("monthly_target_aed"),
+    /** Commission on what they sell, in hundredths of a percent, earned as the client pays. */
+    commissionBps: integer("commission_bps").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("memberships_user_studio").on(t.userId, t.studioId)],
@@ -137,7 +172,32 @@ export const studioSettings = pgTable("studio_settings", {
     .references(() => studios.id, { onDelete: "cascade" }),
   speedToLeadMinutes: integer("speed_to_lead_minutes").notNull().default(15),
   roundRobinCursor: integer("round_robin_cursor").notNull().default(0),
+  /** Purchase orders above this net value (AED) need a manager's approval. */
+  poApprovalLimitAed: integer("po_approval_limit_aed").notNull().default(10_000),
+  /** Awards made with fewer supplier quotes than this need a written reason. */
+  minQuotes: integer("min_quotes").notNull().default(3),
+  /** Bills up to this total (AED, incl. VAT) that pass every check are approved without a person. 0 = off. */
+  autoApproveBillsAed: integer("auto_approve_bills_aed").notNull().default(0),
+  /** Codes in the studio's own chart of accounts, used in the journal. */
+  codeMaterials: text("code_materials").notNull().default("5000"),
+  codeInputVat: text("code_input_vat").notNull().default("1300"),
+  codePayables: text("code_payables").notNull().default("2000"),
+  codeBank: text("code_bank").notNull().default("1000"),
+  /** SHA-256 of the key that accounting software uses to read the accounts feed. */
+  accountsKeyHash: text("accounts_key_hash").unique(),
+  /** The address of the public enquiry page. Null = switched off. */
+  enquiryToken: text("enquiry_token").unique(),
+  /** The referral programme for clients: what they get, and what their friend gets. */
+  friendRewardAed: integer("friend_reward_aed").notNull().default(0),
+  friendGift: text("friend_gift"),
+  /** When someone last downloaded a copy of everything. */
+  backedUpAt: timestamp("backed_up_at", { withTimezone: true }),
+  /** When clients can book a site visit: days of the week from Sunday = 0, and hours in Dubai. */
+  visitDays: integer("visit_days").array().notNull().default([1, 2, 3, 4, 5, 6]),
+  visitFrom: integer("visit_from").notNull().default(9),
+  visitTo: integer("visit_to").notNull().default(18),
 });
+
 
 export const partnerProfiles = pgTable(
   "partner_profiles",
@@ -182,6 +242,8 @@ export const leads = pgTable("leads", {
   channel: leadChannelEnum("channel").notNull().default("other"),
   partnerUserId: uuid("partner_user_id").references(() => users.id, { onDelete: "set null" }),
   projectType: projectTypeEnum("project_type").notNull(),
+  /** Kind of customer, when the team chose one. Otherwise worked out from the job. */
+  segment: text("segment").$type<Segment>(),
   scope: scopeEnum("scope").notNull().default("full_fit_out"),
   community: text("community"),
   building: text("building"),
@@ -191,6 +253,7 @@ export const leads = pgTable("leads", {
   timelineWeeks: integer("timeline_weeks"),
   notes: text("notes"),
   stage: leadStageEnum("stage").notNull().default("new"),
+  stageAt: timestamp("stage_at", { withTimezone: true }).notNull().defaultNow(),
   score: integer("score").notNull().default(0),
   ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
   assignedAt: timestamp("assigned_at", { withTimezone: true }),
@@ -199,11 +262,32 @@ export const leads = pgTable("leads", {
   lostReason: text("lost_reason"),
   lostCompetitor: text("lost_competitor"),
   lostCompetitorPriceAed: integer("lost_competitor_price_aed"),
+  /** Lets the client book or move the site visit without signing in. */
+  visitToken: uuid("visit_token").notNull().unique().defaultRandom(),
+  visitAt: timestamp("visit_at", { withTimezone: true }),
+  /** The client's page while the job is on site. */
+  jobToken: uuid("job_token").notNull().unique().defaultRandom(),
+  handedOverAt: timestamp("handed_over_at", { withTimezone: true }),
+  handedOverBy: text("handed_over_by"),
+  /** Where it stood when it was lost. */
+  lostStage: leadStageEnum("lost_stage"),
+  /** What brought them in, when it was one of the studio's campaigns. */
+  campaignId: uuid("campaign_id").references((): AnyPgColumn => campaigns.id, { onDelete: "set null" }),
+  /** The day the client said they will decide. */
+  closeOn: date("close_on"),
+  /** What sales tells the project team when the job is won. */
+  handover: jsonb("handover").$type<Handover>(),
+  /** The happy client who sent them. */
+  referredById: uuid("referred_by_id").references((): AnyPgColumn => leads.id, { onDelete: "set null" }),
+  /** The building manager, broker or other partner who sent them. */
+  allyId: uuid("ally_id").references((): AnyPgColumn => allies.id, { onDelete: "set null" }),
+  /** Answers to the questions for this kind of customer. */
+  answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
   createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   closedAt: timestamp("closed_at", { withTimezone: true }),
-});
+}, (t) => [index("leads_studio_stage").on(t.studioId, t.stage), index("leads_client").on(t.clientId)]);
 
 export const activities = pgTable("activities", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -219,9 +303,1782 @@ export const activities = pgTable("activities", {
   /** Visible to the referring partner on their portal. */
   partnerVisible: boolean("partner_visible").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index("activities_lead").on(t.leadId, t.createdAt)]);
 
 export type Lead = typeof leads.$inferSelect;
 export type LeadStage = (typeof leadStageEnum.enumValues)[number];
+export type LeadChannel = (typeof leadChannelEnum.enumValues)[number];
 export type ProjectType = (typeof projectTypeEnum.enumValues)[number];
 export type ActivityType = (typeof activityTypeEnum.enumValues)[number];
+
+// ---------------------------------------------------------------------------
+// Sign-in throttling
+// ---------------------------------------------------------------------------
+
+export const loginAttempts = pgTable(
+  "login_attempts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** SHA-256 of the email or IP, so failed attempts don't store personal data. */
+    keyHash: text("key_hash").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("login_attempts_key").on(t.keyHash, t.createdAt)],
+);
+
+// ---------------------------------------------------------------------------
+// Procurement and supply chain
+//
+// Money is stored in fils (1 AED = 100 fils) as whole numbers, so totals never
+// pick up floating-point errors. All rates and budgets exclude VAT.
+// ---------------------------------------------------------------------------
+
+export const tradeEnum = pgEnum("trade", [
+  "demolition",
+  "partitions",
+  "ceilings",
+  "flooring",
+  "joinery",
+  "painting",
+  "mep",
+  "lighting",
+  "sanitary",
+  "stone_tile",
+  "glass_metal",
+  "furniture",
+  "soft_furnishings",
+  "appliances",
+  "other",
+]);
+
+export const supplierStatusEnum = pgEnum("supplier_status", ["active", "on_hold", "blocked"]);
+export const rfqStatusEnum = pgEnum("rfq_status", ["open", "awarded", "cancelled"]);
+export const quoteStatusEnum = pgEnum("quote_status", ["invited", "quoted", "declined"]);
+export const poStatusEnum = pgEnum("po_status", [
+  "draft",
+  "pending_approval",
+  "approved",
+  "sent",
+  "acknowledged",
+  "closed",
+  "cancelled",
+]);
+export const poProgressEnum = pgEnum("po_progress", [
+  "not_started",
+  "in_production",
+  "ready",
+  "shipped",
+  "customs",
+  "out_for_delivery",
+]);
+export const invoiceStatusEnum = pgEnum("invoice_status", ["pending", "approved", "paid", "rejected"]);
+export const docKindEnum = pgEnum("doc_kind", ["rfq", "po", "grn", "qt", "inv", "trip", "gp"]);
+
+const fils = (name: string) => bigint(name, { mode: "number" });
+const qty = (name: string) => numeric(name, { precision: 14, scale: 3, mode: "number" });
+const day = (name: string) => date(name, { mode: "string" });
+const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
+const studioRef = () =>
+  uuid("studio_id")
+    .notNull()
+    .references(() => studios.id, { onDelete: "cascade" });
+
+/** Gap-free document numbers per studio (PO-0001, RFQ-0001, GRN-0001). */
+export const docCounters = pgTable(
+  "doc_counters",
+  {
+    studioId: studioRef(),
+    kind: docKindEnum("kind").notNull(),
+    last: integer("last").notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.studioId, t.kind] })],
+);
+
+export const suppliers = pgTable(
+  "suppliers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    name: text("name").notNull(),
+    trades: tradeEnum("trades").array().notNull().default([]),
+    status: supplierStatusEnum("status").notNull().default("active"),
+    contactName: text("contact_name"),
+    email: text("email"),
+    phone: text("phone"),
+    address: text("address"),
+    country: text("country").notNull().default("UAE"),
+    /** A supplier without a TRN is not VAT registered, so its orders carry no VAT. */
+    trn: text("trn"),
+    licenceNo: text("licence_no"),
+    licenceExpiry: day("licence_expiry"),
+    leadTimeDays: integer("lead_time_days"),
+    /** The studio fetches from them. Otherwise they deliver. */
+    collect: boolean("collect").notNull().default(false),
+    paymentTerms: text("payment_terms"),
+    advancePct: integer("advance_pct").notNull().default(0),
+    notes: text("notes"),
+    /** The private address where they keep their products and stock up to date. Null = switched off. */
+    token: text("token").unique(),
+    seenAt: timestamp("seen_at", { withTimezone: true }),
+    /** The last time they added or confirmed something. */
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("suppliers_studio_name").on(t.studioId, sql`lower(${t.name})`),
+    check("suppliers_advance", sql`${t.advancePct} between 0 and 100`),
+  ],
+);
+
+/** Procurement set-up for a won lead. The lead is the project. */
+export const procurementProjects = pgTable(
+  "procurement_projects",
+  {
+    leadId: uuid("lead_id")
+      .primaryKey()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    studioId: studioRef(),
+    budgetFils: fils("budget_fils").notNull().default(0),
+    /** Labour, subcontractors, permits and site costs, for the margin forecast. */
+    otherCostsFils: fils("other_costs_fils").notNull().default(0),
+    siteAddress: text("site_address"),
+    siteContact: text("site_contact"),
+    siteContactPhone: text("site_contact_phone"),
+    deliveryNotes: text("delivery_notes"),
+    handoverDate: day("handover_date"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("procurement_projects_studio").on(t.studioId)],
+);
+
+const projectRef = () =>
+  uuid("lead_id")
+    .notNull()
+    .references(() => procurementProjects.leadId, { onDelete: "cascade" });
+
+/** The material schedule: everything the job needs to buy. */
+export const procurementItems = pgTable(
+  "procurement_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: projectRef(),
+    room: text("room"),
+    trade: tradeEnum("trade").notNull().default("other"),
+    name: text("name").notNull(),
+    spec: text("spec"),
+    unit: text("unit").notNull(),
+    quantity: qty("quantity").notNull(),
+    wastagePct: integer("wastage_pct").notNull().default(0),
+    budgetRateFils: fils("budget_rate_fils"),
+    requiredOn: day("required_on"),
+    leadTimeDays: integer("lead_time_days"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("procurement_items_lead").on(t.leadId),
+    check("procurement_items_qty", sql`${t.quantity} > 0`),
+    check("procurement_items_wastage", sql`${t.wastagePct} between 0 and 100`),
+  ],
+);
+
+export const rfqs = pgTable(
+  "rfqs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: projectRef(),
+    number: text("number").notNull(),
+    title: text("title").notNull(),
+    dueOn: day("due_on").notNull(),
+    notes: text("notes"),
+    status: rfqStatusEnum("status").notNull().default("open"),
+    awardReason: text("award_reason"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("rfqs_studio_number").on(t.studioId, t.number), index("rfqs_lead").on(t.leadId)],
+);
+
+export const rfqItems = pgTable(
+  "rfq_items",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    rfqId: uuid("rfq_id")
+      .notNull()
+      .references(() => rfqs.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => procurementItems.id, { onDelete: "cascade" }),
+    /** Copied when the RFQ is raised, so every supplier prices the same thing. */
+    name: text("name").notNull(),
+    spec: text("spec"),
+    unit: text("unit").notNull(),
+    quantity: qty("quantity").notNull(),
+  },
+  (t) => [uniqueIndex("rfq_items_unique").on(t.rfqId, t.itemId), index("rfq_items_item").on(t.itemId)],
+);
+
+/** One supplier's place on an RFQ, and their quote once it arrives. */
+export const rfqQuotes = pgTable(
+  "rfq_quotes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    rfqId: uuid("rfq_id")
+      .notNull()
+      .references(() => rfqs.id, { onDelete: "cascade" }),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    status: quoteStatusEnum("status").notNull().default("invited"),
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    deliveryFils: fils("delivery_fils").notNull().default(0),
+    leadTimeDays: integer("lead_time_days"),
+    validUntil: day("valid_until"),
+    paymentTerms: text("payment_terms"),
+    note: text("note"),
+  },
+  (t) => [uniqueIndex("rfq_quotes_unique").on(t.rfqId, t.supplierId), index("rfq_quotes_supplier").on(t.supplierId)],
+);
+
+export const rfqQuoteLines = pgTable(
+  "rfq_quote_lines",
+  {
+    quoteId: uuid("quote_id")
+      .notNull()
+      .references(() => rfqQuotes.id, { onDelete: "cascade" }),
+    rfqItemId: uuid("rfq_item_id")
+      .notNull()
+      .references(() => rfqItems.id, { onDelete: "cascade" }),
+    rateFils: fils("rate_fils").notNull(),
+    note: text("note"),
+  },
+  (t) => [primaryKey({ columns: [t.quoteId, t.rfqItemId] }), check("rfq_quote_lines_rate", sql`${t.rateFils} > 0`)],
+);
+
+/** A better price the studio asked for, one line of one quote at a time. */
+export const rfqAsks = pgTable(
+  "rfq_asks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    quoteId: uuid("quote_id").notNull().references(() => rfqQuotes.id, { onDelete: "cascade" }),
+    rfqItemId: uuid("rfq_item_id").notNull().references(() => rfqItems.id, { onDelete: "cascade" }),
+    round: integer("round").notNull(),
+    /** Their price when it was asked, the one asked for, and what they answered. */
+    rateFils: fils("rate_fils").notNull(),
+    targetFils: fils("target_fils").notNull(),
+    answerFils: fils("answer_fils"),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+    askedById: uuid("asked_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("rfq_asks_round").on(t.quoteId, t.rfqItemId, t.round), check("rfq_asks_target", sql`${t.targetFils} > 0 and ${t.targetFils} < ${t.rateFils}`)],
+);
+
+export const purchaseOrders = pgTable(
+  "purchase_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: projectRef(),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "cascade" }),
+    rfqId: uuid("rfq_id").references(() => rfqs.id, { onDelete: "set null" }),
+    number: text("number").notNull(),
+    status: poStatusEnum("status").notNull().default("draft"),
+    progress: poProgressEnum("progress").notNull().default("not_started"),
+    token: text("token").notNull().unique(),
+    subtotalFils: fils("subtotal_fils").notNull().default(0),
+    discountFils: fils("discount_fils").notNull().default(0),
+    deliveryFils: fils("delivery_fils").notNull().default(0),
+    vatPct: integer("vat_pct").notNull().default(5),
+    netFils: fils("net_fils").notNull().default(0),
+    vatFils: fils("vat_fils").notNull().default(0),
+    totalFils: fils("total_fils").notNull().default(0),
+    advancePct: integer("advance_pct").notNull().default(0),
+    paymentTerms: text("payment_terms"),
+    deliveryAddress: text("delivery_address"),
+    notes: text("notes"),
+    /** The date the studio ordered for. Supplier punctuality is measured on it. */
+    expectedOn: day("expected_on"),
+    /** The supplier's latest promise. */
+    promisedOn: day("promised_on"),
+    approvalReasons: text("approval_reasons").array().notNull().default([]),
+    submittedAt: timestamp("submitted_at", { withTimezone: true }),
+    submittedById: uuid("submitted_by_id").references(() => users.id, { onDelete: "set null" }),
+    approvedById: uuid("approved_by_id").references(() => users.id, { onDelete: "set null" }),
+    approvedAt: timestamp("approved_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+    acknowledgedBy: text("acknowledged_by"),
+    closeReason: text("close_reason"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("purchase_orders_studio_number").on(t.studioId, t.number),
+    index("purchase_orders_lead").on(t.leadId),
+    index("purchase_orders_supplier").on(t.supplierId),
+    index("purchase_orders_studio_status").on(t.studioId, t.status),
+    check("purchase_orders_net", sql`${t.netFils} >= 0`),
+  ],
+);
+
+export const poLines = pgTable(
+  "po_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    poId: uuid("po_id")
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id")
+      .notNull()
+      .references(() => procurementItems.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    name: text("name").notNull(),
+    spec: text("spec"),
+    unit: text("unit").notNull(),
+    quantity: qty("quantity").notNull(),
+    rateFils: fils("rate_fils").notNull().default(0),
+  },
+  (t) => [
+    uniqueIndex("po_lines_unique").on(t.poId, t.itemId),
+    index("po_lines_item").on(t.itemId),
+    check("po_lines_qty", sql`${t.quantity} > 0`),
+    check("po_lines_rate", sql`${t.rateFils} >= 0`),
+  ],
+);
+
+/** Goods received notes. */
+export const receipts = pgTable(
+  "receipts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    poId: uuid("po_id")
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    number: text("number").notNull(),
+    receivedOn: day("received_on").notNull(),
+    deliveryNoteNo: text("delivery_note_no"),
+    note: text("note"),
+    receivedById: uuid("received_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("receipts_studio_number").on(t.studioId, t.number), index("receipts_po").on(t.poId)],
+);
+
+export const receiptLines = pgTable(
+  "receipt_lines",
+  {
+    receiptId: uuid("receipt_id")
+      .notNull()
+      .references(() => receipts.id, { onDelete: "cascade" }),
+    poLineId: uuid("po_line_id")
+      .notNull()
+      .references(() => poLines.id, { onDelete: "cascade" }),
+    accepted: qty("accepted").notNull().default(0),
+    rejected: qty("rejected").notNull().default(0),
+    rejectReason: text("reject_reason"),
+  },
+  (t) => [
+    primaryKey({ columns: [t.receiptId, t.poLineId] }),
+    index("receipt_lines_po_line").on(t.poLineId),
+    check("receipt_lines_qty", sql`${t.accepted} >= 0 and ${t.rejected} >= 0`),
+  ],
+);
+
+export const supplierInvoices = pgTable(
+  "supplier_invoices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    poId: uuid("po_id")
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    supplierId: uuid("supplier_id")
+      .notNull()
+      .references(() => suppliers.id, { onDelete: "cascade" }),
+    invoiceNo: text("invoice_no").notNull(),
+    invoicedOn: day("invoiced_on").notNull(),
+    dueOn: day("due_on"),
+    netFils: fils("net_fils").notNull(),
+    vatFils: fils("vat_fils").notNull(),
+    status: invoiceStatusEnum("status").notNull().default("pending"),
+    /** Why it was approved despite a failed match, or why it was rejected. */
+    decisionReason: text("decision_reason"),
+    decidedById: uuid("decided_by_id").references(() => users.id, { onDelete: "set null" }),
+    paidOn: day("paid_on"),
+    paymentRef: text("payment_ref"),
+    /** Audit findings a manager has looked at, word for word. A finding that changes comes back. */
+    auditCleared: text("audit_cleared").array().notNull().default(sql`'{}'::text[]`),
+    auditNote: text("audit_note"),
+    auditedById: uuid("audited_by_id").references(() => users.id, { onDelete: "set null" }),
+    auditedAt: timestamp("audited_at", { withTimezone: true }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    // Stops the same invoice being entered (and paid) twice. A rejected one can be re-entered.
+    uniqueIndex("supplier_invoices_unique")
+      .on(t.supplierId, sql`lower(${t.invoiceNo})`)
+      .where(sql`${t.status} <> 'rejected'`),
+    index("supplier_invoices_po").on(t.poId),
+    index("supplier_invoices_studio_status").on(t.studioId, t.status),
+    check("supplier_invoices_amounts", sql`${t.netFils} > 0 and ${t.vatFils} >= 0`),
+  ],
+);
+
+/** Audit trail. Rows are only ever inserted. */
+export const procurementEvents = pgTable(
+  "procurement_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "cascade" }),
+    rfqId: uuid("rfq_id").references(() => rfqs.id, { onDelete: "cascade" }),
+    poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    /** Kept as text so the trail still reads correctly after someone leaves. */
+    actor: text("actor").notNull(),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("procurement_events_lead").on(t.leadId, t.createdAt),
+    index("procurement_events_po").on(t.poId, t.createdAt),
+  ],
+);
+
+export const fileKindEnum = pgEnum("file_kind", ["delivery_note", "photo", "supplier_quote", "invoice", "other"]);
+
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
+
+/**
+ * Delivery notes, photos and invoices. Kept in the database (5 MB each) so there
+ * is nothing else to host or back up. Move `data` to a bucket if it grows large,
+ * and never select it when listing.
+ */
+export const poFiles = pgTable(
+  "po_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    poId: uuid("po_id")
+      .notNull()
+      .references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    kind: fileKindEnum("kind").notNull(),
+    name: text("name").notNull(),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    uploadedById: uuid("uploaded_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("po_files_po").on(t.poId)],
+);
+
+export type FileKind = (typeof fileKindEnum.enumValues)[number];
+export type Supplier = typeof suppliers.$inferSelect;
+export type ProcurementProject = typeof procurementProjects.$inferSelect;
+export type ProcurementItem = typeof procurementItems.$inferSelect;
+export type PurchaseOrder = typeof purchaseOrders.$inferSelect;
+export type SupplierInvoice = typeof supplierInvoices.$inferSelect;
+export type PoStatus = (typeof poStatusEnum.enumValues)[number];
+export type InvoiceStatus = (typeof invoiceStatusEnum.enumValues)[number];
+export type PoProgress = (typeof poProgressEnum.enumValues)[number];
+
+// ---------------------------------------------------------------------------
+// Products, rates and stock
+// ---------------------------------------------------------------------------
+
+/** Everything the studio can quote: furniture, finishes, joinery, labour. Built to hold millions of rows. */
+export const products = pgTable(
+  "products",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    /** Unique in a studio, so importing the same catalogue again updates it. */
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    spec: text("spec"),
+    trade: tradeEnum("trade").notNull().default("furniture"),
+    /** Labour and services: quoted, but never bought or stocked. */
+    labour: boolean("labour").notNull().default(false),
+    unit: text("unit").notNull(),
+    costFils: fils("cost_fils").notNull(),
+    priceFils: fils("price_fils").notNull(),
+    widthMm: integer("width_mm"),
+    depthMm: integer("depth_mm"),
+    heightMm: integer("height_mm"),
+    imageUrl: text("image_url"),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+    /** Warn when stock falls to this. Null means the product isn't kept in stock. */
+    reorderAt: qty("reorder_at"),
+    /** The studio's own grouping, such as "Reception tables". */
+    category: text("category"),
+    /** Told to customers in the experience centre. */
+    description: text("description"),
+    /** How it is drawn, see lib/shapes. */
+    shape: text("shape"),
+    /** Shown to customers in the experience centre. */
+    showcase: boolean("showcase").notNull().default(false),
+    /** The studio's standard choice of its category at one price level. */
+    standard: text("standard").$type<Level>(),
+    active: boolean("active").notNull().default(true),
+    /** Added by the supplier and waiting for the studio. Not active until then. */
+    pending: boolean("pending").notNull().default(false),
+    /** What the supplier last said they have. */
+    supplierStatus: text("supplier_status").$type<Availability>(),
+    supplierQty: qty("supplier_qty"),
+    supplierDays: integer("supplier_days"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    /** Taken from the marketplace. Its stock and cost follow the shop. */
+    listingId: uuid("listing_id").references((): AnyPgColumn => listings.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    search: text("search").generatedAlwaysAs(sql`lower(name || ' ' || code || ' ' || coalesce(brand, '') || ' ' || coalesce(category, ''))`),
+  },
+  (t) => [
+    uniqueIndex("products_code").on(t.studioId, t.code),
+    index("products_name").on(t.studioId, t.name, t.id),
+    index("products_trade").on(t.studioId, t.trade, t.name),
+    index("products_showcase").on(t.studioId, t.category, t.name),
+    uniqueIndex("products_standard").on(t.studioId, t.category, t.standard).where(sql`${t.standard} is not null`),
+    index("products_stocked").on(t.studioId).where(sql`${t.reorderAt} is not null`),
+    index("products_supplier").on(t.supplierId, t.name),
+    index("products_listing").on(t.listingId).where(sql`${t.listingId} is not null`),
+    index("products_search").using("gin", sql`${t.search} gin_trgm_ops`),
+    check("products_amounts", sql`${t.costFils} >= 0 and ${t.priceFils} >= 0`),
+  ],
+);
+
+/** Stock in and out. What is on hand is the sum, so nothing is ever overwritten. */
+export const stockMoves = pgTable(
+  "stock_moves",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    productId: uuid("product_id")
+      .notNull()
+      .references(() => products.id, { onDelete: "cascade" }),
+    /** Positive in, negative out. */
+    quantity: qty("quantity").notNull(),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    note: text("note"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("stock_moves_product").on(t.productId), index("stock_moves_studio").on(t.studioId, t.createdAt), index("stock_moves_lead").on(t.leadId)],
+);
+
+// ---------------------------------------------------------------------------
+// Quotations to clients
+// ---------------------------------------------------------------------------
+
+export const quotationStatusEnum = pgEnum("quotation_status", [
+  "requested",
+  "pricing",
+  "review",
+  "ready",
+  "sent",
+  "accepted",
+  "declined",
+  "superseded",
+]);
+
+export const quotations = pgTable(
+  "quotations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    number: text("number").notNull(),
+    version: integer("version").notNull().default(1),
+    status: quotationStatusEnum("status").notNull().default("requested"),
+    /** What the client wants, written by sales for the estimator. */
+    brief: text("brief"),
+    neededOn: day("needed_on"),
+    validUntil: day("valid_until"),
+    discountPct: integer("discount_pct").notNull().default(0),
+    /** A reduction agreed with the client, on top of the discount. */
+    offFils: fils("off_fils").notNull().default(0),
+    /** Kept back for surprises on site, as a share of the cost. Never shown to the client. */
+    riskPct: integer("risk_pct").notNull().default(0),
+    vatPct: integer("vat_pct").notNull().default(5),
+    paymentTerms: text("payment_terms"),
+    /** How the client's page reads: its language, opening words, what isn't included and how long the work takes. */
+    lang: text("lang").$type<"en" | "ar">().notNull().default("en"),
+    intro: text("intro"),
+    exclusions: text("exclusions"),
+    weeks: integer("weeks"),
+    /** How the first draft was made and what is still open. Only for people who price. */
+    draft: jsonb("draft").$type<DraftNote>(),
+    /** Shown to the client. */
+    notes: text("notes"),
+    estimatorId: uuid("estimator_id").references(() => users.id, { onDelete: "set null" }),
+    requestedById: uuid("requested_by_id").references(() => users.id, { onDelete: "set null" }),
+    submittedById: uuid("submitted_by_id").references(() => users.id, { onDelete: "set null" }),
+    approvedById: uuid("approved_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Why a manager sent it back, or why the client said no. */
+    reason: text("reason"),
+    token: text("token").notNull().unique(),
+    readyAt: timestamp("ready_at", { withTimezone: true }),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedBy: text("decided_by"),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("quotations_number").on(t.studioId, t.number, t.version),
+    index("quotations_lead").on(t.leadId),
+    index("quotations_status").on(t.studioId, t.status),
+    check("quotations_discount", sql`${t.discountPct} between 0 and 100`),
+  ],
+);
+
+export const quotationLines = pgTable(
+  "quotation_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    quotationId: uuid("quotation_id")
+      .notNull()
+      .references(() => quotations.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    room: text("room"),
+    name: text("name").notNull(),
+    spec: text("spec"),
+    trade: tradeEnum("trade").notNull().default("other"),
+    labour: boolean("labour").notNull().default(false),
+    /** Offered as an extra and left out of the total. */
+    optional: boolean("optional").notNull().default(false),
+    /** An extra that the client added when they accepted. */
+    chosen: boolean("chosen").notNull().default(false),
+    unit: text("unit").notNull(),
+    quantity: qty("quantity").notNull(),
+    costFils: fils("cost_fils").notNull(),
+    priceFils: fils("price_fils").notNull(),
+  },
+  (t) => [
+    index("quotation_lines_quotation").on(t.quotationId, t.position),
+    index("quotation_lines_product").on(t.productId),
+    check("quotation_lines_amounts", sql`${t.quantity} > 0 and ${t.costFils} >= 0 and ${t.priceFils} >= 0`),
+  ],
+);
+
+/** What the client and the studio say about a quotation, and the prices they propose to each other. */
+export const quoteMessages = pgTable(
+  "quote_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    quotationId: uuid("quotation_id")
+      .notNull()
+      .references(() => quotations.id, { onDelete: "cascade" }),
+    /** Null when the client wrote it. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    fromClient: boolean("from_client").notNull(),
+    name: text("name").notNull(),
+    /** The line it is about, in words, so it survives a new version. */
+    about: text("about"),
+    body: text("body"),
+    /** A proposed total before VAT. */
+    offerFils: fils("offer_fils"),
+    /** The total on the page when the offer was made. */
+    fromFils: fils("from_fils"),
+    /** open: waiting. manager: needs approval first. agreed, refused, replaced: settled. */
+    offer: text("offer").$type<"open" | "manager" | "agreed" | "refused" | "replaced">(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("quote_messages_quote").on(t.quotationId, t.createdAt), index("quote_messages_studio").on(t.studioId), check("quote_messages_offer", sql`(${t.offerFils} is null) = (${t.offer} is null) and (${t.offerFils} is null or ${t.offerFils} > 0)`)],
+);
+
+// ---------------------------------------------------------------------------
+// Site survey and design options
+// ---------------------------------------------------------------------------
+
+export const surveys = pgTable(
+  "surveys",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .unique()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    answers: jsonb("answers").$type<Record<string, string>>().notNull().default({}),
+    note: text("note"),
+    surveyorId: uuid("surveyor_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    doneById: uuid("done_by_id").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [index("surveys_studio").on(t.studioId)],
+);
+
+/** One measured room. Every size is read twice, in mm. */
+export const surveyRooms = pgTable(
+  "survey_rooms",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    surveyId: uuid("survey_id")
+      .notNull()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    position: integer("position").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind").notNull(),
+    w: integer("w"),
+    d: integer("d"),
+    h: integer("h"),
+    w2: integer("w2"),
+    d2: integer("d2"),
+    h2: integer("h2"),
+    doors: integer("doors"),
+    windows: integer("windows"),
+    note: text("note"),
+  },
+  (t) => [index("survey_rooms_survey").on(t.surveyId, t.position)],
+);
+
+export const surveyPhotos = pgTable(
+  "survey_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    surveyId: uuid("survey_id")
+      .notNull()
+      .references(() => surveys.id, { onDelete: "cascade" }),
+    roomId: uuid("room_id").references(() => surveyRooms.id, { onDelete: "cascade" }),
+    /** Which required picture this is. */
+    slot: text("slot").notNull(),
+    contentType: text("content_type").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("survey_photos_slot").on(t.surveyId, sql`coalesce(${t.roomId}, '00000000-0000-0000-0000-000000000000'::uuid)`, t.slot), index("survey_photos_room").on(t.roomId), index("survey_photos_studio").on(t.studioId)],
+);
+
+/** The two or three designs a client chooses between, one row a lead. */
+export const designSets = pgTable(
+  "design_sets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .unique()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    token: text("token").notNull().unique(),
+    /** What furniture and finishes may cost. Null when the client's budget isn't known. */
+    targetFils: fils("target_fils"),
+    options: jsonb("options").$type<DesignOption[]>().notNull(),
+    note: text("note"),
+    sharedAt: timestamp("shared_at", { withTimezone: true }),
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    chosen: text("chosen"),
+    chosenAt: timestamp("chosen_at", { withTimezone: true }),
+    chosenBy: text("chosen_by"),
+    /** What the client wrote with their answer. */
+    comment: text("comment"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Kept to the millisecond, because it tells the client's page which version it shows. */
+    madeAt: timestamp("made_at", { withTimezone: true, precision: 3 }).notNull().defaultNow(),
+  },
+  (t) => [index("design_sets_studio").on(t.studioId)],
+);
+
+// ---------------------------------------------------------------------------
+// Tasks, site programme and notifications
+// ---------------------------------------------------------------------------
+
+export const taskKindEnum = pgEnum("task_kind", ["task", "follow_up"]);
+
+export const tasks = pgTable(
+  "tasks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "cascade" }),
+    quotationId: uuid("quotation_id").references(() => quotations.id, { onDelete: "cascade" }),
+    kind: taskKindEnum("kind").notNull().default("task"),
+    title: text("title").notNull(),
+    note: text("note"),
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    dueOn: day("due_on"),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    /** Which automation made it, and for what. One task per key, so nothing is ever made twice. */
+    autoKey: text("auto_key"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("tasks_auto").on(t.studioId, t.autoKey), index("tasks_assignee").on(t.studioId, t.assigneeId, t.doneAt), index("tasks_lead").on(t.leadId), index("tasks_quotation").on(t.quotationId)],
+);
+
+/** How a studio runs a department. Without a row its own people do the work, and Fitwise asks before every step. */
+export const deptRules = pgTable(
+  "department_rules",
+  {
+    studioId: studioRef(),
+    dept: text("dept").notNull(),
+    /** Its work goes to others: to one person, or to whoever is free. */
+    closed: boolean("is_closed").notNull().default(false),
+    coverId: uuid("cover_id").references(() => users.id, { onDelete: "set null" }),
+    /** Fitwise does the routine steps without asking. */
+    auto: boolean("is_auto").notNull().default(false),
+    setById: uuid("set_by_id").references(() => users.id, { onDelete: "set null" }),
+  },
+  (t) => [primaryKey({ columns: [t.studioId, t.dept] })],
+);
+
+/** Routine steps that were done, by Fitwise alone or after someone's yes. The key holds the facts, so nothing is ever done twice. */
+export const autoRuns = pgTable(
+  "auto_runs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    dept: text("dept").notNull(),
+    key: text("key").notNull(),
+    say: text("say").notNull(),
+    href: text("href").notNull(),
+    /** Who said yes. Empty: Fitwise did it by itself. */
+    byId: uuid("by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Why it couldn't. A person is asked instead. */
+    problem: text("problem"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("auto_runs_key").on(t.studioId, t.key), index("auto_runs_time").on(t.studioId, t.createdAt)],
+);
+
+/** What a studio changed about an automation. Those without a row run as they come. */
+export const automations = pgTable(
+  "automations",
+  { studioId: studioRef(), key: text("key").notNull(), on: boolean("is_on").notNull(), days: integer("days") },
+  (t) => [primaryKey({ columns: [t.studioId, t.key] })],
+);
+
+/** The studio's own wording of the ready messages. Those without a row read as they come. */
+export const messageTexts = pgTable(
+  "message_texts",
+  { studioId: studioRef(), key: text("key").notNull(), lang: text("lang").notNull(), body: text("body").notNull() },
+  (t) => [primaryKey({ columns: [t.studioId, t.key, t.lang] })],
+);
+
+/** The stages a client pays a job in. */
+export const clientPayments = pgTable(
+  "client_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    name: text("name").notNull(),
+    netFils: fils("net_fils").notNull(),
+    vatFils: fils("vat_fils").notNull(),
+    dueOn: day("due_on").notNull(),
+    invoiceNo: text("invoice_no"),
+    invoicedOn: day("invoiced_on"),
+    token: text("token").notNull().unique(),
+    paidOn: day("paid_on"),
+    paymentRef: text("payment_ref"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("client_payments_lead").on(t.leadId, t.position),
+    index("client_payments_open").on(t.studioId, t.dueOn),
+    uniqueIndex("client_payments_invoice").on(t.studioId, t.invoiceNo),
+    check("client_payments_amounts", sql`${t.netFils} > 0 and ${t.vatFils} >= 0`),
+  ],
+);
+
+/** The programme of a won job. */
+export const milestones = pgTable(
+  "milestones",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    startOn: day("start_on").notNull(),
+    dueOn: day("due_on").notNull(),
+    progress: integer("progress").notNull().default(0),
+    /** What is holding it up, in the words of the person on site. */
+    blocker: text("blocker"),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("milestones_lead").on(t.leadId, t.startOn),
+    index("milestones_studio").on(t.studioId),
+    check("milestones_values", sql`${t.progress} between 0 and 100 and ${t.dueOn} >= ${t.startOn}`),
+  ],
+);
+
+export const notifications = pgTable(
+  "notifications",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    detail: text("detail"),
+    href: text("href").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("notifications_user").on(t.userId, t.studioId, t.createdAt)],
+);
+
+export type QuotationStatus = (typeof quotationStatusEnum.enumValues)[number];
+export type Trade = (typeof tradeEnum.enumValues)[number];
+
+/** Boards, laminates, stone, floors, paint and fabric from vendor catalogues, with what can be had today. */
+export const materials = pgTable(
+  "materials",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    vendor: text("vendor").notNull(),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    kind: text("kind").$type<MaterialKind>().notNull(),
+    pattern: text("pattern").$type<Pattern>().notNull().default("plain"),
+    /** Main colour, #rrggbb. Used in 3D until there is a photo. */
+    colour: text("colour").notNull(),
+    photo: text("photo"),
+    /** Sheet size in mm, for boards and laminates. */
+    sheetL: integer("sheet_l"),
+    sheetW: integer("sheet_w"),
+    /** Per sheet for boards, laminates and veneers, otherwise per square metre. */
+    costFils: fils("cost_fils").notNull(),
+    /** What this finish adds to the price of ready-made furniture, in percent. */
+    upliftPct: integer("uplift_pct").notNull().default(0),
+    status: text("status").$type<Availability>().notNull().default("available"),
+    leadDays: integer("lead_days"),
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+    /** Square metres the supplier has, as they last said. */
+    supplierQty: qty("supplier_qty"),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    pending: boolean("pending").notNull().default(false),
+    active: boolean("active").notNull().default(true),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("materials_code").on(t.studioId, t.vendor, t.code), index("materials_supplier").on(t.supplierId)],
+);
+
+/** "Do you have this?", asked of a supplier from a room. Their answer is kept on the product or material itself. */
+export const supplierQuestions = pgTable(
+  "supplier_questions",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    materialId: uuid("material_id").references(() => materials.id, { onDelete: "cascade" }),
+    quantity: qty("quantity").notNull(),
+    askedById: uuid("asked_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Where the person who asked goes when the answer comes. */
+    href: text("href").notNull(),
+    createdAt: createdAt(),
+    answeredAt: timestamp("answered_at", { withTimezone: true }),
+  },
+  (t) => [
+    index("supplier_questions_open").on(t.supplierId, t.createdAt).where(sql`${t.answeredAt} is null`),
+    index("supplier_questions_product").on(t.productId),
+    index("supplier_questions_material").on(t.materialId),
+    check("supplier_questions_one", sql`num_nonnulls(${t.productId}, ${t.materialId}) = 1`),
+  ],
+);
+
+/** Photos of products and materials, made small in the browser. The random id is the address, so customers can see them. */
+export const photos = pgTable(
+  "photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    materialId: uuid("material_id").references(() => materials.id, { onDelete: "cascade" }),
+    contentType: text("content_type").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("photos_product").on(t.productId, t.createdAt), index("photos_material").on(t.materialId)],
+);
+
+/** One page a day from site: who was there, what was done, what stood in the way. */
+export const siteReports = pgTable(
+  "site_reports",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    day: day("day").notNull(),
+    authorId: uuid("author_id").references(() => users.id, { onDelete: "set null" }),
+    crew: jsonb("crew").$type<Crew>().notNull(),
+    done: text("done").notNull(),
+    heldUp: text("held_up"),
+    /** What was done, and the photos, show on the client's page. Never who was there or what stood in the way. */
+    shared: boolean("shared").notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("site_reports_day").on(t.leadId, t.day), index("site_reports_studio").on(t.studioId)],
+);
+
+/** Things to put right before the client moves in, and after. */
+export const snags = pgTable(
+  "snags",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    no: integer("no").notNull(),
+    place: text("place").notNull(),
+    title: text("title").notNull(),
+    trade: text("trade").$type<CrewKey>(),
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    dueOn: day("due_on"),
+    status: text("status").$type<SnagStatus>().notNull().default("open"),
+    /** What still has to be done, when it was sent back. */
+    note: text("note"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Name of the client who reported it. */
+    byClient: text("by_client"),
+    createdAt: createdAt(),
+    fixedAt: timestamp("fixed_at", { withTimezone: true }),
+    closedAt: timestamp("closed_at", { withTimezone: true }),
+  },
+  (t) => [uniqueIndex("snags_no").on(t.leadId, t.no), index("snags_studio").on(t.studioId, t.status), check("snags_status", sql`${t.status} in ('open', 'fixed', 'closed')`)],
+);
+
+/** Changes to a job under way, approved by the client before the work is done. */
+export const siteChanges = pgTable(
+  "site_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    no: integer("no").notNull(),
+    title: text("title").notNull(),
+    reason: text("reason"),
+    netFils: fils("net_fils").notNull(),
+    vatFils: fils("vat_fils").notNull().default(0),
+    costFils: fils("cost_fils").notNull().default(0),
+    extraDays: integer("extra_days").notNull().default(0),
+    status: text("status").$type<ChangeStatus>().notNull().default("draft"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    /** Kept to the millisecond, because it tells the client's page which version it shows. */
+    sentAt: timestamp("sent_at", { withTimezone: true, precision: 3 }),
+    decidedAt: timestamp("decided_at", { withTimezone: true }),
+    decidedBy: text("decided_by"),
+    note: text("note"),
+  },
+  (t) => [
+    uniqueIndex("site_changes_no").on(t.leadId, t.no),
+    index("site_changes_studio").on(t.studioId, t.status),
+    check("site_changes_values", sql`(${t.netFils} >= 0 and ${t.vatFils} >= 0 and ${t.costFils} >= 0 or ${t.netFils} < 0 and ${t.vatFils} <= 0 and ${t.costFils} <= 0) and ${t.extraDays} >= 0 and ${t.status} in ('draft', 'sent', 'approved', 'declined')`),
+  ],
+);
+
+export const sitePhotos = pgTable(
+  "site_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    reportId: uuid("report_id").references(() => siteReports.id, { onDelete: "cascade" }),
+    snagId: uuid("snag_id").references(() => snags.id, { onDelete: "cascade" }),
+    /** Taken once the snag was fixed. */
+    after: boolean("after").notNull().default(false),
+    contentType: text("content_type").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("site_photos_lead").on(t.leadId, t.createdAt), index("site_photos_report").on(t.reportId), index("site_photos_snag").on(t.snagId), index("site_photos_studio").on(t.studioId)],
+);
+
+/** Rooms in the experience centre. Cut list, drawings and price are all worked out from `data`. */
+export const rooms = pgTable(
+  "rooms",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    /** The quotation made from it. */
+    quotationId: uuid("quotation_id").references(() => quotations.id, { onDelete: "set null" }),
+    name: text("name").notNull(),
+    data: jsonb("data").$type<RoomData>().notNull(),
+    rates: jsonb("rates").$type<MakingRates>().notNull(),
+    /** What the client wants to spend on this room. For the team only. */
+    budgetFils: fils("budget_fils"),
+    /** Address the client opens. It works once `sharedAt` is set. */
+    token: text("token").notNull().unique(),
+    sharedAt: timestamp("shared_at", { withTimezone: true }),
+    viewedAt: timestamp("viewed_at", { withTimezone: true }),
+    chosenAt: timestamp("chosen_at", { withTimezone: true }),
+    chosenBy: text("chosen_by"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("rooms_studio").on(t.studioId, t.updatedAt), index("rooms_quotation").on(t.quotationId), index("rooms_lead").on(t.leadId)],
+);
+
+export const approvalStatusEnum = pgEnum("approval_status", ["todo", "preparing", "submitted", "changes", "approved", "not_needed"]);
+
+/** Permits a job needs: fire and life safety, municipality, landlord and so on. */
+export const approvals = pgTable(
+  "approvals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id")
+      .notNull()
+      .references(() => leads.id, { onDelete: "cascade" }),
+    position: integer("position").notNull().default(0),
+    /** "start" is needed before work begins, "handover" before the client moves in. */
+    stage: text("stage").$type<"start" | "handover">().notNull(),
+    name: text("name").notNull(),
+    authority: text("authority").notNull(),
+    status: approvalStatusEnum("status").notNull().default("todo"),
+    /** The papers to gather. */
+    docs: jsonb("docs").$type<{ name: string; done: boolean }[]>().notNull().default([]),
+    reference: text("reference"),
+    submittedOn: day("submitted_on"),
+    approvedOn: day("approved_on"),
+    expiresOn: day("expires_on"),
+    note: text("note"),
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("approvals_lead").on(t.leadId, t.position), index("approvals_studio").on(t.studioId)],
+);
+
+/** 3D models, drawings and certificates of a job or a product. Never select `data` when listing. */
+export const designFiles = pgTable(
+  "design_files",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "cascade" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
+    approvalId: uuid("approval_id").references(() => approvals.id, { onDelete: "set null" }),
+    kind: text("kind").$type<DesignKind>().notNull(),
+    name: text("name").notNull(),
+    /** Uploading the same name again makes the next revision. */
+    revision: integer("revision").notNull().default(1),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    uploadedById: uuid("uploaded_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("design_files_lead").on(t.leadId, t.createdAt),
+    index("design_files_product").on(t.productId),
+    index("design_files_studio").on(t.studioId),
+    index("design_files_approval").on(t.approvalId),
+    check("design_files_owner", sql`(${t.leadId} is null) <> (${t.productId} is null)`),
+  ],
+);
+export type Approval = typeof approvals.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Marketplace: shops, their products, and orders from anyone
+// ---------------------------------------------------------------------------
+
+/** A seller. Sample shops belong to the demo and never mix with real ones. */
+export const shops = pgTable(
+  "shops",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    slug: text("slug").notNull().unique(),
+    name: text("name").notNull(),
+    about: text("about"),
+    brandColor: text("brand_color").notNull().default("#1d1d1f"),
+    contactName: text("contact_name").notNull(),
+    phone: text("phone").notNull(),
+    email: text("email").notNull(),
+    licenceNo: text("licence_no").notNull(),
+    licenceExpiry: day("licence_expiry").notNull(),
+    /** Without one the shop charges no VAT. */
+    trn: text("trn"),
+    /** Emirates and countries it delivers to, see lib/marketplace. */
+    areas: text("areas").array().notNull(),
+    payBy: text("pay_by").array().$type<PayBy[]>().notNull(),
+    bankDetails: text("bank_details"),
+    deliveryFils: fils("delivery_fils").notNull().default(0),
+    /** Orders from this amount are delivered free. */
+    freeFromFils: fils("free_from_fils"),
+    minOrderFils: fils("min_order_fils").notNull().default(0),
+    returnsNote: text("returns_note"),
+    status: text("status").$type<ShopStatus>().notNull().default("pending"),
+    statusNote: text("status_note"),
+    /** What the marketplace keeps of each sale, in hundredths of a percent. */
+    commissionBp: integer("commission_bp").notNull().default(1000),
+    sample: boolean("sample").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("shops_owner").on(t.ownerId),
+    index("shops_live").on(t.sample, t.status),
+    check("shops_values", sql`${t.commissionBp} between 0 and 5000 and ${t.deliveryFils} >= 0 and ${t.minOrderFils} >= 0`),
+  ],
+);
+
+/** One product in one shop. Prices include VAT, as shoppers must see them. */
+export const listings = pgTable(
+  "listings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    brand: text("brand"),
+    category: text("category").notNull(),
+    spec: text("spec"),
+    description: text("description"),
+    unit: text("unit").notNull(),
+    priceFils: fils("price_fils").notNull(),
+    widthMm: integer("width_mm"),
+    depthMm: integer("depth_mm"),
+    heightMm: integer("height_mm"),
+    shape: text("shape"),
+    imageUrl: text("image_url"),
+    /** Ready to deliver. Null means made or ordered on request, within leadDays. */
+    stock: qty("stock"),
+    leadDays: integer("lead_days").notNull().default(3),
+    minQty: qty("min_qty").notNull().default(1),
+    status: text("status").$type<ListingStatus>().notNull().default("live"),
+    statusNote: text("status_note"),
+    sold: integer("sold").notNull().default(0),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+    createdAt: createdAt(),
+    search: text("search").generatedAlwaysAs(sql`lower(name || ' ' || code || ' ' || coalesce(brand, '') || ' ' || category)`),
+  },
+  (t) => [
+    uniqueIndex("listings_code").on(t.shopId, t.code),
+    index("listings_category").on(t.category, t.priceFils).where(sql`${t.status} = 'live'`),
+    index("listings_search").using("gin", sql`${t.search} gin_trgm_ops`),
+    check("listings_values", sql`${t.priceFils} > 0 and (${t.stock} is null or ${t.stock} >= 0) and ${t.minQty} > 0`),
+  ],
+);
+
+export const listingPhotos = pgTable(
+  "listing_photos",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listingId: uuid("listing_id").notNull().references(() => listings.id, { onDelete: "cascade" }),
+    contentType: text("content_type").notNull(),
+    data: bytea("data").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("listing_photos_listing").on(t.listingId, t.createdAt)],
+);
+
+/**
+ * One order to one shop. A basket with three shops makes three orders that share
+ * a private address. Amounts and commission are fixed when it is placed.
+ */
+export const marketOrders = pgTable(
+  "market_orders",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    number: integer("number").generatedAlwaysAsIdentity({ startWith: 1001 }).unique(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    /** Made in the buyer's browser, so pressing twice places one order. */
+    basketId: uuid("basket_id").notNull(),
+    /** The buyer's private address for the whole basket. */
+    token: text("token").notNull(),
+    buyerId: uuid("buyer_id").references(() => users.id, { onDelete: "set null" }),
+    studioId: uuid("studio_id").references(() => studios.id, { onDelete: "set null" }),
+    buyerName: text("buyer_name").notNull(),
+    buyerPhone: text("buyer_phone").notNull(),
+    buyerEmail: text("buyer_email"),
+    buyerTrn: text("buyer_trn"),
+    area: text("area").notNull(),
+    address: text("address").notNull(),
+    note: text("note"),
+    payBy: text("pay_by").$type<PayBy>().notNull(),
+    status: text("status").$type<OrderStatus>().notNull().default("placed"),
+    statusNote: text("status_note"),
+    promisedOn: day("promised_on"),
+    itemsFils: fils("items_fils").notNull(),
+    deliveryFils: fils("delivery_fils").notNull(),
+    totalFils: fils("total_fils").notNull(),
+    /** The part of the total that is VAT. */
+    vatFils: fils("vat_fils").notNull(),
+    commissionFils: fils("commission_fils").notNull(),
+    paidAt: timestamp("paid_at", { withTimezone: true }),
+    deliveredAt: timestamp("delivered_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    uniqueIndex("market_orders_basket").on(t.basketId, t.shopId),
+    index("market_orders_token").on(t.token),
+    index("market_orders_shop").on(t.shopId, t.status, t.createdAt),
+    index("market_orders_buyer").on(t.buyerId, t.createdAt),
+    check("market_orders_total", sql`${t.totalFils} = ${t.itemsFils} + ${t.deliveryFils}`),
+  ],
+);
+
+export const marketOrderLines = pgTable(
+  "market_order_lines",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id").notNull().references(() => marketOrders.id, { onDelete: "cascade" }),
+    listingId: uuid("listing_id").references(() => listings.id, { onDelete: "set null" }),
+    code: text("code").notNull(),
+    name: text("name").notNull(),
+    unit: text("unit").notNull(),
+    quantity: qty("quantity").notNull(),
+    priceFils: fils("price_fils").notNull(),
+    /** Taken off the shelf for this order, so a cancelled one gives back exactly that. */
+    reserved: boolean("reserved").notNull().default(false),
+  },
+  (t) => [index("market_order_lines_order").on(t.orderId), index("market_order_lines_listing").on(t.listingId), check("market_order_lines_qty", sql`${t.quantity} > 0`)],
+);
+
+/** What happened on an order, and what buyer and shop wrote to each other. */
+export const marketEvents = pgTable(
+  "market_events",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orderId: uuid("order_id").notNull().references(() => marketOrders.id, { onDelete: "cascade" }),
+    by: text("by").$type<"buyer" | "shop" | "market">().notNull(),
+    message: boolean("message").notNull().default(false),
+    body: text("body").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("market_events_order").on(t.orderId, t.createdAt)],
+);
+
+/** One review for each delivered order, so only buyers can write one. */
+export const marketReviews = pgTable(
+  "market_reviews",
+  {
+    orderId: uuid("order_id").primaryKey().references(() => marketOrders.id, { onDelete: "cascade" }),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    stars: integer("stars").notNull(),
+    body: text("body"),
+    reply: text("reply"),
+    hidden: boolean("hidden").notNull().default(false),
+    createdAt: createdAt(),
+  },
+  (t) => [index("market_reviews_shop").on(t.shopId, t.createdAt), check("market_reviews_stars", sql`${t.stars} between 1 and 5`)],
+);
+
+/** Commission a shop has paid to the marketplace. */
+export const commissionPayments = pgTable(
+  "commission_payments",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    amountFils: fils("amount_fils").notNull(),
+    note: text("note"),
+    byId: uuid("by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("commission_payments_shop").on(t.shopId), check("commission_payments_amount", sql`${t.amountFils} > 0`)],
+);
+
+export type Shop = typeof shops.$inferSelect;
+export type Listing = typeof listings.$inferSelect;
+export type MarketOrder = typeof marketOrders.$inferSelect;
+
+// ---------------------------------------------------------------------------
+// Finding customers
+// ---------------------------------------------------------------------------
+
+/** Something that brings in customers, with a page of its own for one kind of customer. */
+export const campaigns = pgTable(
+  "campaigns",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    name: text("name").notNull(),
+    segment: text("segment").$type<Segment>().notNull(),
+    channel: leadChannelEnum("channel").notNull(),
+    costAed: integer("cost_aed").notNull().default(0),
+    token: text("token").notNull().unique(),
+    active: boolean("active").notNull().default(true),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("campaigns_studio").on(t.studioId), check("campaigns_cost", sql`${t.costAed} >= 0`)],
+);
+
+/** People who may become customers. Once they ask for something, they are a lead. */
+export const contacts = pgTable(
+  "contacts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    name: text("name").notNull(),
+    company: text("company"),
+    phone: text("phone"),
+    /** The last nine digits, so one person isn't kept twice however the number is written. */
+    phoneKey: text("phone_key"),
+    email: text("email"),
+    segment: text("segment").$type<Segment>(),
+    community: text("community"),
+    source: text("source").notNull(),
+    /** They said the studio may contact them. */
+    agreed: boolean("agreed").notNull().default(false),
+    /** 'lead' = asked for something, 'no' = never contact again. */
+    status: text("status").$type<"new" | "tried" | "later" | "lead" | "no">().notNull().default("new"),
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    /** Not before this day. */
+    nextOn: date("next_on"),
+    lastAt: timestamp("last_at", { withTimezone: true }),
+    tries: integer("tries").notNull().default(0),
+    note: text("note"),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("contacts_phone").on(t.studioId, t.phoneKey), uniqueIndex("contacts_email").on(t.studioId, t.email), index("contacts_owner").on(t.studioId, t.ownerId, t.status, t.nextOn), index("contacts_lead").on(t.leadId), check("contacts_status", sql`${t.status} in ('new', 'tried', 'later', 'lead', 'no')`)],
+);
+/** Every try to reach someone, and what they said. */
+export const contactCalls = pgTable(
+  "contact_calls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    contactId: uuid("contact_id").notNull().references(() => contacts.id, { onDelete: "cascade" }),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    result: text("result").notNull(),
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("contact_calls_contact").on(t.contactId), index("contact_calls_user").on(t.studioId, t.userId, t.createdAt)],
+);
+
+/** What a salesperson should reach in a month. An empty segment is everything together. */
+export const salesTargets = pgTable(
+  "sales_targets",
+  {
+    studioId: studioRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    /** YYYY-MM */
+    month: text("month").notNull(),
+    segment: text("segment").notNull().default(""),
+    wonAed: integer("won_aed"),
+    talks: integer("talks"),
+    quotes: integer("quotes"),
+  },
+  (t) => [primaryKey({ columns: [t.studioId, t.userId, t.month, t.segment] }), check("sales_targets_month", sql`${t.month} ~ '^[0-9]{4}-[0-9]{2}$'`)],
+);
+
+/** The studio's own follow-up plan for a kind of customer. Without a row, the usual one is used. */
+export const followPlans = pgTable("follow_plans", { studioId: studioRef(), segment: text("segment").$type<Segment>().notNull(), steps: jsonb("steps").$type<PlanStep[]>().notNull() }, (t) => [primaryKey({ columns: [t.studioId, t.segment] })]);
+
+/** What the client said after the handover. The token goes into the link they give to friends. */
+export const clientReviews = pgTable(
+  "client_reviews",
+  {
+    leadId: uuid("lead_id").primaryKey().references(() => leads.id, { onDelete: "cascade" }),
+    studioId: studioRef(),
+    stars: integer("stars").notNull(),
+    body: text("body"),
+    name: text("name").notNull(),
+    /** They allowed the studio to show it to others. */
+    mayShow: boolean("may_show").notNull().default(false),
+    token: uuid("token").notNull().unique().defaultRandom(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("client_reviews_studio").on(t.studioId, t.createdAt), check("client_reviews_stars", sql`${t.stars} between 1 and 5`)],
+);
+
+/** Companies that send customers: building managers, developers, brokers, malls, and clients who bring more. */
+export const allies = pgTable(
+  "allies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    kind: text("kind").$type<AllyKind>().notNull(),
+    name: text("name").notNull(),
+    person: text("person"),
+    phone: text("phone"),
+    email: text("email"),
+    /** Buildings and communities they look after. A lead from there is recognised. */
+    places: jsonb("places").$type<string[]>().notNull().default([]),
+    status: text("status").$type<"idea" | "talking" | "active" | "paused">().notNull().default("idea"),
+    /** For each signed job: hundredths of a percent of it, or whole dirhams. */
+    rewardBps: integer("reward_bps").notNull().default(0),
+    rewardAed: integer("reward_aed").notNull().default(0),
+    /** On their list of approved contractors until this day. */
+    listedUntil: date("listed_until"),
+    ownerId: uuid("owner_id").references(() => users.id, { onDelete: "set null" }),
+    nextOn: date("next_on"),
+    note: text("note"),
+    token: text("token").notNull().unique(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("allies_studio").on(t.studioId), check("allies_reward", sql`${t.rewardBps} between 0 and 2000 and ${t.rewardAed} >= 0`)],
+);
+/** What is owed to whoever sent a customer that signed. */
+export const rewards = pgTable(
+  "rewards",
+  {
+    leadId: uuid("lead_id").primaryKey().references(() => leads.id, { onDelete: "cascade" }),
+    studioId: studioRef(),
+    allyId: uuid("ally_id").references(() => allies.id, { onDelete: "set null" }),
+    /** The past client who sent them. */
+    friendId: uuid("friend_id").references(() => leads.id, { onDelete: "set null" }),
+    toName: text("to_name").notNull(),
+    amountFils: fils("amount_fils").notNull(),
+    paidOn: date("paid_on"),
+    paidRef: text("paid_ref"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("rewards_studio").on(t.studioId), check("rewards_amount", sql`${t.amountFils} > 0`)],
+);
+
+export type Ally = typeof allies.$inferSelect;
+export type Contact = typeof contacts.$inferSelect;
+export type Campaign = typeof campaigns.$inferSelect;
+
+/** Automations the studio makes itself: when this happens, only for these leads, do these steps. */
+export const ownRules = pgTable(
+  "own_rules",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    name: text("name").notNull(),
+    trigger: jsonb("trigger").$type<Trigger>().notNull(),
+    only: jsonb("only").$type<Only>().notNull(),
+    steps: jsonb("steps").$type<OwnStep[]>().notNull(),
+    /** Learned from one person's habit: it works for them alone. Null is for the whole studio. */
+    userId: uuid("user_id").references(() => users.id, { onDelete: "cascade" }),
+    /** The habit it came from, so that it isn't offered again. */
+    habit: text("habit"),
+    /** How often in a row its task wasn't needed. After the second it switches itself off. */
+    misses: integer("misses").notNull().default(0),
+    on: boolean("is_on").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("own_rules_studio").on(t.studioId)],
+);
+/** Each time one ran. The same thing on the same lead never runs twice. */
+export const ownRuns = pgTable(
+  "own_runs",
+  {
+    studioId: studioRef(),
+    ruleId: uuid("rule_id").notNull().references(() => ownRules.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+    occasion: text("occasion").notNull(),
+    at: createdAt(),
+  },
+  (t) => [primaryKey({ columns: [t.ruleId, t.leadId, t.occasion] }), index("own_runs_lead").on(t.leadId), index("own_runs_studio").on(t.studioId, t.at)],
+);
+
+/** A task that comes back every day, week or month, for one person. */
+export const repeats = pgTable(
+  "repeats",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    title: text("title").notNull(),
+    every: text("every").$type<"day" | "week" | "month">().notNull(),
+    nextOn: day("next_on").notNull(),
+    habit: text("habit"),
+    misses: integer("misses").notNull().default(0),
+    on: boolean("is_on").notNull().default(true),
+    createdAt: createdAt(),
+  },
+  (t) => [index("repeats_due").on(t.studioId, t.nextOn)],
+);
+/** Habits someone doesn't want taken over. */
+export const habitsOff = pgTable("habits_off", { studioId: studioRef(), userId: uuid("user_id").notNull().references(() => users.id, { onDelete: "cascade" }), key: text("key").notNull(), createdAt: createdAt() }, (t) => [primaryKey({ columns: [t.studioId, t.userId, t.key] })]);
+
+/** What people in a studio write to each other. */
+export const notes = pgTable(
+  "team_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    fromId: uuid("from_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    toId: uuid("to_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    body: text("body").notNull(),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("team_messages_to").on(t.toId, t.studioId, t.createdAt), index("team_messages_from").on(t.fromId, t.studioId, t.createdAt)],
+);
+
+// Moving things and getting them through a gate ------------------------------------------------------------
+
+/** Where trucks start, where the workshop is, and whether complete gate passes go out by themselves. */
+export const moveRules = pgTable("move_rules", {
+  studioId: uuid("studio_id").primaryKey().references(() => studios.id, { onDelete: "cascade" }),
+  yard: text("yard"),
+  factory: text("factory"),
+  autoPass: boolean("auto_pass").notNull().default(false),
+});
+export const trucks = pgTable(
+  "trucks",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    kind: text("kind").$type<TruckKey>().notNull(),
+    plate: text("plate").notNull(),
+    driverName: text("driver_name"),
+    driverPhone: text("driver_phone"),
+    driverIdNo: text("driver_id_no"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("trucks_plate").on(t.studioId, t.plate)],
+);
+export const trips = pgTable(
+  "trips",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    number: text("number").notNull(),
+    day: day("day").notNull(),
+    kind: text("kind").$type<TruckKey>().notNull(),
+    /** Empty: a truck has to be hired. */
+    truckId: uuid("truck_id").references(() => trucks.id, { onDelete: "set null" }),
+    /** Someone has settled the day and the truck, so the planner leaves this trip alone. */
+    fixed: boolean("fixed").notNull().default(false),
+    /** The hired truck. */
+    plate: text("plate"),
+    driverName: text("driver_name"),
+    driverPhone: text("driver_phone"),
+    driverIdNo: text("driver_id_no"),
+    km: integer("km").notNull().default(0),
+    savedKm: integer("saved_km").notNull().default(0),
+    /** The driver's page. */
+    token: text("token").notNull().unique(),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("trips_day").on(t.studioId, t.day), uniqueIndex("trips_number").on(t.studioId, t.number)],
+);
+/** One load from one place to another: an order to fetch, something to take back, or finished joinery. */
+export const hauls = pgTable(
+  "hauls",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+    poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+    key: text("key").notNull(),
+    what: text("what").$type<"order" | "back" | "made" | "own">().notNull(),
+    title: text("title").notNull(),
+    items: jsonb("items").$type<PassItem[]>().notNull().default([]),
+    fromName: text("from_name").notNull(),
+    fromAddress: text("from_address"),
+    fromPhone: text("from_phone"),
+    toName: text("to_name").notNull(),
+    toAddress: text("to_address"),
+    toPhone: text("to_phone"),
+    /** Which end is the job's site. */
+    site: text("site").$type<"from" | "to" | null>(),
+    kg: integer("kg").notNull().default(0),
+    /** Tenths of a cubic metre. */
+    dm: integer("volume_tenths").notNull().default(0),
+    cm: integer("longest_cm").notNull().default(0),
+    sure: boolean("sure").notNull().default(true),
+    readyOn: day("ready_on").notNull(),
+    byOn: day("by_on"),
+    pickedAt: timestamp("picked_at", { withTimezone: true }),
+    droppedAt: timestamp("dropped_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("hauls_key").on(t.studioId, t.key), index("hauls_trip").on(t.tripId), index("hauls_po").on(t.poId)],
+);
+/** Who lets things into a job's site, and what they want to see. */
+export const gateRules = pgTable(
+  "gate_rules",
+  {
+    leadId: uuid("lead_id").primaryKey().references(() => leads.id, { onDelete: "cascade" }),
+    studioId: studioRef(),
+    /** False: no pass is needed there. */
+    on: boolean("is_on").notNull().default(true),
+    kind: text("kind").$type<GateKind>().notNull(),
+    host: text("host"),
+    hostEmail: text("host_email"),
+    unit: text("unit"),
+    hours: text("hours"),
+  },
+  (t) => [index("gate_rules_studio").on(t.studioId)],
+);
+/** Copies that go with a request, and the gate's own blank form. Personal ones can be removed at any time. */
+export const gatePapers = pgTable(
+  "gate_papers",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    kind: text("kind").$type<"company" | "person" | "vehicle" | "form">().notNull(),
+    leadId: uuid("lead_id").references(() => leads.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    expiresOn: day("expires_on"),
+    contentType: text("content_type").notNull(),
+    size: integer("size").notNull(),
+    data: bytea("data").notNull(),
+    /** Boxes in a form that can be filled. */
+    boxes: integer("boxes").notNull().default(0),
+    createdAt: createdAt(),
+  },
+  (t) => [index("gate_papers_studio").on(t.studioId, t.kind)],
+);
+export const gatePasses = pgTable(
+  "gate_passes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+    poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
+    key: text("key").notNull(),
+    number: text("number").notNull(),
+    direction: text("direction").$type<"in" | "out">().notNull(),
+    status: text("status").$type<PassStatus>().notNull().default("draft"),
+    reason: text("reason").notNull(),
+    day: day("day").notNull(),
+    /** Tools that go in and must come out again by this day. */
+    backOn: day("back_on"),
+    items: jsonb("items").$type<PassItem[]>().notNull().default([]),
+    driverName: text("driver_name"),
+    driverPhone: text("driver_phone"),
+    driverIdNo: text("driver_id_no"),
+    plate: text("plate"),
+    truck: text("truck"),
+    /** Why it has to be asked for again. */
+    note: text("note"),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    sentTo: text("sent_to"),
+    /** The number the gate gave. */
+    ref: text("ref"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("gate_passes_key").on(t.studioId, t.key), index("gate_passes_day").on(t.studioId, t.day), index("gate_passes_lead").on(t.leadId)],
+);

@@ -129,6 +129,22 @@ export function scoreLead(i: ScoreInput): { score: number; parts: ScorePart[] } 
   return { score: parts.reduce((s, p) => s + p.points, 0), parts };
 }
 
+/** How likely a lead is to be won, from where it stands and what happened lately. A rule of thumb that shows its reasons. */
+export function winChance(l: { stage: LeadStage; score: number; touchedAt: Date; quoteOpenedAt?: Date | null; visitAt?: Date | null; warm: boolean }, now = new Date()): { pct: number; why: { label: string; points: number }[] } {
+  if (l.stage === "won" || l.stage === "lost") return { pct: l.stage === "won" ? 100 : 0, why: [] };
+  const days = (d: Date) => (now.getTime() - d.getTime()) / 86_400_000;
+  const quiet = days(l.touchedAt);
+  const why = [
+    { label: `Stage: ${STAGE_LABEL[l.stage]}`, points: { new: 10, qualified: 20, survey: 35, design: 45, quoted: 50, negotiation: 65 }[l.stage] },
+    { label: "Fits what you sell", points: Math.round((l.score - 50) / 5) },
+    { label: "Knows you already", points: l.warm ? 5 : 0 },
+    { label: "Site visit booked", points: l.visitAt && l.visitAt > now ? 5 : 0 },
+    { label: "Opened the quotation this week", points: l.quoteOpenedAt && days(l.quoteOpenedAt) <= 7 ? 10 : 0 },
+    { label: `Quiet for ${Math.floor(quiet)} days`, points: quiet > 30 ? -25 : quiet > 14 ? -12 : quiet > 7 ? -5 : 0 },
+  ].filter((w) => w.points !== 0);
+  return { pct: Math.min(95, Math.max(3, why.reduce((s, w) => s + w.points, 0))), why };
+}
+
 /** High value and likely to close: the leads to work first. */
 export function isCashCow(score: number, budgetMaxAed: number | null) {
   return score >= 70 && (budgetMaxAed ?? 0) >= 500_000;
@@ -148,17 +164,19 @@ export function leadVisibility(role: Role): LeadAccess {
 }
 
 export function canEditLead(role: Role, userId: string, lead: { ownerId: string | null; createdById: string | null }) {
-  if (role === "owner" || role === "sales_manager") return true;
+  if (role === "owner" || role === "sales_manager" || role === "sales_coordinator") return true;
   if (role === "salesperson") return lead.ownerId === userId || lead.createdById === userId;
   return false;
 }
 
 export function canAssign(role: Role) {
-  return role === "owner" || role === "sales_manager";
+  return role === "owner" || role === "sales_manager" || role === "sales_coordinator";
 }
 
 /** Roles that receive leads from round-robin assignment, in order of preference. */
 export const SELLING_ROLES: Role[] = ["salesperson", "sales_manager", "owner"];
+/** Everyone who works on a sale with the client: those who sell, and who coordinates them. */
+export const SALES_DESK: Role[] = [...SELLING_ROLES, "sales_coordinator"];
 
 // ---------------------------------------------------------------------------
 // Speed to lead

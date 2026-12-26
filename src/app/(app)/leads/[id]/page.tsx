@@ -1,12 +1,12 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray, isNotNull } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, clients, users } from "@/db/schema";
+import { activities, clients, rooms as roomRows, users } from "@/db/schema";
 import { assignLead } from "@/app/actions/leads";
 import { requireStudio } from "@/lib/auth";
-import { getLeadForUser, getStudioSettings, sellingMembers } from "@/lib/lead-data";
+import { chances, getLeadForUser, getStudioSettings, sameClient, sellingMembers } from "@/lib/lead-data";
 import {
   ACTIVITY_LABEL,
   CHANNEL_LABEL,
@@ -21,9 +21,42 @@ import {
   scoreLead,
   timeAgo,
 } from "@/lib/leads";
-import { Alert, Button, Card } from "@/components/ui";
+import { can } from "@/lib/roles";
+import { Alert, Button, Card, Field, Input, Select, Textarea } from "@/components/ui";
+import { requestQuote } from "@/app/actions/studio";
+import { dayText, moneyShort, today } from "@/lib/procurement";
+import { listQuotes, listTasks, team } from "@/lib/studio-data";
+import { ActionForm } from "@/components/action-form";
+import { Material } from "@/components/material";
+import { actorOf } from "@/lib/procurement-data";
+import { approvalHealth } from "@/lib/approvals";
+import { listApprovals } from "@/lib/design-service";
+import { planVisit } from "@/app/actions/sales";
+import { messageRows } from "@/lib/lead-service";
+import { JOB_NAME, MESSAGE_KEYS, messageInfo, nextMessage, textsFrom, type LinkKind } from "@/lib/messages";
+import { budgetCheck, waNumber } from "@/lib/uae";
+import { visitText, visitTextAr } from "@/lib/visits";
+import { listRooms, standards, suggestRooms } from "@/lib/room-service";
+import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
+import { EDITABLE } from "@/lib/quotes";
+import { CopyLink } from "@/components/copy-link";
+import { HandoverCard, Road, Stars } from "@/components/road";
+import { setSender } from "@/app/actions/allies";
+import { ALLIES } from "@/lib/allies";
+import { alliesFor } from "@/lib/ally-service";
+import { SALES_DESK } from "@/lib/leads";
+import { questionsFor } from "@/lib/funnel";
+import { lifeOf } from "@/lib/lifecycle-service";
+import { Qualify, SegmentCard } from "@/components/segment-card";
+import { StandardPicks } from "@/components/standard-picks";
+import { DesignIdeas } from "@/components/room/design-ideas";
+import { QuoteTag } from "../../quotes/parts";
+import { TaskForm } from "../../tasks/form";
+import { TaskList } from "../../tasks/list";
 import { ScoreBadge, Tag } from "../badges";
+import { progressOf } from "@/lib/survey-service";
 import { ActivityForm, StageForm } from "./lead-forms";
+import { MessageCard } from "./message-card";
 
 export const metadata: Metadata = { title: "Lead" };
 
@@ -50,7 +83,39 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
   const nameOf = (uid: string | null) => people.find((p) => p.id === uid)?.name ?? null;
   const settings = await getStudioSettings(ctx.studio.id);
   const members = canAssign(ctx.role) ? await sellingMembers(ctx.studio.id) : [];
+  const segment = segmentOf(lead);
+  const level = levelFor(lead);
+  const [ideas, permits, rooms, quotes, todo, staff, picks] = await Promise.all([ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : suggestRooms(ctx.studio.id, segment, level, lead.areaSqft ? lead.areaSqft * 0.0929 : null), listApprovals(actorOf(ctx), lead.id), ctx.role === "surveyor" ? [] : listRooms(actorOf(ctx), lead.id), listQuotes(ctx, { leadId: lead.id }), listTasks(ctx, { leadId: lead.id }), team(ctx.studio.id), ctx.role === "surveyor" || ["won", "lost"].includes(lead.stage) ? [] : standards(ctx.studio.id, segmentInfo(segment).categories.slice(0, 4))]);
+  const permit = approvalHealth(permits, today());
+  const quote = quotes.find((q) => q.status !== "superseded");
   const editable = canEditLead(ctx.role, ctx.user.id, lead);
+  const [[shared], own, chance, others] = await Promise.all([
+    db.select({ token: roomRows.token }).from(roomRows).where(and(eq(roomRows.leadId, lead.id), isNotNull(roomRows.sharedAt))).orderBy(desc(roomRows.updatedAt)).limit(1),
+    messageRows(ctx.studio.id),
+    chances([lead]).then((m) => m.get(lead.id)!),
+    // A salesperson is told that someone else has them, not what the other job is.
+    sameClient(db, ctx.studio.id, client, lead.id),
+  ]);
+  const [early, life, known] = await Promise.all([progressOf(lead.id), lifeOf(lead.id), SALES_DESK.includes(ctx.role) ? alliesFor(ctx.studio.id, lead) : []]);
+  const open = lead.stage !== "won" && lead.stage !== "lost";
+  const now = new Date();
+  const paths: Partial<Record<LinkKind, string>> = { ...(open && { visit: `/visit/${lead.visitToken}` }), ...(quote?.status === "sent" && { quote: `/quote/${quote.token}` }), ...(shared?.token && { room: `/room/${shared.token}` }) };
+  const visit = lead.visitAt && lead.visitAt > now ? lead.visitAt : null;
+  const keys = MESSAGE_KEYS.filter((k) => { const { link } = messageInfo(k); return (!link || paths[link]) && (k !== "visit" || visit); });
+  const fits = nextMessage({ stage: lead.stage, contacted: !!lead.firstContactAt, visitAt: lead.visitAt, quote: quote?.status ?? null, quoteSentAt: quote?.sentAt ?? null, quoteOpened: !!quote?.viewedAt, followUps: todo.filter((t) => t.doneAt && t.quotationId === quote?.id && t.kind === "follow_up").length, room: !!shared?.token }, now);
+  const usual = open && lead.scope === "full_fit_out" ? budgetCheck(segment, lead.areaSqft, lead.budgetMaxAed) : null;
+  const activity = (a: (typeof log)[number]) => (
+                <li key={a.id} className="flex gap-3 text-sm">
+                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-neutral-300" />
+                  <div className="min-w-0">
+                    <p className="text-xs text-neutral-500">
+                      <span className="font-medium text-neutral-700">{ACTIVITY_LABEL[a.type]}</span> · {nameOf(a.userId) ?? "System"} ·{" "}
+                      {timeAgo(a.createdAt)}
+                    </p>
+                    <p className="whitespace-pre-wrap">{a.body}</p>
+                  </div>
+                </li>
+  );
 
   const { parts } = scoreLead({
     budgetMaxAed: lead.budgetMaxAed,
@@ -64,7 +129,7 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
     hasEmail: !!client.email,
   });
   const overdue = isOverdue(lead, settings.speedToLeadMinutes);
-  const whatsapp = client.phone ? `https://wa.me/${client.phone.replace(/[^0-9]/g, "")}` : null;
+  const whatsapp = client.phone ? `https://wa.me/${waNumber(client.phone)}` : null;
 
   const details: [string, React.ReactNode][] = [
     ["Project type", PROJECT_TYPE_LABEL[lead.projectType]],
@@ -98,17 +163,24 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
   return (
     <>
-      <Link href="/leads" className="text-sm text-stone-500 hover:text-stone-800">← Leads</Link>
-      <div className="mb-6 mt-2 flex flex-wrap items-start justify-between gap-4">
+      <Link href="/leads" className="text-sm text-neutral-500 hover:text-neutral-800">← Leads</Link>
+      <Material id={lead.id} className="mt-3 h-24 rounded-3xl sm:h-36" />
+      <div className="mb-6 mt-5 flex flex-wrap items-start justify-between gap-4">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight">{lead.title}</h1>
+          <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{lead.title}</h1>
           <div className="mt-2 flex flex-wrap items-center gap-2 text-sm">
             <ScoreBadge score={lead.score} />
-            <Tag tone="teal">{STAGE_LABEL[lead.stage]}</Tag>
+            <Tag tone="outline">{STAGE_LABEL[lead.stage]}</Tag>
             {isCashCow(lead.score, lead.budgetMaxAed) && <Tag tone="amber">Cash cow</Tag>}
-            {lead.source === "partner" && <Tag tone="violet">Partner referral</Tag>}
+            {lead.source === "partner" && <Tag tone="outline">Partner referral</Tag>}
+            {open && <Tag tone="outline">{chance.pct}% chance</Tag>}
           </div>
         </div>
+        {lead.stage === "won" && can(ctx.role, "view_procurement") && (
+          <Link href={`/procurement/projects/${lead.id}`} className="press rounded-full bg-neutral-900 px-4 py-2 text-sm font-medium text-white hover:bg-neutral-700">
+            Procurement
+          </Link>
+        )}
       </div>
 
       {overdue && (
@@ -122,22 +194,44 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
 
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
+          {lead.stage !== "lost" && ctx.role !== "surveyor" && (
+            <Road leadId={lead.id} quoteId={quote?.id ?? null} editable={editable} today={today()} sees={{ quote: true, project: ctx.role !== "designer" }}
+              facts={{ stage: lead.stage, phone: !!client.phone, email: !!client.email, called: !!lead.firstContactAt, budget: !!(lead.budgetMaxAed || lead.budgetMinAed), size: !!lead.areaSqft, answered: questionsFor(segment).filter((q) => q.options.includes(lead.answers[q.key])).length, questions: questionsFor(segment).length, visitAt: lead.visitAt, closeOn: lead.closeOn,
+                survey: early.survey, design: early.design && { shared: early.design.shared, viewed: early.design.viewed, chosen: !!early.design.chosen }, quote: quote ? { status: quote.status, opened: !!quote.viewedAt } : null, waiting: life.waiting,
+                handover: !!lead.handover, payments: life.payments, steps: life.steps, handedOver: !!lead.handedOverAt, review: life.review?.stars ?? null, friends: life.friends }} />
+          )}
+          {known.length > 0 && (
+            <Card>
+              <h2 className="text-lg font-semibold tracking-tight">{known.some((a) => a.id === lead.allyId) ? `Sent by ${known.find((a) => a.id === lead.allyId)!.name}` : "You know someone here"}</h2>
+              <ul className="mt-2 divide-y divide-neutral-200 text-sm">{known.map((a) => <li key={a.id} className="py-2.5"><span className="font-medium">{a.name}</span><span className="block text-neutral-600">{[ALLIES[a.kind].label, a.person, a.phone, a.listedUntil && `you are on their contractor list until ${dayText(a.listedUntil)}`].filter(Boolean).join(" · ")}</span></li>)}</ul>
+              {editable && open && <ActionForm action={setSender} hidden={{ leadId: lead.id }} className="mt-4" buttons={[{ label: "Save", variant: "secondary" }]}><Field label="Did they send this customer?"><Select name="allyId" defaultValue={lead.allyId ?? ""}><option value="">No</option>{known.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}</Select></Field></ActionForm>}
+            </Card>
+          )}
+          {lead.stage === "won" && ctx.role !== "surveyor" && !lead.handedOverAt && <HandoverCard leadId={lead.id} said={lead.handover} editable={editable} />}
+          {life.review && ctx.role !== "surveyor" && (
+            <Card>
+              <p className="text-xl"><Stars n={life.review.stars} /></p>
+              {life.review.body && <p className="mt-2 whitespace-pre-wrap">{life.review.body}</p>}
+              <p className="mt-2 text-sm text-neutral-600">{life.review.name}, {timeAgo(life.review.createdAt)}. {life.friends ? `${life.friends} ${life.friends === 1 ? "friend" : "friends"} came through them.` : "No friends came through them yet."}</p>
+              {life.review.friendPath && life.review.stars >= 4 && <div className="mt-4"><CopyLink path={life.review.friendPath} label="Copy the link for their friends" quiet /></div>}
+            </Card>
+          )}
           <Card>
             <h2 className="font-semibold">{client.name}</h2>
-            {client.company && <p className="text-sm text-stone-600">{client.company}</p>}
+            {client.company && <p className="text-sm text-neutral-600">{client.company}</p>}
             <div className="mt-3 flex flex-wrap gap-2 text-sm">
               {client.phone && (
-                <a href={`tel:${client.phone}`} className="rounded-lg border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                <a href={`tel:${client.phone}`} className="press rounded-full border border-neutral-300 px-3.5 py-1.5 hover:bg-neutral-50">
                   Call {client.phone}
                 </a>
               )}
               {whatsapp && (
-                <a href={whatsapp} target="_blank" rel="noreferrer" className="rounded-lg border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                <a href={whatsapp} target="_blank" rel="noreferrer" className="press rounded-full border border-neutral-300 px-3.5 py-1.5 hover:bg-neutral-50">
                   WhatsApp
                 </a>
               )}
               {client.email && (
-                <a href={`mailto:${client.email}`} className="rounded-lg border border-stone-300 px-3 py-1.5 hover:bg-stone-50">
+                <a href={`mailto:${client.email}`} className="press rounded-full border border-neutral-300 px-3.5 py-1.5 hover:bg-neutral-50">
                   {client.email}
                 </a>
               )}
@@ -145,18 +239,35 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
             <dl className="mt-6 grid gap-x-6 gap-y-3 text-sm sm:grid-cols-2">
               {details.map(([k, v]) => (
                 <div key={k}>
-                  <dt className="text-stone-500">{k}</dt>
+                  <dt className="text-neutral-500">{k}</dt>
                   <dd className="font-medium">{v}</dd>
                 </div>
               ))}
             </dl>
+            {usual && (
+              <p className="mt-6 rounded-2xl bg-neutral-100 p-4 text-sm">
+                <span className="font-medium">AED {usual.perFoot.toLocaleString("en-US")} a square foot. </span>
+                {usual.enough ? `Enough for a full fit-out like this, which usually costs AED ${usual.from} to ${usual.to.toLocaleString("en-US")} in the UAE.` : `Low for a full fit-out like this, which starts near AED ${usual.from} in the UAE, about AED ${usual.needsAed.toLocaleString("en-US")} here. Talk about doing less, or about the budget, before anyone measures.`}
+              </p>
+            )}
+            {others.length > 0 && (
+              <div className="mt-3 rounded-2xl bg-neutral-100 p-4 text-sm">
+                <p className="font-medium">They asked before</p>
+                <ul className="mt-1 space-y-1">{others.map((o) => <li key={o.id}>{can(ctx.role, "view_all_leads") || o.ownerId === ctx.user.id ? <Link className="underline underline-offset-4" href={`/leads/${o.id}`}>{o.title}, {STAGE_LABEL[o.stage].toLowerCase()}</Link> : "A colleague has another lead with the same phone or email. Talk to them first."}</li>)}</ul>
+              </div>
+            )}
             {lead.notes && (
-              <div className="mt-6 rounded-lg bg-stone-50 p-3 text-sm">
-                <p className="mb-1 text-xs font-medium uppercase tracking-wider text-stone-500">Notes</p>
+              <div className="mt-6 rounded-xl bg-neutral-50 p-3 text-sm">
+                <p className="mb-1 text-xs font-medium text-neutral-500">Notes</p>
                 <p className="whitespace-pre-wrap">{lead.notes}</p>
               </div>
             )}
           </Card>
+
+          {editable && (
+            <MessageCard key={`${fits}${lead.visitAt?.getTime()}`} leadId={lead.id} next={keys.includes(fits) ? fits : keys[0]} keys={keys} texts={textsFrom(own)} phone={waNumber(client.phone) || null} email={client.email} subject={`${ctx.studio.name}: ${lead.title}`} paths={paths}
+              values={{ client: client.name, me: ctx.user.name, studio: ctx.studio.name, project: { en: JOB_NAME.en[lead.projectType], ar: JOB_NAME.ar[lead.projectType] } }} when={visit && { en: visitText(visit), ar: visitTextAr(visit) }} />
+          )}
 
           <Card>
             <h2 className="mb-4 font-semibold">Activity</h2>
@@ -166,23 +277,92 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
               </div>
             )}
             <ol className="space-y-4">
-              {log.map((a) => (
-                <li key={a.id} className="flex gap-3 text-sm">
-                  <span className="mt-1.5 h-2 w-2 shrink-0 rounded-full bg-stone-300" />
-                  <div className="min-w-0">
-                    <p className="text-xs text-stone-500">
-                      <span className="font-medium text-stone-700">{ACTIVITY_LABEL[a.type]}</span> · {nameOf(a.userId) ?? "System"} ·{" "}
-                      {timeAgo(a.createdAt)}
-                    </p>
-                    <p className="whitespace-pre-wrap">{a.body}</p>
-                  </div>
-                </li>
-              ))}
+              {log.slice(0, 6).map(activity)}
             </ol>
+            {log.length > 6 && <details className="mt-4 text-sm"><summary className="font-medium">{log.length - 6} earlier</summary><ol className="mt-4 space-y-4">{log.slice(6).map(activity)}</ol></details>}
           </Card>
+
+          <DesignIdeas rooms={ideas} segment={segment} leadId={lead.id} budgetAed={lead.budgetMaxAed} sized={lead.areaSqft ? lead.areaSqft * 0.0929 : null} />
+          {picks.length > 0 && (
+            <section aria-labelledby="picks">
+              <h2 id="picks" className="mb-1 text-xl font-semibold tracking-tight">What sells to this customer</h2>
+              <p className="mb-5 text-sm text-neutral-600">{segmentInfo(segment).label}: one choice at each price level.</p>
+              <StandardPicks rows={picks} level={level} quoteId={editable && quote && EDITABLE.includes(quote.status) ? quote.id : undefined} />
+            </section>
+          )}
         </div>
 
         <div className="space-y-6">
+          {open && (
+            <Card className={visit ? "bg-neutral-900 p-5 text-sm text-white" : "p-5 text-sm"}>
+              <h2 className="font-semibold">Site visit</h2>
+              {visit ? <p className="mt-2 text-xl font-semibold tracking-tight">{visitText(visit)}</p> : <p className="mt-2 text-neutral-600">{lead.visitAt ? `The last one was ${visitText(lead.visitAt)}.` : "Not planned yet. Send the client the link and they choose a free hour."}</p>}
+              {editable && (
+                <>
+                  <div className="mt-4"><CopyLink path={paths.visit!} label="Copy the booking link" /></div>
+                  <details className="mt-4">
+                    <summary className="font-medium">{visit ? "Move it yourself" : "Plan it yourself"}</summary>
+                    <ActionForm action={planVisit} hidden={{ leadId: lead.id }} buttons={[{ label: "Save the visit", variant: "secondary" }]} className="mt-3">
+                      <div className="grid grid-cols-2 gap-3"><Field label="Day"><Input name="day" type="date" min={today()} required /></Field><Field label="Time"><Input name="time" type="time" required defaultValue="10:00" /></Field></div>
+                    </ActionForm>
+                  </details>
+                </>
+              )}
+            </Card>
+          )}
+          {(open || early.survey) && (
+            <Card className="p-5 text-sm">
+              <h2 className="font-semibold">Survey and design</h2>
+              <p className="mt-2 text-neutral-600">{early.survey ? (early.survey.done ? `Survey finished, ${early.survey.rooms} ${early.survey.rooms === 1 ? "room" : "rooms"} measured.` : `Survey started, ${early.survey.rooms} ${early.survey.rooms === 1 ? "room" : "rooms"} so far.`) : "The space isn't measured yet."}</p>
+              {ctx.role !== "surveyor" && early.design && <p className="mt-1 text-neutral-600">{early.design.chosen ? `${early.design.by} chose ${early.design.chosen}.` : `${early.design.count} designs ${early.design.viewed ? "opened by the client" : early.design.shared ? "shared with the client" : "ready to share"}.`}</p>}
+              <p className="mt-3 flex flex-wrap gap-x-5 gap-y-2 font-medium"><Link className="underline underline-offset-4" href={`/survey/${lead.id}`}>{early.survey ? "Open the survey" : "Start the survey"}</Link>{ctx.role !== "surveyor" && <Link className="underline underline-offset-4" href={`/leads/${lead.id}/design`}>Design options</Link>}</p>
+            </Card>
+          )}
+          {ctx.role !== "surveyor" && <SegmentCard leadId={lead.id} segment={segment} chosen={!!lead.segment} level={level} editable={editable} />}
+          {ctx.role !== "surveyor" && (open || Object.keys(lead.answers).length > 0) && <Qualify leadId={lead.id} segment={segment} answers={lead.answers} editable={editable} />}
+          {ctx.role !== "surveyor" && (
+            <Card className="p-5 text-sm">
+              <h2 className="mb-3 font-semibold">Quotation</h2>
+              {quote ? (
+                <Link href={`/quotes/${quote.id}`} className="press block rounded-xl bg-neutral-100 p-4 hover:bg-neutral-200">
+                  <span className="mb-3 flex items-center justify-between font-medium">{quote.number} <QuoteTag status={quote.status} /></span>
+                  <span className="block text-xl font-semibold tracking-tight tabular-nums">{quote.totals.netFils ? moneyShort(quote.totals.netFils) : "Being priced"}</span>
+                  <span className="mt-1 block text-neutral-600">{quote.viewedAt && quote.status === "sent" ? `Client opened it ${timeAgo(quote.viewedAt)}` : `Updated ${timeAgo(quote.updatedAt)}`}</span>
+                </Link>
+              ) : (
+                <p className="text-neutral-600">None yet. Ask for one and you&apos;ll be told when it&apos;s ready.</p>
+              )}
+              {editable && lead.stage !== "lost" && (!quote || quote.status === "accepted" || quote.status === "declined") && (
+                <details className="mt-3">
+                  <summary className="font-medium">{quote ? "Ask for another" : "Ask for a quotation"}</summary>
+                  <ActionForm action={requestQuote} hidden={{ leadId: lead.id }} buttons={[{ label: "Send to the estimator" }]} className="mt-3">
+                    <Field label="What does the client want?"><Textarea name="brief" rows={3} /></Field>
+                    <Field label="Needed by"><Input name="neededOn" type="date" min={today()} /></Field>
+                  </ActionForm>
+                </details>
+              )}
+            </Card>
+          )}
+          {ctx.role !== "surveyor" && (
+            <Card className="p-5 text-sm">
+              <h2 className="mb-3 font-semibold">3D rooms</h2>
+              {rooms.length > 0 && <ul className="mb-3 space-y-2">{rooms.map((r) => <li key={r.id}><Link href={`/experience/rooms/${r.id}`} className="press block rounded-xl bg-neutral-100 px-4 py-3 hover:bg-neutral-200"><span className="block font-medium">{r.name}</span><span className="text-neutral-600">{r.chosenAt ? `Chosen by ${r.chosenBy}` : r.viewedAt ? `Client opened it ${timeAgo(r.viewedAt)}` : r.sharedAt ? "Shared with the client" : `Updated ${timeAgo(r.updatedAt)}`}</span></Link></li>)}</ul>}
+              <Link href={`/experience?lead=${lead.id}`} className="font-medium underline underline-offset-4">Design a room together</Link>
+            </Card>
+          )}
+          <Card className="p-5 text-sm">
+            <h2 className="mb-3 font-semibold">Approvals and design files</h2>
+            <p className="mb-3 text-neutral-600">{permit.total ? `${permit.done} of ${permit.total} approved${permit.changes ? `, ${permit.changes} need changes` : ""}` : "Fire safety, municipality and landlord approvals, 3D models and drawings."}</p>
+            <Link href={`/design/${lead.id}`} className="font-medium underline underline-offset-4">{permit.total ? "Open them" : "Start the list"}</Link>
+          </Card>
+          <Card className="p-5 text-sm">
+            <h2 className="font-semibold">Tasks</h2>
+            <div className="-mx-5"><TaskList rows={todo} me={ctx.user.id} empty="No follow-ups yet." /></div>
+            <details>
+              <summary className="font-medium">Add a follow-up or task</summary>
+              <div className="mt-3"><TaskForm people={staff} me={ctx.user.id} leadId={lead.id} /></div>
+            </details>
+          </Card>
           {editable && (
             <Card className="p-5">
               <StageForm leadId={lead.id} stage={lead.stage} />
@@ -194,19 +374,25 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                 <input type="hidden" name="leadId" value={lead.id} />
                 <label className="block space-y-1.5">
                   <span className="text-sm font-medium">Owner</span>
-                  <select
+                  <Select
                     name="ownerId"
                     defaultValue={lead.ownerId ?? ""}
-                    className="block w-full rounded-lg border border-stone-300 bg-white px-3 py-2 text-sm"
                   >
                     <option value="" disabled>Unassigned</option>
                     {members.map((m) => (
                       <option key={m.id} value={m.id}>{m.name}</option>
                     ))}
-                  </select>
+                  </Select>
                 </label>
                 <Button type="submit" variant="secondary">Reassign</Button>
               </form>
+            </Card>
+          )}
+          {open && (
+            <Card className="p-5">
+              <div className="flex items-baseline justify-between"><h2 className="font-semibold">Chance of winning</h2><span className="text-2xl font-semibold tracking-tight tabular-nums">{chance.pct}%</span></div>
+              <ul className="mt-3 space-y-1.5 text-sm">{chance.why.map((w) => <li key={w.label} className="flex justify-between gap-3"><span>{w.label}</span><span className="tabular-nums text-neutral-600">{w.points > 0 ? "+" : "−"}{Math.abs(w.points)}</span></li>)}</ul>
+              <p className="mt-3 text-xs text-neutral-600">A rule of thumb, not a promise.</p>
             </Card>
           )}
           <Card className="p-5">
@@ -219,10 +405,10 @@ export default async function LeadPage({ params }: PageProps<"/leads/[id]">) {
                 <li key={p.label}>
                   <div className="flex justify-between">
                     <span>{p.label}</span>
-                    <span className="tabular-nums text-stone-500">{p.points}/{p.max}</span>
+                    <span className="tabular-nums text-neutral-500">{p.points}/{p.max}</span>
                   </div>
-                  <div className="mt-1 h-1.5 rounded-full bg-stone-100">
-                    <div className="h-1.5 rounded-full bg-teal-600" style={{ width: `${(p.points / p.max) * 100}%` }} />
+                  <div className="mt-1 h-1.5 rounded-full bg-neutral-100">
+                    <div className="h-1.5 rounded-full bg-neutral-900" style={{ width: `${(p.points / p.max) * 100}%` }} />
                   </div>
                 </li>
               ))}

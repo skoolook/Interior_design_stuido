@@ -1,0 +1,130 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { readNotifications } from "@/app/actions/studio";
+import { timeAgo } from "@/lib/leads";
+import type { Pulse } from "@/lib/studio-data";
+import { cx } from "@/components/ui";
+
+const EVERY = 10_000;
+
+/**
+ * Keeps the page current. Every ten seconds it asks whether anything in the
+ * studio changed; if so the page refreshes in place, keeping what is being typed.
+ * It rests while the tab is hidden.
+ */
+export function Live() {
+  const router = useRouter();
+  // One thing at a time: there, news waits in the bell.
+  const quiet = usePathname() === "/focus";
+  const [data, setData] = useState<Pulse | null>(null);
+  const [toasts, setToasts] = useState<Pulse["items"]>([]);
+  const panel = useRef<HTMLDivElement>(null);
+  const seen = useRef<{ stamp: string; ids: Set<string> } | null>(null);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    let stopped = false;
+    async function check() {
+      clearTimeout(timer);
+      if (document.visibilityState === "visible") {
+        try {
+          const res = await fetch("/api/pulse");
+          if (res.redirected) return; // Signed out.
+          if (res.ok && !stopped) {
+            const next: Pulse = await res.json();
+            const last = seen.current;
+            if (last && last.stamp !== next.stamp) router.refresh();
+            const fresh = last ? next.items.filter((i) => !i.read && !last.ids.has(i.id)) : [];
+            if (fresh.length) setToasts((t) => [...fresh, ...t].slice(0, 3));
+            seen.current = { stamp: next.stamp, ids: new Set(next.items.map((i) => i.id)) };
+            setData(next);
+          }
+        } catch {
+          // Offline for a moment: the next round tries again.
+        }
+      }
+      if (!stopped) timer = setTimeout(check, EVERY);
+    }
+    const wake = () => document.visibilityState === "visible" && void check();
+    void check();
+    document.addEventListener("visibilitychange", wake);
+    return () => {
+      stopped = true;
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", wake);
+    };
+  }, [router]);
+
+  useEffect(() => {
+    if (toasts.length === 0) return;
+    const t = setTimeout(() => setToasts((x) => x.slice(0, -1)), 8_000);
+    return () => clearTimeout(t);
+  }, [toasts]);
+
+  const unread = data?.unread ?? 0;
+  return (
+    <>
+      <button
+        type="button"
+        popoverTarget="bell"
+        aria-label={unread ? `Notifications, ${unread} new` : "Notifications"}
+        className="press fixed right-3 top-2 z-20 grid h-10 w-10 place-items-center rounded-full border border-black/5 bg-white text-neutral-800 shadow-card md:right-6 md:top-6"
+      >
+        <svg viewBox="0 0 24 24" aria-hidden className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 16V11a6 6 0 0112 0v5l1.500 2h-15zM10 20.500h4" />
+        </svg>
+        {unread > 0 && (
+          <span aria-hidden className="absolute -right-0.5 -top-0.5 grid h-5 min-w-5 place-items-center rounded-full bg-red-700 px-1 text-[11px] font-semibold text-white">
+            {unread}
+          </span>
+        )}
+      </button>
+      <div
+        ref={panel}
+        id="bell"
+        popover="auto"
+        aria-label="Notifications"
+        onToggle={(e) => {
+          if (e.newState === "closed" && unread) {
+            setData((d) => d && { ...d, unread: 0, items: d.items.map((i) => ({ ...i, read: true })) });
+            void readNotifications();
+          }
+        }}
+        className="sheet fixed bottom-auto left-auto right-3 top-14 m-0 max-h-[70vh] w-[min(22rem,calc(100vw-1.5rem))] overflow-y-auto rounded-2xl border border-black/10 bg-white p-2 text-neutral-900 shadow-2xl md:right-6 md:top-[4.5rem]"
+      >
+        <h2 className="px-3 py-2 font-semibold">Notifications</h2>
+        {!data?.items.length && <p className="px-3 pb-4 text-sm text-neutral-600">You&apos;ll hear here when something needs you.</p>}
+        <ul>
+          {data?.items.map((i) => (
+            <li key={i.id}>
+              <Link href={i.href} onClick={() => panel.current?.hidePopover()} className="flex gap-3 rounded-xl px-3 py-2.5 text-sm hover:bg-neutral-50">
+                <span aria-hidden className={cx("mt-1.5 h-2 w-2 shrink-0 rounded-full", i.read ? "bg-transparent" : "bg-red-700")} />
+                <span className="min-w-0">
+                  <span className="block font-medium">{i.title}</span>
+                  {i.detail && <span className="block truncate text-neutral-600">{i.detail}</span>}
+                  <span suppressHydrationWarning className="block text-xs text-neutral-500">{timeAgo(new Date(i.at))}</span>
+                </span>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      </div>
+      <div aria-live="polite" className="pointer-events-none fixed inset-x-3 top-14 z-30 flex flex-col items-end gap-2 md:right-6 md:top-[4.5rem]">
+        {!quiet && toasts.map((t) => (
+          <Link
+            key={t.id}
+            href={t.href}
+            onClick={() => setToasts((x) => x.filter((i) => i.id !== t.id))}
+            className="rise pointer-events-auto w-full max-w-sm rounded-2xl bg-neutral-900 px-5 py-4 text-sm text-white shadow-2xl"
+          >
+            <span className="block font-semibold">{t.title}</span>
+            {t.detail && <span className="block truncate text-neutral-300">{t.detail}</span>}
+          </Link>
+        ))}
+      </div>
+    </>
+  );
+}

@@ -1,6 +1,371 @@
 @import "tailwindcss";
 
 @theme inline {
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* San Francisco on Apple devices, Geist everywhere else. */
+  --font-sans: -apple-system, BlinkMacSystemFont, var(--font-geist-sans), sans-serif;
+  --font-mono: ui-monospace, var(--font-geist-mono), monospace;
+}
+
+/* Ink, white and cool greys. Red and amber are kept for things that need attention. */
+@theme {
+  --color-neutral-50: #fafafc;
+  --color-neutral-100: #f5f5f7;
+  --color-neutral-200: #e8e8ed;
+  --color-neutral-300: #d2d2d7;
+  --color-neutral-400: #a1a1a6;
+  --color-neutral-500: #68686d;
+  --color-neutral-600: #515154;
+  --color-neutral-700: #424245;
+  --color-neutral-800: #2d2d2f;
+  --color-neutral-900: #1d1d1f;
+  --shadow-card: 0 1px 2px rgb(0 0 0 / 0.03), 0 8px 24px -12px rgb(0 0 0 / 0.08);
+  --default-transition-duration: 200ms;
+}
+
+@utility link {
+  font-weight: 500;
+  color: var(--color-neutral-900);
+  text-decoration: underline;
+  text-decoration-color: var(--color-neutral-300);
+  text-underline-offset: 3px;
+  transition: text-decoration-color 200ms;
+  &:hover {
+    text-decoration-color: currentColor;
+  }
+}
+
+/* A drawn arrow in place of the browser's own. */
+@utility chevron {
+  appearance: none;
+  padding-right: 2.25rem;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%238e8e93' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E");
+  background-position: right 0.75rem center;
+  background-repeat: no-repeat;
+  background-size: 1rem;
+}
+
+/* Search and the phone menu float in over a soft backdrop. */
+@utility sheet {
+  transition:
+    opacity 220ms,
+    scale 220ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    overlay 220ms allow-discrete,
+    display 220ms allow-discrete;
+  opacity: 0;
+  scale: 0.97;
+  &:is([open], :popover-open) {
+    opacity: 1;
+    scale: 1;
+    @starting-style {
+      opacity: 0;
+      scale: 0.97;
+    }
+  }
+  &::backdrop {
+    background: rgb(0 0 0 / 0.25);
+  }
+}
+
+/* Buttons give slightly when pressed. */
+@utility press {
+  transition:
+    background-color 200ms,
+    color 200ms,
+    border-color 200ms,
+    scale 200ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  &:active:not(:disabled) {
+    scale: 0.97;
+  }
+}
+
+/* Pages ease in when you move between them. */
+@utility rise {
+  animation: rise 450ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+
+/* Cards you can open lift towards you. */
+@utility lift {
+  transition:
+    translate 250ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 250ms;
+  &:hover {
+    translate: 0 -3px;
+    box-shadow: 0 18px 36px -18px rgb(0 0 0 / 0.28);
+  }
+  &:active {
+    translate: 0 0;
+  }
+}
+
+/* Bars and the ring draw themselves once. */
+@utility grow-x {
+  transform-origin: left;
+  animation: grow-x 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+.ring-fill {
+  animation: ring-fill 1100ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+@keyframes ring-fill {
+  from {
+    stroke-dashoffset: var(--ring);
+  }
+}
+
+/* The light in the studio: warm from one side, cool from the other, never enough to disturb reading. */
+.daylight {
+  background-image:
+    radial-gradient(60rem 36rem at 88% -8rem, rgb(236 196 150 / 0.34), transparent 70%),
+    radial-gradient(52rem 34rem at 8% 6rem, rgb(170 190 205 / 0.28), transparent 70%),
+    radial-gradient(60rem 40rem at 70% 60rem, rgb(178 193 168 / 0.2), transparent 70%);
+}
+/* Small tiles cut from the studio's materials. */
+.tile {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.28), inset 0 -1px 0 rgb(0 0 0 / 0.18), 0 2px 5px -2px rgb(0 0 0 / 0.4);
+}
+.tile-ink { background: linear-gradient(145deg, #55555b, #232326); }
+.tile-clay { background: linear-gradient(145deg, #c4714c, #964a2b); }
+.tile-sage { background: linear-gradient(145deg, #6f8668, #48603f); }
+.tile-walnut { background: linear-gradient(145deg, #94704f, #5b3f28); }
+.tile-slate { background: linear-gradient(145deg, #64798f, #3c4d60); }
+@utility glass {
+  border: 1px solid rgb(255 255 255 / 0.5);
+  background: color-mix(in srgb, var(--color-white) 82%, transparent);
+  backdrop-filter: blur(24px) saturate(1.6);
+  box-shadow: 0 12px 40px -12px rgb(0 0 0 / 0.35), 0 0 0 1px rgb(0 0 0 / 0.05);
+}
+/* The window on the first page. */
+.window-sun { animation: sun 1600ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+@keyframes sun { from { transform: translateY(90px); } }
+.window-curtain { transform-box: fill-box; transform-origin: right; animation: curtain 1500ms cubic-bezier(0.2, 0.8, 0.2, 1); }
+.window-curtain-left { transform-origin: left; }
+@keyframes curtain { from { transform: scaleX(2.6); } }
+.window-lamp { animation: lamp 1200ms 500ms backwards; }
+@keyframes lamp { from { opacity: 0; } }
+/* Cards settle as they scroll into view, where the browser can do it by itself. */
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    main li > .shadow-card, main section > .shadow-card {
+      animation: settle linear both;
+      animation-timeline: view();
+      animation-range: entry 0% entry 60%;
+    }
+  }
+}
+@keyframes settle { from { transform: translateY(26px) scale(0.985); } }
+
+/* The next card comes off the pile. */
+.deal { animation: deal 420ms cubic-bezier(0.2, 0.9, 0.25, 1); }
+@keyframes deal { from { opacity: 0; transform: translateY(18px) scale(0.965); } }
+
+/* The street and the rooms: buildings rise from the ground, finished parts drop in. */
+.tower { transform-origin: bottom; animation: tower 800ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
+@keyframes tower { from { transform: scaleY(0); } }
+.tide-out { transform-origin: top; animation: tower 800ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
+:root { --cash-in: #2a78c2; --cash-out: #cc6236; --desk-line: #4b4b52; --desk-sheet: #cfcfd6; }
+.room-part { animation: room-part 520ms cubic-bezier(0.2, 0.9, 0.25, 1) backwards; }
+@keyframes room-part { from { opacity: 0; transform: translateY(-10px); } }
+.street { background: linear-gradient(transparent, rgb(240 200 150 / 0.22)); }
+
+/* The room on the home page: modules drop into place, finishes cross-fade. */
+.module {
+  animation: module 700ms cubic-bezier(0.2, 1.1, 0.3, 1) backwards;
+}
+@keyframes module {
+  from {
+    opacity: 0;
+    transform: translateY(-46px);
+  }
+}
+.room polygon,
+.room path {
+  transition: fill 600ms;
+}
+
+/* Material finishes, drawn in CSS so there is nothing to download. */
+.mat {
+  background-color: #ddd;
+}
+.mat-oak {
+  background:
+    repeating-linear-gradient(90deg, rgb(70 40 15 / 0.28) 0 1px, transparent 1px 56px),
+    repeating-linear-gradient(91deg, rgb(90 55 25 / 0.1) 0 2px, transparent 2px 7px, rgb(255 235 205 / 0.14) 7px 9px, transparent 9px 15px),
+    linear-gradient(90deg, #c99f6d, #d6b083 35%, #c1935f 60%, #cfa673);
+}
+.mat-marble {
+  background:
+    linear-gradient(118deg, transparent 22%, rgb(90 95 105 / 0.3) 22.3%, transparent 23.6%),
+    linear-gradient(109deg, transparent 47%, rgb(110 112 120 / 0.22) 47.5%, transparent 50%),
+    linear-gradient(127deg, transparent 68%, rgb(80 85 95 / 0.32) 68.2%, transparent 69%),
+    linear-gradient(100deg, transparent 82%, rgb(190 160 105 / 0.35) 82.3%, transparent 83.2%),
+    linear-gradient(115deg, #f1f0ee, #dfdfe1 45%, #f3f2f0 60%, #e2e3e5);
+}
+.mat-terrazzo {
+  background:
+    radial-gradient(ellipse 7px 5px at 20% 30%, #b4694a 96%, transparent),
+    radial-gradient(ellipse 5px 8px at 70% 18%, #4f5a55 96%, transparent),
+    radial-gradient(ellipse 9px 5px at 48% 66%, #d3a856 96%, transparent),
+    radial-gradient(ellipse 4px 4px at 84% 72%, #8d9c8a 96%, transparent),
+    radial-gradient(ellipse 5px 3px at 12% 82%, #6b6b70 96%, transparent),
+    radial-gradient(ellipse 3px 5px at 36% 10%, #c9c1b4 96%, transparent),
+    #efe9e0;
+  background-size: 74px 58px;
+}
+.mat-brass {
+  background:
+    repeating-linear-gradient(90deg, rgb(255 255 255 / 0.09) 0 1px, transparent 1px 3px, rgb(70 45 0 / 0.07) 3px 4px, transparent 4px 6px),
+    linear-gradient(105deg, #a47b32, #e3c27a 28%, #b88c3e 50%, #ecd394 72%, #a98036);
+}
+.mat-fluted {
+  background: repeating-linear-gradient(90deg, #4a3527 0, #8b6a50 7px, #6f523c 14px, #38271c 18px);
+}
+.mat-linen {
+  background:
+    repeating-linear-gradient(0deg, rgb(120 100 75 / 0.18) 0 1px, transparent 1px 3px),
+    repeating-linear-gradient(90deg, rgb(120 100 75 / 0.16) 0 1px, transparent 1px 3px),
+    linear-gradient(100deg, #e3d8c6, #d8cbb6 50%, #e6dccb);
+}
+.mat-clay {
+  background:
+    linear-gradient(rgb(255 240 225 / 0.55) 0 2px, transparent 2px),
+    linear-gradient(90deg, rgb(255 240 225 / 0.55) 0 2px, transparent 2px),
+    conic-gradient(#b9694a 25%, #c67a5a 0 50%, #ad5f41 0 75%, #c0714f 0);
+  background-size: 36px 36px, 36px 36px, 72px 72px;
+}
+.mat-sage {
+  background:
+    linear-gradient(rgb(245 245 235 / 0.6) 0 1.5px, transparent 1.5px),
+    linear-gradient(90deg, rgb(245 245 235 / 0.6) 0 1.5px, transparent 1.5px),
+    conic-gradient(#7f947a 25%, #92a58a 0 50%, #879b80 0 75%, #74896f 0);
+  background-size: 28px 28px, 28px 28px, 56px 56px;
+}
+
+@layer base {
+  ::selection {
+    background: var(--color-neutral-900);
+    color: white;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-neutral-900);
+    outline-offset: 2px;
+  }
+  html {
+    color-scheme: light;
+    interpolate-size: allow-keywords;
+  }
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    cursor: pointer;
+    list-style: none;
+    &::-webkit-details-marker {
+      display: none;
+    }
+    &::after {
+      content: "";
+      width: 0.5rem;
+      height: 0.5rem;
+      margin-right: 0.25rem;
+      border: solid var(--color-neutral-500);
+      border-width: 0 1.5px 1.5px 0;
+      rotate: 45deg;
+      transition: rotate 250ms;
+    }
+  }
+  details[open] > summary::after {
+    rotate: 225deg;
+  }
+  details::details-content {
+    height: 0;
+    overflow: clip;
+    transition:
+      height 300ms cubic-bezier(0.2, 0.8, 0.2, 1),
+      content-visibility 300ms allow-discrete;
+  }
+  details[open]::details-content {
+    height: auto;
+    overflow: visible;
+  }
+  ::file-selector-button {
+    margin-right: 0.75rem;
+    border-radius: 999px;
+    background: var(--color-neutral-200);
+    padding: 0.25rem 0.75rem;
+    font-weight: 500;
+  }
+}
+
+/* Dark mode swaps the scale end for end, so "white" is the card and "neutral-900" the ink. */
+@media screen and (prefers-color-scheme: dark) {
+  :root {
+    color-scheme: dark !important;
+    --color-white: #1c1c1e;
+    --color-black: #ffffff;
+    --color-neutral-50: #242427;
+    --color-neutral-100: #0b0b0c;
+    --color-neutral-200: #2c2c2e;
+    --color-neutral-300: #3a3a3c;
+    --color-neutral-400: #6e6e73;
+    --color-neutral-500: #a1a1a6;
+    --color-neutral-600: #b8b8bd;
+    --color-neutral-700: #d2d2d7;
+    --color-neutral-800: #e8e8ed;
+    --color-neutral-900: #f5f5f7;
+    --color-red-50: #35181a;
+    --color-red-100: #4a1d20;
+    --color-red-200: #6b2a2e;
+    --color-red-300: #8a363b;
+    --color-red-700: #ff8a84;
+    --color-red-800: #ffb0ab;
+    --color-amber-50: #2e2610;
+    --color-amber-100: #43360f;
+    --color-amber-200: #5c4a12;
+    --color-amber-900: #ffd976;
+    --color-amber-950: #ffe6a3;
+  }
+}
+
+@media screen and (prefers-color-scheme: dark) {
+  .daylight {
+    background-image:
+      radial-gradient(60rem 36rem at 88% -8rem, rgb(150 95 45 / 0.22), transparent 70%),
+      radial-gradient(52rem 34rem at 8% 6rem, rgb(60 85 115 / 0.2), transparent 70%);
+  }
+  .glass { border-color: rgb(255 255 255 / 0.12); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+@media print {
+  body {
+    background: white !important;
+  }
+}
+
+/* The 3D room filling the screen in front of a client. */
+.room-stage:fullscreen { background: var(--color-neutral-100); padding: 1rem; height: 100vh; }
+.room-stage:fullscreen > * { height: calc(100vh - 2rem); max-height: none; }
+@media print { .room-stage { display: none; } }
+
+/* A long name wraps or is cut inside its card. It never makes the page wider than the phone. */
+@layer base {
+  :where(main .grid) > * { min-width: 0; }
 }

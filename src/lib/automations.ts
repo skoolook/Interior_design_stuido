@@ -1,0 +1,89 @@
+/**
+ * What the studio does by itself. Each automation can be switched off, and most
+ * have a number of days to set. No database, so it can be unit-tested.
+ */
+import type { Role } from "@/db/schema";
+
+type Automation = { group: string; label: string; what: string; for: string; on: boolean; days?: { usual: number; label: string; max: number } };
+export const AUTOMATIONS = {
+  book_visit: { group: "Winning the job", label: "Book the site visit", what: "When a lead is qualified, its salesperson gets a task to book the visit.", for: "Salesperson", on: true, days: { usual: 1, label: "Days to do it", max: 30 } },
+  confirm_visit: { group: "Winning the job", label: "Confirm tomorrow's visit", what: "The day before a site visit, its salesperson gets a task with the message ready to send. Fewer wasted trips.", for: "Salesperson", on: true },
+  measure: { group: "Winning the job", label: "Measure the site", what: "When a lead reaches Site survey, a surveyor gets it, with the address and the client's number.", for: "Surveyor", on: true, days: { usual: 2, label: "Days to do it", max: 30 } },
+  layout: { group: "Winning the job", label: "Prepare the layout", what: "When a lead reaches Design, a designer is asked for the plan and the 3D room.", for: "Designer", on: true, days: { usual: 3, label: "Days to do it", max: 30 } },
+  quote_late: { group: "Winning the job", label: "Warn about late prices", what: "The day before a quotation is needed, whoever is pricing it, sales and the coordinator are told if it isn't ready.", for: "Estimator, sales, coordinator", on: true },
+  chase: { group: "Winning the job", label: "Follow up on quotations", what: "Three follow-ups after a quotation is sent, each a little later. They stop when the client answers. After the third, a manager is told.", for: "Salesperson", on: true, days: { usual: 3, label: "Days between them", max: 30 } },
+  plan: { group: "Winning the job", label: "Stay in touch", what: "After the first talk, the follow-up plan for that kind of customer starts: what to do, on which day. It stops when a visit is booked or the lead moves on.", for: "Salesperson", on: true },
+  opened: { group: "Winning the job", label: "Call while it's fresh", what: "When a client opens a quotation or a 3D room, sales gets a call to make the same day.", for: "Salesperson", on: true },
+  quiet: { group: "Winning the job", label: "Wake up quiet leads", what: "A lead nobody has touched for this long becomes a follow-up. After twice as long, a manager is told.", for: "Salesperson, then manager", on: true, days: { usual: 5, label: "Quiet days", max: 60 } },
+  pass_on: { group: "Winning the job", label: "Pass on leads nobody calls", what: "A new lead without a call by the end of this many days goes to the next salesperson, once.", for: "Next salesperson", on: false, days: { usual: 1, label: "Days without a call", max: 14 } },
+  win_back: { group: "Winning the job", label: "Ask lost clients again", what: "Months after a lost lead, sales gets a reminder to ask how it went.", for: "Salesperson", on: true, days: { usual: 90, label: "Days later", max: 365 } },
+  kick_off: { group: "Doing the job", label: "Hand over a won job", what: "The contract, final drawings, long orders and the kick-off meeting each become a task for the right person.", for: "Coordinator, designer, procurement, project manager", on: true },
+  quotes_in: { group: "Doing the job", label: "Get suppliers' prices in time", what: "When a supplier hasn't opened a price request the day after, hasn't answered the day before it closes, or hasn't answered your price for this long, whoever asked gets a task.", for: "Procurement", on: true, days: { usual: 2, label: "Days for an answer to your price", max: 14 } },
+  trips: { group: "Doing the job", label: "Plan collections and trips", what: "Orders you fetch yourself are put on a truck of the right size, together with others on the way, in the shortest order of stops. You get a task to hire a truck or send the driver the route.", for: "Procurement", on: true },
+  passes: { group: "Doing the job", label: "Prepare gate passes", what: "For jobs behind a gate, a pass is filled in for every delivery, collection and return. The project manager gets a task when something is missing, when it can be sent and when no answer came.", for: "Project manager", on: true, days: { usual: 2, label: "Days before to ask", max: 14 } },
+  permits: { group: "Doing the job", label: "Renew permits in time", what: "Before a permit runs out, the person looking after it gets a task.", for: "Whoever looks after the permit", on: true, days: { usual: 30, label: "Days before", max: 120 } },
+  site_report: { group: "Doing the job", label: "Ask for the site report", what: "When work is running and nobody has written a site report for this long, whoever runs the job gets a task.", for: "Project manager", on: true, days: { usual: 2, label: "Days without one", max: 14 } },
+  snag_late: { group: "Doing the job", label: "Follow up on late snags", what: "A snag that isn't fixed by its date becomes a task for the person fixing it.", for: "Whoever fixes it", on: true },
+  change_wait: { group: "Doing the job", label: "Get changes approved", what: "When a client hasn't answered a change for this long, sales is asked to call, before the work goes ahead unpaid.", for: "Salesperson", on: true, days: { usual: 2, label: "Days waiting", max: 30 } },
+  thanks: { group: "Doing the job", label: "Ask for a review and a referral", what: "A week after the last step on site is finished, sales calls the client.", for: "Salesperson", on: true, days: { usual: 7, label: "Days after", max: 90 } },
+  care: { group: "After the handover", label: "Stay close to past clients", what: "A month, half a year and eleven months after the handover, the salesperson is asked to call. Happy clients send friends, and need the next room done.", for: "Salesperson", on: true },
+  unhappy: { group: "After the handover", label: "Call unhappy clients the same day", what: "When a client gives three stars or fewer, a manager gets a task for that day.", for: "Sales manager or owner", on: true },
+  allies: { group: "Partners", label: "Keep partners warm", what: "On the day you set, whoever looks after a building manager, broker or other partner is asked to call. Six weeks before you drop off a list of approved contractors, they are asked to renew it.", for: "Whoever looks after the partner", on: true },
+  pay_plan: { group: "Getting paid", label: "Plan the client's payments", what: "When a job is won, its payment stages are worked out from your payment terms, and extra work is added as it is accepted.", for: "Accountant", on: true },
+  pay_chase: { group: "Getting paid", label: "Chase late payments", what: "When a client is this late, their salesperson is asked to call. They know the client best.", for: "Salesperson", on: true, days: { usual: 3, label: "Days late", max: 60 } },
+  backup: { group: "Keeping your data safe", label: "Remind to save a copy", what: "When nobody has downloaded a backup for this long, the owner gets a task.", for: "Studio owner", on: true, days: { usual: 7, label: "Days between copies", max: 90 } },
+} satisfies Record<string, Automation>;
+export type AutoKey = keyof typeof AUTOMATIONS;
+export const AUTO_KEYS = Object.keys(AUTOMATIONS) as AutoKey[];
+export const autoInfo = (k: AutoKey): Automation => AUTOMATIONS[k];
+export type Rule = { on: boolean; days: number };
+export type Rules = Record<AutoKey, Rule>;
+
+/** The studio's changes on top of how they come. Rows for automations that no longer exist are ignored. */
+export function rulesFrom(rows: { key: string; on: boolean; days: number | null }[]): Rules {
+  const mine = new Map(rows.map((r) => [r.key, r]));
+  return Object.fromEntries(AUTO_KEYS.map((k) => [k, { on: mine.get(k)?.on ?? autoInfo(k).on, days: mine.get(k)?.days ?? autoInfo(k).days?.usual ?? 0 }])) as Rules;
+}
+
+/** Things that always happen, so nobody has to ask whether they do. */
+export const ALWAYS = [
+  "New leads go to your salespeople in turn, scored by budget, size and timing.",
+  "Someone from your customer database who asks by themselves leaves the call lists at once.",
+  "A finished site survey tells the designer, and the design options use its measurements.",
+  "Clients can book and move their own site visit, in your free hours.",
+  "Quotation requests go to the estimator with the least on their desk.",
+  "A price below your minimum margin goes to a manager before the client sees it.",
+  "An accepted quotation sets up the job: budget, shopping list and site programme.",
+  "Supplier bills are checked against the order and what arrived.",
+  "Each person's daily report writes itself from what they did.",
+];
+
+/** Who does a kind of work, best first. In a small studio it falls to whoever wears that hat, in the end the owner. */
+export const DOES: Record<"measure" | "design" | "coordinate" | "buy" | "run" | "account", Role[]> = {
+  measure: ["surveyor", "project_manager", "designer", "sales_manager", "owner"],
+  design: ["designer", "sales_manager", "owner"],
+  coordinate: ["sales_coordinator", "sales_manager", "owner"],
+  buy: ["buyer", "estimator", "project_manager", "sales_manager", "owner"],
+  run: ["project_manager", "sales_manager", "owner"],
+  account: ["accountant", "owner", "sales_manager"],
+};
+
+const PART = /(\d{1,3})\s*%\s*([^,;.\n%]*)/g;
+/** Reads "40% advance, 40% on progress, 20% on handover". Anything that doesn't add up to 100 falls back to that. */
+/** Do these terms add up to stages, or are they only words? */
+export const statedTerms = (terms: string | null | undefined) => { const p = [...(terms ?? "").matchAll(PART)]; return p.length > 0 && p.length <= 12 && p.reduce((s, m) => s + Number(m[1]), 0) === 100 ? readTerms(terms) : null; };
+export function readTerms(terms: string | null | undefined): { name: string; pct: number }[] {
+  const parts = [...(terms ?? "").matchAll(PART)].map((m) => ({ pct: Number(m[1]), name: m[2].trim().replace(/^(on|as|of|for|upon|at|before|after|and)\s+(the\s+)?/i, "") })).filter((p) => p.pct > 0);
+  const good = parts.length > 0 && parts.length <= 12 && parts.reduce((s, p) => s + p.pct, 0) === 100;
+  return (good ? parts : [{ name: "Advance", pct: 40 }, { name: "Progress", pct: 40 }, { name: "Handover", pct: 20 }]).map((p, n) => ({ pct: p.pct, name: p.name ? p.name[0].toUpperCase() + p.name.slice(1, 80) : `Stage ${n + 1}` }));
+}
+
+/** Splits an amount by the shares, to the fils: the last stage takes what rounding left. */
+export function splitByShare(totalFils: number, shares: number[]) {
+  let left = totalFils;
+  return shares.map((pct, n) => {
+    const part = n === shares.length - 1 ? left : Math.round((totalFils * pct) / 100);
+    left -= part;
+    return part;
+  });
+}

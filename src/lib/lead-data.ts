@@ -1,9 +1,10 @@
 import "server-only";
-import { and, asc, eq, inArray, or, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, max, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
-import { leads, memberships, studioSettings, users } from "@/db/schema";
+import { clients, leads, memberships, quotations, studioSettings, users, type Lead } from "@/db/schema";
 import type { StudioContext } from "./auth";
-import { SELLING_ROLES, leadVisibility } from "./leads";
+import { SELLING_ROLES, leadVisibility, winChance } from "./leads";
+import { waNumber } from "./uae";
 
 type Tx = Parameters<Parameters<typeof db.transaction>[0]>[0];
 
@@ -63,13 +64,30 @@ export async function pickAssignee(tx: Tx, studioId: string): Promise<string | n
   for (const role of SELLING_ROLES) {
     const pool = members.filter((m) => m.role === role);
     if (pool.length === 0) continue;
-    const settings = await getStudioSettings(studioId, tx);
-    const pick = pool[settings.roundRobinCursor % pool.length];
-    await tx
+    await getStudioSettings(studioId, tx);
+    // One statement, so two leads arriving together never go to the same person.
+    const [{ next }] = await tx
       .update(studioSettings)
-      .set({ roundRobinCursor: settings.roundRobinCursor + 1 })
-      .where(eq(studioSettings.studioId, studioId));
-    return pick.id;
+      .set({ roundRobinCursor: sql`${studioSettings.roundRobinCursor} + 1` })
+      .where(eq(studioSettings.studioId, studioId))
+      .returning({ next: studioSettings.roundRobinCursor });
+    return pool[(next - 1) % pool.length].id;
   }
   return null;
+}
+
+/** The chance of winning each of these leads. */
+export async function chances(rows: Pick<Lead, "id" | "stage" | "score" | "updatedAt" | "visitAt" | "channel" | "source">[]) {
+  const ids = rows.map((r) => r.id);
+  const seen = ids.length ? await db.select({ id: quotations.leadId, at: max(quotations.viewedAt) }).from(quotations).where(and(inArray(quotations.leadId, ids), eq(quotations.status, "sent"))).groupBy(quotations.leadId) : [];
+  const opened = new Map(seen.map((s) => [s.id, s.at]));
+  return new Map(rows.map((r) => [r.id, winChance({ stage: r.stage, score: r.score, touchedAt: r.updatedAt, visitAt: r.visitAt, quoteOpenedAt: opened.get(r.id), warm: r.source === "partner" || r.channel === "referral" || r.channel === "repeat_client" })]));
+}
+
+/** Other leads from the same person, by phone or email, newest first. */
+export async function sameClient(tx: Tx | typeof db, studioId: string, c: { phone: string | null; email: string | null }, except?: string) {
+  const digits = waNumber(c.phone).slice(-9);
+  const same = [digits.length >= 7 ? sql`right(regexp_replace(${clients.phone}, '\\D', '', 'g'), 9) = ${digits}` : null, c.email ? sql`lower(${clients.email}) = ${c.email.toLowerCase()}` : null].filter((x) => x != null);
+  if (!same.length) return [];
+  return tx.select({ id: leads.id, title: leads.title, stage: leads.stage, ownerId: leads.ownerId }).from(leads).innerJoin(clients, eq(clients.id, leads.clientId)).where(and(eq(leads.studioId, studioId), except ? ne(leads.id, except) : undefined, or(...same))).orderBy(desc(leads.createdAt)).limit(5);
 }

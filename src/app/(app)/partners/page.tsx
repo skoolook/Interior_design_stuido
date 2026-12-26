@@ -39,16 +39,16 @@ export default async function PartnersPage() {
         description="Agents, brokers and subcontractors who send you work, and what you owe them."
       />
       {partners.length === 0 ? (
-        <Card className="text-sm text-stone-600">
+        <Card className="text-sm text-neutral-600">
           No partners yet.{" "}
-          <Link href="/team" className="font-medium text-teal-700 hover:underline">Invite one from the Team page</Link> with the
+          <Link href="/team" className="link">Invite one from the Team page</Link> with the
           &quot;Partner&quot; role. They get a portal to send you leads and follow their progress.
         </Card>
       ) : (
         <Card className="overflow-x-auto p-0">
           <table className="w-full min-w-[820px] text-sm">
             <thead>
-              <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wider text-stone-500">
+              <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
                 <th className="px-6 py-3 font-medium">Partner</th>
                 <th className="px-4 py-3 text-right font-medium">Leads</th>
                 <th className="px-4 py-3 text-right font-medium">Won</th>
@@ -64,10 +64,10 @@ export default async function PartnersPage() {
                 const profile = p.commissionType ? { commissionType: p.commissionType, commissionValue: p.commissionValue ?? 0 } : null;
                 const owed = won.reduce((s, r) => s + commissionAed(profile, r.wonValueAed), 0);
                 return (
-                  <tr key={p.userId} className="border-b border-stone-100 last:border-0">
+                  <tr key={p.userId} className="border-b border-neutral-100 last:border-0">
                     <td className="px-6 py-3">
                       <p className="font-medium">{p.name}</p>
-                      <p className="text-stone-500">{p.email}</p>
+                      <p className="text-neutral-500">{p.email}</p>
                     </td>
                     <td className="px-4 py-3 text-right tabular-nums">{theirs.length}</td>
                     <td className="px-4 py-3 text-right tabular-nums">{won.length}</td>
