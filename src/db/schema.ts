@@ -35,6 +35,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { BillTo } from "../lib/billing";
 import type { Briefing, Paper, SitePeople, WorkKey } from "../lib/safety";
 import type { ChangeStatus, Crew, CrewKey, SnagStatus } from "../lib/site";
 
@@ -249,6 +250,8 @@ export const clients = pgTable("clients", {
   phone: text("phone"),
   email: text("email"),
   company: text("company"),
+  /** Who invoices are made out to. */
+  billTo: jsonb("bill_to").$type<BillTo>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
@@ -1275,6 +1278,8 @@ export const clientPayments = pgTable(
     heldFils: fils("held_fils").notNull().default(0),
     /** The kept money itself: 1 falls due at the handover, 2 when the defects period ends. */
     hold: integer("hold"),
+    /** The billing details as they were when the invoice was made. */
+    billTo: jsonb("bill_to").$type<BillTo>(),
     /** Taken off again by credit notes. The invoice itself never changes. */
     creditNetFils: fils("credit_net_fils").notNull().default(0),
     creditVatFils: fils("credit_vat_fils").notNull().default(0),

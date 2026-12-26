@@ -1,4 +1,5 @@
 import { brandStyle } from "@/lib/brand";
+import { BilledTo } from "@/components/billed-to";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { creditByToken } from "@/lib/credit-service";
@@ -36,9 +37,7 @@ export default async function CreditPage({ params }: PageProps<"/credit/[token]"
         </header>
         <div className="mt-10 text-sm">
           <p className="text-neutral-600">Credited to</p>
-          <p className="mt-1 text-lg font-semibold">{client.company || client.name}</p>
-          {client.company && <p>{client.name}</p>}
-          <p className="text-neutral-600">{[lead.title, lead.building, lead.community].filter(Boolean).join(", ")}</p>
+          <BilledTo billTo={p.billTo} client={client} place={[lead.title, ...[lead.building, lead.community].filter((x) => x && !lead.title.includes(x))].join(", ")} />
         </div>
         <div className="mt-8 flex justify-between gap-6 border-y border-neutral-300 py-5"><span><span className="block font-medium">{c.reason}</span><span className="text-neutral-600">{p.name}</span></span><span className="shrink-0 tabular-nums">{money(c.netFils)}</span></div>
         <dl className="ml-auto mt-6 max-w-sm space-y-2 tabular-nums [&>div]:flex [&>div]:justify-between">

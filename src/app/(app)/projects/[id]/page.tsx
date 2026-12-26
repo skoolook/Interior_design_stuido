@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { billToOf } from "@/lib/billing-service";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { reportStep, saveStep, startPlan } from "@/app/actions/studio";
@@ -32,7 +33,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
   const report = can(ctx.role, "receive_goods");
   const costs = can(ctx.role, "view_costs");
   const [permits, events, tasks, people, quotes] = await Promise.all([listApprovals(actorOf(ctx), job.id), getEvents(job.id, 20), listTasks(ctx, { leadId: job.id }), team(ctx.studio.id), listQuotes(ctx, { leadId: job.id })]);
-  const payments = await paymentsOf(ctx, job.id);
+  const [payments, bill] = await Promise.all([paymentsOf(ctx, job.id), managesMoney(ctx) ? billToOf(ctx.studio.id, job.id) : null]);
   const now = today();
   const permit = approvalHealth(permits, now);
   const { health, steps } = job;
@@ -137,7 +138,7 @@ export default async function ProjectPage({ params }: PageProps<"/projects/[id]"
         </>
       )}
 
-      {payments && <Payments leadId={job.id} {...payments} handedOver={!!job.handedOverAt} manage={managesMoney(ctx)} vatPct={ctx.studio.trn ? 5 : 0} />}
+      {payments && <Payments leadId={job.id} bill={bill} {...payments} handedOver={!!job.handedOverAt} manage={managesMoney(ctx)} vatPct={ctx.studio.trn ? 5 : 0} />}
 
       <Section title="Tasks">
         <TaskList rows={tasks} me={ctx.user.id} empty="No tasks on this job." />

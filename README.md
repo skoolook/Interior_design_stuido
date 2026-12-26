@@ -100,6 +100,10 @@ It counts in the job's forecast from the day it is noted: other costs are the hi
 
 Accounts shows both sides of the VAT for each calendar quarter: invoices less credit notes, and approved bills and spending. It is a help for the accountant, not a VAT return.
 
+## Billing details and e-invoicing
+
+`billing.ts`, `billing-service.ts`, `/accounts/e-invoicing`. The accountant keeps each client's registered name, address, emirate and VAT number on the job's payments. They are copied onto an invoice when it is made, so a later change never alters an invoice that is out. The page shows the UAE dates and whose details are missing. Fitwise doesn't send e-invoices: that needs a connection to the accredited provider a studio chooses.
+
 ## Time off
 
 `time-off.ts`, `time-off-service.ts`, `cover.ts` and the page `/team/off`. Anyone asks for days (also by voice: "I need Monday off"), a manager says yes, never to their own. No reason is asked or kept. Everyone sees who is away; requests and refusals only the person and their managers.

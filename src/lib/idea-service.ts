@@ -24,6 +24,7 @@ import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "
 import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procurement-data";
 import { awardRfq, createRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
 import { decideExpense, toDecide } from "./expense-service";
+import { billingGaps } from "./billing-service";
 import { creditInvoice, creditsDue } from "./credit-service";
 import { jobsWithSafety, startSafety } from "./safety-service";
 import { spanText } from "./time-off";
@@ -75,9 +76,10 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
   if (can(role, "manage_money"))
     for (const c of await creditsDue(ctx.studio.id))
       out.push({ key: `idea:credit:${c.payment.id}:${c.netFils}:${c.payment.creditNetFils}`, say: `Credit ${c.client} ${moneyShort(c.netFils)} before VAT`, why: `The contract of ${c.title} is now less than what you invoiced. The credit note is for ${c.payment.invoiceNo}${c.payment.paidOn ? ", which is paid, so this money goes back to them" : ", which isn't paid yet"}. It can't be changed afterwards.`, yes: "Make the credit note", href: `/projects/${c.payment.leadId}#payments`, must: true, run: (a) => creditInvoice(a, c.payment.id, { netFils: c.netFils, reason: "Adjusted to the agreed contract" }) });
+  const toBill = can(role, "manage_money") ? (await billingGaps(ctx.studio.id)).gaps : [];
   if (can(role, "manage_money"))
     for (const p of (day.collect?.rows ?? []).filter((x) => !x.invoiceNo && (!x.hold || x.handedOver) && x.dueOn <= addDays(D, 5)))
-      out.push({ key: `idea:invoice:${p.id}:${p.grossFils}`, say: `Invoice ${p.client} for ${moneyShort(p.grossFils)}`, why: `${p.name}, ${p.dueOn < D ? "was due" : "due"} ${dayText(p.dueOn)}. The amount can't be changed afterwards.`, yes: "Make the invoice", href: `/projects/${p.leadId}#payments`, must: true, covers: `invoice-${p.id}`, run: (a) => invoicePayment(a, p.id) });
+      out.push({ key: `idea:invoice:${p.id}:${p.grossFils}`, say: `Invoice ${p.client} for ${moneyShort(p.grossFils)}`, why: `${p.name}, ${p.dueOn < D ? "was due" : "due"} ${dayText(p.dueOn)}. The amount can't be changed afterwards.${toBill.some((g) => g.leadId === p.leadId) ? ` Their billing details miss ${toBill.find((g) => g.leadId === p.leadId)!.missing}, so add that first.` : ""}`, yes: "Make the invoice", href: `/projects/${p.leadId}#payments`, must: true, covers: `invoice-${p.id}`, run: (a) => invoicePayment(a, p.id) });
   if (canAssign(role)) {
     const sales = people.filter((p) => p.role === "salesperson").sort((a, b) => a.leads - b.leads);
     if (sales.length) for (const l of day.open.filter((x) => !x.ownerId))

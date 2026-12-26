@@ -1,5 +1,7 @@
 "use server";
 
+import * as billing from "@/lib/billing-service";
+import type { Emirate } from "@/lib/billing";
 import * as credit from "@/lib/credit-service";
 import { sentOf } from "@/lib/once";
 import { revalidatePath } from "next/cache";
@@ -15,7 +17,7 @@ import * as coach from "@/lib/coach-service";
 import { saveDept, setAutoAll } from "@/lib/department-service";
 import * as money from "@/lib/client-money";
 import { isDemo } from "@/lib/demo-account";
-import { formAmount, formDay } from "@/lib/form-values";
+import { formAmount, formDay, formText } from "@/lib/form-values";
 import { SELLING_ROLES } from "@/lib/leads";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, fail, need, type Actor } from "@/lib/procurement-service";
@@ -95,6 +97,11 @@ export async function paymentAction(_: FormState, fd: FormData): Promise<FormSta
   const pay = () => id.parse(fd.get("id"));
   if (intent === "invoice") return save("Invoiced. Copy the link for your client.", (a) => money.invoicePayment(a, pay()));
   if (intent === "remove") return save("Removed", (a) => money.removePayment(a, pay()));
+  if (intent === "billto")
+    return save("Saved. New invoices use these details.", (a) => billing.saveBillTo(a, id.parse(fd.get("leadId")), {
+      kind: fd.get("kind") === "person" ? "person" : "company", name: (formText.parse(fd.get("name") ?? "") ?? "").slice(0, 300), address: (formText.parse(fd.get("address") ?? "") ?? "").slice(0, 500),
+      emirate: (String(fd.get("emirate") ?? "") || null) as Emirate | null, trn: String(fd.get("trn") ?? "").replace(/[\s-]/g, "") || null, noTrn: fd.get("noTrn") === "on",
+    }));
   if (intent === "credit")
     return save("Credit note made. Copy its link for your client.", (a) => credit.creditInvoice(a, pay(), { netFils: formAmount("The amount").parse(fd.get("amount")) ?? fail("Enter an amount"), reason: String(fd.get("reason") ?? "") }, sentOf(fd)));
   if (intent === "back")

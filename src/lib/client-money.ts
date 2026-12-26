@@ -120,8 +120,9 @@ export async function invoicePayment(actor: Actor, id: string) {
     if (lead.stage !== "won") fail("This job isn't won");
     if (payment.hold && !lead.handedOverAt) fail("The retention falls due after the client has confirmed the handover");
     if (payment.hold === 2 && payment.dueOn > addDays(today(), 30)) fail(`The defects period ends on ${dayText(payment.dueOn)}`);
+    const [client] = await tx.select({ billTo: clients.billTo }).from(clients).where(eq(clients.id, lead.clientId));
     const invoiceNo = await nextNumber(tx, actor.studioId, "inv");
-    await tx.update(clientPayments).set({ invoiceNo, invoicedOn: today(), updatedAt: new Date() }).where(eq(clientPayments.id, id));
+    await tx.update(clientPayments).set({ billTo: client.billTo, invoiceNo, invoicedOn: today(), updatedAt: new Date() }).where(eq(clientPayments.id, id));
     await record(tx, actor, { leadId: payment.leadId }, `Invoiced the client for "${payment.name}" (${invoiceNo})`);
   });
 }

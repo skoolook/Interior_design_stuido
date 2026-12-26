@@ -11,6 +11,7 @@ export default async function AccountsLayout({ children }: LayoutProps<"/account
           { href: "/accounts", label: "Overview" },
           { href: "/accounts/audit", label: "Bill audit" },
           { href: "/accounts/rewards", label: "Rewards" },
+          { href: "/accounts/e-invoicing", label: "E-invoicing" },
           { href: "/accounts/export", label: "Export and link" },
         ]}
       />

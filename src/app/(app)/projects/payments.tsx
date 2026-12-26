@@ -2,6 +2,7 @@ import { paymentAction, startPayments } from "@/app/actions/work";
 import type { PaymentRow } from "@/lib/client-money";
 import type { CreditRow } from "@/lib/credit-service";
 import { leftNet, leftOf } from "@/lib/owing";
+import { EMIRATES, billProblem, type BillTo } from "@/lib/billing";
 import { dayText, money, today } from "@/lib/procurement";
 import { ActionForm } from "@/components/action-form";
 import { CopyLink } from "@/components/copy-link";
@@ -10,8 +11,8 @@ import { Tag } from "../leads/badges";
 import { Empty, Section } from "../procurement/parts";
 
 /** The stages the client pays in. Whoever looks after money can invoice and record them. */
-export function Payments({ leadId, rows, credits, contractFils, plannedFils, manage, vatPct, handedOver }: { handedOver: boolean; leadId: string; rows: PaymentRow[]; credits: CreditRow[]; contractFils: number; plannedFils: number; manage: boolean; vatPct: number }) {
-  const now = today();
+export function Payments({ leadId, rows, credits, contractFils, plannedFils, manage, vatPct, handedOver, bill }: { /** Only for whoever looks after money. */ bill: { billTo: BillTo | null; name: string; company: string | null } | null; handedOver: boolean; leadId: string; rows: PaymentRow[]; credits: CreditRow[]; contractFils: number; plannedFils: number; manage: boolean; vatPct: number }) {
+  const now = today(), missing = bill && billProblem(bill.billTo);
   const paid = rows.filter((r) => r.paidOn).reduce((s, r) => s + leftNet(r), 0);
   const fields = (p?: PaymentRow) => (
     <div className="grid gap-4 sm:grid-cols-2">
@@ -31,6 +32,23 @@ export function Payments({ leadId, rows, credits, contractFils, plannedFils, man
       ) : (
         <>
           <span role="img" aria-label={`${plannedFils ? Math.round((paid / plannedFils) * 100) : 0}% received`} className="mx-5 mt-5 block h-2 rounded-full bg-neutral-200"><span className="grow-x block h-2 rounded-full bg-neutral-900" style={{ width: `${plannedFils ? (paid / plannedFils) * 100 : 0}%` }} /></span>
+          {bill && (
+            <details id="bill-to" className="mx-5 mt-5 rounded-2xl bg-neutral-50 p-4 text-sm">
+              <summary className="gap-3 font-medium"><span className="flex flex-wrap items-center gap-2">Invoices go to {bill.billTo?.name || bill.company || bill.name} {missing && <Tag tone="amber">Not complete</Tag>}</span></summary>
+              {missing && <p className="mt-2 text-neutral-700">Missing: {missing}. Without it a tax invoice may be refused by the client&apos;s accountant.</p>}
+              <ActionForm key={JSON.stringify(bill.billTo)} action={paymentAction} hidden={{ leadId }} buttons={[{ label: "Save", intent: "billto" }]} className="mt-4">
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <Field label="Who pays"><Select name="kind" defaultValue={bill.billTo?.kind ?? (bill.company ? "company" : "person")}><option value="company">A company</option><option value="person">A private person</option></Select></Field>
+                  <Field label="Name on the invoice" hint="For a company, as on its trade licence"><Input name="name" maxLength={300} defaultValue={bill.billTo?.name ?? (bill.company || bill.name)} /></Field>
+                  <Field label="Address"><Input name="address" maxLength={500} defaultValue={bill.billTo?.address ?? ""} /></Field>
+                  <Field label="Emirate"><Select name="emirate" defaultValue={bill.billTo?.emirate ?? ""}><option value="">Choose</option>{EMIRATES.map((e) => <option key={e}>{e}</option>)}</Select></Field>
+                  <Field label="VAT number (TRN)" hint="15 digits. Only for a company."><Input name="trn" inputMode="numeric" maxLength={24} defaultValue={bill.billTo?.trn ?? ""} /></Field>
+                  <label className="flex items-center gap-2 self-center"><input type="checkbox" name="noTrn" defaultChecked={bill.billTo?.kind === "company" && bill.billTo.noTrn} className="h-4 w-4 accent-neutral-900" /> They aren&apos;t registered for VAT</label>
+                </div>
+              </ActionForm>
+              <p className="mt-3 text-neutral-600">Used on new invoices. Those already made stay as they are.</p>
+            </details>
+          )}
           <ul className="mt-2 divide-y divide-neutral-100">
             {rows.map((p) => {
               const open = leftNet(p) > 0, late = !p.paidOn && open && p.dueOn < now, notes = credits.filter((c) => c.paymentId === p.id);

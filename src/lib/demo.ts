@@ -1,3 +1,4 @@
+import { saveBillTo } from "./billing-service";
 import * as safety from "./safety-service";
 import "server-only";
 import { askOff } from "./time-off-service";
@@ -382,6 +383,8 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
     [jobs.office]: [[-30, true, 27], [3, false, null], [60, false, null]],
     [jobs.tower]: [[-4, true, 2], [20, false, null], [45, false, null]],
   };
+  await saveBillTo(p.accountant, jobs.villa, { kind: "person", name: "Meadow Villa client", address: "Villa 12, The Meadows", emirate: "Dubai", trn: null, noTrn: true });
+  await saveBillTo(p.accountant, jobs.office, { kind: "company", name: "Harbour Office Trading LLC", address: "Sample Tower, Dubai Marina", emirate: "Dubai", trn: "100000000000003", noTrn: false });
   for (const [leadId, stages] of Object.entries(history)) {
     const rows = await db.select().from(clientPayments).where(eq(clientPayments.leadId, leadId)).orderBy(asc(clientPayments.position));
     for (const [n, [due, invoiced, paidAgo]] of stages.entries()) {
