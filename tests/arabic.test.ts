@@ -14,6 +14,8 @@ import { MADE, readable } from "@/lib/made";
 import { ENGLISH, agoAr, sayWith, tongueOf } from "@/lib/say";
 import { CHANGE_SAYS, CREW, SNAG_SAYS, crewText } from "@/lib/site";
 import { FILE_KIND_LABEL } from "@/lib/files";
+import { KINDS } from "@/lib/expenses";
+import { ROLE_LABELS } from "@/lib/roles";
 import { GATES, PASS_SAYS, missingOf } from "@/lib/gate";
 import { TRUCKS } from "@/lib/logistics";
 import { ITEM_STAGE_LABEL, PO_STATUS_LABEL, PROGRESS_LABEL, TRADE_LABEL, UNITS } from "@/lib/procurement";
@@ -32,12 +34,13 @@ it("has Arabic for every sentence of the site screens, the tasks and the parts t
   const survey = ["page", "photo-slot", "site-answers"].map((f) => `${APP}survey/[leadId]/${f}.tsx`);
   const buying = ["layout", "page", "parts", "orders/page", "orders/[id]/page", "orders/[id]/all-came", "orders/[id]/same-check", "orders/[id]/file-form", "projects/[id]/page", "projects/[id]/schedule"].map((f) => `${APP}procurement/${f}.tsx`);
   const moving = [`${APP}logistics/layout.tsx`, `${APP}logistics/page.tsx`, `${APP}logistics/passes/page.tsx`, "src/app/trip/[token]/page.tsx"];
-  const files = [...mine, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
+  const office = [`${APP}spending/page.tsx`, `${APP}team/off/page.tsx`, `${APP}team/layout.tsx`, "src/components/receipt-field.tsx"];
+  const files = [...mine, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
   for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\bt\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
-  for (const f of files.filter((x) => /site\/page|tasks|survey|habit/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
+  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/off/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
 });
 it("has Arabic for what is said back, also when something is wrong", () => {
@@ -73,6 +76,13 @@ it("has Arabic for trips, gate passes and the driver", () => {
   assert.ok(missing.length > 12);
   for (const s of [...missing, "This trip is on 5 Jan 2027", "Rejected goods of PO-0012", "This delivery isn't coming any more. Tell the gate.", "The day changed. Ask the gate again.", "The day moved from 5 Jan 2027 to 7 Jan 2027. Ask the gate again.", "The list of goods changed. Ask the gate again."]) { const said = readable(ar, s); assert.notEqual(said, s, s); assert.doesNotMatch(bare(said), /[A-Za-z]/, s); }
   assert.match(ar.longDay("2026-12-27"), /27 ديسمبر/); assert.equal(ENGLISH.longDay("2026-12-27"), "Sunday 27 December");
+});
+it("has Arabic for spending and time off", () => {
+  for (const s of [...Object.values(KINDS), ...Object.values(ROLE_LABELS), "{n} entry", "{n} entries", "To {n} person", "To {n} people", "{n} day", "{n} days", "Taken back", "Taken off", "Take this off the list?", "Back at work today?", "Back early", "Take it back"]) has(s, "a list");
+  for (const f of ["expense-service", "time-off-service"]) for (const s of after(read(`src/lib/${f}.ts`), "fail\\(")) has(s, f);
+  for (const f of ["spending", "time-off"]) for (const s of after(read(`src/app/actions/${f}.ts`), "(?:return|ProcurementError\\(|min\\(2,|max\\(120,|yes \\?|[a-z\")] :)")) if (/^[A-Z]/.test(s)) has(s, f);
+  for (const s of after(read("src/lib/time-off.ts").split("spanProblem")[1].split("const MONTHS")[0], "return")) has(s, "time-off.ts");
+  for (const s of ["The same amount is there from the same person, 5 Jan 2027: Taxi.", "Omar is away too then. Choose someone else.", "You have 5 Jan 2027 already", "Omar has 5 Jan 2027 to 7 Jan 2027 already", "Choose 120 days at most"]) assert.doesNotMatch(bare(readable(ar, s)), /[A-Za-z]/, s);
 });
 it("has Arabic for the lists on My day, One by one and the site survey", () => {
   const lists = [ROOM_KINDS, SITE_ASKS].flatMap((o) => Object.values(o) as { label: string; why?: string; photo?: string; options?: Record<string, string> }[]).flatMap((a) => [a.label, a.why, a.photo, ...Object.values(a.options ?? {})]).filter((x): x is string => !!x);

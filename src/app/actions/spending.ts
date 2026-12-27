@@ -8,19 +8,21 @@ import { formAmount, formDay, formText } from "@/lib/form-values";
 import { sentOf } from "@/lib/once";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import type { FormState } from "./auth";
 
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
 
 async function save(work: (actor: Actor) => Promise<string>): Promise<FormState> {
-  const ctx = await requireStudio();
+  const ctx = await requireStudio(), speaks = await tongue();
   try {
     const ok = await work(actorOf(ctx));
     revalidatePath("/", "layout");
-    return { ok };
+    return { ok: readable(speaks, ok) };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof ProcurementError) return { error: readable(speaks, e.message) };
+    if (e instanceof z.ZodError) return { error: readable(speaks, e.issues[0].message) };
     throw e;
   }
 }

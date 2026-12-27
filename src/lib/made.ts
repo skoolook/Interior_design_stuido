@@ -74,6 +74,11 @@ export const MADE: Record<string, string> = {
   "Move what is left today to tomorrow?": "هل أنقل ما تبقى اليوم إلى الغد؟", "Only your own list.": "قائمتك فقط.", "Times you set are taken off.": "تُلغى الأوقات التي حددتها.", "Move it": "انقلها", "{n} thing(s) moved to tomorrow.": "نُقل إلى الغد: {n}.", "Nothing was left.": "لم يبقَ شيء.", "That time has passed. Say another one.": "مضى هذا الوقت. اختر وقتاً آخر.",
   "I can tell you who is off track, how to earn more, and give out the work that puts it right. I draft prices and design options, prepare orders and invoices for your yes, put things on your list, remember what comes back, log a call, move a lead, add a lead from a message, and tell you what is late, unpaid or next.": "اضغط على أحد الاقتراحات، أو اكتب مثلاً: ماذا بعد؟ أو: ذكرني غداً الساعة 4 أن أتصل بالعميل. الأسئلة الأخرى أفهمها بالإنجليزية حالياً.",
 
+  // Spending and time off
+  "The same amount is there from {who}, {day}: {a}.": "المبلغ نفسه مسجّل من {who} في {day}: {a}.", "The same amount is there from the same person, {day}: {a}.": "المبلغ نفسه مسجّل من الشخص نفسه في {day}: {a}.", "The same amount is there from someone, {day}: {a}.": "المبلغ نفسه مسجّل من شخص آخر في {day}: {a}.", "{a} is away too then.": "{a} في إجازة أيضاً حينها.",
+  "Choose someone else.": "اختر شخصاً آخر.", "You have {day} already": "لديك إجازة مسجلة في {day}", "You have {day} to {day2} already": "لديك إجازة مسجلة من {day} إلى {day2}", "{a} has {day} already": "{a} لديه إجازة مسجلة في {day}",
+  "{a} has {day} to {day2} already": "{a} لديه إجازة مسجلة من {day} إلى {day2}", "Choose {n} days at most": "اختر {n} يوماً كحد أقصى",
+
   // The day in words
   "Your list is empty.": "قائمتك فارغة.", "You have {n} thing(s) today.": "مهامك اليوم: {n}.", "You have {n} thing(s) today, {m} of them late.": "مهامك اليوم: {n}، منها متأخر: {m}.", "You have {n} thing(s) today, all late.": "مهامك اليوم: {n}، وكلها متأخرة.", "You have {n} thing(s) today, and it is late.": "مهامك اليوم: {n}، وهي متأخرة.", "Start with this: {sum}.": "ابدأ بهذه: {sum}.",
   "At {time}: {sum}.": "الساعة {time}: {sum}.", "{a} still owes you this: {sum}.": "ما زلت تنتظر من {a}: {sum}.", "You are waiting for {n} thing(s) from others.": "ما تنتظره من الآخرين: {n}.", "{n} thing(s) is ready for your yes.": "الجاهز لموافقتك: {n}.", "{n} thing(s) are ready for your yes.": "الجاهز لموافقتك: {n}.",
