@@ -14,6 +14,7 @@ import { MADE, readable } from "@/lib/made";
 import { ENGLISH, agoAr, sayWith, tongueOf } from "@/lib/say";
 import { CHANGE_SAYS, CREW, SNAG_SAYS, crewText } from "@/lib/site";
 import { FILE_KIND_LABEL } from "@/lib/files";
+import { GATES, PASS_SAYS, missingOf } from "@/lib/gate";
 import { TRUCKS } from "@/lib/logistics";
 import { ITEM_STAGE_LABEL, PO_STATUS_LABEL, PROGRESS_LABEL, TRADE_LABEL, UNITS } from "@/lib/procurement";
 import { NOT_APPROVED } from "@/lib/procurement-service";
@@ -30,7 +31,8 @@ it("has Arabic for every sentence of the site screens, the tasks and the parts t
   const mine = ["page", "ask", "assistant", "ideas", "today", "rooms", "doors", "skyline", "shelf", "pulse", "hear", "move-rest", "habit-card"].map((f) => `${APP}dashboard/${f}.tsx`);
   const survey = ["page", "photo-slot", "site-answers"].map((f) => `${APP}survey/[leadId]/${f}.tsx`);
   const buying = ["layout", "page", "parts", "orders/page", "orders/[id]/page", "orders/[id]/all-came", "orders/[id]/same-check", "orders/[id]/file-form", "projects/[id]/page", "projects/[id]/schedule"].map((f) => `${APP}procurement/${f}.tsx`);
-  const files = [...mine, ...survey, ...buying, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
+  const moving = [`${APP}logistics/layout.tsx`, `${APP}logistics/page.tsx`, `${APP}logistics/passes/page.tsx`, "src/app/trip/[token]/page.tsx"];
+  const files = [...mine, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
   for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\bt\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
@@ -58,10 +60,19 @@ it("has Arabic for everything a delivery can say", () => {
   const service = read("src/lib/procurement-service.ts"), part = (from: string, to: string) => service.split(from)[1].split(to)[0];
   const acts = read("src/app/actions/procurement.ts").split("export async function recordReceipt")[1], mine = acts.split("/** Goods that")[0] + acts.split("// Files ---")[1].split("// Invoices ---")[0];
   for (const s of [...after(part("export async function recordReceipt", "// Supplier invoices"), "fail\\("), ...after(part("export async function addFile", "/** True while a job has orders"), "fail\\("), ...after(mine, "(?:save|required|ProcurementError)\\("), ...after(mine, "!!v,")]) has(s, "checking in");
-  assert.equal(ar.qty(12.5, "sqm"), "12.5 متر مربع"); assert.equal(ar.qty(3), "3"); assert.equal(ar.qty(2, "crate"), "2 crate"); assert.equal(ENGLISH.qty(2, "set"), "2 sets");
+  assert.equal(ar.qty(12.5, "sqm"), "12.5 متر مربع"); assert.equal(ar.qty(3), "3"); assert.equal(ar.qty(2, "crate"), "2 crate"); assert.equal(ar.qty(24, "sheets"), "24 لوح"); assert.equal(ar.qty(2, "boxes"), "2 صندوق"); assert.equal(ENGLISH.qty(2, "set"), "2 sets");
   const says = (s: string) => readable(ar, s).replace(/[\u2068\u2069\u200f]/g, "");
   assert.equal(says("Only 4 sets of Oak, natural is still due. Reject the extra."), "المتبقي من Oak, natural هو 4 طقم فقط. ارفض الزائد.");
   for (const s of ["Say why Oak was rejected", "The client hasn't approved a choice for Oak. Reject it instead.", "Compare Oak with what the client approved, and say if it is the same", "Accepted must be a number", "An order can hold 30 files. Remove one first."]) assert.doesNotMatch(bare(readable(ar, s)), /[A-Za-z]/, s);
+});
+it("has Arabic for trips, gate passes and the driver", () => {
+  for (const s of [...Object.values(PASS_SAYS), ...Object.values(GATES).map((g) => g.label), "Load", "Unload", "Loaded and unloaded", "Everything is loaded", "Everything is unloaded", "Done", "In on {day}", "Out on {day}"]) has(s, "a list");
+  for (const s of after(read("src/lib/move-service.ts").split("export async function driverDid")[1].split("/** For the supplier")[0], "fail\\(")) has(s, "driverDid");
+  const facts = { day: "2026-01-01", items: [], driverName: null, driverPhone: null, driverIdNo: null, plate: null };
+  const missing = [...missingOf(facts, { kind: "jafza", hostEmail: null }, [], "2026-01-02"), ...missingOf(facts, { kind: "jafza", hostEmail: null }, [{ kind: "company", name: "Licence", expiresOn: "2025-12-01" }], "2026-01-01")];
+  assert.ok(missing.length > 12);
+  for (const s of [...missing, "This trip is on 5 Jan 2027", "Rejected goods of PO-0012", "This delivery isn't coming any more. Tell the gate.", "The day changed. Ask the gate again.", "The day moved from 5 Jan 2027 to 7 Jan 2027. Ask the gate again.", "The list of goods changed. Ask the gate again."]) { const said = readable(ar, s); assert.notEqual(said, s, s); assert.doesNotMatch(bare(said), /[A-Za-z]/, s); }
+  assert.match(ar.longDay("2026-12-27"), /27 ديسمبر/); assert.equal(ENGLISH.longDay("2026-12-27"), "Sunday 27 December");
 });
 it("has Arabic for the lists on My day, One by one and the site survey", () => {
   const lists = [ROOM_KINDS, SITE_ASKS].flatMap((o) => Object.values(o) as { label: string; why?: string; photo?: string; options?: Record<string, string> }[]).flatMap((a) => [a.label, a.why, a.photo, ...Object.values(a.options ?? {})]).filter((x): x is string => !!x);

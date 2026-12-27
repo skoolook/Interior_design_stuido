@@ -17,11 +17,18 @@ export const sayWith = (words: Dictionary | null): Say => (english, put) => {
 
 const AR_DAY = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
+/** With the day of the week, such as "Sunday 27 December". */
+const LONG = { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" } as const;
+const LONG_EN = new Intl.DateTimeFormat("en-GB", LONG), LONG_AR = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", LONG);
+
 const AR_AGO = new Intl.RelativeTimeFormat("ar-AE-u-nu-latn");
 export function agoAr(d: Date, now = new Date()) {
   const m = Math.round((now.getTime() - d.getTime()) / 60_000), h = Math.round(m / 60), days = Math.round(h / 24);
   return m < 1 ? "الآن" : m < 60 ? AR_AGO.format(-m, "minute") : h < 24 ? AR_AGO.format(-h, "hour") : days < 30 ? AR_AGO.format(-days, "day") : AR_DAY.format(d);
 }
+
+/** "sheets" is the same unit as "sheet". */
+const unitIn = (words: Dictionary | null, unit: string) => words?.[[unit, unit.replace(/s$/, ""), unit.replace(/es$/, "")].find((u) => Object.hasOwn(words, u)) ?? ""] ?? unit;
 
 /** Everything a page needs to speak one language. */
 export function tongueOf(lang: Lang, words: Dictionary | null) {
@@ -29,6 +36,7 @@ export function tongueOf(lang: Lang, words: Dictionary | null) {
     lang,
     t: sayWith(words),
     day: (d: string | null | undefined) => (lang === "ar" && d ? AR_DAY.format(new Date(`${d}T00:00:00Z`)) : dayText(d)),
+    longDay: (d: string) => (lang === "ar" ? LONG_AR : LONG_EN).format(new Date(`${d}T00:00:00Z`)),
     /** Short facts in one line, each kept whole. */
     list: (parts: unknown[]) => parts.filter(Boolean).map((p) => (lang === "ar" ? alone(String(p)) : String(p))).join(" · "),
     /** An hour, such as "16:00". */
@@ -36,7 +44,7 @@ export function tongueOf(lang: Lang, words: Dictionary | null) {
     /** How long ago. */
     ago: (d: Date) => (lang === "ar" ? agoAr(d) : timeAgo(d)),
     /** A quantity with its unit. A unit somebody made up stays as typed. */
-    qty: (n: number, unit?: string) => (lang === "ar" ? [qtyText(n), unit && sayWith(words)(unit)].filter(Boolean).join(" ") : qtyText(n, unit)),
+    qty: (n: number, unit?: string) => (lang === "ar" ? [qtyText(n), unit && unitIn(words, unit)].filter(Boolean).join(" ") : qtyText(n, unit)),
     /** For the element around the page. */
     around: lang === "ar" ? ({ lang: "ar", dir: "rtl" } as const) : {},
     /** For a part inside it that is still in English. */

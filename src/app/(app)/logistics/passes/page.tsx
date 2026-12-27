@@ -5,7 +5,10 @@ import { requirePermission } from "@/lib/auth";
 import { GATES, PASS_SAYS, type PassStatus } from "@/lib/gate";
 import { passesOf, type PassView } from "@/lib/move-service";
 import { papersPage } from "@/lib/pass-service";
-import { dayText, plural, today } from "@/lib/procurement";
+import type { Tongue } from "@/lib/say";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
+import { today } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { ActionForm } from "@/components/action-form";
@@ -20,6 +23,7 @@ const TONE: Record<PassStatus, "quiet" | "amber" | "red" | "solid" | "outline"> 
 export default async function PassesPage() {
   const ctx = await requirePermission("view_procurement");
   const actor = actorOf(ctx);
+  const speaks = await tongue(), { t, day, around, still } = speaks;
   const manage = can(ctx.role, "manage_procurement");
   const all = await passesOf(actor);
   const D = today();
@@ -28,12 +32,12 @@ export default async function PassesPage() {
   const gone = all.filter((p) => p.status === "cancelled" && p.day >= D);
   const gates = manage ? (await papersPage(actor)).gates.filter((g) => g.g?.on) : [];
   return (
-    <>
-      <PageHeader title="Gate passes" description="Filled in from your orders and trips, with the papers attached." />
-      {gone.some((p) => p.note) && <Card className="mb-6 border-red-200"><p className="font-medium text-red-700">Tell the gate</p><ul className="mt-2 space-y-1 text-sm">{gone.filter((p) => p.note).map((p) => <li key={p.id}><Link className="link" href={`/logistics/passes/${p.id}`}>{p.number}</Link> {p.job}, {dayText(p.day)}: {p.note}</li>)}</ul></Card>}
-      {open.length ? <ul className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{open.map((p) => <Pass key={p.id} p={p} manage={manage} />)}</ul> : <Card className="mb-6"><Empty>No passes are needed. For a job behind a gate, one is filled in for each delivery and return.</Empty></Card>}
+    <div {...around}>
+      <PageHeader title={t("Gate passes")} description={t("Filled in from your orders and trips, with the papers attached.")} />
+      {gone.some((p) => p.note) && <Card className="mb-6 border-red-200"><p className="font-medium text-red-700">{t("Tell the gate")}</p><ul className="mt-2 space-y-1 text-sm">{gone.filter((p) => p.note).map((p) => <li key={p.id}><Link className="link" href={`/logistics/passes/${p.id}`}>{p.number}</Link> <bdi>{p.job}</bdi>, {day(p.day)}: <bdi>{readable(speaks, p.note)}</bdi></li>)}</ul></Card>}
+      {open.length ? <ul className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{open.map((p) => <Pass key={p.id} p={p} manage={manage} speaks={speaks} />)}</ul> : <Card className="mb-6"><Empty>{t("No passes are needed. For a job behind a gate, one is filled in for each delivery and return.")}</Empty></Card>}
       {manage && gates.length > 0 && (
-        <Section title="Tools, waste or something else">
+        <div {...still}><Section title="Tools, waste or something else">
           <div className="p-5">
             <ActionForm action={addPass} buttons={[{ label: "Fill in the pass" }]}>
               <div className="grid gap-4 sm:grid-cols-2">
@@ -47,23 +51,24 @@ export default async function PassesPage() {
               <WhoFields />
             </ActionForm>
           </div>
-        </Section>
+        </Section></div>
       )}
-      {past.length > 0 && <Section title="Earlier"><ul className="divide-y divide-neutral-100 text-sm">{past.map((p) => <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"><span>{manage ? <Link className="link" href={`/logistics/passes/${p.id}`}>{p.number}</Link> : p.number} {p.job}, {p.direction} on {dayText(p.day)}</span><Tag tone="quiet">{PASS_SAYS[p.status]}</Tag></li>)}</ul></Section>}
-    </>
+      {past.length > 0 && <Section title={t("Earlier")}><ul className="divide-y divide-neutral-100 text-sm">{past.map((p) => <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"><span>{manage ? <Link className="link" href={`/logistics/passes/${p.id}`}>{p.number}</Link> : p.number} <bdi>{p.job}</bdi>, {t(p.direction === "in" ? "In on {day}" : "Out on {day}", { day: day(p.day) })}</span><Tag tone="quiet">{t(PASS_SAYS[p.status])}</Tag></li>)}</ul></Section>}
+    </div>
   );
 }
 
-function Pass({ p, manage }: { p: PassView; manage: boolean }) {
+function Pass({ p, manage, speaks }: { p: PassView; manage: boolean; speaks: Tongue }) {
+  const { t, day, lang } = speaks, and = lang === "ar" ? "، " : ", ";
   const inside = (
     <>
       <span className="flex items-start justify-between gap-3">
-        <span className="flex items-center gap-3"><Gate way={p.direction} /><span><span className="block text-lg font-semibold tracking-tight">{p.direction === "in" ? "In" : "Out"} on {dayText(p.day)}</span><span className="block text-sm text-neutral-600">{p.job}</span></span></span>
-        <Tag tone={TONE[p.status]}>{PASS_SAYS[p.status]}</Tag>
+        <span className="flex items-center gap-3"><Gate way={p.direction} /><span><span className="block text-lg font-semibold tracking-tight">{t(p.direction === "in" ? "In on {day}" : "Out on {day}", { day: day(p.day) })}</span><span className="block text-sm text-neutral-600"><bdi>{p.job}</bdi></span></span></span>
+        <span className="shrink-0 whitespace-nowrap"><Tag tone={TONE[p.status]}>{t(PASS_SAYS[p.status])}</Tag></span>
       </span>
-      <span className="mt-4 block text-sm text-neutral-600">{p.number}. {plural(p.items.length, "thing")}: {p.items.slice(0, 3).map((i) => i.name).join(", ")}{p.items.length > 3 && " and more"}</span>
-      <span className="mt-1 block text-sm text-neutral-600">{p.gate.host ?? GATES[p.gate.kind].label}</span>
-      <span className="mt-3 block text-sm">{p.status === "approved" ? <>Pass number {p.ref ?? "not entered"}</> : p.missing.length && p.status === "draft" ? <span className="text-amber-800">Needs {p.missing.join(", ")}</span> : p.status === "draft" ? <>Ready to send, best by {dayText(p.askBy < today() ? today() : p.askBy)}</> : "Waiting for the gate's answer"}</span>
+      <span className="mt-4 block text-sm text-neutral-600"><bdi>{p.number}</bdi>. {t(p.items.length === 1 ? "{n} thing" : "{n} things", { n: p.items.length })}. <bdi>{p.items.slice(0, 3).map((i) => i.name).join(", ")}</bdi>{p.items.length > 3 && ` ${t("and more")}`}</span>
+      <span className="mt-1 block text-sm text-neutral-600">{p.gate.host ? <bdi>{p.gate.host}</bdi> : t(GATES[p.gate.kind].label)}</span>
+      <span className="mt-3 block text-sm">{p.status === "approved" ? p.ref ? t("Pass number {number}", { number: p.ref }) : t("Pass number not entered") : p.missing.length && p.status === "draft" ? <span className="text-amber-800">{t("Still needed:")} {p.missing.map((x) => readable(speaks, x)).join(and)}</span> : p.status === "draft" ? t("Ready to send, best by {day}", { day: day(p.askBy < today() ? today() : p.askBy) }) : t("Waiting for the gate's answer")}</span>
     </>
   );
   const box = "lift block h-full rounded-3xl border border-black/5 bg-white p-5 shadow-card sm:p-6";

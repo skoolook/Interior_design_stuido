@@ -2,10 +2,10 @@ import type { TruckKey } from "@/lib/logistics";
 
 const BODY: Record<TruckKey, number> = { pickup: 62, three: 84, seven: 108, ten: 128, trailer: 160 };
 /** A truck of the right size, filled as far as its load fills it. */
-export function TruckScene({ kind, full, className }: { kind: TruckKey; full: number; className?: string }) {
+export function TruckScene({ kind, full, className, label = `${full}% full` }: { kind: TruckKey; full: number; className?: string; label?: string }) {
   const w = BODY[kind], x = 170 - w, inner = w - 8, fill = Math.max(full ? 5 : 0, Math.round((inner * full) / 100));
   return (
-    <svg viewBox="0 0 240 96" className={className} role="img" aria-label={`${full}% full`}>
+    <svg viewBox="0 0 240 96" className={className} role="img" aria-label={label}>
       <rect x="0" y="86" width="240" height="2" rx="1" fill="var(--desk-line)" />
       <rect x={x} y="22" width={w} height="50" rx="7" fill="var(--desk-sheet)" stroke="var(--desk-line)" strokeWidth="2" />
       <rect x={x + 4} y="26" width={fill} height="42" rx="4" fill="var(--cash-in)" />
@@ -18,12 +18,12 @@ export function TruckScene({ kind, full, className }: { kind: TruckKey; full: nu
   );
 }
 /** The way, sketched from where the areas really lie. */
-export function WayMap({ points, className }: { points: { at: [number, number] | null; label: string }[]; className?: string }) {
+export function WayMap({ points, className, label }: { points: { at: [number, number] | null; label: string }[]; className?: string; label?: string }) {
   const p = points.filter((x): x is { at: [number, number]; label: string } => !!x.at);
   if (p.length < 2) return null;
   const line = p.map((x) => x.at.join(" ")).join("L");
   return (
-    <svg viewBox="0 0 100 100" className={className} role="img" aria-label={`The way: ${p.map((x) => x.label).join(", ")}`}>
+    <svg viewBox="0 0 100 100" className={className} role="img" aria-label={label ?? `The way: ${p.map((x) => x.label).join(", ")}`}>
       <path d={`M${line}`} fill="none" stroke="#d4d4d8" strokeWidth="6" strokeLinecap="round" strokeLinejoin="round" />
       <path d={`M${line}`} fill="none" stroke="var(--cash-in)" strokeWidth="1.800" strokeDasharray="3 2.500" strokeLinecap="round" strokeLinejoin="round" />
       {p.map((x, i) => <g key={i}><title>{x.label}</title><circle cx={x.at[0]} cy={x.at[1]} r={i ? 4.6 : 3} fill={i ? "var(--cash-in)" : "#27272a"} stroke="var(--desk-sheet)" strokeWidth="1.200" />{i > 0 && <text x={x.at[0]} y={x.at[1] + 1.8} textAnchor="middle" fontSize="5" fontWeight="600" fill="#fff">{i}</text>}</g>)}
