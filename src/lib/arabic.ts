@@ -114,7 +114,8 @@ export const ARABIC: Record<string, string> = {
   "Call": "اتصال", "Chase": "متابعة", "Your decision": "قرارك", "Send": "إرسال", "Check": "مراجعة", "Price": "تسعير", "Site": "الموقع", "Money in": "تحصيل", "Money out": "دفع", "New lead": "عميل جديد", "Open the lead": "فتح صفحة العميل", "Open the order": "فتح الطلب", "Check it in": "تسجيل الاستلام", "Look and decide": "اطّلع وقرر", "Open the bill": "فتح الفاتورة", "Start pricing": "ابدأ التسعير",
   "Open the quotation": "فتح عرض السعر", "Open it": "فتح", "Open the job": "فتح المشروع", "Open the payments": "فتح الدفعات", "Open the papers": "فتح الأوراق", "Choose someone": "اختر شخصاً",
 
-  // The bell
+  // The bell, and what rings on the phone
+  "{n} new things in Fitwise": "الجديد لديك: {n}",
   "Notifications, {n} new": "الإشعارات، الجديد: {n}", "Notifications": "الإشعارات", "You'll hear here when something needs you.": "ستجد هنا كل ما يحتاج إليك.",
 
   // The site survey

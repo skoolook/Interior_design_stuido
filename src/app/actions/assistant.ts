@@ -5,6 +5,7 @@ import { requireStudio } from "@/lib/auth";
 import { addDevice, forgetDevice } from "@/lib/assistant-service";
 import { ProcurementError } from "@/lib/procurement-service";
 import { publicKey } from "@/lib/push";
+import { tongue } from "@/lib/tongue";
 import { getSession, setSession } from "@/lib/session";
 
 /** This browser rings for whoever is signed in on it. */
@@ -18,7 +19,7 @@ export async function ringHere(d: unknown): Promise<{ error?: string }> {
   const p = shape.safeParse(d);
   if (!p.success) return { error: "This browser can't receive reminders." };
   try {
-    await addDevice(user.id, p.data);
+    await addDevice(user.id, p.data, (await tongue()).lang);
     const s = await getSession();
     if (s.device !== p.data.endpoint) await setSession({ ...s, device: p.data.endpoint });
     return {};

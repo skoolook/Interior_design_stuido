@@ -1207,6 +1207,8 @@ export const pushDevices = pgTable(
     endpoint: text("endpoint").notNull().unique(),
     p256dh: text("p256dh").notNull(),
     auth: text("auth").notNull(),
+    /** The language this phone or computer is read in. */
+    lang: text("lang").$type<"en" | "ar">().notNull().default("en"),
     createdAt: createdAt(),
   },
   (t) => [index("push_devices_user").on(t.userId)],

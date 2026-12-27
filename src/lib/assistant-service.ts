@@ -5,6 +5,9 @@ import { db } from "@/db";
 import { memberships, notifications, pushDevices, studios, tasks, users } from "@/db/schema";
 import { CHASE, briefText, clockOf, isTime, restDay, type Brief } from "./assistant";
 import type { StudioContext } from "./auth";
+import { ARABIC } from "./arabic";
+import { readable } from "./made";
+import { ENGLISH, tongueOf, type Lang } from "./say";
 import { coversFor } from "./cover";
 import { dayOf } from "./day";
 import { morning } from "./coach-service";
@@ -144,15 +147,21 @@ async function everyone(mark: "briefedOn" | "wrappedOn", day: string, only: stri
 // Devices -----------------------------------------------------------------------------
 
 const MOST_DEVICES = 10;
-export async function addDevice(userId: string, d: Device) {
+export async function addDevice(userId: string, d: Device, lang: Lang = "en") {
   if (!realEndpoint(d.endpoint) || !realKeys(d)) fail("This browser can't receive reminders.");
-  await db.insert(pushDevices).values({ userId, ...d }).onConflictDoUpdate({ target: pushDevices.endpoint, set: { userId, p256dh: d.p256dh, auth: d.auth, createdAt: new Date() } });
+  await db.insert(pushDevices).values({ userId, ...d, lang }).onConflictDoUpdate({ target: pushDevices.endpoint, set: { userId, p256dh: d.p256dh, auth: d.auth, lang, createdAt: new Date() } });
   const old = await db.select({ id: pushDevices.id }).from(pushDevices).where(eq(pushDevices.userId, userId)).orderBy(desc(pushDevices.createdAt)).offset(MOST_DEVICES);
   if (old.length) await db.delete(pushDevices).where(inArray(pushDevices.id, old.map((o) => o.id)));
 }
 export async function forgetDevice(endpoint?: string) {
   if (endpoint) await db.delete(pushDevices).where(eq(pushDevices.endpoint, endpoint));
 }
+/** The phone was switched to the other language: from now on it rings in that one. */
+export async function deviceSpeaks(endpoint: string | undefined, userId: string | undefined, lang: Lang) {
+  if (endpoint && userId) await db.update(pushDevices).set({ lang }).where(and(eq(pushDevices.endpoint, endpoint), eq(pushDevices.userId, userId)));
+}
+const inArabic = tongueOf("ar", ARABIC);
+const speaks = (d: { lang: Lang }) => (d.lang === "ar" ? inArabic : ENGLISH);
 /** Hands new notifications to the devices of whoever has one. Read ones, and old ones, stay silent. */
 async function ring(now: Date, call: typeof fetch, only?: string) {
   const awake = isTime("ring", hourNow(now));
@@ -163,8 +172,13 @@ async function ring(now: Date, call: typeof fetch, only?: string) {
   const devices = await db.select().from(pushDevices).where(inArray(pushDevices.userId, [...new Set(out.map((n) => n.userId))]));
   const jobs = [...Map.groupBy(out, (n) => n.userId)].flatMap(([userId, list]) => {
     // Many at once become one: a phone that rings ten times gets switched off.
-    const own = [...list.filter((n) => n.urgent), ...(list.filter((n) => !n.urgent).length > 3 ? [{ id: "many", title: `${list.filter((n) => !n.urgent).length} new things in Fitwise`, detail: list.filter((n) => !n.urgent).slice(0, 3).map((n) => n.title).join(". "), href: "/dashboard" }] : list.filter((n) => !n.urgent))];
-    return devices.filter((d) => d.userId === userId).flatMap((d) => own.map((n) => ({ d, n })));
+    const calm = list.filter((n) => !n.urgent), loud = list.filter((n) => n.urgent);
+    return devices.filter((d) => d.userId === userId).flatMap((d) => {
+      const say = speaks(d), one = (n: (typeof list)[number]) => ({ d, id: n.id, href: n.href, title: readable(say, n.title), body: readable(say, n.detail) });
+      return calm.length > 3
+        ? [...loud.map(one), { d, id: "many", href: "/dashboard", title: say.t("{n} new things in Fitwise", { n: calm.length }), body: calm.slice(0, 3).map((n) => readable(say, n.title)).join(". ") }]
+        : [...loud, ...calm].map(one);
+    });
   });
-  await Promise.all(jobs.slice(0, 200).map(async ({ d, n }) => { if ((await send(d, { title: n.title, body: n.detail ?? undefined, href: n.href, tag: n.id }, call)) === "gone") await db.delete(pushDevices).where(eq(pushDevices.id, d.id)); }));
+  await Promise.all(jobs.slice(0, 200).map(async ({ d, id, title, body, href }) => { if ((await send(d, { title, body: body ?? undefined, href, tag: id }, call)) === "gone") await db.delete(pushDevices).where(eq(pushDevices.id, d.id)); }));
 }

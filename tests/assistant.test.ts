@@ -8,7 +8,7 @@ import { memberships, notifications, pushDevices, studioSettings, studios, tasks
 import { understand, type Who } from "@/lib/ask";
 import { answer, carryOut } from "@/lib/ask-service";
 import { briefText, isTime, momentOf, spokenTime } from "@/lib/assistant";
-import { addDevice, assist, chaseNow, forgetDevice, shiftToday, waitingFor } from "@/lib/assistant-service";
+import { addDevice, deviceSpeaks, assist, chaseNow, forgetDevice, shiftToday, waitingFor } from "@/lib/assistant-service";
 import type { StudioContext } from "@/lib/auth";
 import { addDays, today } from "@/lib/procurement";
 import type { Actor } from "@/lib/procurement-service";
@@ -130,6 +130,25 @@ it("rings once, on the minute, also on the phone, and in words only that phone c
   await go(later, call);
   assert.equal(got.length, 2);
   assert.equal((await db.select().from(pushDevices).where(eq(pushDevices.endpoint, endpoint))).length, 0);
+  // A phone in Arabic reads it in Arabic. Names stay as they are.
+  const mine = { endpoint, p256dh: phone.getPublicKey("base64url"), auth: auth.toString("base64url") };
+  await addDevice(U.Lina.userId, mine);
+  await deviceSpeaks(endpoint, U.Omar.userId, "ar");
+  const lang = async () => (await db.select().from(pushDevices).where(eq(pushDevices.endpoint, endpoint)))[0]?.lang;
+  assert.equal(await lang(), "en", "only whoever it rings for");
+  await deviceSpeaks(endpoint, U.Lina.userId, "ar");
+  assert.equal(await lang(), "ar");
+  const clean = (s: string) => s.replace(/[\u200f\u2068\u2069]/g, "");
+  await db.update(tasks).set({ remindedAt: null }).where(eq(tasks.id, taskId!));
+  await go(later, call);
+  assert.equal(clean(JSON.parse(got[2]).title), "اتصل: the tile shop");
+  assert.match(clean(JSON.parse(got[2]).body), /^طلبت التذكير الساعة \d\d:\d\d$/);
+  await addDevice(U.Lina.userId, mine, "ar");
+  const eight = new Date(noon.getTime() + 8 * 3_600_000); // Only ringing is done at that hour.
+  await db.insert(notifications).values(["Measure Villa 7", "To fix: Oak door", "Measure Villa 8", "Measure Villa 9"].map((title) => ({ studioId: S.id, userId: U.Lina.userId, title, href: "/tasks", createdAt: eight })));
+  await go(eight, call);
+  assert.equal(clean(JSON.parse(got[3]).title), "الجديد لديك: 4");
+  assert.match(clean(JSON.parse(got[3]).body), /قياس Villa [789]/);
   await forgetDevice(undefined);
   await db.update(tasks).set({ doneAt: new Date() }).where(eq(tasks.id, taskId!));
   await db.delete(notifications).where(eq(notifications.studioId, S.id));
