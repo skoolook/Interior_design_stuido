@@ -1,7 +1,7 @@
 /** Staff screens in English or Arabic. English sentences are the keys, so a screen without a translation still reads well. */
 import { spokenTime } from "./assistant";
 import { timeAgo } from "./leads";
-import { dayText } from "./procurement";
+import { dayText, qtyText } from "./procurement";
 
 export type Lang = "en" | "ar";
 export type Dictionary = Record<string, string>;
@@ -35,8 +35,12 @@ export function tongueOf(lang: Lang, words: Dictionary | null) {
     hour: (clock: string) => (lang === "ar" ? clock : spokenTime(clock)),
     /** How long ago. */
     ago: (d: Date) => (lang === "ar" ? agoAr(d) : timeAgo(d)),
+    /** A quantity with its unit. A unit somebody made up stays as typed. */
+    qty: (n: number, unit?: string) => (lang === "ar" ? [qtyText(n), unit && sayWith(words)(unit)].filter(Boolean).join(" ") : qtyText(n, unit)),
     /** For the element around the page. */
     around: lang === "ar" ? ({ lang: "ar", dir: "rtl" } as const) : {},
+    /** For a part inside it that is still in English. */
+    still: lang === "ar" ? ({ lang: "en", dir: "ltr" } as const) : {},
     back: lang === "ar" ? "→" : "←",
   };
 }

@@ -6,6 +6,7 @@ import { IMPORT_COLUMNS, addDays, dayText, lineTotal, money, moneyShort, today }
 import { spentOn } from "@/lib/expense-service";
 import { activeSuppliers, getEvents, getProject, getSchedule, getSpend, listOrders, listRfqs, procurementContext } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
+import { tongue } from "@/lib/tongue";
 import { Card, Field, Input, PageHeader, Textarea, cx } from "@/components/ui";
 import { Material } from "@/components/material";
 import { Tag } from "../../../leads/badges";
@@ -20,6 +21,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
   const project = await getProject(studioId, (await params).id);
   if (!project) notFound();
   const { setup, leadId } = project;
+  const speaks = await tongue(), { t, day, list, around, still, back } = speaks;
 
   // Until a quotation module supplies the figure, start from the contract less the studio's minimum margin.
   const suggested = Math.round(((project.wonValueAed ?? 0) * (100 - ctx.studio.minMarginPct)) / 100);
@@ -55,15 +57,15 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
   );
   const heading = (
     <>
-      <Link href="/procurement" className="text-sm text-neutral-600 hover:text-neutral-900">← Procurement</Link>
+      <Link href="/procurement" className="text-sm text-neutral-600 hover:text-neutral-900">{back} {t("Procurement")}</Link>
       <Material id={leadId} className="mb-5 mt-3 h-24 rounded-3xl sm:h-36" />
       <PageHeader
         title={project.title}
-        description={[project.client, setup?.siteAddress, setup?.handoverDate && `Handover ${dayText(setup.handoverDate)}`].filter(Boolean).join(" · ")}
+        description={list([project.client, setup?.siteAddress, setup?.handoverDate && t("Handover {day}", { day: day(setup.handoverDate) })])}
         actions={
           setup && costs && (
             <a href={`/procurement/projects/${leadId}/export`} className={cx(buttonLink, "border border-neutral-300 bg-white hover:bg-neutral-50")}>
-              Download schedule (CSV)
+              {t("Download schedule (CSV)")}
             </a>
           )
         }
@@ -73,14 +75,14 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
 
   if (!setup)
     return (
-      <>
+      <div {...around}>
         {heading}
         {manage ? (
-          <Card><h2 className="mb-4 font-semibold">Set up buying for this job</h2>{form}</Card>
+          <div {...still}><Card><h2 className="mb-4 font-semibold">Set up buying for this job</h2>{form}</Card></div>
         ) : (
-          <Card><Empty>Buying hasn&apos;t started on this job.</Empty></Card>
+          <Card><Empty>{t("Buying hasn't started on this job.")}</Empty></Card>
         )}
-      </>
+      </div>
     );
 
   const [spent, rows, orders, requests, suppliers, spend, events] = await Promise.all([
@@ -96,10 +98,10 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
   const left = setup.budgetFils - spend.committed;
 
   return (
-    <>
+    <div {...around}>
       {heading}
       {costs && (
-        <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
+        <div {...still} className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
           <Stat label="Budget" value={setup.budgetFils ? moneyShort(setup.budgetFils) : "Not set"} hint={`Schedule adds up to ${moneyShort(scheduled)}`} />
           <Stat
             label="Ordered"
@@ -113,16 +115,16 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
       )}
 
       {spent.length > 0 && (
-        <Section title="Spent without an order" aside={<Link className={`${linkClass} text-sm`} href={`/spending?job=${leadId}`}>Spending</Link>}>
+        <div {...still}><Section title="Spent without an order" aside={<Link className={`${linkClass} text-sm`} href={`/spending?job=${leadId}`}>Spending</Link>}>
           <Table label="Spent without an order" head={["For", { label: "Receipts", right: true }, { label: "Before VAT", right: true }]}>
             {spent.map((s) => <tr key={s.label}><td className={td}>{s.label}</td><td className={num}>{s.n}</td><td className={num}>{money(s.fils)}</td></tr>)}
           </Table>
-        </Section>
+        </Section></div>
       )}
 
-      <Section title="Material schedule" aside={<span className="text-sm text-neutral-500">{rows.length} items</span>}>
+      <Section title={t("Material schedule")} aside={<span className="text-sm text-neutral-500">{t(rows.length === 1 ? "{n} item" : "{n} items", { n: rows.length })}</span>}>
         {rows.length === 0 ? (
-          <Empty>{manage ? "Add what this job needs below, or paste it from Excel." : "Nothing on the schedule yet."}</Empty>
+          <Empty>{manage ? t("Add what this job needs below, or paste it from Excel.") : t("Nothing on the schedule yet.")}</Empty>
         ) : (
           <Schedule
             leadId={leadId}
@@ -137,7 +139,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
       </Section>
 
       {manage && (
-        <Card className="mb-6 space-y-2">
+        <div {...still}><Card className="mb-6 space-y-2">
           <details open={rows.length === 0}>
             <summary className="font-semibold">Add an item</summary>
             <div className="mt-4">
@@ -154,11 +156,11 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
               </ActionForm>
             </div>
           </details>
-        </Card>
+        </Card></div>
       )}
 
       {requests.length > 0 && (
-        <Section title="Quote requests">
+        <div {...still}><Section title="Quote requests">
           <Table label="Quote requests" head={["Request", "Title", "Quotes in", "Deadline", "Status"]}>
             {requests.map((r) => (
               <tr key={r.id}>
@@ -170,22 +172,22 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
               </tr>
             ))}
           </Table>
-        </Section>
+        </Section></div>
       )}
 
-      <Section title="Purchase orders">
-        {orders.length ? <OrdersTable orders={orders} costs={costs} showJob={false} /> : <Empty>No orders yet.</Empty>}
+      <Section title={t("Purchase orders")}>
+        {orders.length ? <OrdersTable orders={orders} costs={costs} showJob={false} speaks={speaks} /> : <Empty>{t("No orders yet.")}</Empty>}
       </Section>
 
       {manage && (
-        <Card className="mb-6">
+        <div {...still}><Card className="mb-6">
           <details>
             <summary className="font-semibold">Site and budget details</summary>
             <div className="mt-4">{form}</div>
           </details>
-        </Card>
+        </Card></div>
       )}
-      {costs && <Section title="Recent activity"><EventLog events={events} /></Section>}
-    </>
+      {costs && <div {...still}><Section title="Recent activity"><EventLog events={events} /></Section></div>}
+    </div>
   );
 }

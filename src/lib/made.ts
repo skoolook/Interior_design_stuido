@@ -62,6 +62,9 @@ export const MADE: Record<string, string> = {
   "{sum}: write a number, such as 4.25 or 4250": "{sum}: اكتب رقماً مثل 4.25 أو 4250", "{sum}: {a} doesn't look right.": "{sum}: الرقم {a} لا يبدو صحيحاً.", "Write metres like 4.25, or millimetres like 4250": "اكتب بالمتر مثل 4.25 أو بالمليمتر مثل 4250", "{sum} must be a whole number from {n} to {m}": "{sum}: رقم صحيح من {n} إلى {m}",
   "There is already a room called \"{a}\"": "توجد غرفة بهذا الاسم: {a}", "A survey can hold {n} rooms": "الحد الأقصى للغرف: {n}", "Not complete yet.": "لم يكتمل بعد.",
 
+  // What was typed wrong on a delivery
+  "Only {q} of {b} is still due. Reject the extra.": "المتبقي من {b} هو {q} فقط. ارفض الزائد.", "Say why {b} was rejected": "اكتب سبب الرفض: {b}", "The client hasn't approved a choice for {b}. Reject it instead.": "لم يعتمد العميل خياراً لـ {b}. ارفضه بدلاً من ذلك.", "Compare {b} with what the client approved, and say if it is the same": "قارن {b} بما اعتمده العميل، وحدد إن كان مطابقاً", "{sum} must be a number": "{sum}: اكتب رقماً", "An order can hold {n} files. Remove one first.": "الحد الأقصى لملفات الطلب: {n}. احذف ملفاً أولاً.",
+
   // The assistant
   "Done.": "تم.", "I didn't catch that.": "لم أفهم ذلك.", "{n} thing(s) for you today": "مهامك اليوم: {n}", "{n} job(s) running": "المشاريع الجارية: {n}", "No job is running.": "لا يوجد مشروع جارٍ.", "{n}% done": "أُنجز {n}%", "{n}% done, {m}% planned": "المنجز {n}%، المخطط {m}%", "No site programme yet": "لا يوجد برنامج زمني بعد", "{n} thing(s) late": "المتأخر: {n}", "Nothing is late.": "لا شيء متأخر.",
   "On your list for today.": "أُضيفت إلى قائمتك لليوم.", "On your list for {day}.": "أُضيفت إلى قائمتك ليوم {day}.", "I'll remind you today at {time}.": "سأذكّرك اليوم الساعة {time}.", "I'll remind you {day} at {time}.": "سأذكّرك في {day} الساعة {time}.", "On your list, for today": "في قائمتك، لليوم", "On your list, for {day}": "في قائمتك، ليوم {day}", "On your list, for today at {time}": "في قائمتك، لليوم الساعة {time}", "On your list, for {day} at {time}": "في قائمتك، ليوم {day} الساعة {time}", "Put it there": "أضفها",
@@ -88,7 +91,7 @@ export const MADE: Record<string, string> = {
 };
 
 const DAY = "\\d{1,2} [A-Z][a-z]{2,8} \\d{4}";
-const KIND: Record<string, string> = { day: DAY, day2: DAY, time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", b: ".+" };
+const KIND: Record<string, string> = { day: DAY, day2: DAY, time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: [a-z ]+)?", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", b: ".+" };
 const plainOf = (s: string) => s.replace(/\{\w+\}|\(s\)/g, "");
 /** Those that say more come first, so "Call Sara again" isn't a person called "Sara again". */
 const RULES = Object.keys(MADE).sort((a, b) => plainOf(b).length - plainOf(a).length).map((en) => ({
@@ -100,6 +103,7 @@ const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "
 const isoOf = (d: string) => { const [n, m, y] = d.split(" "); return `${y}-${String(MONTHS.indexOf(m.slice(0, 3).toLowerCase()) + 1).padStart(2, "0")}-${n.padStart(2, "0")}`; };
 export const clock24 = (t: string) => { const [, h, m, x] = /(\d+)(?::(\d\d))? ?([ap])m/i.exec(t)!; return `${String((Number(h) % 12) + (x.toLowerCase() === "p" ? 12 : 0)).padStart(2, "0")}:${m ?? "00"}`; };
 
+const quantity = (v: string) => { const [, n, unit] = /^([\d,.]+) ?(.*)$/.exec(v)!; const word = [unit, unit.replace(/s$/, "")].find((u) => Object.hasOwn(ARABIC, u)); return [n, word ? ARABIC[word] : unit].filter(Boolean).join(" "); };
 function one(tongue: Tongue, text: string): string | null {
   if (Object.hasOwn(ARABIC, text)) return ARABIC[text];
   if (new RegExp(`^${DAY}$`).test(text)) return alone(tongue.day(isoOf(text)));
@@ -108,7 +112,7 @@ function one(tongue: Tongue, text: string): string | null {
     if (!got) continue;
     const put = Object.fromEntries(names.map((k, n) => {
       const v = got[n + 1];
-      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "time" ? alone(clock24(v)) : k === "sum" ? (one(tongue, v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => one(tongue, x) ?? alone(x)).join("، ") : alone(v)];
+      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "q" ? alone(quantity(v)) : k === "time" ? alone(clock24(v)) : k === "sum" ? (one(tongue, v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => one(tongue, x) ?? alone(x)).join("، ") : alone(v)];
     }));
     return MADE[en].replace(/\{(\w+)\}/g, (_, k: string) => put[k]);
   }

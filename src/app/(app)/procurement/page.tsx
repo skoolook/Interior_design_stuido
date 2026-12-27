@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { addDays, dayText, daysBetween, moneyShort, qtyText, today } from "@/lib/procurement";
+import { addDays, dayText, daysBetween, moneyShort, today } from "@/lib/procurement";
 import { holdUps } from "@/lib/profit";
 import { asideNow } from "@/lib/instead-service";
 import { getOverview, procurementContext } from "@/lib/procurement-data";
 import { Material } from "@/components/material";
+import { tongue } from "@/lib/tongue";
 import { PageHeader } from "@/components/ui";
 import { Tag } from "../leads/badges";
 import { DeliveryText, Empty, OrdersTable, Section, Stat, Table, linkClass, num, td } from "./parts";
@@ -15,6 +16,7 @@ export default async function ProcurementPage() {
   const { studioId, costs, approve, manage } = await procurementContext();
   const [{ projects, orders, items, invoices, openRfqs, committed }, aside] = await Promise.all([getOverview(studioId), asideNow(studioId)]);
   const now = today();
+  const speaks = await tongue(), { t, day, qty, list, around, still } = speaks;
 
   const waiting = orders.filter((o) => o.status === "pending_approval");
   const unfinished = orders.filter((o) => o.status === "draft" || o.status === "approved");
@@ -46,31 +48,31 @@ export default async function ProcurementPage() {
   const jobOf = (leadId: string) => projects.find((p) => p.leadId === leadId)?.title ?? "";
 
   return (
-    <>
-      <PageHeader title="Procurement" description="Everything your jobs need to buy, from the first quote request to the paid invoice." />
+    <div {...around}>
+      <PageHeader title={t("Procurement")} description={t("Everything your jobs need to buy, from the first quote request to the paid invoice.")} />
 
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat label="Items to order now" value={String(urgent.length)} hint={`${urgent.filter((i) => i.urgency === "late").length} already past the order date`} alert={urgent.some((i) => i.urgency === "late")} />
-        <Stat label="Late deliveries" value={String(late.length)} hint={`${deliveries.length} ${deliveries.length === 1 ? "order" : "orders"} on the way`} alert={late.length > 0} />
+        <Stat label={t("Items to order now")} value={String(urgent.length)} hint={t("{n} already past the order date", { n: urgent.filter((i) => i.urgency === "late").length })} alert={urgent.some((i) => i.urgency === "late")} />
+        <Stat label={t("Late deliveries")} value={String(late.length)} hint={t(deliveries.length === 1 ? "{n} order on the way" : "{n} orders on the way", { n: deliveries.length })} alert={late.length > 0} />
         {costs && (
           <>
-            <Stat label="Orders to approve" value={String(waiting.length)} hint={moneyShort(waiting.reduce((s, o) => s + o.netFils, 0))} />
+            <Stat label={t("Orders to approve")} value={String(waiting.length)} hint={moneyShort(waiting.reduce((s, o) => s + o.netFils, 0))} />
             <Stat
-              label="Invoices to pay"
+              label={t("Invoices to pay")}
               value={moneyShort(toPay.reduce((s, i) => s + i.netFils + i.vatFils, 0))}
-              hint={`${toPay.length} approved, ${pending.length} to check`}
+              hint={t("{n} approved, {m} to check", { n: toPay.length, m: pending.length })}
             />
           </>
         )}
       </div>
 
       {aside.length > 0 && (
-        <Section title="Not what the client approved" aside={<span className="text-sm text-neutral-600">Set aside</span>}>
+        <Section title={t("Not what the client approved")} aside={<span className="text-sm text-neutral-600">{t("Set aside")}</span>}>
           <ul className="divide-y divide-neutral-100">
             {aside.map((a) => (
               <li key={a.receiptId + a.lineId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
-                <div><Link className={linkClass} href={`/procurement/orders/${a.poId}#aside`}>{a.instead} came in place of {a.name}</Link><p className="text-neutral-600">{a.supplier}, {a.number}, {a.job}</p></div>
-                <Tag tone="amber">{a.outcome === "asked" ? `Client answers${a.dueOn ? ` by ${dayText(a.dueOn)}` : ""}` : "To decide"}</Tag>
+                <div><Link className={linkClass} href={`/procurement/orders/${a.poId}#aside`}>{t("{a} came in place of {b}", { a: a.instead!, b: a.name })}</Link><p className="text-neutral-600"><bdi>{a.supplier}, {a.number}, {a.job}</bdi></p></div>
+                <Tag tone="amber">{a.outcome === "asked" ? a.dueOn ? t("Client answers by {day}", { day: day(a.dueOn) }) : t("Client answers") : t("To decide")}</Tag>
               </li>
             ))}
           </ul>
@@ -78,7 +80,7 @@ export default async function ProcurementPage() {
       )}
 
       {stuck.length > 0 && (
-        <Section title="Stuck: act on these first" aside={<span className="text-sm text-neutral-500">{stuck.length} waiting too long</span>}>
+        <div {...still}><Section title="Stuck: act on these first" aside={<span className="text-sm text-neutral-500">{stuck.length} waiting too long</span>}>
           <Table label="Work that is stuck" head={["What", "Who acts", { label: "Waiting", right: true }, { label: "Before VAT", right: true }]}>
             {stuck.slice(0, 10).map((h) => (
               <tr key={h.key}>
@@ -90,11 +92,11 @@ export default async function ProcurementPage() {
             ))}
           </Table>
           {stuck.length > 10 && <p className="px-5 py-3 text-sm text-neutral-500">And {stuck.length - 10} more.</p>}
-        </Section>
+        </Section></div>
       )}
 
       {costs && waiting.length > 0 && (
-        <Section title={approve ? "Waiting for your approval" : "Waiting for approval"}>
+        <div {...still}><Section title={approve ? "Waiting for your approval" : "Waiting for approval"}>
           <Table label="Orders waiting for approval" head={["Order", "Supplier", "Job", { label: "Before VAT", right: true }]}>
             {waiting.map((o) => (
               <tr key={o.id}>
@@ -105,47 +107,47 @@ export default async function ProcurementPage() {
               </tr>
             ))}
           </Table>
-        </Section>
+        </Section></div>
       )}
 
       {manage && unfinished.length > 0 && (
-        <Section title="Finish these orders" aside={<span className="text-sm text-neutral-500">Drafts, and approved orders not sent yet</span>}>
+        <div {...still}><Section title="Finish these orders" aside={<span className="text-sm text-neutral-500">Drafts, and approved orders not sent yet</span>}>
           <OrdersTable orders={unfinished.slice(0, 15)} costs={costs} />
           {unfinished.length > 15 && <p className="px-5 py-3 text-sm"><Link className={linkClass} href="/procurement/orders">See all {unfinished.length}</Link></p>}
-        </Section>
+        </Section></div>
       )}
 
       {urgent.length > 0 && (
-        <Section title="Order these now">
-          <Table label="Items to order now" head={["Item", "Job", { label: "To order", right: true }, "Order by", "Needed on site"]}>
+        <Section title={t("Order these now")}>
+          <Table label={t("Items to order now")} head={[t("Item"), t("Job"), { label: t("To order"), right: true }, t("Order by"), t("Needed on site")]}>
             {urgent.slice(0, 15).map((i) => (
               <tr key={i.id}>
-                <td className={td}><Link className={linkClass} href={`/procurement/projects/${i.leadId}`}>{i.name}</Link>{i.stage === "preparing" && <> <Tag tone="amber">Order not sent yet</Tag></>}</td>
-                <td className={td}>{jobOf(i.leadId)}</td>
-                <td className={num}>{qtyText(i.unplaced, i.unit)}</td>
+                <td className={td}><Link className={linkClass} href={`/procurement/projects/${i.leadId}`}><bdi>{i.name}</bdi></Link>{i.stage === "preparing" && <> <Tag tone="amber">{t("Order not sent yet")}</Tag></>}</td>
+                <td className={td}><bdi>{jobOf(i.leadId)}</bdi></td>
+                <td className={num}>{qty(i.unplaced, i.unit)}</td>
                 <td className={td}>
-                  <span className="mr-2 whitespace-nowrap">{dayText(i.orderByDay)}</span>
-                  {i.urgency === "late" && <Tag tone="red">{daysBetween(i.orderByDay!, now)} days late</Tag>}
+                  <span className="me-2 whitespace-nowrap">{day(i.orderByDay)}</span>
+                  {i.urgency === "late" && <Tag tone="red">{t("{n} days late", { n: daysBetween(i.orderByDay!, now) })}</Tag>}
                 </td>
-                <td className={`${td} whitespace-nowrap`}>{dayText(i.requiredOn)}</td>
+                <td className={`${td} whitespace-nowrap`}>{day(i.requiredOn)}</td>
               </tr>
             ))}
           </Table>
-          {urgent.length > 15 && <p className="px-5 py-3 text-sm text-neutral-500">And {urgent.length - 15} more on the job pages.</p>}
+          {urgent.length > 15 && <p className="px-5 py-3 text-sm text-neutral-500">{t("And {n} more on the job pages.", { n: urgent.length - 15 })}</p>}
         </Section>
       )}
 
-      <Section title="Deliveries on the way" aside={<Link className={`text-sm ${linkClass}`} href="/procurement/orders">All orders</Link>}>
+      <Section title={t("Deliveries on the way")} aside={<Link className={`text-sm ${linkClass}`} href="/procurement/orders">{t("All orders")}</Link>}>
         {deliveries.length === 0 ? (
-          <Empty>No orders are with suppliers right now.</Empty>
+          <Empty>{t("No orders are with suppliers right now.")}</Empty>
         ) : (
-          <Table label="Deliveries" head={["Order", "Supplier", "Job", "Delivery"]}>
+          <Table label={t("Deliveries")} head={[t("Order"), t("Delivery date"), t("Supplier"), t("Job")]}>
             {deliveries.slice(0, 10).map((o) => (
               <tr key={o.id}>
-                <td className={td}><Link className={linkClass} href={`/procurement/orders/${o.id}`}>{o.number}</Link></td>
-                <td className={td}>{o.supplier}</td>
-                <td className={td}>{o.job}</td>
-                <td className={td}><DeliveryText order={o} /></td>
+                <td className={td}><Link className={`${linkClass} whitespace-nowrap`} href={`/procurement/orders/${o.id}`}>{o.number}</Link></td>
+                <td className={td}><DeliveryText order={o} speaks={speaks} /></td>
+                <td className={td}><bdi>{o.supplier}</bdi></td>
+                <td className={td}><bdi>{o.job}</bdi></td>
               </tr>
             ))}
           </Table>
@@ -153,7 +155,7 @@ export default async function ProcurementPage() {
       </Section>
 
       {costs && openRfqs.length > 0 && (
-        <Section title="Open quote requests">
+        <div {...still}><Section title="Open quote requests">
           <Table label="Open quote requests" head={["Request", "Job", "Quotes in", "Deadline"]}>
             {openRfqs.map((r) => (
               <tr key={r.id}>
@@ -167,12 +169,12 @@ export default async function ProcurementPage() {
               </tr>
             ))}
           </Table>
-        </Section>
+        </Section></div>
       )}
 
-      <Section title="Jobs">
+      <Section title={t("Jobs")}>
         {projects.length === 0 ? (
-          <Empty>Jobs show up here once a lead is marked as won.</Empty>
+          <Empty>{t("Jobs show up here once a lead is marked as won.")}</Empty>
         ) : (
           <ul className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
             {projects.map((p) => {
@@ -184,16 +186,16 @@ export default async function ProcurementPage() {
                     <Material id={p.leadId} className="h-20" />
                     <span className="block p-4">
                       <span className="flex items-start justify-between gap-2">
-                        <span className="font-medium">{p.title}</span>
-                        {!p.started ? <Tag>Not started</Tag> : over && <Tag tone="red">Over</Tag>}
+                        <span className="font-medium"><bdi>{p.title}</bdi></span>
+                        {!p.started ? <Tag>{t("Not started")}</Tag> : over && <Tag tone="red">{t("Over budget")}</Tag>}
                       </span>
-                      <span className="mt-1 block text-neutral-600">{p.client}{p.handoverDate && `, handover ${dayText(p.handoverDate)}`}</span>
+                      <span className="mt-1 block text-neutral-600">{list([p.client, p.handoverDate && t("Handover {day}", { day: day(p.handoverDate) })])}</span>
                       {costs && !!p.budgetFils && (
                         <>
                           <span className="mt-4 block h-1.5 overflow-hidden rounded-full bg-neutral-200">
                             <span className={`grow-x block h-full rounded-full ${over ? "bg-red-700" : "bg-neutral-900"}`} style={{ width: `${Math.min(100, (spent / p.budgetFils) * 100)}%` }} />
                           </span>
-                          <span className="mt-2 block tabular-nums text-neutral-600">{moneyShort(spent)} ordered of {moneyShort(p.budgetFils)}</span>
+                          <span className="mt-2 block tabular-nums text-neutral-600">{t("{a} ordered of {b}", { a: moneyShort(spent), b: moneyShort(p.budgetFils) })}</span>
                         </>
                       )}
                     </span>
@@ -204,6 +206,6 @@ export default async function ProcurementPage() {
           </ul>
         )}
       </Section>
-    </>
+    </div>
   );
 }

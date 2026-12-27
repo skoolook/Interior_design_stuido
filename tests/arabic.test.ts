@@ -13,6 +13,10 @@ import { PROJECT_TYPE_LABEL } from "@/lib/leads";
 import { MADE, readable } from "@/lib/made";
 import { ENGLISH, agoAr, sayWith, tongueOf } from "@/lib/say";
 import { CHANGE_SAYS, CREW, SNAG_SAYS, crewText } from "@/lib/site";
+import { FILE_KIND_LABEL } from "@/lib/files";
+import { TRUCKS } from "@/lib/logistics";
+import { ITEM_STAGE_LABEL, PO_STATUS_LABEL, PROGRESS_LABEL, TRADE_LABEL, UNITS } from "@/lib/procurement";
+import { NOT_APPROVED } from "@/lib/procurement-service";
 import { ROOM_KINDS, ROOM_PHOTOS, SIDES, SITE_ASKS, gapIn, readSize, surveyGaps } from "@/lib/survey";
 import { CAUSES } from "@/lib/terms";
 
@@ -25,10 +29,11 @@ const after = (code: string, before: string) => [...code.matchAll(new RegExp(`${
 it("has Arabic for every sentence of the site screens, the tasks and the parts they use", () => {
   const mine = ["page", "ask", "assistant", "ideas", "today", "rooms", "doors", "skyline", "shelf", "pulse", "hear", "move-rest", "habit-card"].map((f) => `${APP}dashboard/${f}.tsx`);
   const survey = ["page", "photo-slot", "site-answers"].map((f) => `${APP}survey/[leadId]/${f}.tsx`);
-  const files = [...mine, ...survey, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
+  const buying = ["layout", "page", "parts", "orders/page", "orders/[id]/page", "orders/[id]/all-came", "orders/[id]/same-check", "orders/[id]/file-form", "projects/[id]/page", "projects/[id]/schedule"].map((f) => `${APP}procurement/${f}.tsx`);
+  const files = [...mine, ...survey, ...buying, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
   for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\bt\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
-  assert.ok(n > 330, `found only ${n}`);
+  assert.ok(n > 480, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
   for (const f of files.filter((x) => /site\/page|tasks|survey|habit/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
@@ -44,6 +49,19 @@ it("has Arabic for trades, states, reasons and steps", () => {
   const steps = planOf("2026-01-01", "2026-06-01", 0).map((s) => s.name);
   assert.equal(steps.length, 7);
   for (const s of [CREW, SNAG_SAYS, CHANGE_SAYS, KIND_SAYS, QUESTION_SAYS].flatMap((o) => Object.values(o)).concat(Object.values(CAUSES).map((c) => c.label), Object.values(HANDOVER).map((h) => h.label), steps)) has(s, "a list");
+});
+it("has Arabic for everything a delivery can say", () => {
+  const order = read(`${APP}procurement/orders/[id]/page.tsx`), quoted = (code: string) => [...code.matchAll(/"([^"]+)"/g)].map((m) => m[1]);
+  for (const s of [PO_STATUS_LABEL, PROGRESS_LABEL, ITEM_STAGE_LABEL, TRADE_LABEL, FILE_KIND_LABEL].flatMap((o) => Object.values(o) as string[]).concat(UNITS, Object.values(TRUCKS).map((x) => x.label), NOT_APPROVED, "Record delivery", "Remove")) has(s, "a list");
+  for (const s of quoted(order.split("const REJECTED = ")[1].split(";")[0])) has(s, "the reasons");
+  for (const s of after(read(`${APP}procurement/orders/page.tsx`).split("const FILTERS")[1].split("] as const")[0], '\\["\\w+",')) has(s, "the filters");
+  const service = read("src/lib/procurement-service.ts"), part = (from: string, to: string) => service.split(from)[1].split(to)[0];
+  const acts = read("src/app/actions/procurement.ts").split("export async function recordReceipt")[1], mine = acts.split("/** Goods that")[0] + acts.split("// Files ---")[1].split("// Invoices ---")[0];
+  for (const s of [...after(part("export async function recordReceipt", "// Supplier invoices"), "fail\\("), ...after(part("export async function addFile", "/** True while a job has orders"), "fail\\("), ...after(mine, "(?:save|required|ProcurementError)\\("), ...after(mine, "!!v,")]) has(s, "checking in");
+  assert.equal(ar.qty(12.5, "sqm"), "12.5 متر مربع"); assert.equal(ar.qty(3), "3"); assert.equal(ar.qty(2, "crate"), "2 crate"); assert.equal(ENGLISH.qty(2, "set"), "2 sets");
+  const says = (s: string) => readable(ar, s).replace(/[\u2068\u2069\u200f]/g, "");
+  assert.equal(says("Only 4 sets of Oak, natural is still due. Reject the extra."), "المتبقي من Oak, natural هو 4 طقم فقط. ارفض الزائد.");
+  for (const s of ["Say why Oak was rejected", "The client hasn't approved a choice for Oak. Reject it instead.", "Compare Oak with what the client approved, and say if it is the same", "Accepted must be a number", "An order can hold 30 files. Remove one first."]) assert.doesNotMatch(bare(readable(ar, s)), /[A-Za-z]/, s);
 });
 it("has Arabic for the lists on My day, One by one and the site survey", () => {
   const lists = [ROOM_KINDS, SITE_ASKS].flatMap((o) => Object.values(o) as { label: string; why?: string; photo?: string; options?: Record<string, string> }[]).flatMap((a) => [a.label, a.why, a.photo, ...Object.values(a.options ?? {})]).filter((x): x is string => !!x);

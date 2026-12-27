@@ -18,6 +18,7 @@ import { LIVE, PROGRESS_LABEL, PROGRESS_STEPS, addDays, billableNet, dayText, li
 import { FILE_KIND_LABEL, SITE_FILE_KINDS, fileSize } from "@/lib/files";
 import { approvedForLines } from "@/lib/instead-service";
 import { getOrder, getPriceAlerts, listFiles, procurementContext } from "@/lib/procurement-data";
+import { tongue } from "@/lib/tongue";
 import { ActionForm } from "@/components/action-form";
 import { KeptNote } from "@/components/me";
 import { PhotosField } from "@/components/photos-field";
@@ -28,11 +29,14 @@ import { pickupOf, seesMoves } from "@/lib/move-service";
 import { fileKindEnum } from "@/db/schema";
 import { Tag } from "../../../leads/badges";
 import { Empty, EventLog, PoTag, Section, Table, buttonLink, num, td } from "../../parts";
+import { AllCame } from "./all-came";
 import { SameCheck } from "./same-check";
 import { DraftForm } from "./draft-form";
 import { FileForm } from "./file-form";
 
 export const metadata: Metadata = { title: "Purchase order" };
+/** Kept in English, and shown in the reader's language. */
+const REJECTED = ["Damaged", "Wrong item", "Wrong colour or finish", "Wrong size", "Poor quality", "More than ordered"];
 
 export default async function OrderPage({ params }: PageProps<"/procurement/orders/[id]">) {
   const { ctx, studioId, costs, manage, approve, receive } = await procurementContext();
@@ -44,7 +48,9 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
   const files = await listFiles(po.id, seeKinds);
   const alerts = costs && (po.status === "draft" || po.status === "pending_approval") ? await getPriceAlerts(studioId, po.id) : [];
   const now = today();
+  const speaks = await tongue(), { t, day, qty, list, ago, around, still, back } = speaks;
   const truck = LIVE.includes(po.status) ? await pickupOf(po.id) : null;
+  const comma = speaks.lang === "ar" ? "،" : ",";
   const live = LIVE.includes(po.status);
   const complete = lines.every((l) => l.due <= 0);
   const due = po.promisedOn ?? po.expectedOn;
@@ -55,29 +61,29 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
   const aside = receipts.flatMap((r) => r.lines.filter((l) => l.instead && l.outcome !== "back" && l.outcome !== "taken").map((l) => ({ ...l, number: r.number, line: lines.find((x) => x.id === l.poLineId)! })));
 
   return (
-    <>
-      <Link href={`/procurement/projects/${po.leadId}`} className="text-sm text-neutral-600 hover:text-neutral-900">← {job}</Link>
+    <div {...around}>
+      <Link href={`/procurement/projects/${po.leadId}`} className="text-sm text-neutral-600 hover:text-neutral-900">{back} <bdi>{job}</bdi></Link>
       <div className="mt-2" />
       <PageHeader
         title={`${po.number}: ${supplier.name}`}
-        description={rfqNumber ? `From ${rfqNumber}` : "Ordered without a quote request"}
+        description={rfqNumber ? t("From {number}", { number: rfqNumber }) : t("Ordered without a quote request")}
         actions={
           <div className="flex items-center gap-3">
-            <PoTag status={po.status} />
-            {live && complete && <Tag tone="solid">Fully delivered</Tag>}
+            <PoTag status={po.status} speaks={speaks} />
+            {live && complete && <Tag tone="solid">{t("Fully delivered")}</Tag>}
             {costs && !draft && (
-              <a href={`/po/${po.token}`} target="_blank" rel="noreferrer" className={cx(buttonLink, "border border-neutral-300 bg-white hover:bg-neutral-50")}>View and print</a>
+              <a href={`/po/${po.token}`} target="_blank" rel="noreferrer" className={cx(buttonLink, "border border-neutral-300 bg-white hover:bg-neutral-50")}>{t("View and print")}</a>
             )}
           </div>
         }
       />
 
       <div className="mb-6 space-y-3 empty:hidden">
-        {truck && <Alert kind="ok">Collected on {dayText(truck.day)} with a {TRUCKS[truck.kind].label}{truck.plate ? `, ${truck.plate}` : ", still to be hired"}.{seesMoves(ctx) && <> <Link className="link" href={`/logistics#${truck.id}`}>Open the trip</Link></>}</Alert>}
-        {late && <Alert kind="error">Delivery was due on {dayText(due)} and is late.</Alert>}
-        {!late && slipped && <Alert kind="error">The supplier promises {dayText(po.promisedOn)}, later than the {dayText(po.expectedOn)} you ordered for.</Alert>}
+        {truck && <Alert kind="ok">{truck.plate ? t("Collected on {day} with a {truck}, {plate}.", { day: day(truck.day), truck: t(TRUCKS[truck.kind].label), plate: truck.plate }) : t("Collected on {day} with a {truck}, still to be hired.", { day: day(truck.day), truck: t(TRUCKS[truck.kind].label) })}{seesMoves(ctx) && <> <Link className="link" href={`/logistics#${truck.id}`}>{t("Open the trip")}</Link></>}</Alert>}
+        {late && <Alert kind="error">{t("Delivery was due on {day} and is late.", { day: day(due) })}</Alert>}
+        {!late && slipped && <Alert kind="error">{t("The supplier promises {day}, later than the {day2} you ordered for.", { day: day(po.promisedOn), day2: day(po.expectedOn) })}</Alert>}
         {alerts.length > 0 && (
-          <div className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
+          <div {...still} className="rounded-xl bg-amber-50 px-3 py-2 text-sm text-amber-950">
             <p className="font-medium">You have paid less for {alerts.length === 1 ? "this item" : "these items"} in the last year:</p>
             <ul className="mt-1 list-disc pl-5">
               {alerts.map((a, n) => (
@@ -88,23 +94,23 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
             </ul>
           </div>
         )}
-        {po.closeReason && <Alert kind="ok">{po.status === "cancelled" ? "Cancelled" : "Closed"}: {po.closeReason}</Alert>}
+        {po.closeReason && <Alert kind="ok">{po.status === "cancelled" ? t("Cancelled") : t("Closed")}: <bdi>{po.closeReason}</bdi></Alert>}
       </div>
 
       {aside.length > 0 && (
-        <Section id="aside" title="Set aside: not what the client approved" aside={<span className="text-sm text-neutral-600">Don&apos;t fit it yet</span>}>
+        <Section id="aside" title={t("Set aside: not what the client approved")} aside={<span className="text-sm text-neutral-600">{t("Don't fit it yet")}</span>}>
           <ul className="divide-y divide-neutral-100">
             {aside.map((a) => (
               <li key={a.receiptId + a.poLineId} className="space-y-4 p-5 text-sm">
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
-                    <p className="font-medium">{qtyText(a.rejected, a.line.unit)} {a.instead}</p>
-                    <p className="text-neutral-600">came in place of {a.line.name}, {a.number}</p>
+                    <p className="font-medium">{qty(a.rejected, a.line.unit)} <bdi>{a.instead}</bdi></p>
+                    <p className="text-neutral-600">{t("came in place of {what}, {number}", { what: a.line.name, number: a.number })}</p>
                   </div>
-                  <Tag tone="amber">{a.outcome === "asked" ? "Waiting for the client" : "To decide"}</Tag>
+                  <Tag tone="amber">{a.outcome === "asked" ? t("Waiting for the client") : t("To decide")}</Tag>
                 </div>
-                {a.outcome === "asked" ? <p className="text-neutral-600">When the client says yes it is booked in by itself. After a no it goes back, and the right one is still due. <Link className="link" href={`/projects/${po.leadId}/site#questions`}>See the question</Link></p> : manage && (
-                  <div className="grid gap-5 lg:grid-cols-2">
+                {a.outcome === "asked" ? <p className="text-neutral-600">{t("When the client says yes it is booked in by itself. After a no it goes back, and the right one is still due.")} <Link className="link" href={`/projects/${po.leadId}/site#questions`}>{t("See the question")}</Link></p> : manage && (
+                  <div {...still} className="grid gap-5 lg:grid-cols-2">
                     <ActionForm action={decideAside} hidden={{ receiptId: a.receiptId, lineId: a.poLineId }} buttons={[{ label: "Ask the client", intent: "ask" }]}>
                       <Field label="What the client reads"><Input name="title" required maxLength={300} defaultValue={`${a.instead} in place of ${a.line.name}`} /></Field>
                       <Field label="Why, in your words (optional)" hint="The photos from the delivery are added by themselves."><Textarea name="detail" rows={2} maxLength={2000} /></Field>
@@ -124,7 +130,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
       )}
 
       {costs && po.status === "pending_approval" && (
-        <Section title="Needs approval">
+        <div {...still}><Section title="Needs approval">
           <div className="space-y-4 p-5">
             <ul className="list-disc space-y-1 pl-5 text-sm">
               {po.approvalReasons.map((r) => <li key={r}>{r}</li>)}
@@ -138,11 +144,11 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
               <p className="text-sm text-neutral-600">An owner or sales manager has to approve it.</p>
             )}
           </div>
-        </Section>
+        </Section></div>
       )}
 
       {manage && (po.status === "approved" || live) && (
-        <Section title={po.status === "approved" ? "Send it to the supplier" : "Supplier's link"}>
+        <div {...still}><Section title={po.status === "approved" ? "Send it to the supplier" : "Supplier's link"}>
           <div className="space-y-4 p-5">
             {po.status === "approved" ? (
               <>
@@ -164,21 +170,21 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
               </>
             )}
           </div>
-        </Section>
+        </Section></div>
       )}
 
       {draft && manage ? (
-        <Section title="Draft order"><div className="p-5"><DraftForm po={po} lines={lines} /></div></Section>
+        <div {...still}><Section title="Draft order"><div className="p-5"><DraftForm po={po} lines={lines} /></div></Section></div>
       ) : (
-        <Section title="Items">
+        <Section title={t("Items")}>
           <Table
-            label="Order lines"
-            head={["Item", { label: "Ordered", right: true }, { label: "Accepted", right: true }, { label: "Still due", right: true }, ...(costs ? [{ label: "Rate", right: true as const }, { label: "Amount", right: true as const }] : [])]}
+            label={t("Order lines")}
+            head={[t("Item"), { label: t("Ordered"), right: true }, { label: t("Accepted"), right: true }, { label: t("Still due"), right: true }, ...(costs ? [{ label: t("Rate"), right: true as const }, { label: t("Amount"), right: true as const }] : [])]}
           >
             {lines.map((l) => (
               <tr key={l.id}>
-                <td className={td}><span className="font-medium">{l.name}</span>{l.spec && <span className="block text-xs text-neutral-500">{l.spec}</span>}</td>
-                <td className={num}>{qtyText(l.quantity, l.unit)}</td>
+                <td className={td}><span className="font-medium"><bdi>{l.name}</bdi></span>{l.spec && <span className="block text-xs text-neutral-500"><bdi>{l.spec}</bdi></span>}</td>
+                <td className={num}>{qty(l.quantity, l.unit)}</td>
                 <td className={num}>{qtyText(l.accepted)}</td>
                 <td className={num}>{qtyText(l.due)}</td>
                 {costs && <><td className={num}>{money(l.rateFils)}</td><td className={num}>{money(lineTotal(l.quantity, l.rateFils))}</td></>}
@@ -188,104 +194,105 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
           <dl className="grid gap-x-6 gap-y-3 border-t border-neutral-200 p-5 text-sm sm:grid-cols-3">
             {(
               [
-                ["Deliver by", dayText(po.expectedOn)],
-                ["Supplier promises", dayText(po.promisedOn)],
-                ["Progress", PROGRESS_LABEL[po.progress]],
-                ["Deliver to", po.deliveryAddress ?? "—"],
+                [t("Deliver by"), day(po.expectedOn)],
+                [t("Supplier promises"), day(po.promisedOn)],
+                [t("Progress"), t(PROGRESS_LABEL[po.progress])],
+                [t("Deliver to"), po.deliveryAddress ?? "—"],
                 ...(costs
                   ? [
-                      ["Payment terms", po.paymentTerms ?? "—"],
-                      ["Advance", `${po.advancePct}%`],
-                      ["Discount", money(po.discountFils)],
-                      ["Delivery charge", money(po.deliveryFils)],
-                      ["Total", `${money(po.netFils)} + ${money(po.vatFils)} VAT = ${money(po.totalFils)}`],
+                      [t("Payment terms"), po.paymentTerms ?? "—"],
+                      [t("Advance"), `${po.advancePct}%`],
+                      [t("Discount"), money(po.discountFils)],
+                      [t("Delivery charge"), money(po.deliveryFils)],
+                      [t("Total"), `${money(po.netFils)} + ${money(po.vatFils)} VAT = ${money(po.totalFils)}`],
                     ]
                   : []),
               ] as [string, string][]
             ).map(([k, v]) => (
-              <div key={k}><dt className="text-neutral-500">{k}</dt><dd className="font-medium">{v}</dd></div>
+              <div key={k}><dt className="text-neutral-500">{k}</dt><dd className="font-medium"><bdi>{v}</bdi></dd></div>
             ))}
           </dl>
         </Section>
       )}
 
       {live && !complete && receive && (
-        <Section title="Check in a delivery">
+        <Section title={t("Check in a delivery")}>
           <div className="p-5">
             {/* A new key after each delivery resets the quantities to what is still due. */}
             <ActionForm key={receipts.length} action={recordReceipt} hidden={{ id: po.id }} buttons={[{ label: "Record delivery" }]}
-              keepAs={{ kind: "receipt", label: `The delivery for ${po.number}`, same: po.id, says: Object.fromEntries([["receivedOn", "Delivered on"], ["deliveryNoteNo", "Delivery note"], ...lines.flatMap((l) => [[`accepted:${l.id}`, `${l.name}, accepted`], [`rejected:${l.id}`, `${l.name}, rejected`], [`reason:${l.id}`, "Why"], [`instead:${l.id}`, "What came instead"]]), ["note", "Notes"]]) }}>
-              <KeptNote kind="receipt" same={po.id}>A delivery for this order is kept on this phone and will be sent by itself. If you record again before that, it takes its place.</KeptNote>
+              keepAs={{ kind: "receipt", label: t("The delivery for {number}", { number: po.number }), same: po.id, says: Object.fromEntries([["receivedOn", t("Delivered on")], ["deliveryNoteNo", t("Delivery note")], ...lines.flatMap((l) => [[`accepted:${l.id}`, t("{what}, accepted", { what: l.name })], [`rejected:${l.id}`, t("{what}, rejected", { what: l.name })], [`reason:${l.id}`, t("Why")], [`instead:${l.id}`, t("What came instead")]]), ["note", t("Notes")]]) }}>
+              <KeptNote kind="receipt" same={po.id}>{t("A delivery for this order is kept on this phone and will be sent by itself. If you record again before that, it takes its place.")}</KeptNote>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Delivered on"><Input name="receivedOn" type="date" max={now} defaultValue={now} required /></Field>
-                <Field label="Delivery note no."><Input name="deliveryNoteNo" /></Field>
+                <Field label={t("Delivered on")}><Input name="receivedOn" type="date" max={now} defaultValue={now} required /></Field>
+                <Field label={t("Delivery note no.")}><Input name="deliveryNoteNo" /></Field>
               </div>
+              <AllCame due={Object.fromEntries(lines.filter((l) => l.due > 0).map((l) => [l.id, l.due]))} />
               <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">
                 {lines.filter((l) => l.due > 0).map((l) => (
                   <li key={l.id} className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[1fr_7rem_7rem_12rem] sm:items-end">
                     <div className="col-span-2 text-sm sm:col-span-1">
-                      <p className="font-medium">{l.name}</p>
-                      <p className="text-neutral-500">{qtyText(l.due, l.unit)} due</p>
+                      <p className="font-medium"><bdi>{l.name}</bdi></p>
+                      <p className="text-neutral-500">{t("{amount} due", { amount: qty(l.due, l.unit) })}</p>
                     </div>
-                    <Field label="Accepted"><Input name={`accepted:${l.id}`} inputMode="decimal" placeholder="0" aria-label={`Accepted quantity of ${l.name}`} /></Field>
-                    <Field label="Rejected"><Input name={`rejected:${l.id}`} inputMode="decimal" placeholder="0" aria-label={`Rejected quantity of ${l.name}`} /></Field>
+                    <Field label={t("Accepted")}><Input name={`accepted:${l.id}`} inputMode="decimal" placeholder="0" aria-label={t("Accepted quantity of {what}", { what: l.name })} /></Field>
+                    <Field label={t("Rejected")}><Input name={`rejected:${l.id}`} inputMode="decimal" placeholder="0" aria-label={t("Rejected quantity of {what}", { what: l.name })} /></Field>
                     <div className="col-span-2 sm:col-span-1">
-                      <Field label="Why rejected">
-                        <Select name={`reason:${l.id}`} defaultValue="" aria-label={`Why ${l.name} was rejected`}>
+                      <Field label={t("Why rejected")}>
+                        <Select name={`reason:${l.id}`} defaultValue="" aria-label={t("Why {what} was rejected", { what: l.name })}>
                           <option value="">—</option>
-                          {["Damaged", "Wrong item", "Wrong colour or finish", "Wrong size", "Poor quality", "More than ordered"].map((r) => <option key={r}>{r}</option>)}
+                          {REJECTED.map((r) => <option key={r} value={r}>{t(r)}</option>)}
                         </Select>
                       </Field>
                     </div>
-                    {approved[l.id] && <SameCheck lineId={l.id} name={l.name} approved={{ ...approved[l.id], on: dayText(approved[l.id].on) }} />}
+                    {approved[l.id] && <SameCheck lineId={l.id} name={l.name} approved={{ ...approved[l.id], on: day(approved[l.id].on) }} />}
                   </li>
                 ))}
               </ul>
               <PhotosField label="Photos of the delivery (optional)" max={4} />
-              <Field label="Notes"><Textarea name="note" rows={2} /></Field>
+              <Field label={t("Notes")}><Textarea name="note" rows={2} /></Field>
             </ActionForm>
           </div>
         </Section>
       )}
 
       {receipts.length > 0 && (
-        <Section title="Deliveries received">
+        <Section title={t("Deliveries received")}>
           <ul className="divide-y divide-neutral-100">
             {receipts.map((r) => (
               <li key={r.id} className="px-5 py-3 text-sm">
-                <p className="font-medium">{r.number} · {dayText(r.receivedOn)}{r.deliveryNoteNo && ` · delivery note ${r.deliveryNoteNo}`}</p>
+                <p className="font-medium">{list([r.number, day(r.receivedOn), r.deliveryNoteNo && t("delivery note {number}", { number: r.deliveryNoteNo })])}</p>
                 <ul className="mt-1 text-neutral-600">
                   {r.lines.map((l) => {
                     const line = lines.find((x) => x.id === l.poLineId);
                     return (
                       <li key={l.poLineId}>
-                        {line?.name}: {qtyText(l.accepted, line?.unit)} accepted
-                        {l.rejected > 0 && <span className="text-red-700">, {qtyText(l.rejected, line?.unit)} rejected ({l.instead ? `${l.instead} came` : l.rejectReason})</span>}
-                        {l.outcome === "taken" && <span>. The client took {l.instead} instead</span>}
+                        <bdi>{line?.name}</bdi>: {t("{amount} accepted", { amount: qty(l.accepted, line?.unit) })}
+                        {l.rejected > 0 && <span className="text-red-700">{comma} {t("{amount} rejected", { amount: qty(l.rejected, line?.unit) })} ({l.instead ? t("{what} came", { what: l.instead }) : l.rejectReason && t(l.rejectReason)})</span>}
+                        {l.outcome === "taken" && <span>. {t("The client took {what} instead", { what: l.instead! })}</span>}
                       </li>
                     );
                   })}
                 </ul>
-                {r.note && <p className="mt-1">{r.note}</p>}
+                {r.note && <p className="mt-1"><bdi>{r.note}</bdi></p>}
               </li>
             ))}
           </ul>
         </Section>
       )}
 
-      <Section title="Files" aside={<span className="text-sm text-neutral-500">Delivery notes, photos{costs && ", invoices"}</span>}>
-        {files.length === 0 && <Empty>No files yet.</Empty>}
+      <Section title={t("Files")} aside={<span className="text-sm text-neutral-500">{costs ? t("Delivery notes, photos, invoices") : t("Delivery notes, photos")}</span>}>
+        {files.length === 0 && <Empty>{t("No files yet.")}</Empty>}
         <ul className="divide-y divide-neutral-100">
           {files.map((f) => (
             <li key={f.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
               <div className="min-w-0">
-                <a href={`/procurement/files/${f.id}`} target="_blank" rel="noreferrer" className="break-all link">{f.name}</a>
+                <a href={`/procurement/files/${f.id}`} target="_blank" rel="noreferrer" className="break-all link"><bdi>{f.name}</bdi></a>
                 <p className="text-xs text-neutral-500">
-                  {FILE_KIND_LABEL[f.kind]} · {fileSize(f.size)} · {f.uploadedBy ?? "Former member"}, {timeAgo(f.createdAt)}
+                  {t(FILE_KIND_LABEL[f.kind])} · <bdi>{fileSize(f.size)}</bdi> · <bdi>{f.uploadedBy ?? t("Former member")}</bdi>{comma} {ago(f.createdAt)}
                 </p>
               </div>
               {(approve || f.uploadedById === ctx.user.id) && (
-                <ActionForm action={deleteFile} hidden={{ id: f.id }} buttons={[{ label: "Remove", variant: "ghost", confirm: `Remove ${f.name}?` }]} />
+                <ActionForm action={deleteFile} hidden={{ id: f.id }} buttons={[{ label: "Remove", variant: "ghost", confirm: t("Remove {what}?", { what: f.name }) }]} />
               )}
             </li>
           ))}
@@ -294,7 +301,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
       </Section>
 
       {costs && (live || po.status === "closed") && (
-        <Section
+        <div {...still}><Section
           id="invoices"
           title="Invoices"
           aside={<span className="text-sm text-neutral-600">{money(data.billedFils)} approved of {money(billableNet(po, data.acceptedFils))} billable so far</span>}
@@ -346,11 +353,11 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
               </ActionForm>
             </details>
           )}
-        </Section>
+        </Section></div>
       )}
 
       {manage && live && !complete && (
-        <Card className="mb-6">
+        <div {...still}><Card className="mb-6">
           <details>
             <summary className="font-semibold">Update delivery progress</summary>
             <ActionForm action={updateProgress} hidden={{ id: po.id }} buttons={[{ label: "Save update" }]} className="mt-4">
@@ -363,11 +370,11 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
               <Field label="Note"><Input name="note" /></Field>
             </ActionForm>
           </details>
-        </Card>
+        </Card></div>
       )}
 
       {manage && po.status !== "cancelled" && po.status !== "closed" && (
-        <Card className="mb-6">
+        <div {...still}><Card className="mb-6">
           <details>
             <summary className="font-semibold">Cancel or close this order</summary>
             <ActionForm
@@ -382,10 +389,10 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
               <Field label="Reason" hint="Items that haven't arrived go back on the schedule to buy elsewhere."><Input name="reason" required /></Field>
             </ActionForm>
           </details>
-        </Card>
+        </Card></div>
       )}
 
-      {costs && <Section title="History"><EventLog events={events} /></Section>}
-    </>
+      {costs && <div {...still}><Section title="History"><EventLog events={events} /></Section></div>}
+    </div>
   );
 }

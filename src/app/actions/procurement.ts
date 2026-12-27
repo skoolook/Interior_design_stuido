@@ -12,6 +12,8 @@ import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQu
 import { addDays, parseSchedule, today, type ImportedItem } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import * as bargain from "@/lib/bargain-service";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { moves } from "@/lib/move-service";
 import * as svc from "@/lib/procurement-service";
 import { checkIn, sendBack } from "@/lib/instead-service";
@@ -45,7 +47,8 @@ async function run<T>(work: (actor: svc.Actor) => Promise<T>): Promise<{ value: 
 
 async function save(ok: string, work: (actor: svc.Actor) => Promise<unknown>): Promise<FormState> {
   const r = await run(work);
-  return "error" in r ? r : { ok };
+  const speaks = await tongue();
+  return "error" in r ? { error: readable(speaks, r.error) } : { ok: readable(speaks, ok) };
 }
 
 // Suppliers -----------------------------------------------------------------

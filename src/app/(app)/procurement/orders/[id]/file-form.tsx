@@ -5,6 +5,7 @@ import { addFile } from "@/app/actions/procurement";
 import type { FileKind } from "@/db/schema";
 import { FILE_ACCEPT, FILE_KIND_LABEL, MAX_FILE_BYTES } from "@/lib/files";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
+import { useSay } from "@/components/say";
 import { useSaving } from "@/components/use-saving";
 
 const MAX_SIDE = 2000;
@@ -29,6 +30,7 @@ async function shrink(file: File): Promise<File> {
 
 export function FileForm({ poId, kinds }: { poId: string; kinds: FileKind[] }) {
   const [state, dispatch, pending, formAction] = useSaving(addFile);
+  const t = useSay();
   const [preparing, setPreparing] = useState(false);
   const [tooBig, setTooBig] = useState(false);
   const ref = useRef<HTMLFormElement>(null);
@@ -53,17 +55,17 @@ export function FileForm({ poId, kinds }: { poId: string; kinds: FileKind[] }) {
     <form ref={ref} action={formAction} onSubmit={submit} className="space-y-4">
       <input type="hidden" name="id" value={poId} />
       <div className="grid gap-4 sm:grid-cols-[12rem_1fr]">
-        <Field label="Kind">
-          <Select name="kind">{kinds.map((k) => <option key={k} value={k}>{FILE_KIND_LABEL[k]}</option>)}</Select>
+        <Field label={t("Kind")}>
+          <Select name="kind">{kinds.map((k) => <option key={k} value={k}>{t(FILE_KIND_LABEL[k])}</option>)}</Select>
         </Field>
-        <Field label="File" hint="PDF, JPG, PNG or WebP, up to 5 MB. Large photos are made smaller for you.">
+        <Field label={t("File")} hint={t("PDF, JPG, PNG or WebP, up to 5 MB. Large photos are made smaller for you.")}>
           <Input name="file" type="file" accept={FILE_ACCEPT} required />
         </Field>
       </div>
-      {tooBig && !busy && <Alert kind="error">Files can be up to 5 MB</Alert>}
-      {state?.error && !tooBig && !busy && <Alert kind="error">{state.error}</Alert>}
-      {state?.ok && !tooBig && !busy && <Alert kind="ok">{state.ok}</Alert>}
-      <Button type="submit" variant="secondary" disabled={busy}>{busy ? "Uploading…" : "Add file"}</Button>
+      {tooBig && !busy && <Alert kind="error">{t("Files can be up to 5 MB")}</Alert>}
+      {state?.error && !tooBig && !busy && <Alert kind="error">{t(state.error)}</Alert>}
+      {state?.ok && !tooBig && !busy && <Alert kind="ok">{t(state.ok)}</Alert>}
+      <Button type="submit" variant="secondary" disabled={busy}>{busy ? t("Uploading…") : t("Add file")}</Button>
     </form>
   );
 }

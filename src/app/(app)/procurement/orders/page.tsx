@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { listOrders, procurementContext } from "@/lib/procurement-data";
 import { Button, Card, Input, PageHeader, cx } from "@/components/ui";
+import { tongue } from "@/lib/tongue";
 import { Empty, OrdersTable, linkClass } from "../parts";
 
 export const metadata: Metadata = { title: "Purchase orders" };
@@ -17,6 +18,7 @@ const FILTERS = [
 
 export default async function OrdersPage({ searchParams }: PageProps<"/procurement/orders">) {
   const { studioId, costs } = await procurementContext();
+  const speaks = await tongue(), { t, around, back, lang } = speaks;
   const params = await searchParams;
   const { show = "all" } = params;
   const q = typeof params.q === "string" ? params.q.trim() : "";
@@ -38,12 +40,12 @@ export default async function OrdersPage({ searchParams }: PageProps<"/procureme
   const href = (to: { show?: string; page?: number }) =>
     `/procurement/orders?${new URLSearchParams({ show: to.show ?? current, ...(q ? { q } : {}), ...(to.page ? { page: String(to.page) } : {}) })}`;
   return (
-    <>
-      <PageHeader title="Purchase orders" description="Orders are created from a job's schedule or an awarded quote request." />
+    <div {...around}>
+      <PageHeader title={t("Purchase orders")} description={t("Orders are created from a job's schedule or an awarded quote request.")} />
       <form className="mb-4 flex gap-2" role="search">
         <input type="hidden" name="show" value={current} />
-        <Input name="q" defaultValue={q} placeholder="Order number, supplier or job" aria-label="Search orders" className="max-w-xs" />
-        <Button variant="secondary">Search</Button>
+        <Input name="q" defaultValue={q} placeholder={t("Order number, supplier or job")} aria-label={t("Search orders")} className="max-w-xs" />
+        <Button variant="secondary">{t("Search")}</Button>
       </form>
       <div className="mb-4 flex flex-wrap gap-2">
         {FILTERS.map(([key, label]) => (
@@ -56,18 +58,18 @@ export default async function OrdersPage({ searchParams }: PageProps<"/procureme
               current === key ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300 bg-white text-neutral-600 hover:bg-neutral-50",
             )}
           >
-            {label} ({all.filter(test[key]).length})
+            {t(label)} ({all.filter(test[key]).length})
           </Link>
         ))}
       </div>
-      <Card className="p-0">{rows.length ? <OrdersTable orders={rows} costs={costs} /> : <Empty>No orders here.</Empty>}</Card>
+      <Card className="p-0">{rows.length ? <OrdersTable orders={rows} costs={costs} speaks={speaks} /> : <Empty>{t("No orders here.")}</Empty>}</Card>
       {pages > 1 && (
-        <nav aria-label="Pages" className="mt-4 flex items-center justify-between text-sm">
-          {page > 1 ? <Link className={linkClass} href={href({ page: page - 1 })}>← Newer</Link> : <span />}
-          <span className="text-neutral-600">Page {page} of {pages}</span>
-          {page < pages ? <Link className={linkClass} href={href({ page: page + 1 })}>Older →</Link> : <span />}
+        <nav aria-label={t("Pages")} className="mt-4 flex items-center justify-between text-sm">
+          {page > 1 ? <Link className={linkClass} href={href({ page: page - 1 })}>{back} {t("Newer")}</Link> : <span />}
+          <span className="text-neutral-600">{t("Page {n} of {all}", { n: page, all: pages })}</span>
+          {page < pages ? <Link className={linkClass} href={href({ page: page + 1 })}>{t("Older")} {lang === "ar" ? "←" : "→"}</Link> : <span />}
         </nav>
       )}
-    </>
+    </div>
   );
 }

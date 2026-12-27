@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useState } from "react";
 import { createDirectPo, createRfq } from "@/app/actions/procurement";
 import type { Trade } from "@/db/schema";
-import { ITEM_STAGE_LABEL, TRADE_LABEL, dayText, lineTotal, moneyShort, qtyText } from "@/lib/procurement";
+import { ITEM_STAGE_LABEL, TRADE_LABEL, lineTotal, moneyShort } from "@/lib/procurement";
 import type { ScheduleRow } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
+import { useTongue } from "@/components/say";
 import { Field, Input, Select, Textarea } from "@/components/ui";
 import { Tag } from "../../../leads/badges";
 
@@ -36,6 +37,7 @@ export function Schedule({
   costs: boolean;
   defaultDue: string;
 }) {
+  const { t, day, qty, list, still } = useTongue();
   const [picked, setPicked] = useState<string[]>([]);
   const [mode, setMode] = useState<"rfq" | "po">("rfq");
   const open = rows.filter((r) => r.toOrder > 0);
@@ -51,15 +53,15 @@ export function Schedule({
 
   return (
     <>
-      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label="Material schedule">
-        <table className="w-full text-left text-sm">
+      <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("Material schedule")}>
+        <table className="w-full text-start text-sm">
           <thead>
             <tr className="border-b border-neutral-200 text-xs text-neutral-500">
               {manage && (
-                <th scope="col" className="py-2.5 pl-5">
+                <th scope="col" className="py-2.5 ps-5">
                   <input
                     type="checkbox"
-                    aria-label="Select everything still to order"
+                    aria-label={t("Select everything still to order")}
                     checked={allPicked}
                     disabled={open.length === 0}
                     onChange={() => setPicked(allPicked ? [] : open.map((r) => r.id))}
@@ -67,23 +69,23 @@ export function Schedule({
                   />
                 </th>
               )}
-              <th scope="col" className="px-4 py-2.5 font-medium">Item</th>
-              <th scope="col" className="px-4 py-2.5 text-right font-medium">Needed</th>
-              <th scope="col" className="px-4 py-2.5 text-right font-medium">Ordered</th>
-              <th scope="col" className="px-4 py-2.5 text-right font-medium">On site</th>
-              <th scope="col" className="px-4 py-2.5 font-medium">Status</th>
-              <th scope="col" className="px-4 py-2.5 font-medium">Order by</th>
-              {costs && <th scope="col" className="px-4 py-2.5 text-right font-medium">Budget</th>}
+              <th scope="col" className="px-4 py-2.5 text-start font-medium">{t("Item")}</th>
+              <th scope="col" className="px-4 py-2.5 text-end font-medium">{t("Needed")}</th>
+              <th scope="col" className="px-4 py-2.5 text-end font-medium">{t("Ordered")}</th>
+              <th scope="col" className="px-4 py-2.5 text-end font-medium">{t("On site")}</th>
+              <th scope="col" className="px-4 py-2.5 text-start font-medium">{t("Status")}</th>
+              <th scope="col" className="px-4 py-2.5 text-start font-medium">{t("Order by")}</th>
+              {costs && <th scope="col" className="px-4 py-2.5 text-end font-medium">{t("Budget")}</th>}
             </tr>
           </thead>
           <tbody className="divide-y divide-neutral-100">
             {rows.map((r) => (
               <tr key={r.id} className={picked.includes(r.id) && r.toOrder > 0 ? "bg-neutral-50" : undefined}>
                 {manage && (
-                  <td className="py-3 pl-5 align-top">
+                  <td className="py-3 ps-5 align-top">
                     <input
                       type="checkbox"
-                      aria-label={`Select ${r.name}`}
+                      aria-label={t("Select {what}", { what: r.name })}
                       checked={picked.includes(r.id) && r.toOrder > 0}
                       disabled={r.toOrder <= 0}
                       onChange={() => toggle(r.id)}
@@ -93,23 +95,23 @@ export function Schedule({
                 )}
                 <td className="min-w-52 px-4 py-3 align-top">
                   {manage ? (
-                    <Link href={`/procurement/items/${r.id}`} className="link">{r.name}</Link>
+                    <Link href={`/procurement/items/${r.id}`} className="link"><bdi>{r.name}</bdi></Link>
                   ) : (
-                    <span className="font-medium">{r.name}</span>
+                    <span className="font-medium"><bdi>{r.name}</bdi></span>
                   )}
-                  <p className="text-xs text-neutral-500">{[TRADE_LABEL[r.trade], r.room, r.spec].filter(Boolean).join(" · ")}</p>
+                  <p className="text-xs text-neutral-500">{list([t(TRADE_LABEL[r.trade]), r.room, r.spec])}</p>
                 </td>
-                <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">{qtyText(r.needed, r.unit)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">{qtyText(r.placed)}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">{qtyText(r.delivered)}</td>
-                <td className="whitespace-nowrap px-4 py-3 align-top"><Tag tone={STAGE_TONE[r.stage]}>{ITEM_STAGE_LABEL[r.stage]}</Tag></td>
+                <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.needed, r.unit)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.placed)}</td>
+                <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.delivered)}</td>
+                <td className="whitespace-nowrap px-4 py-3 align-top"><Tag tone={STAGE_TONE[r.stage]}>{t(ITEM_STAGE_LABEL[r.stage])}</Tag></td>
                 <td className="whitespace-nowrap px-4 py-3 align-top">
-                  {r.unplaced > 0 ? dayText(r.orderByDay) : "—"}{" "}
-                  {r.urgency === "late" && <Tag tone="red">Late</Tag>}
-                  {r.urgency === "soon" && <Tag tone="amber">This week</Tag>}
+                  {r.unplaced > 0 ? day(r.orderByDay) : "—"}{" "}
+                  {r.urgency === "late" && <Tag tone="red">{t("Late")}</Tag>}
+                  {r.urgency === "soon" && <Tag tone="amber">{t("This week")}</Tag>}
                 </td>
                 {costs && (
-                  <td className="whitespace-nowrap px-4 py-3 text-right align-top tabular-nums">
+                  <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">
                     {r.budgetRateFils != null ? moneyShort(lineTotal(r.needed, r.budgetRateFils)) : "—"}
                   </td>
                 )}
@@ -120,7 +122,7 @@ export function Schedule({
       </div>
 
       {manage && (
-        <div className="border-t border-neutral-200 p-5">
+        <div {...still} className="border-t border-neutral-200 p-5">
           {chosen.length === 0 ? (
             <p className="text-sm text-neutral-600">Tick the items you want to buy, then ask suppliers for quotes or order directly.</p>
           ) : suppliers.length === 0 ? (

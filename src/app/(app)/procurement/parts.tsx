@@ -1,13 +1,14 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { PO_STATUS_LABEL, PROGRESS_LABEL, dayText, moneyShort } from "@/lib/procurement";
+import { PO_STATUS_LABEL, PROGRESS_LABEL, moneyShort } from "@/lib/procurement";
 import type { PoStatus } from "@/db/schema";
 import type { OrderRow } from "@/lib/procurement-data";
 import { timeAgo } from "@/lib/leads";
+import { ENGLISH, type Tongue } from "@/lib/say";
 import { Card, cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
 
-export function PoTag({ status }: { status: PoStatus }) {
+export function PoTag({ status, speaks = ENGLISH }: { status: PoStatus; speaks?: Tongue }) {
   const tone = (
     {
       draft: "quiet",
@@ -19,21 +20,21 @@ export function PoTag({ status }: { status: PoStatus }) {
       cancelled: "red",
     } as const
   )[status];
-  return <Tag tone={tone}>{PO_STATUS_LABEL[status]}</Tag>;
+  return <Tag tone={tone}>{speaks.t(PO_STATUS_LABEL[status])}</Tag>;
 }
 
 /** A table that scrolls sideways on a phone instead of breaking the page. */
 export function Table({ head, children, label }: { head: (string | { label: string; right: true })[]; children: ReactNode; label: string }) {
   return (
     <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
-      <table className="w-full text-left text-sm">
+      <table className="w-full text-start text-sm">
         <thead>
           <tr className="border-b border-neutral-200 text-xs text-neutral-500">
             {head.map((h) => {
               const right = typeof h !== "string";
               const text = right ? h.label : h;
               return (
-                <th key={text} scope="col" className={cx("whitespace-nowrap px-4 py-2.5 font-medium", right && "text-right")}>
+                <th key={text} scope="col" className={cx("whitespace-nowrap px-4 py-2.5 font-medium", right ? "text-end" : "text-start")}>
                   {text}
                 </th>
               );
@@ -46,7 +47,7 @@ export function Table({ head, children, label }: { head: (string | { label: stri
   );
 }
 export const td = "px-4 py-3 align-top";
-export const num = "px-4 py-3 align-top text-right tabular-nums whitespace-nowrap";
+export const num = "px-4 py-3 align-top text-end tabular-nums whitespace-nowrap";
 
 export function Empty({ children }: { children: ReactNode }) {
   return <p className="px-5 py-8 text-center text-sm text-neutral-500">{children}</p>;
@@ -77,21 +78,22 @@ export function Stat({ label, value, hint, alert }: { label: string; value: stri
 export const linkClass = "link";
 export const buttonLink = "inline-flex items-center press rounded-full px-5 py-2 text-sm font-medium";
 
-export function OrdersTable({ orders, costs, showJob = true }: { orders: OrderRow[]; costs: boolean; showJob?: boolean }) {
+export function OrdersTable({ orders, costs, showJob = true, speaks = ENGLISH }: { orders: OrderRow[]; costs: boolean; showJob?: boolean; speaks?: Tongue }) {
+  const { t } = speaks;
   return (
     <Table
-      label="Purchase orders"
-      head={["Order", "Supplier", ...(showJob ? ["Job"] : []), "Status", "Delivery", ...(costs ? [{ label: "Before VAT", right: true as const }] : [])]}
+      label={t("Purchase orders")}
+      head={[t("Order"), t("Delivery date"), t("Supplier"), ...(showJob ? [t("Job")] : []), t("Status"), ...(costs ? [{ label: t("Before VAT"), right: true as const }] : [])]}
     >
       {orders.map((o) => (
         <tr key={o.id}>
           <td className={td}>
-            <Link href={`/procurement/orders/${o.id}`} className={linkClass}>{o.number}</Link>
+            <Link href={`/procurement/orders/${o.id}`} className={cx(linkClass, "whitespace-nowrap")}>{o.number}</Link>
           </td>
-          <td className={td}>{o.supplier}</td>
-          {showJob && <td className={td}>{o.job}</td>}
-          <td className={td}><PoTag status={o.status} /></td>
-          <td className={td}><DeliveryText order={o} /></td>
+          <td className={td}><DeliveryText order={o} speaks={speaks} /></td>
+          <td className={td}><bdi>{o.supplier}</bdi></td>
+          {showJob && <td className={td}><bdi>{o.job}</bdi></td>}
+          <td className={td}><PoTag status={o.status} speaks={speaks} /></td>
           {costs && <td className={num}>{moneyShort(o.netFils)}</td>}
         </tr>
       ))}
@@ -99,17 +101,17 @@ export function OrdersTable({ orders, costs, showJob = true }: { orders: OrderRo
   );
 }
 
-export function DeliveryText({ order: o }: { order: OrderRow }) {
-  if (o.delivery === "full") return <Tag tone="solid">Delivered</Tag>;
+export function DeliveryText({ order: o, speaks: { t, day } = ENGLISH }: { order: OrderRow; speaks?: Tongue }) {
+  if (o.delivery === "full") return <Tag tone="solid">{t("Delivered")}</Tag>;
   if (o.status === "cancelled" || o.status === "closed") return <span className="text-neutral-500">—</span>;
   return (
     <div className="space-y-1">
-      <p className="whitespace-nowrap">{o.due ? `Due ${dayText(o.due)}` : "No date set"}</p>
+      <p className="whitespace-nowrap">{o.due ? t("Due on {day}", { day: day(o.due) }) : t("No date set")}</p>
       <p className="flex flex-wrap gap-1">
-        {o.daysLate > 0 && <Tag tone="red">{o.daysLate} days late</Tag>}
-        {o.daysLate === 0 && o.slipDays > 0 && <Tag tone="amber">{o.slipDays} days after your date</Tag>}
-        {o.delivery === "part" && <Tag>Part delivered</Tag>}
-        {o.open && o.progress !== "not_started" && <Tag>{PROGRESS_LABEL[o.progress]}</Tag>}
+        {o.daysLate > 0 && <Tag tone="red">{t("{n} days late", { n: o.daysLate })}</Tag>}
+        {o.daysLate === 0 && o.slipDays > 0 && <Tag tone="amber">{t("{n} days after your date", { n: o.slipDays })}</Tag>}
+        {o.delivery === "part" && <Tag>{t("Part delivered")}</Tag>}
+        {o.open && o.progress !== "not_started" && <Tag>{t(PROGRESS_LABEL[o.progress])}</Tag>}
       </p>
     </div>
   );
