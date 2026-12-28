@@ -705,4 +705,6 @@ export const ARABIC: Record<string, string> = {
   "What next?": "ما التالي؟",
   // Leads
   "{name} is made to measure, but no size is written": "{name} يُصنع حسب المقاس، لكن لا يوجد مقاس مكتوب", "{n} things are made to measure, but no size is written": "{n} من الأشياء تُصنع حسب المقاس، لكن لا يوجد مقاس مكتوب", "Measure on site and add the size, or the quotes can't be compared.": "خذ المقاس في الموقع وأضفه، وإلا فلا يمكن مقارنة العروض.",
+  // Leads
+  "Made to measure": "حسب المقاس", "No size yet": "لا مقاس بعد",
 };

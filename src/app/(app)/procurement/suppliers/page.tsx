@@ -1,7 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { tradeEnum, type Trade } from "@/db/schema";
-import { TRADES, TRADE_LABEL, moneyShort } from "@/lib/procurement";
+import { openPages } from "@/app/actions/procurement";
+import { timeAgo } from "@/lib/leads";
+import { ActionForm } from "@/components/action-form";
+import { ShareLink } from "@/components/share-link";
+import { TRADES, TRADE_LABEL, addDays, moneyShort, today } from "@/lib/procurement";
 import { getStudioSettings } from "@/lib/lead-data";
 import { TIER, byRating, placesOf, weightsFrom, type Tier } from "@/lib/vendor-rating";
 import { listSuppliers, procurementContext } from "@/lib/procurement-data";
@@ -13,12 +17,15 @@ import { Empty, Table, buttonLink, linkClass, num, td } from "../parts";
 export const metadata: Metadata = { title: "Suppliers" };
 
 export default async function SuppliersPage({ searchParams }: PageProps<"/procurement/suppliers">) {
-  const { studioId, manage, approve } = await procurementContext("view_costs");
+  const { ctx, studioId, manage, approve } = await procurementContext("view_costs");
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const trade = tradeEnum.enumValues.find((t) => t === params.trade) as Trade | undefined;
   const [all, settings] = await Promise.all([listSuppliers(studioId), getStudioSettings(studioId)]);
   const tier = typeof params.tier === "string" && params.tier in TIER ? (params.tier as Tier) : undefined;
+  const closed = all.filter((s) => s.status === "active" && !s.token).length, week = addDays(today(), -14);
+  // Whoever answered in the past two weeks needn't be asked again.
+  const fresh = (s: (typeof all)[number]) => !!s.answeredAt && today(s.answeredAt) >= week;
   const places = placesOf(all), tiers = (Object.keys(TIER) as Tier[]).flatMap((k) => { const n = all.filter((s) => s.rating.tier === k).length; return n ? [[k, n] as const] : []; });
   const to = (k?: Tier) => `/procurement/suppliers?${new URLSearchParams(Object.entries({ q, trade: trade ?? "", tier: k ?? "" }).filter(([, v]) => v))}`;
   const rows = all.filter((s) => s.name.toLowerCase().includes(q.toLowerCase()) && (!trade || s.trades.includes(trade)) && (!tier || s.rating.tier === tier)).sort(byRating);
@@ -68,6 +75,13 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
           </Table>
         )}
       </Card>
+      {manage && all.length > 0 && (
+        <Card className="mt-6 p-5"><details><summary className="font-medium">Get live prices and stock from your suppliers</summary><div className="mt-4 space-y-4">
+          <p className="max-w-2xl text-sm text-neutral-600">Each supplier gets a private page to confirm stock and prices. What they say reaches your quotations in the same moment. From there they can also open their own shop on the marketplace. They never see each other, or what you charge.</p>
+          {closed > 0 && <ActionForm action={openPages} buttons={[{ label: `Open a page for ${closed === all.length ? "all" : "the other"} ${closed}` }]} />}
+          <ul className="divide-y divide-neutral-200 text-sm">{all.filter((s) => s.token && s.status === "active" && !fresh(s)).map((s) => <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span>{s.name}<span className="block text-xs text-neutral-600">{s.answeredAt ? `Last answer ${timeAgo(s.answeredAt)}` : s.seenAt ? "Opened it, no answer yet" : "Not opened yet"}</span></span><ShareLink path={`/supplier/${s.token}`} subject={`Your products at ${ctx.studio.name}`} message={`Hello, please confirm your stock and prices for ${ctx.studio.name} here. It takes a few minutes:`} phone={s.phone} email={s.email} /></li>)}</ul>
+        </div></details></Card>
+      )}
       {approve && <div className="mt-6"><WeightsForm weights={weightsFrom(settings.vendorWeights)} /></div>}
     </>
   );

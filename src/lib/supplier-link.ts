@@ -41,6 +41,17 @@ export async function setSupplierLink(actor: Actor, id: string, on: boolean) {
   });
 }
 
+/** A page for everyone the studio buys from, so that stock and prices come from them and not from old lists. */
+export async function openAllPages(actor: Actor) {
+  need(actor, "manage_procurement");
+  return db.transaction(async (tx) => {
+    const rows = await tx.select({ id: suppliers.id }).from(suppliers).where(and(eq(suppliers.studioId, actor.studioId), eq(suppliers.status, "active"), isNull(suppliers.token)));
+    for (const s of rows) await tx.update(suppliers).set({ token: newToken() }).where(eq(suppliers.id, s.id));
+    if (rows.length) await record(tx, actor, {}, `Opened product pages for ${rows.length} suppliers`);
+    return rows.length;
+  });
+}
+
 /** Gives a supplier every product of a category, or every finish of a vendor, that has no supplier yet. */
 export async function supplies(actor: Actor, supplierId: string, what: { category?: string | null; vendor?: string | null }) {
   need(actor, "manage_catalogue");

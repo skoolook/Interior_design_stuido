@@ -5,6 +5,7 @@ import { useState } from "react";
 import { createDirectPo, createRfq } from "@/app/actions/procurement";
 import type { Trade } from "@/db/schema";
 import { ITEM_STAGE_LABEL, TRADE_LABEL, lineTotal, moneyShort } from "@/lib/procurement";
+import { MAKE_LABEL, WAY, hasSize, makeOf } from "@/lib/made-to-order";
 import type { ScheduleRow } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
 import { useTongue } from "@/components/say";
@@ -43,6 +44,7 @@ export function Schedule({
   const open = rows.filter((r) => r.toOrder > 0);
   // A row that was picked and then ordered elsewhere drops out on its own.
   const chosen = open.filter((r) => picked.includes(r.id));
+  const made = chosen.filter((r) => makeOf(r) === "custom"), ready = chosen.length - made.length;
   const trades = new Set(chosen.map((r) => r.trade));
   // Suppliers for the picked trades first.
   const sorted = [...suppliers].sort(
@@ -100,6 +102,7 @@ export function Schedule({
                     <span className="font-medium"><bdi>{r.name}</bdi></span>
                   )}
                   <p className="text-xs text-neutral-500">{list([t(TRADE_LABEL[r.trade]), r.room, r.spec])}</p>
+                  {makeOf(r) === "custom" && <p className="mt-1 text-xs"><Tag tone="outline">{t(MAKE_LABEL.custom)}</Tag>{!hasSize(r) && r.toOrder > 0 && <span className="ms-2 text-amber-800">{t("No size yet")}</span>}</p>}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.needed, r.unit)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.placed)}</td>
@@ -142,6 +145,7 @@ export function Schedule({
                   ))}
                 </div>
               </div>
+              {made.length > 0 && <p role="note" className="mb-4 max-w-2xl rounded-2xl bg-neutral-100 px-4 py-3 text-sm">{made.length === chosen.length ? "This is made to measure" : `Made to measure: ${made.slice(0, 3).map((r) => r.name).join(", ")}${made.length > 3 ? ` and ${made.length - 3} more` : ""}`}. The way is: {WAY.custom.join(", ").toLowerCase()}.{mode === "po" && " A direct order skips the comparison, so only do it with a price you trust."}{ready > 0 && made.length > 0 && " Ready-made things are quicker in an order of their own."}</p>}
               {mode === "rfq" ? (
                 <ActionForm action={createRfq} hidden={{ leadId }} buttons={[{ label: "Create quote request" }]}>
                   {chosen.map((r) => <input key={r.id} type="hidden" name="itemId" value={r.id} />)}

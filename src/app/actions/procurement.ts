@@ -92,6 +92,9 @@ export async function saveSupplier(_: FormState, fd: FormData): Promise<FormStat
   return { ok: "Supplier saved" };
 }
 
+export async function openPages(): Promise<FormState> {
+  return save("Every supplier has a page now. Send each one their link.", (actor) => link.openAllPages(actor));
+}
 export async function choosePreferred(_: FormState, fd: FormData): Promise<FormState> {
   const how = z.enum(["yes", "no", "auto"]).parse(fd.get("intent"));
   return save(how === "yes" ? "They are asked first now" : how === "no" ? "They won't be asked or advised any more" : "The record decides again", (actor) => setPrefer(actor, id.parse(fd.get("id")), how === "auto" ? null : how === "yes", String(fd.get("why") ?? "").trim().slice(0, 300) || null));

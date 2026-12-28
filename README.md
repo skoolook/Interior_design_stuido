@@ -57,6 +57,10 @@ The sets are in `src/lib/sets.ts`. They are made of library products by code (`S
 
 `/market` is a public shop front for sellers' products, with a basket, orders and a desk for the operator. Rules are in `src/lib/marketplace.ts`, writes in `src/lib/marketplace-service.ts`. Buyers pay shops directly, and commission is recorded by hand. Sample shops show until the first real shop is approved.
 
+**Shops that fill themselves** (`feed-service.ts`). A supplier opens a shop from their private page at a studio. Only products with a price the supplier typed come in, at that price plus their own addition. From then on what they confirm there, stock and price, shows in the shop in the same moment. What a studio negotiated or estimated never becomes public. A price that jumps to less than 0.4 or more than 2.5 times the old one is refused as a likely typo. Every price is kept in `listing_prices`, buyers see when it was last confirmed and the lowest in 90 days, and shops are asked to confirm prices older than 14 days.
+
+Studios fill their own catalogue from what they already bought (`learnBought`). Prices are never copied from other websites.
+
 ## Experience centre
 
 For selling with the client in the room, or through a private link.
@@ -267,12 +271,16 @@ Buying starts when a lead is marked as won. The chain is:
    - **Asked in time:** two weeks before an order has to leave, a price request per trade is prepared with up to three of the best rated suppliers, and waits for a yes (`src/lib/buy-plan.ts`). Suppliers who stay quiet become a reminder.
    - **Better prices:** every line is compared with what was last paid, the budget and the other quotes. Fitwise suggests what to ask (never more than 12% off, at most three rounds), the supplier answers line by line on their link, and never sees why or who else quoted. `src/lib/bargain.ts`, `src/lib/bargain-service.ts`.
    - **Best buy:** the mix of suppliers that is cheapest once record, delivery dates, expired quotes and extra deliveries count, with the reason. Both appear on the first page under "Ready for your yes".
-   - **Rating:** A to D from deliveries, accepted goods and prices. Savings are on Profit and the Owner view.
+   - **Savings** are on Profit and the Owner view.
 4. **Purchase order (PO):** approved automatically within limits, otherwise by a manager. The supplier confirms it and reports progress through a link, which also prints as a PDF.
 5. **Delivery:** site staff check goods in on a phone, accepting or rejecting quantities. They don't see prices.
 6. **Invoice:** compared with the order and the goods accepted (three-way match) before it can be approved and paid.
 
-Suppliers are scored on on-time deliveries, goods accepted and quote requests answered. The price book lists what was really paid per item.
+**Vendor score** (`vendor-rating.ts`, no database, and `vendor-rating-service.ts`). Seven things from 0 to 100: delivery, quality, price, bills, answers, payment terms and papers, weighed as an owner or sales manager sets it on the Suppliers page. Last year's orders count half as much as today's. From 80 points, three finished orders, and good delivery and quality a supplier becomes **preferred** and is asked first; those to avoid are asked only when nobody else can. Scores are worked out again all the time, kept in `supplier_ratings` when they change, and the buyer hears when someone moves up or down. A manager can overrule it with a reason. When quotes are compared the score without the price is used, because the price counts there already.
+
+**Ready-made or made to measure** (`made-to-order.ts`). Ready-made things with a price and stock their supplier confirmed in the past two weeks, within the budget, are offered as an order straight away (`readyToOrder`), and nobody is asked how far the making is. Things made to measure are flagged until a size is written, and show their way: measure, draw, approve, compare, advance, check, fit.
+
+The price book lists what was really paid per item.
 
 Delivery notes, photos, quotes and invoices can be attached to an order (PDF, JPG, PNG or WebP, 5 MB each, 40 per order). Site staff only see delivery notes and photos. Files are stored in PostgreSQL, so they are part of the database backup.
 

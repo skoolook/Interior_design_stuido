@@ -8,6 +8,7 @@ import { TRADE_LABEL, money, qtyText } from "@/lib/procurement";
 import { activeSuppliers } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { LEVELS, LEVEL_LABEL } from "@/lib/levels";
+import { MAKE_LABEL, WAY, makeOf } from "@/lib/made-to-order";
 import { MARKET_SEEN, marketCheck, standing } from "@/lib/market";
 import { productFiles } from "@/lib/design-service";
 import { categories, productPhotos } from "@/lib/room-service";
@@ -28,6 +29,7 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/[id]
   const { studio, role } = await requirePermission("view_catalogue");
   const data = await getProduct(studio.id, (await params).id);
   if (!data) notFound();
+  const make = makeOf(data.product);
   const { product: p, onHand, moves } = data;
   const manage = can(role, "manage_catalogue");
   const [photos, cats, files] = await Promise.all([productPhotos(p.id), categories(studio.id), productFiles(studio.id, p.id)]);
@@ -47,6 +49,7 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/[id]
             {can(role, "view_costs") && <Stat label="Cost" value={money(p.costFils)} hint={margin == null ? undefined : `${margin}% margin`} />}
             {!p.labour && <Stat label="In stock" value={p.reorderAt == null ? "Not stocked" : qtyText(onHand, p.unit)} hint={p.reorderAt ? `Reorder at ${qtyText(p.reorderAt)}` : undefined} alert={!!p.reorderAt && onHand <= p.reorderAt} />}
           </div>
+          {!p.labour && <div className="mt-5 text-sm"><p className="font-medium">{MAKE_LABEL[make]}</p><ol className="mt-1.5 flex flex-wrap gap-x-5 gap-y-1 text-neutral-600">{WAY[make].map((w, n) => <li key={w}>{n + 1}. {w}</li>)}</ol></div>}
           {p.description && <p className="mt-5 max-w-prose">{p.description}</p>}
           {market && (
             <p className="mt-5 rounded-2xl bg-neutral-100 px-4 py-3 text-sm">
