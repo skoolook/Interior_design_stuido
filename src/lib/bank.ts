@@ -88,7 +88,7 @@ export function readStatement(rows: string[][]): Statement | null {
 
 // What a line paid -------------------------------------------------------------------------------------------
 
-export type PaidKind = "client" | "refund" | "bill" | "expense";
+export type PaidKind = "client" | "part" | "refund" | "bill" | "expense";
 export type Paper = { kind: PaidKind; id: string; /** Its own number, or nothing. */ no: string | null; who: string; fils: number; /** Made on. Nothing is paid long before that. */ from: string; settledOn: string | null; ref: string | null };
 export const LABELS = { fee: "Bank charge", salary: "Salaries", staff: "Money back to staff", tax: "VAT or other tax", own: "Between our own accounts", owner: "The owner's money", other: "Something else" } as const;
 export type Label = keyof typeof LABELS;
@@ -113,6 +113,10 @@ export function match(line: BankLine, papers: Paper[]): { sure: boolean; likely:
   const [a, b] = fit, clear = !!a && (!b || a.score >= b.score + 4);
   return { sure: clear && !!a.p.settledOn, likely: clear, options: fit.slice(0, 4).map((x) => x.p) };
 }
+
+/** Open invoices this money can be a part of, the likeliest first. Only those the bank's words point to: a person decides. */
+export const partOf = (line: BankLine, papers: Paper[]) => (line.fils <= 0 ? [] : papers.filter((p) => p.kind === "client" && !p.settledOn && p.fils > line.fils && line.day >= addDays(p.from, -3))
+  .map((p) => ({ p, score: (names(line.text, p.no) ? 8 : 0) + (byName(line.text, p.who) ? 4 : 0) })).filter((x) => x.score).sort((a, b) => b.score - a.score || a.p.from.localeCompare(b.p.from)).slice(0, 4).map((x) => x.p));
 
 /**
  * One transfer for several papers of the same party. The amounts have to add up exactly, and only one way:

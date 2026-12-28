@@ -3,7 +3,9 @@ import { redirect } from "next/navigation";
 import { count, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, studios, users } from "@/db/schema";
+import { today } from "@/lib/procurement";
 import { requireUser } from "@/lib/auth";
+import { tongue } from "@/lib/tongue";
 import { Card, PageHeader } from "@/components/ui";
 
 export const metadata: Metadata = { title: "Platform admin" };
@@ -26,34 +28,35 @@ export default async function AdminPage() {
     .orderBy(desc(studios.createdAt));
   const [{ value: userCount }] = await db.select({ value: count() }).from(users);
 
+  const { t, day, around } = await tongue();
+
   return (
-    <>
-      <PageHeader title="Platform admin" description={`${rows.length} studios · ${userCount} users`} />
-      <Card className="p-0">
+    <div {...around}>
+      <PageHeader title={t("Platform admin")} description={t("{n} studios and {m} users", { n: rows.length, m: userCount })} />
+      <Card className="overflow-x-auto p-0">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-neutral-200 text-left text-xs text-neutral-500">
-              <th className="px-6 py-3 font-medium">Studio</th>
-              <th className="px-6 py-3 font-medium">Type</th>
-              <th className="px-6 py-3 text-right font-medium">Members</th>
-              <th className="px-6 py-3 text-right font-medium">Joined</th>
+            <tr className="border-b border-neutral-200 text-xs text-neutral-600">
+              <th className="px-6 py-3 text-start font-medium">{t("Name")}</th>
+              <th className="px-6 py-3 text-start font-medium">{t("Type of company")}</th>
+              <th className="px-6 py-3 text-end font-medium">{t("People in it")}</th>
+              <th className="px-6 py-3 text-end font-medium">{t("Signed up")}</th>
             </tr>
           </thead>
           <tbody>
             {rows.map((s) => (
               <tr key={s.id} className="border-b border-neutral-100 last:border-0">
-                <td className="px-6 py-3 font-medium">{s.name}</td>
-                <td className="px-6 py-3">{s.kind === "freelance" ? "Freelance PM" : "Studio"}</td>
-                <td className="px-6 py-3 text-right tabular-nums">{s.members}</td>
-                <td className="px-6 py-3 text-right text-neutral-500">
-                  {s.createdAt.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+                <td className="px-6 py-3 font-medium"><bdi>{s.name}</bdi></td>
+                <td className="px-6 py-3">{t(s.kind === "freelance" ? "Freelance project manager" : "Design studio")}</td>
+                <td className="px-6 py-3 text-end tabular-nums">{s.members}</td>
+                <td className="px-6 py-3 text-end text-neutral-600">
+                  {day(today(s.createdAt))}
                 </td>
               </tr>
             ))}
           </tbody>
         </table>
       </Card>
-      <p className="mt-4 text-sm text-neutral-500">The rate library, materials catalogue and authority rules will be managed here from week 5.</p>
-    </>
+    </div>
   );
 }

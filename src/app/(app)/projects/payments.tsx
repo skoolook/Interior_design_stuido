@@ -1,7 +1,7 @@
 import { paymentAction, startPayments } from "@/app/actions/work";
-import type { PaymentRow } from "@/lib/client-money";
+import type { PartRow, PaymentRow } from "@/lib/client-money";
 import type { CreditRow } from "@/lib/credit-service";
-import { leftNet, leftOf } from "@/lib/owing";
+import { gotNet, leftNet, mostCredit, owedOf } from "@/lib/owing";
 import type { Tongue } from "@/lib/say";
 import { EMIRATES, billProblem, type BillTo } from "@/lib/billing";
 import { money, today } from "@/lib/procurement";
@@ -12,9 +12,9 @@ import { Tag } from "../leads/badges";
 import { Empty, Section } from "../procurement/parts";
 
 /** The stages the client pays in. Whoever looks after money can invoice and record them. */
-export function Payments({ say: { t, day, list }, leadId, rows, credits, contractFils, plannedFils, manage, vatPct, handedOver, bill }: { say: Tongue; /** Only for whoever looks after money. */ bill: { billTo: BillTo | null; name: string; company: string | null } | null; handedOver: boolean; leadId: string; rows: PaymentRow[]; credits: CreditRow[]; contractFils: number; plannedFils: number; manage: boolean; vatPct: number }) {
+export function Payments({ say: { t, day, list }, leadId, rows, credits, parts, contractFils, plannedFils, manage, vatPct, handedOver, bill }: { say: Tongue; /** Only for whoever looks after money. */ bill: { billTo: BillTo | null; name: string; company: string | null } | null; handedOver: boolean; leadId: string; rows: PaymentRow[]; credits: CreditRow[]; parts: PartRow[]; contractFils: number; plannedFils: number; manage: boolean; vatPct: number }) {
   const now = today(), missing = bill && billProblem(bill.billTo);
-  const paid = rows.filter((r) => r.paidOn).reduce((s, r) => s + leftNet(r), 0);
+  const paid = rows.reduce((s, r) => s + gotNet(r), 0);
   const fields = (p?: PaymentRow) => (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={t("Stage")}><Input name="name" required maxLength={120} defaultValue={p?.name} /></Field>
@@ -52,12 +52,12 @@ export function Payments({ say: { t, day, list }, leadId, rows, credits, contrac
           )}
           <ul className="mt-2 divide-y divide-neutral-100">
             {rows.map((p) => {
-              const open = leftNet(p) > 0, late = !p.paidOn && open && p.dueOn < now, notes = credits.filter((c) => c.paymentId === p.id);
+              const open = leftNet(p) > 0, late = !p.paidOn && open && p.dueOn < now, notes = credits.filter((c) => c.paymentId === p.id), came = parts.filter((c) => c.paymentId === p.id);
               return (
                 <li key={p.id} className="p-5 text-sm">
                   <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
                     <div>
-                      <p className="flex flex-wrap items-center gap-2 font-medium"><bdi>{t(p.name)}</bdi> {p.paidOn ? <Tag tone="solid">{t("Paid")}</Tag> : !open ? <Tag>{t("Credited")}</Tag> : late ? <Tag tone="red">{t("Late")}</Tag> : p.invoicedOn ? <Tag tone="outline">{t("Invoiced")}</Tag> : <Tag>{t("Planned")}</Tag>}</p>
+                      <p className="flex flex-wrap items-center gap-2 font-medium"><bdi>{t(p.name)}</bdi> {p.paidOn ? <Tag tone="solid">{t("Paid")}</Tag> : !open ? <Tag>{t("Credited")}</Tag> : late ? <Tag tone="red">{t("Late")}</Tag> : p.receivedFils ? <Tag tone="outline">{t("Paid in part")}</Tag> : p.invoicedOn ? <Tag tone="outline">{t("Invoiced")}</Tag> : <Tag>{t("Planned")}</Tag>}</p>
                       <p className="mt-0.5 text-neutral-600">{list([p.invoiceNo, p.paidOn ? t("paid {day}, ref {no}", { day: day(p.paidOn), no: p.paymentRef ?? "" }) : t("due {day}", { day: day(p.dueOn) })])}</p>
                     </div>
                     <p className="text-end font-medium tabular-nums">{money(p.netFils + p.vatFils)}{p.vatFils > 0 && <span className="block text-xs font-normal text-neutral-600">{t("with {sum} VAT", { sum: money(p.vatFils) })}</span>}{p.heldFils > 0 && <span className="block text-xs font-normal text-neutral-600">{t("{sum} kept back", { sum: money(p.heldFils) })}</span>}</p>
@@ -66,7 +66,7 @@ export function Payments({ say: { t, day, list }, leadId, rows, credits, contrac
                     {p.invoicedOn && <><CopyLink path={`/invoice/${p.token}`} label={t("Copy the client's link")} /><a href={`/invoice/${p.token}`} className="press rounded-full border border-neutral-300 bg-white px-5 py-2 font-medium">{t("Open invoice")}</a></>}
                     {manage && !p.invoicedOn && (!p.hold || handedOver) && <ActionForm action={paymentAction} hidden={{ id: p.id }} buttons={[{ label: "Make the invoice", intent: "invoice", confirm: t("Invoice {sum}? The amount can't change after this.", { sum: money(p.netFils + p.vatFils) }) }]} />}
                   </div>
-                  {notes.length > 0 && (
+                  {notes.length + came.length > 0 && (
                     <ul className="mt-3 space-y-3 rounded-2xl bg-neutral-50 p-4">
                       {notes.map((c) => (
                         <li key={c.id}>
@@ -83,14 +83,21 @@ export function Payments({ say: { t, day, list }, leadId, rows, credits, contrac
                           )}
                         </li>
                       ))}
-                      {!p.paidOn && <li className="flex justify-between border-t border-neutral-200 pt-3 font-medium"><span>{t("Still to pay")}</span><span className="tabular-nums">{money(leftOf(p))}</span></li>}
+                      {came.map((c) => (
+                        <li key={c.id}>
+                          <div className="flex flex-wrap justify-between gap-x-6"><span><span className="font-medium">{t("A part came in")}</span>, <span className="text-neutral-600">{list([day(c.receivedOn), c.ref])}</span></span><span className="font-medium tabular-nums"><bdi>−{money(c.fils)}</bdi></span></div>
+                          {manage && !p.paidOn && <ActionForm action={paymentAction} hidden={{ id: c.id }} buttons={[{ label: "This is wrong, remove it", intent: "unpart", variant: "ghost", confirm: t("Remove {sum} from this invoice?", { sum: money(c.fils) }) }]} />}
+                        </li>
+                      ))}
+                      {!p.paidOn && open && <li className="flex justify-between border-t border-neutral-200 pt-3 font-medium"><span>{t("Still to pay")}</span><span className="tabular-nums">{money(owedOf(p))}</span></li>}
                     </ul>
                   )}
                   {manage && p.invoicedOn && !p.paidOn && open && (
                     <details className="mt-3">
                       <summary className="font-medium">{t("Record the payment")}</summary>
-                      <ActionForm action={paymentAction} hidden={{ id: p.id }} buttons={[{ label: "Mark as paid", intent: "paid" }]} className="mt-3">
+                      <ActionForm action={paymentAction} hidden={{ id: p.id }} key={p.receivedFils} buttons={[{ label: "Record it", intent: "paid" }]} className="mt-3">
                         <div className="grid gap-4 sm:grid-cols-2">
+                          <Field label={t("Amount received, AED")} hint={t("Change it when they paid a part. The rest stays open.")}><Input name="amount" inputMode="decimal" required defaultValue={owedOf(p) / 100} /></Field>
                           <Field label={t("Received on")}><Input name="paidOn" type="date" required max={now} defaultValue={now} /></Field>
                           <Field label={t("Bank reference or receipt")}><Input name="paymentRef" required maxLength={100} /></Field>
                         </div>
@@ -102,7 +109,7 @@ export function Payments({ say: { t, day, list }, leadId, rows, credits, contrac
                       <summary className="text-neutral-700">{t("Make a credit note")}</summary>
                       <ActionForm action={paymentAction} hidden={{ id: p.id }} buttons={[{ label: "Make the credit note", intent: "credit", variant: "secondary", confirm: t("Make this credit note? It can't be changed afterwards.") }]} className="mt-3" resetOnOk>
                         <div className="grid gap-4 sm:grid-cols-2">
-                          <Field label={t("Amount before VAT, AED")} hint={`${t("{sum} at most", { sum: money(leftNet(p)) })}${p.vatFils ? `. ${t("The VAT is taken off with it.")}` : ""}`}><Input name="amount" inputMode="decimal" required /></Field>
+                          <Field label={t("Amount before VAT, AED")} hint={`${t("{sum} at most", { sum: money(mostCredit(p)) })}${p.vatFils ? `. ${t("The VAT is taken off with it.")}` : ""}`}><Input name="amount" inputMode="decimal" required /></Field>
                           <Field label={t("What for?")} hint={t("The client reads this")}><Input name="reason" required maxLength={300} /></Field>
                         </div>
                       </ActionForm>

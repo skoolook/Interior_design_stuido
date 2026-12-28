@@ -37,6 +37,7 @@ export async function sortLine(_: FormState, fd: FormData): Promise<FormState> {
   return save(async (a) => {
     if (intent === "name") { await svc.nameLine(a, line, String(fd.get("label"))); return "Noted"; }
     if (intent === "undo") { await svc.untie(a, line); return "Back on the list"; }
+    if (intent.startsWith("part:")) { await svc.tiePart(a, line, intent.slice(5)); return "Noted as a part. The rest is still open."; }
     const picks = (intent === "several" ? fd.getAll("pick").map(String) : intent.split(",")).map((x) => { const [kind, id] = x.split(":"); return { kind: kindOf.parse(kind), id: z.uuid().parse(id) }; });
     const paid = (await svc.tie(a, line, picks)).filter((p) => !p.settledOn);
     return paid.length ? `${paid.map((p) => p.no).join(", ")} marked as paid` : "Matched";

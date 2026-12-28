@@ -1,11 +1,11 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { clientPayments, clients, creditNotes, leads, studios } from "@/db/schema";
+import { clientPayments, clientReceipts, clients, creditNotes, leads, studios } from "@/db/schema";
 import { lockPayment } from "./client-money";
 import { first, type Sent } from "./once";
-import { creditDue, creditVat, leftNet } from "./owing";
-import { today } from "./procurement";
+import { creditDue, creditVat, leftNet, mostCredit, owedOf } from "./owing";
+import { money, today } from "./procurement";
 import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 
 /** Credit notes: what is taken off an invoice that is out already. */
@@ -20,13 +20,18 @@ export async function creditInvoice(actor: Actor, paymentId: string, input: { ne
     const { payment: p, lead } = await lockPayment(tx, actor, paymentId);
     if (!p.invoicedOn) fail("This stage isn't invoiced yet. Change its amount instead.");
     if (input.netFils > leftNet(p)) fail("That is more than what is left of this invoice");
+    if (input.netFils > mostCredit(p)) fail(`A part of this invoice is paid already, so ${money(mostCredit(p))} is the most this note can take off. Make another one for the rest, and that money goes back to the client.`);
     const vatFils = creditVat(p, input.netFils), number = await nextNumber(tx, actor.studioId, "cn");
     const [made] = await tx.insert(creditNotes).values({ studioId: actor.studioId, leadId: lead.id, paymentId, number, netFils: input.netFils, vatFils, reason: input.reason.trim().slice(0, 300), madeOn: today(), madeById: actor.userId, token: newToken(), refund: !!p.paidOn }).returning();
-    await tx.update(clientPayments).set({ creditNetFils: p.creditNetFils + input.netFils, creditVatFils: p.creditVatFils + vatFils, updatedAt: new Date() }).where(eq(clientPayments.id, p.id));
+    // Parts came in and the credit covers the rest: the invoice is settled with the last of them.
+    const settled = !p.paidOn && p.receivedFils > 0 && owedOf(p) === input.netFils + vatFils;
+    const [last] = settled ? await tx.select().from(clientReceipts).where(eq(clientReceipts.paymentId, p.id)).orderBy(desc(clientReceipts.receivedOn), desc(clientReceipts.createdAt)).limit(1) : [];
+    const closed = last ? { paidOn: last.receivedOn, paymentRef: last.ref } : {};
+    await tx.update(clientPayments).set({ creditNetFils: p.creditNetFils + input.netFils, creditVatFils: p.creditVatFils + vatFils, ...closed, updatedAt: new Date() }).where(eq(clientPayments.id, p.id));
     const all = await tx.select().from(clientPayments).where(eq(clientPayments.leadId, lead.id));
     // The note to the accountant is settled once the invoices fit the contract again, and a call for this money once none is left.
     if (!creditDue(all, (lead.wonValueAed ?? 0) * 100)) await tx.execute(sql`update tasks set done_at = now() where studio_id = ${actor.studioId} and done_at is null and auto_key like ${`credit:${lead.id}:%`}`);
-    if (input.netFils === leftNet(p)) await tx.execute(sql`update tasks set done_at = now() where studio_id = ${actor.studioId} and done_at is null and auto_key like ${`late:${p.id}:%`}`);
+    if (settled || input.netFils === leftNet(p)) await tx.execute(sql`update tasks set done_at = now() where studio_id = ${actor.studioId} and done_at is null and auto_key like ${`late:${p.id}:%`}`);
     await record(tx, actor, { leadId: lead.id }, `Credited ${number} on ${p.invoiceNo}: ${made.reason}`);
     return made;
   });

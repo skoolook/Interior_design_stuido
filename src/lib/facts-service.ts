@@ -19,7 +19,7 @@ import { visitsAhead } from "./move-service";
 import { addDays, dayText, moneyShort, plural, qtyText, today } from "./procurement";
 import { actorOf, forecastJobs, getOverview, getSchedule, listInvoices, listOrders, listRfqs, listSuppliers } from "./procurement-data";
 import { billedToClients } from "./credit-service";
-import { leftOf } from "./owing";
+import { gotOf, leftOf, owedOf } from "./owing";
 import { spentBills } from "./expense-service";
 import { can } from "./roles";
 import { segmentOf } from "./segments";
@@ -105,7 +105,7 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
         if (permits && permits.health.toStart + permits.health.toHandover) rows.push({ title: `${plural(permits.health.toStart + permits.health.toHandover, "approval")} still open`, detail: permits.next ? `Next: ${permits.next.name}` : "", href: `/design/${lead.leadId}`, hot: permits.health.changes > 0 });
         if (can(role, "view_procurement")) { const left = (await getSchedule(lead.leadId)).filter((i) => i.committed < i.needed); if (left.length) rows.push({ title: `${plural(left.length, "item")} to order`, detail: left.slice(0, 3).map((i) => i.name).join(", "), href: `/procurement/projects/${lead.leadId}` }); }
         const late = ((await paymentsOf(ctx, lead.leadId))?.rows ?? []).filter((r) => !r.paidOn && leftOf(r) && r.dueOn < D);
-        if (late.length) rows.push({ title: "Money from the client", detail: `${moneyShort(sum(late, leftOf))} is late`, href: `${page}#payments`, hot: true });
+        if (late.length) rows.push({ title: "Money from the client", detail: `${moneyShort(sum(late, owedOf))} is late`, href: `${page}#payments`, hot: true });
       } else {
         const [life, early, quotes] = await Promise.all([lifeOf(lead.leadId), progressOf(lead.leadId), listQuotes(ctx, { leadId: lead.leadId })]), q = quotes.find((x) => x.status !== "superseded"), ask = questionsFor(segmentOf(l.leads));
         const f = factsOf(l.leads, l.clients, life, early, q ? { status: q.status, opened: !!q.viewedAt } : null, ask);
@@ -148,7 +148,7 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
       if (!p) return { say: "Client payments are with your accountant." };
       if (!p.rows.length) return { say: `${lead.name} has no payment plan yet.`, go: { href: `/projects/${lead.leadId}`, label: "Open the job" } };
       const all = leftOf, paid = p.rows.filter((r) => r.paidOn), open = p.rows.filter((r) => !r.paidOn && leftOf(r)), late = open.filter((r) => r.invoiceNo && r.dueOn < D);
-      return { say: open.length ? `${lead.name} has paid ${moneyShort(sum(paid, all))} of ${moneyShort(sum(p.rows, all))}` : `${lead.name} has paid everything, ${moneyShort(sum(paid, all))}`, detail: late.length ? `${moneyShort(sum(late, all))} is late.` : open.length ? "Nothing is late." : undefined, rows: some(open).map((r) => ({ title: r.name, detail: `${moneyShort(all(r))}, ${r.invoiceNo ? `invoice ${r.invoiceNo}, ` : "not invoiced yet, "}${r.dueOn < D ? "was due" : "due"} ${dayText(r.dueOn)}`, href: `/projects/${lead.leadId}#payments`, hot: late.includes(r) })) };
+      return { say: open.length ? `${lead.name} has paid ${moneyShort(sum(p.rows, gotOf))} of ${moneyShort(sum(p.rows, all))}` : `${lead.name} has paid everything, ${moneyShort(sum(paid, all))}`, detail: late.length ? `${moneyShort(sum(late, owedOf))} is late.` : open.length ? "Nothing is late." : undefined, rows: some(open).map((r) => ({ title: r.name, detail: `${moneyShort(owedOf(r))}${r.receivedFils ? " left" : ""}, ${r.invoiceNo ? `invoice ${r.invoiceNo}, ` : "not invoiced yet, "}${r.dueOn < D ? "was due" : "due"} ${dayText(r.dueOn)}`, href: `/projects/${lead.leadId}#payments`, hot: late.includes(r) })) };
     }
     case "opened": case "expiring": case "follow": case "price": {
       const all = await listQuotes(ctx, lead ? { leadId: lead.leadId } : {}), sent = all.filter((q) => q.status === "sent");

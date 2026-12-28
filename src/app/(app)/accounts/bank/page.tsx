@@ -14,7 +14,7 @@ import { StatementReader } from "./reader";
 export const metadata: Metadata = { title: "Bank" };
 
 const nameOf = (p: Paper) => (p.no ? `${p.no}, ${p.who}` : p.who);
-const SAYS = { client: "Invoice", refund: "Credit note", bill: "Bill", expense: "Spending" };
+const SAYS = { client: "Invoice", part: "Part of an invoice", refund: "Credit note", bill: "Bill", expense: "Spending" };
 
 export default async function BankPage() {
   const { studio } = await requirePermission("manage_money");
@@ -58,6 +58,19 @@ export default async function BankPage() {
                       <p className="mb-1 text-neutral-700">{t("Together these are exactly this amount")}</p>
                       <ul className="mb-3">{l.several.map((p) => <li key={p.id} className="flex justify-between gap-3 py-1"><span className="font-medium"><bdi>{nameOf(p)}</bdi></span><span className="shrink-0 tabular-nums"><bdi dir="ltr">{money(p.fils)}</bdi></span></li>)}</ul>
                       <ActionForm action={sortLine} hidden={{ lineId: l.id }} buttons={[{ label: t("Yes, mark all {n} paid", { n: l.several.length }), intent: l.several.map((p) => `${p.kind}:${p.id}`).join(",") }]} />
+                    </div>
+                  )}
+                  {l.partOf.length > 0 && (
+                    <div className="mt-3">
+                      <p className="mb-2 text-neutral-700">{t("It can be a part of this")}</p>
+                      <ul className="space-y-2">
+                        {l.partOf.map((p) => (
+                          <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 rounded-2xl bg-neutral-50 px-4 py-3">
+                            <span className="min-w-0"><span className="block font-medium"><bdi>{nameOf(p)}</bdi></span><span className="text-neutral-600">{t("{sum} to pay, {left} after this", { sum: money(p.fils), left: money(p.fils - l.fils) })}</span></span>
+                            <ActionForm action={sortLine} hidden={{ lineId: l.id }} buttons={[{ label: "Yes, a part of it", intent: `part:${p.id}`, variant: "secondary" }]} />
+                          </li>
+                        ))}
+                      </ul>
                     </div>
                   )}
                   {l.parts.length > 1 && (

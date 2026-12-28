@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, gte, inArray, isNull, lt, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, contactCalls, contacts, clientPayments, clients, leads, memberships, milestones, procurementEvents, quotationLines, quotations, tasks, users } from "@/db/schema";
+import { activities, contactCalls, contacts, clientPayments, clientReceipts, clients, leads, memberships, milestones, procurementEvents, quotationLines, quotations, tasks, users } from "@/db/schema";
 import { stillOwed } from "./client-money";
 import type { StudioContext } from "./auth";
 import { whoseMove, type Move } from "./flow";
@@ -68,7 +68,13 @@ export async function sellers(studioId: string, userId?: string) {
     db.select({ id: activities.userId, n: sql<string>`count(*)` }).from(activities).where(and(eq(activities.studioId, studioId), gte(activities.createdAt, month), inArray(activities.type, [...CONTACT_ACTIVITIES]), inArray(activities.userId, ids))).groupBy(activities.userId),
   ]);
   const targets = await targetsOf(studioId, thisMonth, ids);
-  const paid = await db.select({ id: leads.ownerId, net: sql<string>`sum(${clientPayments.netFils} - ${clientPayments.creditNetFils})` }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), gte(clientPayments.paidOn, `${thisMonth}-01`), inArray(leads.ownerId, ids))).groupBy(leads.ownerId);
+  // Without VAT. An invoice paid in parts counts part by part, each in its own month.
+  const gross = sql`nullif(${clientPayments.netFils} + ${clientPayments.vatFils} - ${clientPayments.creditNetFils} - ${clientPayments.creditVatFils}, 0)`, net = sql`(${clientPayments.netFils} - ${clientPayments.creditNetFils})`;
+  const [whole, parts] = await Promise.all([
+    db.select({ id: leads.ownerId, net: sql<string>`sum(${net} - round(${net}::numeric * ${clientPayments.receivedFils} / ${gross}))` }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), gte(clientPayments.paidOn, `${thisMonth}-01`), inArray(leads.ownerId, ids))).groupBy(leads.ownerId),
+    db.select({ id: leads.ownerId, net: sql<string>`sum(round(${net}::numeric * ${clientReceipts.fils} / ${gross}))` }).from(clientReceipts).innerJoin(clientPayments, eq(clientPayments.id, clientReceipts.paymentId)).innerJoin(leads, eq(leads.id, clientReceipts.leadId)).where(and(eq(clientReceipts.studioId, studioId), gte(clientReceipts.receivedOn, `${thisMonth}-01`), inArray(leads.ownerId, ids))).groupBy(leads.ownerId),
+  ]);
+  const paid = [...whole, ...parts];
   const lines = sent.length ? Map.groupBy(await db.select().from(quotationLines).where(inArray(quotationLines.quotationId, sent.map((s) => s.q.id))), (l) => l.quotationId) : new Map();
   return people.map((p) => {
     const mine = rows.filter((r) => r.ownerId === p.id);
@@ -85,7 +91,7 @@ export async function sellers(studioId: string, userId?: string) {
       targetAed: goal.total?.wonAed ?? p.targetAed,
       goal,
       // Earned when the client pays, not when they sign.
-      earnedFils: commission(Number(paid.find((x) => x.id === p.id)?.net ?? 0), p.bps),
+      earnedFils: commission(paid.filter((x) => x.id === p.id).reduce((s, x) => s + Number(x.net ?? 0), 0), p.bps),
       comingFils: commission(won.reduce((s, r) => s + (r.won ?? 0), 0) * 100, p.bps),
       open: open.length,
       openAed: open.reduce((s, r) => s + (r.budget ?? 0), 0),

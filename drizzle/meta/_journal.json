@@ -386,6 +386,13 @@
       "when": 1798448527923,
       "tag": "0054_vendor_rating_feed",
       "breakpoints": true
+    },
+    {
+      "idx": 55,
+      "version": "7",
+      "when": 1798477561512,
+      "tag": "0055_invoice_parts",
+      "breakpoints": true
     }
   ]
 }

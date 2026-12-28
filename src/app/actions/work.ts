@@ -109,7 +109,12 @@ export async function paymentAction(_: FormState, fd: FormData): Promise<FormSta
   if (intent === "back")
     return save("Noted", (a) => credit.sendBack(a, pay(), { on: formDay("date").parse(fd.get("on")) ?? fail("Enter the date"), ref: z.string().trim().min(1, "Enter the bank reference").max(100).parse(fd.get("ref") ?? "") }));
   if (intent === "paid")
-    return save("Paid", (a) => money.receivePayment(a, pay(), { paidOn: formDay("payment date").parse(fd.get("paidOn")) ?? fail("Enter the payment date"), paymentRef: z.string().trim().min(1, "Enter the bank reference or receipt number").max(100).parse(fd.get("paymentRef") ?? "") }));
+    {
+    let part = false;
+    const r = await save("Paid", async (a) => { part = !!(await money.receivePayment(a, pay(), { fils: formAmount("The amount").parse(fd.get("amount")) ?? undefined, paidOn: formDay("payment date").parse(fd.get("paidOn")) ?? fail("Enter the payment date"), paymentRef: z.string().trim().min(1, "Enter the bank reference or receipt number").max(100).parse(fd.get("paymentRef") ?? "") }, sentOf(fd))); });
+    return part && r && "ok" in r ? { ok: (await tongue()).t("Noted. The rest is still to pay.") } : r;
+  }
+  if (intent === "unpart") return save("Removed", (a) => money.dropReceipt(a, pay()));
   return save("Saved", (a) =>
     money.savePayment(a, id.parse(fd.get("leadId")), fd.get("id") ? pay() : null, {
       name: z.string().trim().min(1, "Name this stage").max(120).parse(fd.get("name") ?? ""),

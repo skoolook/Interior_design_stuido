@@ -14,7 +14,7 @@ import { ideasOf } from "./idea-service";
 import { ownLeads } from "./lead-data";
 import { CHANNEL_LABEL, PROJECT_TYPE_LABEL, SALES_DESK, STAGE_LABEL } from "./leads";
 import { vatByQuarter } from "./ledger";
-import { leftNet, leftOf } from "./owing";
+import { gotOf, leftNet, leftOf, owedOf } from "./owing";
 import { ITEM_STAGE_LABEL, PO_STATUS_LABEL, TRADE_LABEL, addDays, money, today } from "./procurement";
 import { listInvoices, listOrders, runningSchedule } from "./procurement-data";
 import { auditBills } from "./procurement-service";
@@ -70,7 +70,7 @@ export const REPORTS: Report[] = [
       const of = Map.groupBy(paid, (p) => p.leadId);
       return jobs.map((j): Cell[] => {
         const h = j.health, all = of.get(j.id) ?? [], out = all.filter((p) => p.invoicedOn), sum = (x: typeof all, f: (p: (typeof all)[number]) => number) => x.reduce((n, p) => n + f(p), 0);
-        const worth = (j.wonValueAed ?? 0) * 100, net = sum(out, leftNet), gross = sum(all.filter((p) => p.invoicedOn || p.paidOn), leftOf), got = sum(all.filter((p) => p.paidOn), leftOf), before = sum(all.filter((p) => p.paidOn && !p.invoicedOn), leftNet);
+        const worth = (j.wonValueAed ?? 0) * 100, net = sum(out, leftNet), gross = sum(all.filter((p) => p.invoicedOn || p.paidOn), leftOf), got = sum(all, gotOf), before = sum(all.filter((p) => p.paidOn && !p.invoicedOn), leftNet);
         return [j.client, j.title, j.community, j.owner, dayOf(j.closedAt), h?.startOn, h?.endOn ?? j.handoverDate, h && h.progress, h && h.planned, j.handedOverAt ? "Handed over" : h ? STATE[h.state] : "No programme", h?.blocked.map((b) => b.blocker).join("; "),
           ...(cash(ctx.role) ? [worth, net + before, { f: (r: number) => `L${r}-M${r}`, v: worth - net - before }, gross, got, { f: (r: number) => `O${r}-P${r}`, v: gross - got }] : [])];
       });
@@ -104,13 +104,13 @@ export const REPORTS: Report[] = [
   },
   {
     key: "payments", name: "Client payments", hint: "Every stage: invoiced, received, still to come", for: cash,
-    cols: () => [T("Client"), T("Project"), T("Stage"), T("Invoice no."), D("Invoiced"), D("Due"), N("Days late"), M("Before VAT (AED)"), M("VAT (AED)"), M("Total (AED)"), D("Paid on"), T("Payment ref."), M("Still to come (AED)")],
+    cols: () => [T("Client"), T("Project"), T("Stage"), T("Invoice no."), D("Invoiced"), D("Due"), N("Days late"), M("Before VAT (AED)"), M("VAT (AED)"), M("Total (AED)"), M("Received (AED)"), D("Paid on"), T("Payment ref."), M("Still to come (AED)")],
     rows: async (_, get) => {
       const [jobs, paid] = await Promise.all([get.jobs(), get.paid()]);
       const job = new Map(jobs.map((j) => [j.id, j])), now = today();
       return paid.filter((p) => job.has(p.leadId) && leftNet(p) > 0).sort((a, b) => a.dueOn.localeCompare(b.dueOn)).map((p) => {
         const late = !p.paidOn && p.dueOn < now ? Math.round((Date.parse(now) - Date.parse(p.dueOn)) / 86_400_000) : null, vat = leftOf(p) - leftNet(p);
-        return [job.get(p.leadId)!.client, job.get(p.leadId)!.title, p.name, p.invoiceNo, p.invoicedOn, p.dueOn, late, leftNet(p), vat, { f: (r) => `H${r}+I${r}`, v: leftOf(p) }, p.paidOn, p.paymentRef, { f: (r) => `IF(K${r}="",J${r},0)`, v: p.paidOn ? 0 : leftOf(p) }];
+        return [job.get(p.leadId)!.client, job.get(p.leadId)!.title, p.name, p.invoiceNo, p.invoicedOn, p.dueOn, late, leftNet(p), vat, { f: (r) => `H${r}+I${r}`, v: leftOf(p) }, gotOf(p), p.paidOn, p.paymentRef, { f: (r) => `J${r}-K${r}`, v: owedOf(p) }];
       });
     },
   },

@@ -2,8 +2,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { bankLines, bankTies, clientPayments, clients, creditNotes, expenses, leads, purchaseOrders, supplierInvoices, suppliers } from "@/db/schema";
-import { LABELS, MOST_LINES, match, together, type BankLine, type Label, type PaidKind, type Paper } from "./bank";
+import { bankLines, bankTies, clientPayments, clientReceipts, clients, creditNotes, expenses, leads, purchaseOrders, supplierInvoices, suppliers } from "@/db/schema";
+import { LABELS, MOST_LINES, match, partOf, together, type BankLine, type Label, type PaidKind, type Paper } from "./bank";
 import { receiveIn } from "./client-money";
 import { sendBackIn } from "./credit-service";
 import { leftOf } from "./owing";
@@ -12,17 +12,19 @@ import { fail, need, payIn, type Actor } from "./procurement-service";
 
 /** Everything that money moved for, or still has to. */
 async function papersOf(studioId: string): Promise<Paper[]> {
-  const [ins, backs, bills, spent] = await Promise.all([
+  const [ins, backs, bills, spent, parts] = await Promise.all([
     db.select({ p: clientPayments, who: clients.name }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).innerJoin(clients, eq(clients.id, leads.clientId)).where(and(eq(clientPayments.studioId, studioId), isNotNull(clientPayments.invoicedOn))),
     db.select({ c: creditNotes, who: clients.name }).from(creditNotes).innerJoin(leads, eq(leads.id, creditNotes.leadId)).innerJoin(clients, eq(clients.id, leads.clientId)).where(and(eq(creditNotes.studioId, studioId), eq(creditNotes.refund, true))),
     db.select({ b: supplierInvoices, who: suppliers.name, po: purchaseOrders.number }).from(supplierInvoices).innerJoin(suppliers, eq(suppliers.id, supplierInvoices.supplierId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, supplierInvoices.poId)).where(and(eq(supplierInvoices.studioId, studioId), inArray(supplierInvoices.status, ["approved", "paid"]))),
     db.select({ id: expenses.id, what: expenses.what, paidTo: expenses.paidTo, on: expenses.spentOn, net: expenses.netFils, vat: expenses.vatFils }).from(expenses).where(and(eq(expenses.studioId, studioId), eq(expenses.status, "approved"), eq(expenses.ownPocket, false))),
+    db.select({ r: clientReceipts, no: clientPayments.invoiceNo, billTo: clientPayments.billTo, who: clients.name }).from(clientReceipts).innerJoin(clientPayments, eq(clientPayments.id, clientReceipts.paymentId)).innerJoin(leads, eq(leads.id, clientReceipts.leadId)).innerJoin(clients, eq(clients.id, leads.clientId)).where(eq(clientReceipts.studioId, studioId)),
   ]);
   // A credit after the payment went back by itself, so what came in was more than what is left.
   const later = new Map<string, number>();
   for (const { c } of backs) later.set(c.paymentId, (later.get(c.paymentId) ?? 0) + c.netFils + c.vatFils);
   return [
-    ...ins.map(({ p, who }): Paper => ({ kind: "client", id: p.id, no: p.invoiceNo, who: p.billTo?.name || who, fils: leftOf(p) + (later.get(p.id) ?? 0), from: p.invoicedOn!, settledOn: p.paidOn, ref: p.paymentRef })),
+    ...ins.map(({ p, who }): Paper => ({ kind: "client", id: p.id, no: p.invoiceNo, who: p.billTo?.name || who, fils: leftOf(p) + (later.get(p.id) ?? 0) - p.receivedFils, from: p.invoicedOn!, settledOn: p.paidOn, ref: p.paymentRef })),
+    ...parts.map(({ r, no, billTo, who }): Paper => ({ kind: "part", id: r.id, no, who: billTo?.name || who, fils: r.fils, from: r.receivedOn, settledOn: r.receivedOn, ref: r.ref })),
     ...backs.map(({ c, who }): Paper => ({ kind: "refund", id: c.id, no: c.number, who, fils: -(c.netFils + c.vatFils), from: c.madeOn, settledOn: c.refundedOn, ref: c.refundRef })),
     ...bills.map(({ b, who, po }): Paper => ({ kind: "bill", id: b.id, no: b.invoiceNo, who, fils: -(b.netFils + b.vatFils), from: b.invoicedOn, settledOn: b.paidOn, ref: b.paymentRef ?? po })),
     ...spent.map((e): Paper => ({ kind: "expense", id: e.id, no: null, who: e.paidTo ? `${e.what}, ${e.paidTo}` : e.what, fils: -(e.net + e.vat), from: e.on, settledOn: e.on, ref: null })),
@@ -95,6 +97,21 @@ export async function tie(actor: Actor, lineId: string, picks: { kind: PaidKind;
   if (!(await claim(actor, line, papers))) fail("Someone sorted this out already. Reload the page.");
   return papers;
 }
+/** The line paid a part of an invoice. The rest stays open. */
+export async function tiePart(actor: Actor, lineId: string, paymentId: string) {
+  need(actor, "manage_money");
+  if (!isId(lineId) || !isId(paymentId)) fail("Something went wrong. Reload the page and try again.");
+  await db.transaction(async (tx) => {
+    const [line] = await tx.select().from(bankLines).where(and(eq(bankLines.id, lineId), eq(bankLines.studioId, actor.studioId))).for("update");
+    const [free] = line ? await tx.select({ id: bankLines.id }).from(bankLines).where(and(eq(bankLines.id, lineId), open)) : [];
+    if (!free) fail("Someone sorted this out already. Reload the page.");
+    if (line.fils <= 0) fail("This is money that went out");
+    const part = await receiveIn(tx, actor, paymentId, { paidOn: line.day, paymentRef: line.text.slice(0, 100), fils: line.fils });
+    // Paid down to exactly this in the meantime: then it is the whole rest.
+    await tx.insert(bankTies).values({ studioId: actor.studioId, lineId, paidKind: part ? "part" : "client", paidId: part ?? paymentId });
+    await tx.update(bankLines).set({ doneBy: actor.name }).where(eq(bankLines.id, lineId));
+  });
+}
 export async function nameLine(actor: Actor, lineId: string, label: string) {
   need(actor, "manage_money");
   if (!Object.hasOwn(LABELS, label)) fail("Choose what it was");
@@ -130,7 +147,7 @@ export async function bankOf(studioId: string) {
     ...span, open: todo.length,
     todo: todo.slice(0, SHOWN).map((l) => {
       const m = match(l, free), parts = owed.filter((p) => Math.sign(p.fils) === Math.sign(l.fils) && Math.abs(p.fils) < Math.abs(l.fils));
-      return { ...l, ...m, several: m.options.length ? null : together(l, free), /** To tick by hand, when together they could reach the amount. */ parts: Math.abs(parts.reduce((n, p) => n + p.fils, 0)) >= Math.abs(l.fils) ? parts.slice(0, 40) : [] };
+      return { ...l, ...m, several: m.options.length ? null : together(l, free), partOf: m.options.length ? [] : partOf(l, owed), /** To tick by hand, when together they could reach the amount. */ parts: Math.abs(parts.reduce((n, p) => n + p.fils, 0)) >= Math.abs(l.fils) ? parts.slice(0, 40) : [] };
     }),
     done: done.map((l) => ({ ...l, papers: ties.filter((t) => t.lineId === l.id).map((t) => byId.get(t.paidId) ?? null) })),
     sorted: span.all - todo.length,

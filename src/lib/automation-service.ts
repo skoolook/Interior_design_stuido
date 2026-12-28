@@ -1,4 +1,5 @@
 import "server-only";
+import { owedOf } from "./owing";
 import { gt, and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { UNFINISHED } from "./demo-account";
 import { db } from "@/db";
@@ -407,8 +408,8 @@ export async function sweep(studioId: string) {
     }
 
     if (r.pay_chase.on) {
-      const late = await tx.select({ p: clientPayments, lead: leads }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), isNull(clientPayments.paidOn), isNotNull(clientPayments.invoicedOn), lt(clientPayments.dueOn, addDays(D, 1 - r.pay_chase.days)))).orderBy(asc(clientPayments.dueOn));
-      for (const { p, lead } of late) await make(tx, studioId, { key: `late:${p.id}:${p.dueOn}`, to: lead.ownerId ?? managers[0] ?? null, title: `Ask ${(await clientOf(tx, lead)).name} about invoice ${p.invoiceNo}`, note: `${money(p.netFils + p.vatFils)}, due ${dayText(p.dueOn)}`, due: D, leadId: lead.id, call: true });
+      const late = await tx.select({ p: clientPayments, lead: leads }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), isNull(clientPayments.paidOn), sql`${clientPayments.netFils} > ${clientPayments.creditNetFils}`, isNotNull(clientPayments.invoicedOn), lt(clientPayments.dueOn, addDays(D, 1 - r.pay_chase.days)))).orderBy(asc(clientPayments.dueOn));
+      for (const { p, lead } of late) await make(tx, studioId, { key: `late:${p.id}:${p.dueOn}`, to: lead.ownerId ?? managers[0] ?? null, title: `Ask ${(await clientOf(tx, lead)).name} about invoice ${p.invoiceNo}`, note: `${money(owedOf(p))}${p.receivedFils ? " left" : ""}, due ${dayText(p.dueOn)}`, due: D, leadId: lead.id, call: true });
     }
 
     await sweepTerms(tx, studioId, r);

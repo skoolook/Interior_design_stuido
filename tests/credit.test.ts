@@ -10,7 +10,8 @@ import * as pay from "@/lib/client-money";
 import * as credit from "@/lib/credit-service";
 import { ideasOf } from "@/lib/idea-service";
 import { vatByQuarter, type LedgerBill } from "@/lib/ledger";
-import { creditDue, creditVat, leftOf } from "@/lib/owing";
+import { creditDue, creditVat, gotNet, leftOf, mostCredit, owedOf } from "@/lib/owing";
+import * as bank from "@/lib/bank-service";
 import { addDays, today } from "@/lib/procurement";
 import type { Actor } from "@/lib/procurement-service";
 import { priceNow } from "@/lib/site-service";
@@ -122,4 +123,82 @@ it("prepares the credit when the contract gets smaller, and settles everything a
   assert.equal((await credit.toSendBack(S.id)).length, 0);
   const vat = vatByQuarter(await credit.billedToClients(S.id), [])[0];
   assert.equal(vat.dueFils, 50_00 - 15_00 - 2_00, "invoices less credit notes");
+});
+
+it("never credits away money that came in", () => {
+  for (const [netFils, vatFils] of [[333, 17], [100_00, 5_00], [100_01, 5_00], [77_777, 0]]) for (const receivedFils of [1, 50, 299, Math.floor(netFils / 2), netFils]) {
+    const p = { netFils, vatFils, creditNetFils: 0, creditVatFils: 0, receivedFils, paidOn: null }, most = mostCredit(p);
+    if (!most) continue;
+    const vat = creditVat(p, most);
+    assert.ok(vat >= 0 && vat <= vatFils && most <= netFils, `${netFils}/${receivedFils}`);
+    assert.equal(owedOf({ ...p, creditNetFils: most, creditVatFils: vat }), 0);
+    for (let n = 1; n < most; n += Math.max(1, Math.floor(most / 37))) assert.ok(owedOf({ ...p, creditNetFils: n, creditVatFils: creditVat(p, n) }) >= 0, `${n} of ${netFils}/${receivedFils}`);
+  }
+  assert.equal(gotNet({ netFils: 100, vatFils: 5, creditNetFils: 0, creditVatFils: 0, receivedFils: 21 }), 20);
+});
+it("takes one invoice in parts, and every figure follows", async () => {
+  const A = U.accountant, { l, rows } = await job(), [a] = rows, now = async () => (await stages(l.id))[0];
+  const month = async () => (await pay.toCollect(S.id)).monthFils, start = await month(), earned = async () => (await sellers(S.id, U.salesperson.userId))[0].earnedFils;
+  await db.update(memberships).set({ commissionBps: 1000 } as never).where(eq(memberships.userId, U.salesperson.userId));
+  const before = await earned();
+  await db.insert(tasks).values({ studioId: S.id, leadId: l.id, title: "Ask", dueOn: D, autoKey: `late:${a.id}:${D}` } as never);
+  const sent = { id: crypto.randomUUID(), at: new Date() }, part = { paidOn: D, paymentRef: "TT-1", fils: 105_00 };
+  await assert.rejects(pay.receivePayment(U.salesperson, a.id, part), /role/);
+  await assert.rejects(pay.receivePayment(A, a.id, { ...part, fils: 0 }), /above 0/);
+  await assert.rejects(pay.receivePayment(A, a.id, { ...part, fils: 420_01 }), /Only AED 420.00/);
+  const id = (await pay.receivePayment(A, a.id, part, sent))!;
+  assert.equal(await pay.receivePayment(A, a.id, part, sent), null, "sent twice, written once");
+  assert.deepEqual([(await now()).paidOn, (await now()).receivedFils], [null, 105_00]);
+  assert.deepEqual(await owedOn(l.id), [420_00, 315_00, 210_00]);
+  assert.equal((await month()) - start, 105_00);
+  if (before != null) assert.equal((await earned())! - before, 10_00, "a tenth of 100 before VAT");
+  const price = (await priceNow(l))!;
+  assert.deepEqual([price.paidFils, price.leftFils], [105_00, 945_00]);
+  const [call] = await db.select().from(tasks).where(like(tasks.autoKey, `late:${a.id}:%`));
+  assert.deepEqual([call.doneAt, call.note?.startsWith("AED 315.00 left")], [null, true]);
+  // Written down wrong: taken off again, only by who may.
+  await assert.rejects(pay.dropReceipt(U.salesperson, id), /role/);
+  await assert.rejects(pay.dropReceipt({ ...U.owner, studioId: B.id }, id), /gone/);
+  await pay.dropReceipt(A, id);
+  assert.equal(owedOf(await now()), 420_00);
+  // Two at once can't take in more than there is.
+  const both = await Promise.allSettled([1, 2].map(() => pay.receivePayment(A, a.id, { ...part, fils: 300_00 })));
+  assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
+  await assert.rejects(credit.creditInvoice(A, a.id, { netFils: 400_00, reason: "Too much" }), /is the most/);
+  // The last part closes it like any payment.
+  assert.equal(await pay.receivePayment(A, a.id, { ...part, paymentRef: "TT-9", fils: 120_00 }), null);
+  assert.deepEqual([(await now()).paidOn, (await now()).paymentRef, owedOf(await now())], [D, "TT-9", 0]);
+  assert.equal((await month()) - start, 420_00, "counted once");
+  if (before != null) assert.equal((await earned())! - before, 40_00);
+  assert.ok((await db.select().from(tasks).where(like(tasks.autoKey, `late:${a.id}:%`))).every((x) => x.doneAt));
+  const [first] = await pay.partsOn(a.id);
+  await assert.rejects(pay.dropReceipt(A, first.id), /already paid/);
+  // A credit now sends money back.
+  assert.equal((await credit.creditInvoice(A, a.id, { netFils: 40_00, reason: "Goodwill" }))!.refund, true);
+  await db.delete(leads).where(eq(leads.id, l.id));
+});
+it("closes an invoice when a credit covers the rest, and reads parts from the bank", async () => {
+  const A = U.accountant, { l, rows } = await job(), [a, b] = rows;
+  await pay.receivePayment(A, a.id, { paidOn: D, paymentRef: "TT-1001", fils: 210_00 });
+  const note = (await credit.creditInvoice(A, a.id, { netFils: 200_00, reason: "Less joinery" }))!;
+  const done = (await stages(l.id))[0];
+  assert.deepEqual([note.vatFils, note.refund, done.paidOn, done.paymentRef, leftOf(done)], [10_00, false, D, "TT-1001", 210_00]);
+  await bank.addStatement(A, [{ day: D, text: `NOOR ${b.invoiceNo ?? (await stages(l.id))[1].invoiceNo} FIRST`, fils: 100_00 }, { day: D, text: "SOMEONE", fils: 90_00 }, { day: D, text: "TT-1001", fils: 210_00 }]);
+  let v = await bank.bankOf(S.id);
+  assert.equal(v.todo.length, 2, "the part marked before is confirmed by its line");
+  const line = v.todo.find((x) => x.fils === 100_00)!;
+  assert.deepEqual([line.options.length, line.partOf[0].id, v.todo.find((x) => x.fils === 90_00)!.partOf.length], [0, b.id, 0]);
+  await assert.rejects(bank.tiePart(U.salesperson, line.id, b.id), /role/);
+  await assert.rejects(bank.tiePart({ ...A, studioId: B.id }, line.id, b.id), /already/);
+  const both = await Promise.allSettled([1, 2].map(() => bank.tiePart(A, line.id, b.id)));
+  assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
+  assert.equal((await stages(l.id))[1].receivedFils, 100_00);
+  v = await bank.bankOf(S.id);
+  assert.deepEqual([v.done.find((x) => x.id === line.id)!.papers[0]!.fils, v.unseen.length], [100_00, 0]);
+  const [part] = await pay.partsOn(b.id);
+  await assert.rejects(pay.dropReceipt(A, part.id), /bank statement/);
+  await bank.untie(A, line.id);
+  await pay.dropReceipt(A, part.id);
+  assert.equal(owedOf((await stages(l.id))[1]), 420_00);
+  await db.delete(leads).where(eq(leads.id, l.id));
 });

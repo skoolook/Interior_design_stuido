@@ -1413,6 +1413,8 @@ export const clientPayments = pgTable(
     /** Taken off again by credit notes. The invoice itself never changes. */
     creditNetFils: fils("credit_net_fils").notNull().default(0),
     creditVatFils: fils("credit_vat_fils").notNull().default(0),
+    /** Came in as parts, each in client_receipts. The last payment closes the invoice and isn't counted here. */
+    receivedFils: fils("received_fils").notNull().default(0),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
@@ -2544,6 +2546,18 @@ export const timeOff = pgTable(
 );
 
 /** Takes back part of an invoice, or all of it. Like the invoice, it can't be changed afterwards. */
+/** A part of an invoice that the client paid before the rest. */
+export const clientReceipts = pgTable("client_receipts", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studioId: studioRef(),
+  leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+  paymentId: uuid("payment_id").notNull().references(() => clientPayments.id, { onDelete: "cascade" }),
+  fils: fils("fils").notNull(),
+  receivedOn: day("received_on").notNull(),
+  ref: text("ref").notNull(),
+  createdAt: createdAt(),
+}, (t) => [index("client_receipts_payment").on(t.paymentId), index("client_receipts_day").on(t.studioId, t.receivedOn)]);
+
 export const creditNotes = pgTable(
   "credit_notes",
   {

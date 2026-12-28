@@ -1438,4 +1438,10 @@ export const ARABIC: Record<string, string> = {
   "Top left corner": "الزاوية العلوية اليسرى", "Share with the client": "مشاركة مع العميل", "No connection. Please try again.": "لا يوجد اتصال. يرجى المحاولة مجدداً.", "Now {sum}. The colours stayed the same.": "السعر الآن {sum}. بقيت الألوان كما هي.", "These are already the lowest-priced choices of this size.": "هذه بالفعل أقل الخيارات سعراً بهذا المقاس.",
   "{sum} is the lowest with these pieces. Remove something or make the room simpler.": "{sum} هو أقل سعر بهذه القطع. احذف شيئاً أو بسّط الغرفة.", "As it comes": "كما هو", "Chosen by the client": "اختارها العميل", "No doors": "بلا أبواب", "Opening the room…": "جارٍ فتح الغرفة…",
   "Same as the rest": "مثل الباقي", "This browser can't show 3D. Everything else on the page still works.": "لا يدعم هذا المتصفح العرض ثلاثي الأبعاد. بقية الصفحة تعمل كالمعتاد.",
+  // Leads
+  "Paid in part": "مدفوعة جزئياً", "A part came in": "وصل جزء من المبلغ", "This is wrong, remove it": "هذا خطأ، احذفه", "Remove {sum} from this invoice?": "هل تريد حذف {sum} من هذه الفاتورة؟", "Record it": "تسجيل",
+  "Amount received, AED": "المبلغ المستلم بالدرهم", "Change it when they paid a part. The rest stays open.": "غيّره إذا دفع العميل جزءاً فقط. يبقى الباقي مطلوباً.", "Noted. The rest is still to pay.": "تم التسجيل. ما زال الباقي مطلوباً.", "Noted as a part. The rest is still open.": "سُجّل كجزء من الفاتورة. ما زال الباقي مطلوباً.", "Part of an invoice": "جزء من فاتورة",
+  "It can be a part of this": "قد يكون جزءاً من هذه", "{sum} to pay, {left} after this": "المطلوب {sum}، ويبقى {left} بعدها", "Yes, a part of it": "نعم، جزء منها", "This is gone already. Reload the page.": "لم يعد هذا موجوداً. أعد تحميل الصفحة.", "A line of the bank statement shows this money. Undo that line first.": "هذا المبلغ مرتبط بحركة في كشف البنك. ألغِ ربطها أولاً.",
+  "This is money that went out": "هذا مبلغ خرج من الحساب", "{n} studios and {m} users": "الشركات: {n}، المستخدمون: {m}", "Type of company": "نوع الشركة", "Freelance project manager": "مدير مشاريع مستقل", "Design studio": "شركة تصميم",
+  "People in it": "عدد الأفراد", "Signed up": "تاريخ التسجيل",
 };
