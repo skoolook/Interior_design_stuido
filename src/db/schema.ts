@@ -408,6 +408,7 @@ export const docKindEnum = pgEnum("doc_kind", ["rfq", "po", "grn", "qt", "inv", 
 
 const fils = (name: string) => bigint(name, { mode: "number" });
 const qty = (name: string) => numeric(name, { precision: 14, scale: 3, mode: "number" });
+const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 const createdAt = () => timestamp("created_at", { withTimezone: true }).notNull().defaultNow();
 const studioRef = () =>
   uuid("studio_id")
@@ -697,6 +698,27 @@ export type SupplyKind = "price" | "better" | "confirm" | "advance" | "halfway" 
  * What has to be said to a supplier, in the order it comes up. The key keeps one from being said twice.
  * Fitwise writes it; a person sends it with one tap, or it goes by itself where WhatsApp is connected.
  */
+/** The people who sell for a supplier, beside the main contact on the supplier itself. */
+export const supplierPeople = pgTable(
+  "supplier_people",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    phone: text("phone").notNull(),
+    /** What this person sells. Empty means everything. */
+    trades: tradeEnum("trades").array().notNull().default([]),
+    lang: text("lang").$type<"en" | "ar">().notNull().default("en"),
+    /** They agreed to messages that Fitwise sends by itself. */
+    whatsapp: boolean("whatsapp").notNull().default(false),
+    /** Left out until this day: on leave. */
+    awayUntil: day("away_until"),
+    createdAt: createdAt(),
+  },
+  (t) => [index("supplier_people_supplier").on(t.supplierId)],
+);
+
 export const supplierMessages = pgTable(
   "supplier_messages",
   {
@@ -705,6 +727,8 @@ export const supplierMessages = pgTable(
     supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
     poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
     quoteId: uuid("quote_id").references(() => rfqQuotes.id, { onDelete: "cascade" }),
+    /** Which of their people. Null is the main contact. */
+    personId: uuid("person_id").references(() => supplierPeople.id, { onDelete: "set null" }),
     key: text("key").notNull(),
     kind: text("kind").$type<SupplyKind>().notNull(),
     /** A message to send, or a call to make once messages go unanswered. */
@@ -732,7 +756,13 @@ export const supplierReplies = pgTable(
     supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
     poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
     quoteId: uuid("quote_id").references(() => rfqQuotes.id, { onDelete: "cascade" }),
+    /** Which of their people. Null is the main contact. */
+    personId: uuid("person_id").references(() => supplierPeople.id, { onDelete: "set null" }),
     text: text("text").notNull(),
+    /** A quotation they sent as a PDF or a photo. */
+    fileName: text("file_name"),
+    fileType: text("file_type"),
+    file: bytea("file"),
     waId: text("wa_id").unique(),
     doneAt: timestamp("done_at", { withTimezone: true }),
     createdAt: createdAt(),
@@ -854,7 +884,6 @@ export const procurementEvents = pgTable(
 
 export const fileKindEnum = pgEnum("file_kind", ["delivery_note", "photo", "supplier_quote", "invoice", "other"]);
 
-const bytea = customType<{ data: Buffer }>({ dataType: () => "bytea" });
 
 /**
  * Delivery notes, photos and invoices. Kept in the database (5 MB each) so there

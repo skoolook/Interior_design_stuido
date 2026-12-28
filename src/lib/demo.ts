@@ -51,7 +51,7 @@ import {
   type Role, studioSettings, tasks } from "@/db/schema";
 import { scoreLead, type Channel } from "./leads";
 import { addDays, dayText, today, type ImportedItem } from "./procurement";
-import { addReply, followUp } from "./supply-service";
+import { addReply, followUp, savePerson } from "./supply-service";
 import { saveAlly, saveProgramme } from "./ally-service";
 import { saveHandover, setCloseOn, setCommission } from "./lifecycle-service";
 import { DEMO_EMAIL, demoOn, UNFINISHED } from "./demo-account";
@@ -251,6 +251,10 @@ async function seed(ownerId: string, again?: string) {
     const bedrooms = await request("Bedroom tiles and bath marble", [await later("Bedrooms"), await later("Bathrooms")], [[tiles, [96, 895]], [stone, [99, 880]], [suppliers["Sample Joinery"], [104, 930]]]);
     await db.update(rfqQuotes).set({ paymentTerms: "Cash on delivery" }).where(and(eq(rfqQuotes.rfqId, bedrooms.rfqId), eq(rfqQuotes.supplierId, suppliers["Sample Joinery"])));
 
+    // Sent out this morning, and no price is in yet.
+    await svc.addItems(pm, villa, [item("Tile spacers", "flooring", 30, "boxes", 14, 20, "All")]);
+    await svc.createRfq(pm, villa, { title: "Adhesive and spacers", dueOn: addDays(D, 4), notes: null, itemIds: [await idOf(villa, "Floor adhesive"), await idOf(villa, "Tile spacers")], supplierIds: [tiles, stone] });
+
     const orderFor = async (supplierId: string) =>
       (await db.select().from(purchaseOrders).where(and(eq(purchaseOrders.leadId, villa), eq(purchaseOrders.supplierId, supplierId))))[0];
     const place = async (poId: string) => {
@@ -334,6 +338,9 @@ async function seed(ownerId: string, again?: string) {
 async function seedDesk(pm: svc.Actor, suppliers: Record<string, string>) {
   await db.update(suppliersTable).set({ lang: "ar" }).where(eq(suppliersTable.id, suppliers["Sample Lighting"]));
   await db.update(suppliersTable).set({ whatsapp: true }).where(inArray(suppliersTable.id, [suppliers["Sample Tiles Co"], suppliers["Sample Woodworks"]]));
+  // Two more people sell for the tile company, each their own things.
+  await savePerson(pm, suppliers["Sample Tiles Co"], null, { name: "Hana (sample)", phone: "+971500000011", trades: ["stone_tile"], lang: "en", whatsapp: true, awayUntil: null });
+  await savePerson(pm, suppliers["Sample Tiles Co"], null, { name: "Yusuf (sample)", phone: "+971500000012", trades: ["flooring"], lang: "ar", whatsapp: true, awayUntil: null });
   await followUp(pm.studioId);
   const asked = await db.select().from(supplierMessages).where(and(eq(supplierMessages.studioId, pm.studioId), eq(supplierMessages.state, "ready"), eq(supplierMessages.way, "write"), eq(supplierMessages.kind, "ready")));
   const past = (days: number) => ({ state: "sent" as const, sentById: pm.userId, sentAt: new Date(Date.now() - days * 86_400_000) });
@@ -345,6 +352,11 @@ async function seedDesk(pm: svc.Actor, suppliers: Record<string, string>) {
   if (answered) {
     await db.update(supplierMessages).set(past(0)).where(eq(supplierMessages.id, answered.id));
     await addReply(pm, answered.id, `Yes, everything is ready and packed. We deliver on ${dayText(addDays(today(), 3))} in the morning.`);
+  }
+  const price = (await db.select().from(supplierMessages).where(and(eq(supplierMessages.studioId, pm.studioId), eq(supplierMessages.state, "ready"), eq(supplierMessages.kind, "price"), eq(supplierMessages.supplierId, suppliers["Sample Tiles Co"]))))[0];
+  if (price) {
+    await db.update(supplierMessages).set(past(0)).where(eq(supplierMessages.id, price.id));
+    await addReply(pm, price.id, "Good morning, floor adhesive AED 41 per bag, tile spacers AED 12 per box. Delivery 150, 3 days, 30 days credit.");
   }
   await followUp(pm.studioId);
 }

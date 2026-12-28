@@ -81,7 +81,9 @@ export function readDate(text: string, now: string): string | null {
 }
 
 export function readReply(text: string, now: string): Read {
-  const v = western(text).toLowerCase().replace(/[أإآ]/g, "ا").replace(/\s+/g, " ").trim();
+  const v = western(text).toLowerCase().replace(/[أإآ]/g, "ا").replace(/\s+/g, " ").trim()
+    // "VAT not included" and "Sr. no" aren't a no.
+    .replace(/\bvat (is )?(not incl\w*|extra)|\b(not|without) (incl\w* )?(of )?vat\b|\b(s\.?r?|sl|ref|item)\.? ?no\b/g, "");
   const no = /\b(no|not|can'?t|cannot|won'?t|unable|sorry|out of stock|unavailable|delay(ed)?|late)\b|(^| )(لا|ليس|غير|لم|لن|للاسف|تاخير|متاخر)( |$)/.test(v);
   const day = readDate(text, now);
   const progress: PoProgress | null = no ? null
@@ -94,5 +96,58 @@ export function readReply(text: string, now: string): Read {
   const yes = !no && /\b(yes|ok|okay|confirm(ed)?|sure|agreed?|done|noted|will (deliver|come|send|be))\b|(^| )(نعم|تمام|مؤكد|اكيد|موافق|حاضر|ان شاء الله)/.test(v);
   return { day, progress, yes, no, asks: /[?؟]/.test(v) };
 }
+export type ReadQuote = { rates: Record<string, number>; deliveryFils: number | null; leadTimeDays: number | null; paymentTerms: string | null; validUntil: string | null; /** Lines whose price nobody could tell. */ open: number; /** They say that VAT is in the price. */ vat: boolean };
+const LITTLE = new Set(["the", "and", "for", "with", "per", "aed", "our", "price", "rate", "each", "from", "white", "black"]);
+const wordsOf = (s: string) => [...new Set((s.toLowerCase().match(/[a-z\u0600-\u06ff]{3,}|\d+x\d+/g) ?? []).map((w) => w.replace(/(?<=..)s$/, "")).filter((w) => !LITTLE.has(w)))];
+const MONEY = "aed|dhs?|dirhams?|درهم";
+/** The one amount in a piece of text, or null when there is none or more than one it could be. */
+function amountIn(part: string): number | null {
+  const v = part.replace(/\d+(?:\.\d+)?\s*[x×*]\s*\d+(?:\.\d+)?(?:\s*[x×*]\s*\d+)?/g, " ");
+  const num = "(\\d{1,3}(?:,\\d{3})+(?:\\.\\d{1,2})?|\\d+(?:\\.\\d{1,2})?)";
+  const read = (re: RegExp) => [...new Set([...v.matchAll(re)].map((m) => Number(m[1].replace(/,/g, ""))).filter((n) => n > 0))];
+  const sure = [...new Set([...read(new RegExp(`(?:${MONEY})\\.?\\s*${num}`, "g")), ...read(new RegExp(`(?<![\\d.,])${num}\\s*(?:/-)?\\s*(?:${MONEY})`, "g")), ...read(new RegExp(`(?<![\\d.,])${num}\\s*(?:/-|/\\s*[a-z]|per\\b)`, "g"))])];
+  if (sure.length) return sure.length === 1 ? sure[0] : null;
+  const bare = read(new RegExp(`(?<![\\d.,a-z])${num}(?![\\d.,]*\\d)(?!\\s*(?:%|mm|cm|m|kg|g|w|k|v|sqm|m2|sqft|sft|pcs|nos?|pieces?|sheets?|bags?|rolls?|boxe?s?|sets?|days?|weeks?|months?|يوم|ايام|متر|قطعة)\\b)`, "g"));
+  return bare.length === 1 ? bare[0] : null;
+}
+/** "Porcelain tile 94/sqm, marble 860. Delivery 500, 2 weeks, 30 days credit". What isn't clear stays open for a person. */
+export function readPrices(text: string, items: { id: string; name: string; unit: string }[], now: string): ReadQuote {
+  const all = western(text).toLowerCase().replace(/[أإآ]/g, "ا");
+  const parts = all.split(/\n|;|،|,(?!\d{3})|\.(?!\d)|\band\b/).map((p) => p.replace(/^\s*\d{1,2}[.)]\s+/, "").trim()).filter(Boolean);
+  const names = items.map((i) => ({ id: i.id, words: wordsOf(i.name) }));
+  const out: ReadQuote = { rates: {}, deliveryFils: null, leadTimeDays: null, paymentTerms: null, validUntil: null, open: 0, vat: /(incl?\w*|with)\.? (?:5 ?% ?)?(?:of )?vat|شامل/.test(all) && !/(not|without) incl/.test(all) };
+  const twice = new Set<string>();
+  let last: string | null = null;
+  const loose: number[] = [];
+  for (const p of parts) {
+    const extra = /\b(delivery|transport|freight)\b|توصيل|نقل/.test(p);
+    const days = p.match(/(\d{1,3})(?: ?(?:-|to) ?(\d{1,3}))? ?(days?|weeks?|يوم|ايام|اسابيع|اسبوع)/);
+    if (/valid|ساري/.test(p)) { out.validUntil ??= readDate(p, now); continue; }
+    if (/credit|pdc|advance|\bcash\b|\bcod\b|payment|نقد|دفع/.test(p)) { out.paymentTerms ??= p.slice(0, 120); continue; }
+    if (days && !/warranty|guarantee|ضمان/.test(p)) { out.leadTimeDays ??= (Number(days[2]) || Number(days[1])) * (/week|اسا|اسبوع/.test(days[3]) ? 7 : 1); if (!amountIn(p.replace(days[0], " "))) continue; }
+    const fils = amountIn(days ? p.replace(days[0], " ") : p), amount = fils == null ? null : Math.round(fils * 100);
+    if (extra) { if (amount != null) out.deliveryFils ??= amount; continue; }
+    if (/\b(total|vat|discount|sum)\b|المجموع|ضريب/.test(p) && !/incl|with/.test(p)) continue;
+    const have = new Set(wordsOf(p)), score = names.map((n) => ({ id: n.id, s: n.words.filter((w) => have.has(w)).length / Math.max(1, n.words.length) })).sort((a, b) => b.s - a.s);
+    const best = score[0]?.s > 0 && score[0].s > (score[1]?.s ?? 0) ? score[0].id : null;
+    // The name on one line, its price on the next.
+    if (best && amount == null) { last = best; continue; }
+    const id: string | null = best ?? (score[0]?.s ? null : last);
+    last = null;
+    if (amount == null) continue;
+    if (!id) { if (!score[0]?.s) loose.push(amount); continue; }
+    if (out.rates[id] != null && out.rates[id] !== amount) twice.add(id);
+    out.rates[id] = amount;
+  }
+  // Two prices for one thing: a person decides which.
+  for (const id of twice) delete out.rates[id];
+  if (items.length === 1 && !Object.keys(out.rates).length && !twice.size && loose.length === 1) out.rates[items[0].id] = loose[0];
+  out.open = items.length - Object.keys(out.rates).length;
+  return out;
+}
+
+const VAGUE = /\b(check|update|later|maybe|might|probably|hopefully|try|trying|let (me|you)|see|wait|pending|if|but|leave|away|holiday|vacation|until|till|call|meeting|visit|around|expect\w*|partial\w*|half|part|some|only|balance|rest|other|another|cancel\w*)\b|ربما|يمكن|ممكن|ساتاكد|لاحقا|اذا|لكن|اجازه|اجازة|حتى|جزء|بعض|باقي|الغاء/;
+/** So clear that it may be used without anybody looking: no doubt, no condition, not a part, and nothing long. */
+export const isClear = (text: string, r: Read) => isPlain(r) && text.length <= 200 && !VAGUE.test(western(text).toLowerCase().replace(/[أإآ]/g, "ا"));
 /** Anything safe to use without a second look? A date or a step, without a "no" or a question around it. */
 export const isPlain = (r: Read) => !r.no && !r.asks && (!!r.day || !!r.progress || r.yes);

@@ -680,4 +680,8 @@ export const ARABIC: Record<string, string> = {
   "Due on {day}, and they haven't confirmed it": "الموعد {day}، ولم يؤكدوه بعد", "They haven't answered {n} messages": "لم يجيبوا على {n} رسائل", "Call them today.": "اتصل بهم اليوم.",
   // Leads
   "Next": "التالي",
+  // Leads
+  "Check and save the quotation": "راجع عرض السعر واحفظه", "Choose": "اختر", "Choose what it is about": "اختر الموضوع الذي تخصه الرسالة", "Enter the number with its country code, such as +971 50 123 4567": "أدخل الرقم مع رمز الدولة، مثل ‎+971 50 123 4567", "It is about something else": "تخص موضوعًا آخر",
+  "Move it": "انقلها", "No price could be read from this.": "لم يمكن قراءة أي سعر من هذه الرسالة.", "Open the file they sent": "افتح الملف الذي أرسلوه", "Somebody at this supplier has this number already": "هذا الرقم مسجل لشخص آخر عند هذا المورّد", "This person was removed. Reload the page.": "أُزيل هذا الشخص. أعد تحميل الصفحة.",
+  "What it is about": "موضوع الرسالة", "{n} of {m} prices read": "قُرئ {n} من أصل {m} من الأسعار",
 };

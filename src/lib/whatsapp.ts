@@ -1,4 +1,5 @@
 import "server-only";
+import { MAX_FILE_BYTES, sniffType } from "./files";
 import { createHmac, timingSafeEqual } from "node:crypto";
 
 /**
@@ -35,6 +36,26 @@ export async function sendWhatsApp(m: WaMessage): Promise<{ ok: true; id: string
   }
 }
 
+/** A PDF or photo somebody sent. Meta gives an address first, which only opens with the same key. */
+export async function fetchMedia(id: string): Promise<{ data: Buffer; type: string } | null> {
+  const e = env(), headers = { Authorization: `Bearer ${e.token}` };
+  try {
+    if (!/^\w+$/.test(id)) return null;
+    const about = (await (await fetch(`${e.base}/${id}`, { headers, signal: AbortSignal.timeout(20_000) })).json()) as { url?: string; file_size?: number };
+    const url = new URL(about.url ?? "");
+    // The key goes to Meta and to nobody else.
+    if (url.origin !== new URL(e.base).origin && !(url.protocol === "https:" && /(^|\.)(fbsbx|facebook|fbcdn|whatsapp)\.(com|net)$/.test(url.hostname))) return null;
+    if ((about.file_size ?? 0) > MAX_FILE_BYTES) return null;
+    const res = await fetch(url, { headers, redirect: "error", signal: AbortSignal.timeout(30_000) });
+    if (!res.ok || Number(res.headers.get("content-length") ?? 0) > MAX_FILE_BYTES) return null;
+    const data = Buffer.from(await res.arrayBuffer()), type = sniffType(data);
+    return type && data.length <= MAX_FILE_BYTES ? { data, type } : null;
+  } catch (err) {
+    console.error("A file from WhatsApp couldn't be fetched:", err instanceof Error ? err.message : err);
+    return null;
+  }
+}
+
 /** Is this really from WhatsApp? */
 export function signedRight(raw: string, header: string | null) {
   const secret = process.env.WHATSAPP_APP_SECRET;
@@ -44,14 +65,19 @@ export function signedRight(raw: string, header: string | null) {
 }
 export const rightWord = (word: string | null) => { const v = process.env.WHATSAPP_VERIFY_TOKEN; return !!v && !!word && v.length === word.length && timingSafeEqual(Buffer.from(v), Buffer.from(word)); };
 
-export type WaNews = { replies: { id: string; from: string; text: string }[]; news: { id: string; status: "read" | "failed" }[] };
+export type WaNews = { replies: { id: string; from: string; text: string; /** The message of ours they answered. */ to: string | null; media: { id: string; name: string | null } | null }[]; news: { id: string; status: "read" | "failed" }[] };
 /** What came in: answers, and whether messages were read or failed. Anything else is left out. */
 export function readNews(body: unknown): WaNews {
   const out: WaNews = { replies: [], news: [] };
-  type Value = { metadata?: { phone_number_id?: string }; messages?: { id?: string; from?: string; type?: string; text?: { body?: string }; button?: { text?: string } }[]; statuses?: { id?: string; status?: string }[] };
+  type Media = { id?: string; caption?: string; filename?: string };
+  type Value = { metadata?: { phone_number_id?: string }; messages?: { id?: string; from?: string; type?: string; context?: { id?: string }; image?: Media; document?: Media; text?: { body?: string }; button?: { text?: string } }[]; statuses?: { id?: string; status?: string }[] };
   for (const e of (body as { entry?: { changes?: { value?: Value }[] }[] })?.entry ?? []) for (const { value: v } of e?.changes ?? []) {
     if (!v || v.metadata?.phone_number_id !== process.env.WHATSAPP_PHONE_ID) continue;
-    for (const m of v.messages ?? []) if (m.id && m.from) out.replies.push({ id: m.id, from: m.from, text: (m.text?.body ?? m.button?.text ?? `(${m.type ?? "message"})`).slice(0, 2000) });
+    for (const m of v.messages ?? []) {
+      if (!m.id || !m.from || m.type === "reaction") continue;
+      const file = m.document ?? m.image;
+      out.replies.push({ id: m.id, from: m.from, to: m.context?.id ?? null, media: file?.id ? { id: file.id, name: file.filename ?? null } : null, text: (m.text?.body ?? m.button?.text ?? file?.caption ?? `(${m.document ? "document" : m.image ? "photo" : (m.type ?? "message")})`).slice(0, 2000) });
+    }
     for (const s of v.statuses ?? []) if (s.id && (s.status === "read" || s.status === "failed")) out.news.push({ id: s.id, status: s.status });
   }
   return out;

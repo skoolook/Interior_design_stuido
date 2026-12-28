@@ -15,7 +15,7 @@ import * as bargain from "@/lib/bargain-service";
 import { readable } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { moves } from "@/lib/move-service";
-import { followUp } from "@/lib/supply-service";
+import { followUp, putAway } from "@/lib/supply-service";
 import * as svc from "@/lib/procurement-service";
 import { checkIn, sendBack } from "@/lib/instead-service";
 import { askAboutGoods } from "@/lib/question-service";
@@ -193,7 +193,12 @@ export async function cancelRfq(_: FormState, fd: FormData): Promise<FormState> 
 }
 
 export async function enterQuote(_: FormState, fd: FormData): Promise<FormState> {
-  const r = await run((actor) => svc.enterQuote(actor, id.parse(fd.get("id")), readQuote(fd)));
+  const r = await run(async (actor) => {
+    const rfqId = await svc.enterQuote(actor, id.parse(fd.get("id")), readQuote(fd));
+    // It came on WhatsApp: that message is dealt with.
+    if (fd.get("reply")) await putAway(actor, id.parse(fd.get("reply")));
+    return rfqId;
+  });
   if ("error" in r) return r;
   redirect(`/procurement/rfqs/${r.value}`);
 }

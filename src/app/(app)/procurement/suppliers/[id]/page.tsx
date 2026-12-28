@@ -8,6 +8,8 @@ import { getSupplier, listOrders, procurementContext } from "@/lib/procurement-d
 import { Alert, Card, PageHeader } from "@/components/ui";
 import { Empty, OrdersTable, Section, Stat } from "../../parts";
 import { supplierSide } from "@/lib/supplier-link";
+import { peopleWithRecord } from "@/lib/supply-service";
+import { People } from "./people";
 import { LiveSide } from "./live-side";
 import { SupplierForm } from "../supplier-form";
 
@@ -17,7 +19,7 @@ export default async function SupplierPage({ params }: PageProps<"/procurement/s
   const { studioId, manage } = await procurementContext("view_costs");
   const s = await getSupplier(studioId, (await params).id);
   if (!s) notFound();
-  const [orders, side, prices] = await Promise.all([listOrders(studioId, { supplierId: s.id }), supplierSide(studioId, s.id), priceRecord(studioId)]);
+  const [orders, side, prices, people] = await Promise.all([listOrders(studioId, { supplierId: s.id }), supplierSide(studioId, s.id), priceRecord(studioId), peopleWithRecord(studioId, s.id)]);
   const p = prices.get(s.id);
   const grade = gradeOf(s.score.overall, p?.above ?? null);
   const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
@@ -42,6 +44,7 @@ export default async function SupplierPage({ params }: PageProps<"/procurement/s
         <Stat label="Lowers prices when asked" value={p?.asked ? `${p.lowered} of ${p.asked}` : "—"} hint={p?.cutPct ? `By ${p.cutPct}% on average` : "You haven't asked yet"} />
         <Stat label="Saved by asking" value={p?.savedFils ? moneyShort(p.savedFils) : "—"} hint="On their quotes, before you chose" />
       </div>}
+      <People supplierId={s.id} main={{ name: s.contactName, phone: s.phone }} rows={people} edit={manage} />
       <LiveSide s={s} side={side} edit={manage} />
       <Section title="Orders">
         {orders.length ? <OrdersTable orders={orders} costs /> : <Empty>No orders yet.</Empty>}

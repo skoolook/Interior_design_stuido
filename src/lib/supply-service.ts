@@ -1,20 +1,21 @@
 import "server-only";
 import { and, asc, desc, eq, gt, gte, inArray, isNull, like, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { autoRuns, gatePasses, gateRules, hauls, leads, memberships, poLines, procurementEvents, procurementItems, procurementProjects, purchaseOrders, rfqAsks, rfqItems, rfqQuotes, rfqs, studios, supplierInvoices, supplierMessages, supplierReplies, suppliers, tasks, trips, trucks, users, type PoProgress, type SupplyKind } from "@/db/schema";
+import { autoRuns, gatePasses, gateRules, hauls, leads, memberships, poLines, procurementEvents, procurementItems, procurementProjects, purchaseOrders, rfqAsks, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studios, supplierPeople, supplierInvoices, supplierMessages, supplierReplies, suppliers, tasks, trips, trucks, users, type PoProgress, type SupplyKind } from "@/db/schema";
 import { make, managersOf, pick, rulesOf } from "./automation-service";
 import { DOES } from "./automations";
 import { listOf, sourcesFor } from "./buy-plan";
+import { cleanFileName } from "./files";
 import { UNFINISHED, isDemo } from "./demo-account";
 import { addDays, dayText, isDay, today } from "./procurement";
 import { listOrders, listSuppliers, runningSchedule } from "./procurement-data";
-import { fail, lockPo, markPoSent, need, record, type Actor, type Tx } from "./procurement-service";
+import { ProcurementError, enterQuote, fail, lockPo, markPoSent, need, record, type Actor, type Tx } from "./procurement-service";
 import { notify } from "./studio-service";
-import { dueOf, gapsOf, risksOf, safetyOf, sayAbout, sayAboutQuote, stepsOf, stillAsks, type Said, type Say, type SupplyOrder } from "./supply";
-import { coreOf, readDate, readReply, wordsFor, type Words } from "./supply-words";
+import { dueOf, gapsOf, personFor, risksOf, safetyOf, sayAbout, sayAboutQuote, stepsOf, stillAsks, type Person, type Said, type Say, type SupplyOrder } from "./supply";
+import { coreOf, isClear, readDate, readPrices, readReply, wordsFor, type Words } from "./supply-words";
 import { ENGLISH, type Tongue } from "./say";
 import { waNumber } from "./uae";
-import { sendWhatsApp, whatsappReady, whatsappStudio, type WaNews } from "./whatsapp";
+import { fetchMedia, sendWhatsApp, whatsappReady, whatsappStudio, type WaNews } from "./whatsapp";
 
 /**
  * Looks after every order until the goods are on site. `followUp` works out what has to be said to
@@ -73,7 +74,7 @@ async function saidSoFar(tx: Db, studioId: string): Promise<Said> {
   return out;
 }
 
-type Line = Say & { supplierId: string; supplier: string; poId: string | null; quoteId: string | null; leadId: string; number: string };
+type Line = { personId?: string | null; trades: string[] } & Say & { supplierId: string; supplier: string; poId: string | null; quoteId: string | null; leadId: string; number: string };
 /** What has to be said today, and to whom. */
 export async function followUp(studioId: string) {
   const r = await rulesOf(db, studioId);
@@ -84,13 +85,18 @@ export async function followUp(studioId: string) {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`supply:${studioId}`}))`);
     await settle(tx, studioId, orders, quotes.map(({ q, round }) => ({ id: q.id, asks: round != null || (q.termsAskedAt && q.termsYes == null) ? "better" : q.status === "invited" ? "price" : null })));
     const said = await saidSoFar(tx, studioId);
+    // What a supplier wrote waits for one of us, so nobody asks them again.
+    const answered = await tx.select({ poId: supplierReplies.poId, quoteId: supplierReplies.quoteId }).from(supplierReplies).where(and(eq(supplierReplies.studioId, studioId), isNull(supplierReplies.doneAt)));
+    const people = await peopleOf(tx, studioId), whoSpoke = await spokeLast(tx, studioId);
+    const wants = quotes.length ? await tx.select({ quoteId: rfqQuotes.id, trades: sql<string[]>`array_agg(distinct ${procurementItems.trade}::text)` }).from(rfqQuotes).innerJoin(rfqItems, eq(rfqItems.rfqId, rfqQuotes.rfqId)).innerJoin(procurementItems, eq(procurementItems.id, rfqItems.itemId)).where(inArray(rfqQuotes.id, quotes.map((x) => x.q.id))).groupBy(rfqQuotes.id) : [];
     const lines: Line[] = [
-      ...orders.flatMap((o) => { const s = sayAbout(o, D, said); return s ? [{ ...s, supplierId: o.supplierId, supplier: o.supplier, poId: o.id, quoteId: null, leadId: o.leadId, number: o.number }] : []; }),
-      ...quotes.flatMap(({ q, rfq, s: sup, round }) => { const s = sayAboutQuote({ id: q.id, status: q.status, closesOn: rfq.dueOn, better: round != null ? Number(round) : q.termsAskedAt && q.termsYes == null ? 0 : null }, D, said); return s ? [{ ...s, supplierId: sup.id, supplier: sup.name, poId: null, quoteId: q.id, leadId: rfq.leadId, number: rfq.number }] : []; }),
-    ];
+      ...orders.flatMap((o) => { const s = sayAbout(o, D, said); return s ? [{ ...s, supplierId: o.supplierId, supplier: o.supplier, poId: o.id, quoteId: null, leadId: o.leadId, number: o.number, trades: o.trades }] : []; }),
+      ...quotes.flatMap(({ q, rfq, s: sup, round }) => { const s = sayAboutQuote({ id: q.id, status: q.status, closesOn: rfq.dueOn, better: round != null ? Number(round) : q.termsAskedAt && q.termsYes == null ? 0 : null }, D, said); return s ? [{ ...s, supplierId: sup.id, supplier: sup.name, poId: null, quoteId: q.id, leadId: rfq.leadId, number: rfq.number, trades: wants.find((w) => w.quoteId === q.id)?.trades ?? [] }] : []; }),
+    ].filter((l) => !answered.some((a) => (l.poId ? a.poId === l.poId : a.quoteId === l.quoteId)));
+    for (const l of lines) l.personId = personFor(people.get(l.supplierId) ?? [], l.trades, l.n, whoSpoke.get(l.poId ?? l.quoteId!), D)?.id ?? null;
     // Overtaken by events: nobody has to send it any more.
     await tx.delete(supplierMessages).where(and(eq(supplierMessages.studioId, studioId), eq(supplierMessages.state, "ready"), lines.length ? notInArray(supplierMessages.key, lines.map((l) => l.key)) : undefined));
-    if (lines.length) await tx.insert(supplierMessages).values(lines.map((l) => ({ studioId, supplierId: l.supplierId, poId: l.poId, quoteId: l.quoteId, key: l.key, kind: l.kind, way: l.way }))).onConflictDoNothing();
+    if (lines.length) await tx.insert(supplierMessages).values(lines.map((l) => ({ studioId, supplierId: l.supplierId, poId: l.poId, quoteId: l.quoteId, key: l.key, kind: l.kind, way: l.way, personId: l.personId }))).onConflictDoUpdate({ target: [supplierMessages.studioId, supplierMessages.key], set: { personId: sql`excluded.person_id` }, setWhere: eq(supplierMessages.state, "ready") });
     // Somebody has to pick up the phone. Requests for prices have their own reminders.
     const calls = lines.filter((l) => l.way === "call" && l.poId);
     const buyer = calls.length || orders.length ? await pick(tx, studioId, DOES.buy) : null;
@@ -103,6 +109,18 @@ export async function followUp(studioId: string) {
       if (fresh) await notify(tx, studioId, [...new Set([buyer, ...(x.key === "after" ? bosses : [])])], null, { title: `${o.number}: ${x.say}`.slice(0, 200), detail: `${o.supplier}, ${o.job}`, href: `/procurement/desk#${o.id}` });
     }
   });
+}
+
+/** Everybody who sells for a supplier, the main contact first. */
+export async function peopleOf(tx: Db, studioId: string): Promise<Map<string, Person[]>> {
+  const [main, more] = [await tx.select().from(suppliers).where(eq(suppliers.studioId, studioId)), await tx.select().from(supplierPeople).where(eq(supplierPeople.studioId, studioId)).orderBy(asc(supplierPeople.createdAt), asc(supplierPeople.id))];
+  const ok = (phone: string | null) => (waNumber(phone) ? phone : null);
+  return new Map(main.map((s): [string, Person[]] => [s.id, [{ id: null, name: s.contactName, phone: ok(s.phone), trades: [], lang: s.lang, whatsapp: s.whatsapp, awayUntil: null }, ...more.filter((p) => p.supplierId === s.id).map((p) => ({ ...p, phone: ok(p.phone) }))]]));
+}
+/** Who answered last about each order and each request. */
+async function spokeLast(tx: Db, studioId: string) {
+  const rows = await tx.select({ about: sql<string | null>`coalesce(${supplierReplies.poId}, ${supplierReplies.quoteId})::text`, personId: supplierReplies.personId }).from(supplierReplies).where(eq(supplierReplies.studioId, studioId)).orderBy(asc(supplierReplies.createdAt));
+  return new Map(rows.flatMap((r): [string, string | null][] => (r.about ? [[r.about, r.personId]] : [])));
 }
 
 /** Questions that were answered, on the supplier's own page or in the order itself, or that came to nothing. */
@@ -118,10 +136,11 @@ async function settle(tx: Tx, studioId: string, orders: OrderFacts[], quotes: { 
 
 /** The words of a message, or null when what it was about is gone. */
 type Row = typeof supplierMessages.$inferSelect;
-type Told = { m: Row; words: Words; lang: "en" | "ar"; path: string; phone: string | null; supplier: string; job: string; agreed: boolean; href: string };
+type Told = { person: string | null; m: Row; words: Words; lang: "en" | "ar"; path: string; phone: string | null; supplier: string; job: string; agreed: boolean; href: string };
 async function tell(studioId: string, rows: Row[], base: string): Promise<Told[]> {
   if (!rows.length) return [];
   const poIds = rows.flatMap((r) => r.poId ?? []), quoteIds = rows.flatMap((r) => r.quoteId ?? []);
+  const people = await peopleOf(db, studioId);
   const [[studio], sup, pos, quotes, asked] = await Promise.all([
     db.select({ name: studios.name }).from(studios).where(eq(studios.id, studioId)),
     db.select().from(suppliers).where(inArray(suppliers.id, [...new Set(rows.map((r) => r.supplierId))])),
@@ -134,9 +153,10 @@ async function tell(studioId: string, rows: Row[], base: string): Promise<Told[]
     if (!s || (!o && !q)) return [];
     const path = o ? `/po/${o.po.token}` : `/rfq/${q!.q.token}`, n = Number(m.key.slice(m.key.lastIndexOf(":") + 1));
     const names = q ? asked.filter((a) => a.quoteId === q.q.id).map((a) => a.name) : [];
+    const all = people.get(s.id)!, p = all.find((x) => x.id === m.personId) ?? all[0];
     return [{
-      m, lang: s.lang, path, phone: waNumber(s.phone) ? s.phone : null, supplier: s.name, job: (o ?? q)!.job, agreed: s.whatsapp, href: o ? `/procurement/orders/${o.po.id}` : `/procurement/rfqs/${q!.rfq.id}`,
-      words: { studio: studio.name, contact: s.contactName, number: o ? o.po.number : q!.rfq.number, what: m.kind === "better" ? (names.length ? (s.lang === "ar" ? names.slice(0, 3).join("، ") : listOf(names)) : "") : (q?.rfq.title ?? ""), day: o ? (o.po.promisedOn ?? o.po.expectedOn) : q!.rfq.dueOn, days: q?.q.termsAskedAt && q.q.termsYes == null ? q.q.termsDays : null, collect: s.collect, n, url: `${base}${path}` },
+      m, person: p.name, lang: p.lang, path, phone: p.phone, supplier: s.name, job: (o ?? q)!.job, agreed: p.whatsapp, href: o ? `/procurement/orders/${o.po.id}` : `/procurement/rfqs/${q!.rfq.id}`,
+      words: { studio: studio.name, contact: p.name, number: o ? o.po.number : q!.rfq.number, what: m.kind === "better" ? (names.length ? (p.lang === "ar" ? names.slice(0, 3).join("، ") : listOf(names)) : "") : (q?.rfq.title ?? ""), day: o ? (o.po.promisedOn ?? o.po.expectedOn) : q!.rfq.dueOn, days: q?.q.termsAskedAt && q.q.termsYes == null ? q.q.termsDays : null, collect: s.collect, n, url: `${base}${path}` },
     }];
   });
 }
@@ -160,18 +180,17 @@ export async function sendOwn(studioId: string, on: boolean, at = new Date()) {
   if (!boss || bosses.some((b) => isDemo(b.user.email))) return 0;
   const actor: Actor = { studioId, userId: boss.id, name: "Fitwise", role: "owner", auto: true };
   const [{ n }] = await db.select({ n: sql<number>`count(*)::int` }).from(supplierMessages).where(and(eq(supplierMessages.studioId, studioId), eq(supplierMessages.auto, true), gt(supplierMessages.sentAt, new Date(Date.now() - 86_400_000))));
-  const rows = await db.select({ m: supplierMessages }).from(supplierMessages).innerJoin(suppliers, eq(suppliers.id, supplierMessages.supplierId)).where(and(eq(supplierMessages.studioId, studioId), eq(supplierMessages.state, "ready"), eq(supplierMessages.way, "write"), eq(suppliers.whatsapp, true))).orderBy(asc(supplierMessages.createdAt)).limit(Math.max(0, MOST_A_DAY - n));
+  const rows = await db.select({ m: supplierMessages }).from(supplierMessages).innerJoin(suppliers, eq(suppliers.id, supplierMessages.supplierId)).where(and(eq(supplierMessages.studioId, studioId), eq(supplierMessages.state, "ready"), eq(supplierMessages.way, "write"))).orderBy(asc(supplierMessages.createdAt));
   let done = 0;
-  for (const x of await tell(studioId, rows.map((r) => r.m), base)) {
-    if (!x.phone) continue;
+  for (const x of (await tell(studioId, rows.map((r) => r.m), base)).filter((x) => x.agreed && x.phone).slice(0, Math.max(0, MOST_A_DAY - n))) {
     // Claimed first: two servers, or a crash half way, never say it twice.
     const [mine] = await db.update(supplierMessages).set({ state: "sending", auto: true, sentAt: new Date() }).where(and(eq(supplierMessages.id, x.m.id), eq(supplierMessages.state, "ready"))).returning({ id: supplierMessages.id });
     if (!mine) continue;
     try {
       // The link only opens for an order that is marked as sent.
       if (x.m.kind === "confirm" && x.m.poId) await sentIfApproved(actor, x.m.poId);
-      const [wrote] = await db.select({ id: supplierReplies.id }).from(supplierReplies).where(and(eq(supplierReplies.supplierId, x.m.supplierId), sql`${supplierReplies.waId} is not null`, gt(supplierReplies.createdAt, new Date(Date.now() - 23 * 3_600_000)))).limit(1);
-      const res = await sendWhatsApp({ to: waNumber(x.phone), lang: x.lang, text: wrote ? wordsFor(x.m.kind, x.lang, x.words) : null, blanks: [x.words.contact ?? x.supplier, x.words.studio, coreOf(x.m.kind, x.lang, x.words), x.words.url] });
+      const [wrote] = await db.select({ id: supplierReplies.id }).from(supplierReplies).where(and(eq(supplierReplies.supplierId, x.m.supplierId), x.m.personId ? eq(supplierReplies.personId, x.m.personId) : isNull(supplierReplies.personId), sql`${supplierReplies.waId} is not null`, gt(supplierReplies.createdAt, new Date(Date.now() - 23 * 3_600_000)))).limit(1);
+      const res = await sendWhatsApp({ to: waNumber(x.phone), lang: x.lang, text: wrote ? wordsFor(x.m.kind, x.lang, x.words) : null, blanks: [x.person ?? x.supplier, x.words.studio, coreOf(x.m.kind, x.lang, x.words), x.words.url] });
       await db.update(supplierMessages).set(res.ok ? { state: "sent", waId: res.id } : { state: "failed", note: res.why }).where(eq(supplierMessages.id, x.m.id));
       if (res.ok) done++;
     } catch (e) {
@@ -203,11 +222,12 @@ export async function wasSent(actor: Actor, id: string) {
 
 /** What the supplier said, whoever wrote it down. Only what they gave is changed. */
 export type Heard = { day: string | null; progress: PoProgress | null; yes: boolean };
-async function hear(tx: Tx, actor: Actor, poId: string, h: Heard, how: string) {
+async function hear(tx: Tx, actor: Actor, poId: string, h: Heard, how: string, personId: string | null) {
   const { po } = await lockPo(tx, actor.studioId, poId);
   if (po.status !== "sent" && po.status !== "acknowledged") fail(po.status === "approved" ? "Send them the order first" : "This order isn't open for updates");
   if (h.day && (!isDay(h.day) || h.day < today())) fail("The delivery date has already passed");
   const [s] = await tx.select({ name: suppliers.name, contact: suppliers.contactName }).from(suppliers).where(eq(suppliers.id, po.supplierId));
+  if (personId) s.contact = (await tx.select({ name: supplierPeople.name }).from(supplierPeople).where(eq(supplierPeople.id, personId)))[0]?.name ?? s.contact;
   const was = po.promisedOn ?? po.expectedOn, day = h.day ?? (h.yes ? was : null);
   const by = { ...actor, name: actor.auto ? "Fitwise" : actor.name };
   if (po.status === "sent") {
@@ -256,7 +276,7 @@ export async function called(actor: Actor, id: string, what: CallOutcome, day: s
     if (what === "day" && !day) fail("Choose the day they gave you");
     // Counted as asked before it is answered, so that it settles with the rest.
     await said({ state: "sent" });
-    if (what !== "cannot") return hear(tx, actor, m.poId, { day: what === "day" ? day : null, progress: null, yes: true }, "on the phone");
+    if (what !== "cannot") return hear(tx, actor, m.poId, { day: what === "day" ? day : null, progress: null, yes: true }, "on the phone", m.personId);
     await said({ state: "done", note: "They can't supply it" });
     const [o] = await tx.select({ number: purchaseOrders.number, leadId: purchaseOrders.leadId, name: suppliers.name }).from(purchaseOrders).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(eq(purchaseOrders.id, m.poId));
     await record(tx, actor, { leadId: o.leadId, poId: m.poId }, `${o.name} can't supply ${o.number}, said on the phone`);
@@ -269,14 +289,14 @@ export async function called(actor: Actor, id: string, what: CallOutcome, day: s
 export async function addReply(actor: Actor, messageId: string, text: string) {
   const m = await mineOf(actor, messageId), words = text.trim().slice(0, 2000);
   if (!words) fail("Paste what they wrote");
-  await db.insert(supplierReplies).values({ studioId: actor.studioId, supplierId: m.supplierId, poId: m.poId, quoteId: m.quoteId, text: words });
+  await db.insert(supplierReplies).values({ studioId: actor.studioId, supplierId: m.supplierId, poId: m.poId, quoteId: m.quoteId, personId: m.personId, text: words });
 }
-export async function useReply(actor: Actor, id: string, h: Heard | null) {
+export async function takeReply(actor: Actor, id: string, h: Heard | null) {
   need(actor, "manage_procurement");
   await db.transaction(async (tx) => {
     const [r] = await tx.select().from(supplierReplies).where(and(eq(supplierReplies.id, id), eq(supplierReplies.studioId, actor.studioId))).for("update");
     if (!r || r.doneAt) fail("This has been settled already. Reload the page.");
-    if (h && r.poId) await hear(tx, actor, r.poId, h, "on WhatsApp");
+    if (h && r.poId) await hear(tx, actor, r.poId, h, "on WhatsApp", r.personId);
     await tx.update(supplierReplies).set({ doneAt: new Date() }).where(eq(supplierReplies.id, id));
   });
 }
@@ -287,16 +307,103 @@ export async function takeNews(n: WaNews) {
   if (!studioId) return;
   for (const s of n.news) await db.update(supplierMessages).set(s.status === "read" ? { readAt: new Date() } : { state: "failed", note: "WhatsApp couldn't deliver it. Call them, or check the number." }).where(and(eq(supplierMessages.studioId, studioId), eq(supplierMessages.waId, s.id), ...(s.status === "read" ? [] : [eq(supplierMessages.state, "sent")])));
   if (!n.replies.length) return;
-  const list = await db.select({ id: suppliers.id, name: suppliers.name, phone: suppliers.phone }).from(suppliers).where(eq(suppliers.studioId, studioId));
+  const people = await peopleOf(db, studioId), names = await db.select({ id: suppliers.id, name: suppliers.name }).from(suppliers).where(eq(suppliers.studioId, studioId));
   for (const r of n.replies) {
-    const s = list.find((x) => waNumber(x.phone) === waNumber(r.from) && waNumber(r.from));
-    if (!s) continue;
-    await db.transaction(async (tx) => {
-      const [last] = await tx.select().from(supplierMessages).where(and(eq(supplierMessages.supplierId, s.id), eq(supplierMessages.state, "sent"))).orderBy(desc(supplierMessages.sentAt)).limit(1);
-      const [row] = await tx.insert(supplierReplies).values({ studioId, supplierId: s.id, poId: last?.poId ?? null, quoteId: last?.quoteId ?? null, text: r.text, waId: r.id }).onConflictDoNothing().returning({ id: supplierReplies.id });
-      if (row) await notify(tx, studioId, [await pick(tx, studioId, DOES.buy)], null, { title: `${s.name} answered`, detail: r.text.replace(/\s+/g, " ").slice(0, 160), href: "/procurement/desk#answers" });
+    const from = waNumber(r.from);
+    const who = from ? names.flatMap((s) => people.get(s.id)!.filter((p) => waNumber(p.phone) === from).map((p) => ({ ...p, supplierId: s.id, supplier: s.name }))) : [];
+    if (!who.length) continue;
+    const row = await db.transaction(async (tx) => {
+      // The message they answer to, the number they name, or else the last one this person got.
+      const sent = await tx.select({ m: supplierMessages, number: sql<string | null>`coalesce(${purchaseOrders.number}, ${rfqs.number})` }).from(supplierMessages).leftJoin(purchaseOrders, eq(purchaseOrders.id, supplierMessages.poId)).leftJoin(rfqQuotes, eq(rfqQuotes.id, supplierMessages.quoteId)).leftJoin(rfqs, eq(rfqs.id, rfqQuotes.rfqId)).where(and(eq(supplierMessages.studioId, studioId), inArray(supplierMessages.supplierId, who.map((w) => w.supplierId)), sql`${supplierMessages.sentAt} is not null`)).orderBy(desc(supplierMessages.sentAt)).limit(200);
+      const theirs = (m: Row) => who.some((w) => w.supplierId === m.supplierId && w.id === m.personId);
+      const hit = (r.to && sent.find((x) => x.m.waId === r.to)) || sent.find((x) => x.number && new RegExp(`(?<![\\w-])${x.number}(?!\\d)`, "i").test(r.text)) || sent.find((x) => x.m.state === "sent" && theirs(x.m)) || sent.find((x) => x.m.state === "sent");
+      const by = who.find((w) => w.supplierId === hit?.m.supplierId) ?? who[0];
+      const [added] = await tx.insert(supplierReplies).values({ studioId, supplierId: by.supplierId, personId: by.id, poId: hit?.m.poId ?? null, quoteId: hit?.m.quoteId ?? null, text: r.text, waId: r.id }).onConflictDoNothing().returning({ id: supplierReplies.id });
+      if (added) await notify(tx, studioId, [await pick(tx, studioId, DOES.buy)], null, { title: `${by.name ? `${by.name}, ` : ""}${by.supplier} answered`, detail: r.text.replace(/\s+/g, " ").slice(0, 160), href: "/procurement/desk#answers" });
+      // Sure of the subject only when they answered that very message, wrote its number, or there is no other.
+      const about = new Set(sent.filter((x) => x.m.state === "sent" && x.m.supplierId === by.supplierId).map((x) => x.m.poId ?? x.m.quoteId));
+      const sure = !!hit && ((!!r.to && hit.m.waId === r.to) || (!!hit.number && r.text.toUpperCase().includes(hit.number.toUpperCase())) || about.size === 1);
+      return added && { ...added, sure, poId: hit?.m.poId ?? null, quoteId: hit?.m.quoteId ?? null };
     });
+    if (row?.sure && !r.media) await takeClear(studioId, row, r.text).catch((e) => { if (!(e instanceof ProcurementError)) console.error("An answer couldn't be taken over:", e instanceof Error ? e.message : e); });
+    if (!row || !r.media) continue;
+    const file = await fetchMedia(r.media.id);
+    await db.update(supplierReplies).set(file ? { file: file.data, fileType: file.type, fileName: cleanFileName(r.media.name ?? "") || "Quotation" } : { text: `${r.text}\n(The file couldn't be fetched. Ask them to send it again as a PDF or a photo under 5 MB.)` }).where(eq(supplierReplies.id, row.id));
   }
+  await followUp(studioId);
+}
+
+/** Fills in what a supplier plainly said. Whatever leaves a doubt stays on the desk for a person. */
+async function takeClear(studioId: string, r: { id: string; poId: string | null; quoteId: string | null }, text: string) {
+  if (!(await rulesOf(db, studioId)).supply_read.on) return;
+  const [boss] = await db.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, studioId), eq(memberships.role, "owner"))).orderBy(asc(memberships.createdAt)).limit(1);
+  if (!boss) return;
+  const actor: Actor = { studioId, userId: boss.id, name: "Fitwise", role: "owner", auto: true }, D = today(), read = readReply(text, D);
+  if (r.poId) return void (isClear(text, read) && !(read.day && read.day < D) && (await takeReply(actor, r.id, { day: read.day, progress: read.progress, yes: read.yes })));
+  if (!r.quoteId || read.asks || read.no || text.length > 1000) return;
+  const [q] = await db.select().from(rfqQuotes).where(eq(rfqQuotes.id, r.quoteId));
+  const lines = await db.select({ id: rfqItems.id, name: rfqItems.name, unit: rfqItems.unit, budget: procurementItems.budgetRateFils, was: rfqQuoteLines.rateFils, note: rfqQuoteLines.note }).from(rfqItems).innerJoin(procurementItems, eq(procurementItems.id, rfqItems.itemId)).leftJoin(rfqQuoteLines, and(eq(rfqQuoteLines.rfqItemId, rfqItems.id), eq(rfqQuoteLines.quoteId, r.quoteId))).where(eq(rfqItems.rfqId, q.rfqId));
+  const p = readPrices(text, lines, D);
+  // Every line, before VAT, no dearer than their last quote, and not wildly off the budget: a total or a price per box looks like that.
+  if (p.open || p.vat || lines.some((l) => { const now = p.rates[l.id]; return (l.was != null && now > l.was) || (!!l.budget && (now > l.budget * 3 || now * 3 < l.budget)); })) return;
+  await enterQuote(actor, q.id, { rates: p.rates, lineNotes: Object.fromEntries(lines.flatMap((l) => (l.note ? [[l.id, l.note]] : []))), deliveryFils: p.deliveryFils ?? q.deliveryFils, leadTimeDays: p.leadTimeDays ?? q.leadTimeDays, validUntil: p.validUntil ?? q.validUntil, paymentTerms: p.paymentTerms ?? q.paymentTerms, note: q.note ?? "Sent on WhatsApp" });
+  await takeReply(actor, r.id, null);
+}
+
+/** A quotation that came on WhatsApp, for the page where a person checks it. */
+export async function replyFor(studioId: string, id: string, quoteId: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const [r] = await db.select({ id: supplierReplies.id, text: supplierReplies.text, fileName: supplierReplies.fileName, fileType: supplierReplies.fileType, at: supplierReplies.createdAt, person: supplierPeople.name }).from(supplierReplies).leftJoin(supplierPeople, eq(supplierPeople.id, supplierReplies.personId)).where(and(eq(supplierReplies.id, id), eq(supplierReplies.studioId, studioId), eq(supplierReplies.quoteId, quoteId), isNull(supplierReplies.doneAt)));
+  return r ?? null;
+}
+export async function replyFile(studioId: string, id: string) {
+  if (!/^[0-9a-f-]{36}$/.test(id)) return null;
+  const [r] = await db.select({ data: supplierReplies.file, type: supplierReplies.fileType, name: supplierReplies.fileName }).from(supplierReplies).where(and(eq(supplierReplies.id, id), eq(supplierReplies.studioId, studioId)));
+  return r?.data && r.type ? { data: r.data, type: r.type, name: r.name ?? "Quotation" } : null;
+}
+export const putAway = (actor: Actor, id: string) => takeReply(actor, id, null);
+/** It was about something else: another order or request of the same supplier. */
+export async function moveReply(actor: Actor, id: string, about: string) {
+  need(actor, "manage_procurement");
+  const [r] = await db.select().from(supplierReplies).where(and(eq(supplierReplies.id, id), eq(supplierReplies.studioId, actor.studioId), isNull(supplierReplies.doneAt)));
+  if (!r) fail("This has been settled already. Reload the page.");
+  const m = (await matters(actor.studioId)).find((x) => x.key === about && x.supplierId === r.supplierId) ?? fail("Choose what it is about");
+  await db.update(supplierReplies).set({ poId: m.poId, quoteId: m.quoteId }).where(eq(supplierReplies.id, id));
+}
+/** Every open order and request, by supplier. */
+async function matters(studioId: string) {
+  const [orders, quotes] = await Promise.all([db.select({ id: purchaseOrders.id, supplierId: purchaseOrders.supplierId, number: purchaseOrders.number }).from(purchaseOrders).where(and(eq(purchaseOrders.studioId, studioId), inArray(purchaseOrders.status, ["sent", "acknowledged"]))).orderBy(asc(purchaseOrders.number)), quotesOpen(studioId)]);
+  return [...quotes.map(({ q, rfq }) => ({ key: `quote:${q.id}`, supplierId: q.supplierId, poId: null, quoteId: q.id, label: `${rfq.number}, ${rfq.title}` })), ...orders.map((o) => ({ key: `po:${o.id}`, supplierId: o.supplierId, poId: o.id, quoteId: null, label: o.number }))];
+}
+
+// Their people ---------------------------------------------------------------------------------------------------
+
+export type PersonInput = { name: string; phone: string; trades: (typeof supplierPeople.$inferInsert)["trades"]; lang: "en" | "ar"; whatsapp: boolean; awayUntil: string | null };
+const MOST_PEOPLE = 20;
+export async function savePerson(actor: Actor, supplierId: string, id: string | null, v: PersonInput) {
+  need(actor, "manage_procurement");
+  if (!/^\d{9,15}$/.test(waNumber(v.phone))) fail("Enter the number with its country code, such as +971 50 123 4567");
+  const [s] = await db.select({ id: suppliers.id }).from(suppliers).where(and(eq(suppliers.id, supplierId), eq(suppliers.studioId, actor.studioId)));
+  if (!s) fail("Supplier not found");
+  const all = (await peopleOf(db, actor.studioId)).get(supplierId)!;
+  if (all.some((p) => p.id !== id && waNumber(p.phone) === waNumber(v.phone))) fail("Somebody at this supplier has this number already");
+  if (!id && all.length > MOST_PEOPLE) fail(`A supplier can have up to ${MOST_PEOPLE} people`);
+  if (!id) return void (await db.insert(supplierPeople).values({ ...v, supplierId, studioId: actor.studioId }));
+  const done = await db.update(supplierPeople).set(v).where(and(eq(supplierPeople.id, id), eq(supplierPeople.supplierId, supplierId), eq(supplierPeople.studioId, actor.studioId))).returning({ id: supplierPeople.id });
+  if (!done.length) fail("This person was removed. Reload the page.");
+}
+export async function removePerson(actor: Actor, id: string) {
+  need(actor, "manage_procurement");
+  await db.delete(supplierPeople).where(and(eq(supplierPeople.id, id), eq(supplierPeople.studioId, actor.studioId)));
+}
+/** Their people with how often they were written to and answered. */
+export async function peopleWithRecord(studioId: string, supplierId: string) {
+  const [rows, sent, came] = await Promise.all([
+    db.select().from(supplierPeople).where(and(eq(supplierPeople.supplierId, supplierId), eq(supplierPeople.studioId, studioId))).orderBy(asc(supplierPeople.createdAt), asc(supplierPeople.id)),
+    db.select({ id: supplierMessages.personId, n: sql<number>`count(*)::int` }).from(supplierMessages).where(and(eq(supplierMessages.supplierId, supplierId), eq(supplierMessages.studioId, studioId), sql`${supplierMessages.sentAt} is not null`)).groupBy(supplierMessages.personId),
+    db.select({ id: supplierReplies.personId, n: sql<number>`count(*)::int` }).from(supplierReplies).where(and(eq(supplierReplies.supplierId, supplierId), eq(supplierReplies.studioId, studioId))).groupBy(supplierReplies.personId),
+  ]);
+  return rows.map((p) => ({ ...p, sent: sent.find((x) => x.id === p.id)?.n ?? 0, answers: came.find((x) => x.id === p.id)?.n ?? 0 }));
 }
 
 // The desk -------------------------------------------------------------------------------------------------------
@@ -306,9 +413,11 @@ export async function desk(studioId: string, base: string, speaks: Tongue = ENGL
   const [orders, rows, replies, scored, items, r] = await Promise.all([
     openFacts(studioId),
     db.select().from(supplierMessages).where(and(eq(supplierMessages.studioId, studioId), or(inArray(supplierMessages.state, ["ready", "failed"]), and(eq(supplierMessages.state, "sending"), sql`${supplierMessages.sentAt} < now() - interval '10 minutes'`), and(eq(supplierMessages.state, "sent"), gt(supplierMessages.sentAt, new Date(Date.now() - 14 * 86_400_000)))))).orderBy(asc(supplierMessages.createdAt)),
-    db.select({ r: supplierReplies, supplier: suppliers.name, number: purchaseOrders.number, status: purchaseOrders.status, rfqId: rfqQuotes.rfqId }).from(supplierReplies).innerJoin(suppliers, eq(suppliers.id, supplierReplies.supplierId)).leftJoin(purchaseOrders, eq(purchaseOrders.id, supplierReplies.poId)).leftJoin(rfqQuotes, eq(rfqQuotes.id, supplierReplies.quoteId)).where(and(eq(supplierReplies.studioId, studioId), isNull(supplierReplies.doneAt))).orderBy(desc(supplierReplies.createdAt)).limit(50),
+    db.select({ r: { id: supplierReplies.id, text: supplierReplies.text, poId: supplierReplies.poId, quoteId: supplierReplies.quoteId, createdAt: supplierReplies.createdAt, supplierId: supplierReplies.supplierId, fileName: supplierReplies.fileName }, person: sql<string | null>`coalesce(${supplierPeople.name}, ${suppliers.contactName})`, supplier: suppliers.name, number: purchaseOrders.number, status: purchaseOrders.status, rfqId: rfqQuotes.rfqId }).from(supplierReplies).innerJoin(suppliers, eq(suppliers.id, supplierReplies.supplierId)).leftJoin(supplierPeople, eq(supplierPeople.id, supplierReplies.personId)).leftJoin(purchaseOrders, eq(purchaseOrders.id, supplierReplies.poId)).leftJoin(rfqQuotes, eq(rfqQuotes.id, supplierReplies.quoteId)).where(and(eq(supplierReplies.studioId, studioId), isNull(supplierReplies.doneAt))).orderBy(desc(supplierReplies.createdAt)).limit(50),
     listSuppliers(studioId), runningSchedule(studioId), rulesOf(db, studioId),
   ]);
+  const lines = replies.some((x) => x.rfqId) ? await db.select({ id: rfqItems.id, rfqId: rfqItems.rfqId, name: rfqItems.name, unit: rfqItems.unit }).from(rfqItems).where(inArray(rfqItems.rfqId, replies.flatMap((x) => x.rfqId ?? []))) : [];
+  const open = replies.length ? await matters(studioId) : [], people = await peopleOf(db, studioId);
   const told = (await tell(studioId, rows, base)).map((x) => ({ ...x, text: wordsFor(x.m.kind, x.lang, x.words), core: coreOf(x.m.kind, x.lang, x.words) }));
   const track = orders.map((o) => {
     const risks = risksOf(o, D, speaks);
@@ -321,8 +430,8 @@ export async function desk(studioId: string, base: string, speaks: Tongue = ENGL
     orders: track.sort((a, b) => rank[a.safety] - rank[b.safety] || (a.due ?? "9").localeCompare(b.due ?? "9")),
     toSend: told.filter((x) => x.m.way === "write" && x.m.state !== "sent"), toCall: told.filter((x) => x.m.way === "call" && x.m.state !== "sent"),
     waiting: waiting.filter((x) => !waiting.some((y) => y !== x && (y.m.poId ?? y.m.quoteId) === (x.m.poId ?? x.m.quoteId) && y.m.sentAt! > x.m.sentAt!) && !told.some((y) => y.m.state !== "sent" && (y.m.poId ?? y.m.quoteId) === (x.m.poId ?? x.m.quoteId))),
-    replies: replies.map((x) => ({ ...x, read: readReply(x.r.text, D) })),
-    gaps: gapsOf(items, scored, D, speaks), on: r.supply.on, sends: r.supply_send.on, connected: whatsappReady(studioId), agreed: scored.filter((s) => s.whatsapp && s.status === "active").length, suppliers: scored.filter((s) => s.status === "active").length,
+    replies: replies.map((x) => ({ ...x, read: readReply(x.r.text, D), prices: x.rfqId ? { of: lines.filter((l) => l.rfqId === x.rfqId).length, ...readPrices(x.r.text, lines.filter((l) => l.rfqId === x.rfqId), D) } : null, matters: open.filter((m) => m.supplierId === x.r.supplierId) })),
+    gaps: gapsOf(items, scored, D, speaks), on: r.supply.on, sends: r.supply_send.on, connected: whatsappReady(studioId), agreed: scored.filter((s) => people.get(s.id)?.some((p) => p.whatsapp) && s.status === "active").length, suppliers: scored.filter((s) => s.status === "active").length,
   };
 }
 export type Desk = Awaited<ReturnType<typeof desk>>;

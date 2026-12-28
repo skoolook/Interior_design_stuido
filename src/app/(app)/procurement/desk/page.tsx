@@ -9,7 +9,7 @@ import { tongue } from "@/lib/tongue";
 import { PageHeader } from "@/components/ui";
 import { Tag } from "../../leads/badges";
 import { Empty, Section, Stat, linkClass } from "../parts";
-import { AnswerCard, CallCard, PasteReply, SendCard } from "./say-card";
+import { AnswerCard, CallCard, MoveCard, PasteReply, SendCard } from "./say-card";
 import { Risks, SafetyTag, Track } from "./track";
 
 export const metadata: Metadata = { title: "Supplier desk" };
@@ -26,7 +26,7 @@ export default async function DeskPage() {
   const steps = PROGRESS_STEPS.map((p): [string, string] => [p, t(PROGRESS_LABEL[p])]);
   const head = (x: (typeof d.toSend)[number]) => (
     <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-      <div><h3 className="font-semibold">{t(ABOUT[x.m.kind])}</h3><p className="text-sm text-neutral-600"><bdi>{x.supplier}</bdi>{t(", ")}<Link className={linkClass} href={x.href}>{x.words.number}</Link>{t(", ")}<bdi>{x.job}</bdi></p></div>
+      <div><h3 className="font-semibold">{t(ABOUT[x.m.kind])}</h3><p className="text-sm text-neutral-600"><bdi>{x.supplier}</bdi>{t(", ")}{x.person && <><bdi>{x.person}</bdi>{t(", ")}</>}<Link className={linkClass} href={x.href}><bdi>{x.words.number}</bdi></Link>{t(", ")}<bdi>{x.job}</bdi></p></div>
       {x.m.state !== "ready" ? <Tag tone="red">{t("Not sent")}</Tag> : x.words.n > 0 && <Tag tone="amber">{t("Asked {n} times", { n: x.words.n })}</Tag>}
     </div>
   );
@@ -46,15 +46,24 @@ export default async function DeskPage() {
         <section id="answers" className="mb-8">
           <h2 className="mb-3 text-xl font-semibold tracking-tight">{t("They answered")}</h2>
           <ul className="grid items-start gap-4 lg:grid-cols-2">
-            {d.replies.map(({ r, supplier, number, status, rfqId, read }) => {
+            {d.replies.map(({ r, person, supplier, number, status, rfqId, read, prices, matters }) => {
               const order = !!r.poId && (status === "sent" || status === "acknowledged");
+              const about = r.poId ? `po:${r.poId}` : r.quoteId ? `quote:${r.quoteId}` : "";
               return (
                 <li key={r.id} className={card}>
-                  <h3 className="font-semibold"><bdi>{supplier}</bdi></h3>
+                  <h3 className="font-semibold"><bdi>{supplier}</bdi>{person && <>{t(", ")}<bdi>{person}</bdi></>}</h3>
                   <p className="text-sm text-neutral-600">{r.poId ? <Link className={linkClass} href={`/procurement/orders/${r.poId}`}>{number}</Link> : rfqId ? <Link className={linkClass} href={`/procurement/rfqs/${rfqId}`}>{t("The request for prices")}</Link> : null}{(r.poId || rfqId) && t(", ")}{ago(r.createdAt)}</p>
                   <p dir="auto" className="mt-3 whitespace-pre-wrap break-words rounded-2xl bg-neutral-100 p-4 text-sm">{r.text}</p>
-                  {order && !isPlain(read) && <p className="mt-3 text-sm font-medium text-amber-800">{t(read.asks ? "They ask something. Answer them, then fill this in." : read.no ? "This sounds like a problem. Read it before you go on." : "Fitwise isn't sure what this means.")}</p>}
+                  {r.fileName && <p className="mt-3 text-sm"><a className={linkClass} href={`/procurement/replies/${r.id}`} target="_blank" rel="noreferrer">{t("Open the file they sent")}</a></p>}
+                  {prices && r.quoteId && (
+                    <div className="mt-3 text-sm">
+                      <p>{prices.open === prices.of ? t("No price could be read from this.") : t("{n} of {m} prices read", { n: prices.of - prices.open, m: prices.of })}</p>
+                      <Link className="press mt-3 inline-flex min-h-11 items-center rounded-full bg-neutral-900 px-5 text-sm font-medium text-white" href={`/procurement/quotes/${r.quoteId}?reply=${r.id}`}>{t("Check and save the quotation")}</Link>
+                    </div>
+                  )}
+                  {(order ? !isPlain(read) : !!prices && (read.no || read.asks)) && <p className="mt-3 text-sm font-medium text-amber-800">{t(read.asks ? "They ask something. Answer them, then fill this in." : read.no ? "This sounds like a problem. Read it before you go on." : "Fitwise isn't sure what this means.")}</p>}
                   <AnswerCard id={r.id} order={order} day={read.day && read.day >= D ? read.day : ""} progress={read.progress ?? ""} min={D} steps={steps} />
+                  {matters.length > (about ? 1 : 0) && <details className="mt-3 text-sm"><summary className="py-1">{t("It is about something else")}</summary><MoveCard id={r.id} about={matters.some((m) => m.key === about) ? about : ""} options={matters.map((m) => [m.key, m.label])} /></details>}
                 </li>
               );
             })}
@@ -101,7 +110,7 @@ export default async function DeskPage() {
             {d.waiting.map((x) => (
               <li key={x.m.id} className="px-5 py-3 text-sm">
                 <details>
-                  <summary className="gap-4 py-1"><span><span className="font-medium"><bdi>{x.supplier}</bdi>{t(", ")}{x.words.number}</span><span className="block text-neutral-600">{t(ABOUT[x.m.kind])}{t(", ")}{ago(x.m.sentAt!)}{x.m.readAt ? `${t(", ")}${t("read")}` : ""}{x.m.note ? `${t(", ")}${t(x.m.note)}` : ""}</span></span></summary>
+                  <summary className="gap-4 py-1"><span><span className="font-medium"><bdi>{x.supplier}</bdi>{t(", ")}{x.person && <><bdi>{x.person}</bdi>{t(", ")}</>}<bdi>{x.words.number}</bdi></span><span className="block text-neutral-600">{t(ABOUT[x.m.kind])}{t(", ")}{ago(x.m.sentAt!)}{x.m.readAt ? `${t(", ")}${t("read")}` : ""}{x.m.note ? `${t(", ")}${t(x.m.note)}` : ""}</span></span></summary>
                   <div className="py-3"><PasteReply id={x.m.id} /></div>
                 </details>
               </li>

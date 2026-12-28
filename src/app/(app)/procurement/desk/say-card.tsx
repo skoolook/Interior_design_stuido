@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { messageSent, pasteReply, sayCalled, settleReply } from "@/app/actions/supply";
+import { messageSent, moveReply, pasteReply, sayCalled, settleReply } from "@/app/actions/supply";
 import { ActionForm } from "@/components/action-form";
 import { useSay } from "@/components/say";
 import { useSaving } from "@/components/use-saving";
@@ -48,6 +48,16 @@ export function CallCard({ id, phone, core, order, min }: { id: string; phone: s
 export function PasteReply({ id }: { id: string }) {
   const t = useSay();
   return <ActionForm action={pasteReply} hidden={{ id }} resetOnOk buttons={[{ label: "Read it", variant: "secondary" }]}><Field label={t("Paste what they wrote")}><Textarea name="text" rows={2} dir="auto" required maxLength={2000} /></Field></ActionForm>;
+}
+
+/** For an answer that belongs to another order or request. */
+export function MoveCard({ id, about, options }: { id: string; about: string; options: [string, string][] }) {
+  const t = useSay();
+  return (
+    <ActionForm action={moveReply} hidden={{ id }} className="mt-3" buttons={[{ label: "Move it", variant: "secondary" }]}>
+      <Field label={t("What it is about")}><Select name="about" defaultValue={about}>{!about && <option value="">{t("Choose")}</option>}{options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}</Select></Field>
+    </ActionForm>
+  );
 }
 
 /** What Fitwise understood, for a person to correct before the order changes. */

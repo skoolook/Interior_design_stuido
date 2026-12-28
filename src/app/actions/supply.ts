@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { tradeEnum } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { formDay, formText } from "@/lib/form-values";
 import { readable } from "@/lib/made";
@@ -34,5 +35,12 @@ export const messageSent = async (id: string): Promise<FormState> => save("Marke
 export const sayCalled = async (_: FormState, fd: FormData): Promise<FormState> =>
   save("Written down", (a) => supply.called(a, uuid.parse(fd.get("id")), z.enum(["yes", "day", "none", "cannot"]).parse(fd.get("intent")), formDay("day").parse(fd.get("day"))), true);
 export const pasteReply = async (_: FormState, fd: FormData): Promise<FormState> => save("Read. Check below what it means.", (a) => supply.addReply(a, uuid.parse(fd.get("id")), formText.parse(fd.get("text")) ?? ""));
+export const moveReply = async (_: FormState, fd: FormData): Promise<FormState> => save("Moved", (a) => supply.moveReply(a, uuid.parse(fd.get("id")), String(fd.get("about") ?? "")));
+export const savePerson = async (_: FormState, fd: FormData): Promise<FormState> =>
+  save("Saved", (a) => supply.savePerson(a, uuid.parse(fd.get("supplierId")), fd.get("id") ? uuid.parse(fd.get("id")) : null, {
+    name: z.string().trim().min(2, "Enter their name").max(120).parse(fd.get("name") ?? ""), phone: z.string().trim().max(40).parse(fd.get("phone") ?? ""), trades: z.array(z.enum(tradeEnum.enumValues)).parse(fd.getAll("trades")),
+    lang: fd.get("lang") === "ar" ? "ar" : "en", whatsapp: fd.get("whatsapp") === "on", awayUntil: formDay("day").parse(fd.get("awayUntil")),
+  }));
+export const removePerson = async (_: FormState, fd: FormData): Promise<FormState> => save("Removed", (a) => supply.removePerson(a, uuid.parse(fd.get("id"))));
 export const settleReply = async (_: FormState, fd: FormData): Promise<FormState> =>
-  save(fd.get("intent") === "use" ? "The order is up to date" : "Put away", (a) => supply.useReply(a, uuid.parse(fd.get("id")), fd.get("intent") === "use" ? { day: formDay("day").parse(fd.get("day")), progress: z.union([z.literal("").transform(() => null), z.enum(PROGRESS_STEPS as [string, ...string[]])]).parse(fd.get("progress") ?? "") as supply.Heard["progress"], yes: true } : null), true);
+  save(fd.get("intent") === "use" ? "The order is up to date" : "Put away", (a) => supply.takeReply(a, uuid.parse(fd.get("id")), fd.get("intent") === "use" ? { day: formDay("day").parse(fd.get("day")), progress: z.union([z.literal("").transform(() => null), z.enum(PROGRESS_STEPS as [string, ...string[]])]).parse(fd.get("progress") ?? "") as supply.Heard["progress"], yes: true } : null), true);

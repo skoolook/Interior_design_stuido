@@ -105,6 +105,22 @@ export type Say = { key: string; kind: SupplyKind; way: "write" | "call"; n: num
 /** What was said already: the last time for each subject, "confirm:<order>". */
 export type Said = ReadonlyMap<string, { n: number; on: string }>;
 const CALL_FROM = 2;
+export type Person = { id: string | null; name: string | null; phone: string | null; trades: string[]; lang: "en" | "ar"; whatsapp: boolean; awayUntil: string | null };
+/**
+ * Whom to write to at a supplier with several salespeople. Whoever answered about this last keeps it;
+ * then those who sell this kind of thing, those who sell everything, and the rest. The reminder goes to
+ * the next one who may know, and the call goes back to the first.
+ */
+export function personFor(people: Person[], trades: string[], n: number, answered: string | null | undefined, now: string): Person | null {
+  const able = people.filter((p) => p.phone && !(p.awayUntil && p.awayUntil >= now));
+  const rank = (p: Person) => (answered !== undefined && p.id === answered ? 0 : p.trades.some((t) => trades.includes(t)) ? 1 : p.trades.length ? 3 : 2);
+  const order = able.map((p, i) => ({ p, i, r: rank(p) })).sort((a, b) => a.r - b.r || a.i - b.i);
+  if (!order.length) return people[0] ?? null;
+  // Somebody who sells other things is only asked when there is nobody better.
+  const fit = order.filter((x) => x.r < 3), use = fit.length ? fit : order;
+  return (n === 1 && use[1] ? use[1] : use[0]).p;
+}
+
 /** Nothing while an answer can still be expected. */
 function next(kind: SupplyKind, about: string, said: Said, now: string, patience = 1): Say | null {
   const last = said.get(`${kind}:${about}`);
