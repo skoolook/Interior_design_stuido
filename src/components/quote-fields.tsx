@@ -5,7 +5,7 @@ import { lineTotal, money } from "@/lib/procurement";
 import { useTongue } from "@/components/say";
 import { Field, Input, Textarea } from "@/components/ui";
 
-type Line = { id: string; name: string; spec: string | null; unit: string; quantity: number };
+type Line = { id: string; name: string; spec: string | null; unit: string; quantity: number; /** The supplier's own code for it. */ code?: string | null };
 export type QuoteValues = {
   lines: { rfqItemId: string; rateFils: number; note: string | null }[];
   deliveryFils: number;
@@ -34,6 +34,7 @@ export function QuoteFields({ items, value }: { items: Line[]; value: QuoteValue
             <div className="text-sm">
               <p className="font-medium"><bdi>{i.name}</bdi></p>
               {i.spec && <p className="text-neutral-600"><bdi>{i.spec}</bdi></p>}
+              {i.code && <p className="text-neutral-600">{t("Your code")}: <bdi>{i.code}</bdi></p>}
               <p className="tabular-nums text-neutral-500">{qty(i.quantity, i.unit)}</p>
             </div>
             <Field label={t("AED per {unit}", { unit: t(i.unit) })}>

@@ -183,6 +183,15 @@ export async function offersFor(studioId: string, productId: string): Promise<(O
   return bestFirst(all).slice(0, 8) as typeof all;
 }
 
+/** Things to buy that fit some words, the best price that can be had now first. */
+export async function toBuy(studioId: string, q: string) {
+  const words = q.toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 6), D = today();
+  const rows = await db.select({ p: products, supplier: suppliers.name }).from(products).leftJoin(suppliers, eq(suppliers.id, products.supplierId))
+    .where(and(eq(products.studioId, studioId), products.active, eq(products.labour, false), ...words.map((w) => sql`${products.search} like ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`))).orderBy(sql`${products.confirmedAt} desc nulls last`, asc(products.costFils)).limit(60);
+  const all = rows.map(({ p, supplier }) => ({ id: p.id, name: p.name, spec: p.spec, unit: p.unit, trade: p.trade, fils: priceNow(p, D) ?? p.costFils, days: p.supplierDays, word: wordOn({ onShelf: 0, needed: 1, status: p.supplierStatus, quantity: p.supplierQty, at: p.confirmedAt }), supplier, held: false, score: null }));
+  return bestFirst(all.map((x) => ({ ...x, supplier: x.supplier ?? "" }))).slice(0, 8).map((x) => all.find((y) => y.id === x.id)!).map(({ id, name, spec, unit, trade, fils, days, word, supplier }) => ({ id, name, spec, unit, trade, fils, days, word, supplier }));
+}
+
 // A quotation, before the client sees it ------------------------------------------------------------------------------
 
 export type LineCheck = { id: string; productId: string; name: string; word: Word; days: number | null; /** The price isn't kept for as long as the quotation is valid. */ open: boolean; asked: boolean; /** Their price now is above what was counted with. Only for people who see costs. */ dearerFils: number; swap: Swap | null };

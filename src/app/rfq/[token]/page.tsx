@@ -1,9 +1,9 @@
 import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { asc, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { db } from "@/db";
-import { rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studios, suppliers } from "@/db/schema";
+import { procurementItems, products, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studios, suppliers } from "@/db/schema";
 import { answerPayTerms, declineQuote, submitQuote } from "@/app/actions/supplier-portal";
 import { openAsks } from "@/lib/bargain-service";
 import { today } from "@/lib/procurement";
@@ -40,8 +40,11 @@ export default async function SupplierQuotePage({ params, searchParams }: PagePr
   const open = rfq.status === "open" && rfq.dueOn >= today();
   const [items, lines, asked] = await Promise.all([
     db
-      .select({ id: rfqItems.id, name: rfqItems.name, spec: rfqItems.spec, unit: rfqItems.unit, quantity: rfqItems.quantity })
+      .select({ id: rfqItems.id, name: rfqItems.name, spec: rfqItems.spec, unit: rfqItems.unit, quantity: rfqItems.quantity, code: products.code })
       .from(rfqItems)
+      .innerJoin(procurementItems, eq(procurementItems.id, rfqItems.itemId))
+      // Their own code helps them. Another supplier's would only tell them who else is asked.
+      .leftJoin(products, and(eq(products.id, procurementItems.productId), eq(products.supplierId, quote.supplierId)))
       .where(eq(rfqItems.rfqId, rfq.id))
       .orderBy(asc(rfqItems.name)),
     db.select().from(rfqQuoteLines).where(eq(rfqQuoteLines.quoteId, quote.id)),

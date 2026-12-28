@@ -1,4 +1,5 @@
 import { brandStyle } from "@/lib/brand";
+import { codesOn } from "@/lib/procurement-service";
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { and, asc, eq } from "drizzle-orm";
@@ -51,7 +52,7 @@ export default async function SupplierOrderPage({ params, searchParams }: PagePr
   const speaks = await supplierTongue(asks.l, supplier.lang), { t, day, qty, list, around, lang } = speaks, hidden = { token, l: lang };
   const staff = await isStaff(studio.id);
   if (!po.sentAt && !staff) notFound();
-  const lines = await db.select().from(poLines).where(eq(poLines.poId, po.id)).orderBy(asc(poLines.position));
+  const [lines, codes] = await Promise.all([db.select().from(poLines).where(eq(poLines.poId, po.id)).orderBy(asc(poLines.position)), codesOn(db, po.id)]);
   const now = today();
   const live = !!po.sentAt && (po.status === "sent" || po.status === "acknowledged");
   const [trip, pass] = live ? await Promise.all([supplier.collect ? pickupOf(po.id) : null, supplier.collect ? null : passForOrder(po.id)]) : [null, null];
@@ -111,7 +112,7 @@ export default async function SupplierOrderPage({ params, searchParams }: PagePr
             <tbody className="divide-y divide-neutral-200 tabular-nums">
               {lines.map((l) => (
                 <tr key={l.id} className="break-inside-avoid">
-                  <td className="py-3 pe-3"><span className="font-medium"><bdi>{l.name}</bdi></span>{l.spec && <span className="block text-neutral-600"><bdi>{l.spec}</bdi></span>}</td>
+                  <td className="py-3 pe-3"><span className="font-medium"><bdi>{l.name}</bdi></span>{l.spec && <span className="block text-neutral-600"><bdi>{l.spec}</bdi></span>}{codes.get(l.id) && <span className="block text-neutral-600">{t("Your code")}: <bdi>{codes.get(l.id)}</bdi></span>}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-end">{qty(l.quantity, l.unit)}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-end">{money(l.rateFils)}</td>
                   <td className="whitespace-nowrap py-3 ps-3 text-end">{money(lineTotal(l.quantity, l.rateFils))}</td>

@@ -1,4 +1,5 @@
 import "server-only";
+import { sweepSubmittals } from "./submittal-service";
 import { owedOf } from "./owing";
 import { gt, and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
 import { UNFINISHED } from "./demo-account";
@@ -418,6 +419,7 @@ export async function sweep(studioId: string) {
     await sweepAccounts(tx, studioId, r);
     await tx.delete(sentForms).where(and(eq(sentForms.studioId, studioId), lt(sentForms.createdAt, new Date(Date.now() - 60 * 86_400_000))));
     if (r.payroll.on) await sweepPay(tx, studioId);
+    if (r.submittals.on) await sweepSubmittals(tx, studioId, r.submittals.days);
     if (r.company_tax.on) await sweepTax(tx, studioId, r.company_tax.days);
     if (r.change_wait.on) await sweepQuestions(tx, studioId);
     await sweepOwn(tx, studioId);

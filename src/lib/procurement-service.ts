@@ -1,4 +1,5 @@
 import "server-only";
+import { marWarning, sameCode } from "./papers";
 import { otherOffers } from "./spec-check";
 import { nameKey, sameUnit, unitOf } from "./units";
 import { randomBytes } from "node:crypto";
@@ -26,6 +27,7 @@ import {
   rfqs,
   studioSettings,
   supplierInvoices,
+  submittals,
   suppliers,
   type FileKind,
   type PoProgress,
@@ -290,7 +292,7 @@ export async function saveProject(actor: Actor, leadId: string, input: ProjectIn
   });
 }
 
-export type ItemInput = ImportedItem & { wastagePct: number };
+export type ItemInput = ImportedItem & { wastagePct: number; /** Taken from the library. */ productId?: string | null };
 
 /** Finds the catalogue product each thing on the schedule is. Only when exactly one has that name and unit. */
 export async function linkItems(tx: Tx, studioId: string, leadId?: string) {
@@ -312,9 +314,11 @@ export async function addItems(actor: Actor, leadId: string, items: ItemInput[])
   if (items.length === 0) fail("Add at least one item");
   await db.transaction(async (tx) => {
     await lockProject(tx, actor.studioId, leadId);
+    const picked = items.flatMap((i) => i.productId ?? []);
+    const ours = new Set(picked.length ? (await tx.select({ id: products.id }).from(products).where(and(eq(products.studioId, actor.studioId), inArray(products.id, picked)))).map((p) => p.id) : []);
     await tx
       .insert(procurementItems)
-      .values(items.map((i) => ({ ...i, unit: unitOf(i.unit), leadId, studioId: actor.studioId, createdById: actor.userId })));
+      .values(items.map((i) => ({ ...i, productId: i.productId && ours.has(i.productId) ? i.productId : null, unit: unitOf(i.unit), leadId, studioId: actor.studioId, createdById: actor.userId })));
     await linkItems(tx, actor.studioId, leadId);
     await record(
       tx,
@@ -806,6 +810,8 @@ export async function submitPo(actor: Actor, poId: string) {
       const as = yes.get(l.itemId)?.approvedAs;
       if (as && as.toLowerCase() !== itemWords(l).toLowerCase()) reasons.push(`${l.name} was changed after the client approved it. They said yes to: ${as.slice(0, 200)}`);
     }
+    const asks = await tx.select().from(submittals).where(inArray(submittals.itemId, lines.map((l) => l.itemId)));
+    reasons.push(...asks.flatMap((s) => marWarning(s) ?? []));
     const auto = reasons.length === 0;
     await tx
       .update(purchaseOrders)
@@ -992,10 +998,15 @@ export type ReceiptInput = {
   receivedOn: string;
   deliveryNoteNo: string | null;
   note: string | null;
-  lines: Record<string, { accepted: number; rejected: number; rejectReason: string | null; /** It is not what the client approved: this came. All of it is set aside. */ instead?: string | null }>;
+  lines: Record<string, { accepted: number; rejected: number; rejectReason: string | null; /** It is not what the client approved: this came. All of it is set aside. */ instead?: string | null; /** The code read off the box. */ code?: string | null }>;
   photos?: Buffer[];
 };
 
+/** The supplier's own codes of what is on an order. Only where the product in the library is theirs: another's code says nothing. */
+export async function codesOn(tx: Tx | typeof db, poId: string) {
+  const rows = await tx.select({ id: poLines.id, code: products.code }).from(poLines).innerJoin(purchaseOrders, eq(purchaseOrders.id, poLines.poId)).innerJoin(procurementItems, eq(procurementItems.id, poLines.itemId)).innerJoin(products, and(eq(products.id, procurementItems.productId), eq(products.supplierId, purchaseOrders.supplierId))).where(eq(poLines.poId, poId));
+  return new Map(rows.map((r) => [r.id, r.code]));
+}
 export const NOT_APPROVED = "Not what was approved";
 export type SetAside = { receiptId: string; leadId: string; number: string; lines: { id: string; name: string; instead: string }[] };
 export async function recordReceipt(actor: Actor, poId: string, input: ReceiptInput, sent?: Sent | null, /** Runs in the same step, when something else was delivered. */ onSetAside?: (tx: Tx, what: SetAside) => Promise<void>) {
@@ -1019,6 +1030,12 @@ export async function recordReceipt(actor: Actor, poId: string, input: ReceiptIn
       const left = roundQty(r.line.quantity - (accepted.get(r.line.id) ?? 0));
       if (r.accepted > left) fail(`Only ${qtyText(left, r.line.unit)} of ${r.line.name} is still due. Reject the extra.`);
       if (r.rejected > 0 && !r.rejectReason) fail(`Say why ${r.line.name} was rejected`);
+    }
+    // A box with another code on it is another product, however much it looks the same.
+    const codes = await codesOn(tx, poId);
+    for (const r of rows) {
+      const want = codes.get(r.line.id);
+      if (r.code && want && r.accepted > 0 && !sameCode(want, r.code)) fail(`${r.line.name}: the box says ${r.code}, but ${want} was ordered. Enter it under Rejected as a wrong item.`);
     }
     const aside = rows.filter((r) => r.instead);
     const known = await approvedOf(tx, aside.map((r) => r.line.itemId));
@@ -1045,6 +1062,7 @@ export async function recordReceipt(actor: Actor, poId: string, input: ReceiptIn
         rejected: r.rejected,
         rejectReason: r.rejected > 0 ? r.rejectReason : null,
         instead: r.instead,
+        code: r.code ?? null,
       })),
     );
     for (const [n, data] of (input.photos ?? []).entries()) await putFile(tx, actor, po, { kind: "photo", name: `${number}, photo ${n + 1}`, data, receiptId: receipt.id });

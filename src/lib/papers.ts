@@ -57,3 +57,12 @@ export const bestFirst = (all: Offer[]) => {
   const near = (o: Offer) => o.fils <= least.get(rank[o.word])! * 1.03;
   return [...all].sort((a, b) => rank[a.word] - rank[b.word] || Number(near(b)) - Number(near(a)) || (near(a) ? (b.score ?? 50) - (a.score ?? 50) : 0) || a.fils - b.fils);
 };
+
+// Material approval requests -----------------------------------------------------------------------------------------
+
+export const marCode = (s: { number: number; revision: number }) => `MAR-${String(s.number).padStart(3, "0")}${s.revision ? ` Rev ${s.revision}` : ""}`;
+export const MAR_SAID = { approved: "approved", noted: "approved as noted", resubmit: "to be sent again", rejected: "rejected" } as const;
+export const MAR_LABEL = { draft: "To send", sent: "With them", approved: "Approved", noted: "Approved as noted", resubmit: "Send again", rejected: "Rejected" } as const;
+/** What a manager should know before something is bought that nobody has approved yet. Null when it is approved. */
+export const marWarning = (s: { name: string; number: number; revision: number; status: keyof typeof MAR_LABEL }) =>
+  s.status === "approved" || s.status === "noted" ? null : `${s.name} isn't approved yet: ${marCode(s)} ${s.status === "draft" ? "hasn't been sent" : s.status === "sent" ? "is waiting for an answer" : `was ${s.status === "resubmit" ? "sent back" : "rejected"}`}`;

@@ -204,7 +204,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
           >
             {lines.map((l) => (
               <tr key={l.id}>
-                <td className={td}><span className="font-medium"><bdi>{l.name}</bdi></span>{l.spec && <span className="block text-xs text-neutral-500"><bdi>{l.spec}</bdi></span>}</td>
+                <td className={td}><span className="font-medium"><bdi>{l.name}</bdi></span>{l.spec && <span className="block text-xs text-neutral-500"><bdi>{l.spec}</bdi></span>}{l.code && <span className="block text-xs text-neutral-500">{t("Code")} <bdi>{l.code}</bdi></span>}</td>
                 <td className={num}>{qty(l.quantity, l.unit)}</td>
                 <td className={num}>{qtyText(l.accepted)}</td>
                 <td className={num}>{qtyText(l.due)}</td>
@@ -241,7 +241,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
           <div className="p-5">
             {/* A new key after each delivery resets the quantities to what is still due. */}
             <ActionForm key={receipts.length} action={recordReceipt} hidden={{ id: po.id }} buttons={[{ label: "Record delivery" }]}
-              keepAs={{ kind: "receipt", label: t("The delivery for {number}", { number: po.number }), same: po.id, says: Object.fromEntries([["receivedOn", t("Delivered on")], ["deliveryNoteNo", t("Delivery note")], ...lines.flatMap((l) => [[`accepted:${l.id}`, t("{what}, accepted", { what: l.name })], [`rejected:${l.id}`, t("{what}, rejected", { what: l.name })], [`reason:${l.id}`, t("Why")], [`instead:${l.id}`, t("What came instead")]]), ["note", t("Notes")]]) }}>
+              keepAs={{ kind: "receipt", label: t("The delivery for {number}", { number: po.number }), same: po.id, says: Object.fromEntries([["receivedOn", t("Delivered on")], ["deliveryNoteNo", t("Delivery note")], ...lines.flatMap((l) => [[`accepted:${l.id}`, t("{what}, accepted", { what: l.name })], [`rejected:${l.id}`, t("{what}, rejected", { what: l.name })], [`reason:${l.id}`, t("Why")], [`instead:${l.id}`, t("What came instead")], [`code:${l.id}`, t("Code on the box")]]), ["note", t("Notes")]]) }}>
               <KeptNote kind="receipt" same={po.id}>{t("A delivery for this order is kept on this phone and will be sent by itself. If you record again before that, it takes its place.")}</KeptNote>
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={t("Delivered on")}><Input name="receivedOn" type="date" max={now} defaultValue={now} required /></Field>
@@ -254,6 +254,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                     <div className="col-span-2 text-sm sm:col-span-1">
                       <p className="font-medium"><bdi>{l.name}</bdi></p>
                       <p className="text-neutral-500">{t("{amount} due", { amount: qty(l.due, l.unit) })}</p>
+                      {l.code && <p className="text-neutral-500">{t("Ordered code")} <bdi className="font-medium text-neutral-900">{l.code}</bdi></p>}
                     </div>
                     <Field label={t("Accepted")}><Input name={`accepted:${l.id}`} inputMode="decimal" placeholder="0" aria-label={t("Accepted quantity of {what}", { what: l.name })} /></Field>
                     <Field label={t("Rejected")}><Input name={`rejected:${l.id}`} inputMode="decimal" placeholder="0" aria-label={t("Rejected quantity of {what}", { what: l.name })} /></Field>
@@ -265,6 +266,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                         </Select>
                       </Field>
                     </div>
+                    {l.code && <div className="col-span-2 sm:col-span-4"><Field label={t("Code on the box")} hint={t("Type what is printed on it. Another code is another product, and Fitwise says so before it counts.")}><Input name={`code:${l.id}`} maxLength={100} autoCapitalize="characters" aria-label={t("Code on the box of {what}", { what: l.name })} /></Field></div>}
                     {approved[l.id] && <SameCheck lineId={l.id} name={l.name} approved={{ ...approved[l.id], on: day(approved[l.id].on) }} />}
                   </li>
                 ))}

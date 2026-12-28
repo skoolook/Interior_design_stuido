@@ -17,6 +17,8 @@ import { tongue } from "@/lib/tongue";
 import { Tag } from "../../leads/badges";
 import { Empty, Section, linkClass } from "../../procurement/parts";
 import { ApprovalBar, ApprovalTag, FileList } from "../parts";
+import { Materials } from "../materials";
+import { listSubmittals, mayRequest } from "@/lib/submittal-service";
 import { DesignUpload } from "../upload";
 
 export const metadata: Metadata = { title: "Approvals and files" };
@@ -27,7 +29,7 @@ export default async function DesignPage({ params }: PageProps<"/design/[leadId]
   const job = await designJob(actor, (await params).leadId);
   if (!job) notFound();
   const quotes = can(ctx.role, "view_catalogue");
-  const [rows, files, people, rooms, certs] = await Promise.all([listApprovals(actor, job.id), jobFiles(actor, job.id), team(ctx.studio.id), quotes ? listRooms(actor, job.id) : [], quotes ? certificatesNeeded(ctx.studio.id, job.id) : []]);
+  const [rows, files, people, rooms, certs, mars] = await Promise.all([listApprovals(actor, job.id), jobFiles(actor, job.id), team(ctx.studio.id), quotes ? listRooms(actor, job.id) : [], quotes ? certificatesNeeded(ctx.studio.id, job.id) : [], listSubmittals(actor, job.id)]);
   const edit = canFile(actor);
   const now = today();
   const health = approvalHealth(rows, now);
@@ -154,6 +156,8 @@ export default async function DesignPage({ params }: PageProps<"/design/[leadId]
           </ul>
         </Section>
       )}
+
+      <Materials leadId={job.id} rows={mars.rows} left={mars.left} edit={mayRequest(actor)} now={now} speaks={speaks} />
 
       <Section title={t("3D models and drawings")} id="files">
         {rooms.length > 0 && (

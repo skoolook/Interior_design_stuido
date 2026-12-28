@@ -46,7 +46,7 @@ import {
   scorecard,
   today,
 } from "./procurement";
-import { acceptedByLine, acceptedValue, committedNet, itemProgress, type Actor } from "./procurement-service";
+import { acceptedByLine, acceptedValue, codesOn, committedNet, itemProgress, type Actor } from "./procurement-service";
 import { requestsFor } from "./buy-plan";
 import { forecastJob, itemKey, priceAlerts } from "./profit";
 import { can, type Permission } from "./roles";
@@ -152,7 +152,8 @@ export async function getOrder(studioId: string, id: string) {
     .leftJoin(rfqs, eq(rfqs.id, purchaseOrders.rfqId))
     .where(and(eq(purchaseOrders.id, id), eq(purchaseOrders.studioId, studioId)));
   if (!row) return null;
-  const [lines, accepted, grns, invoices, events, value] = await Promise.all([
+  const [codes, lines, accepted, grns, invoices, events, value] = await Promise.all([
+    codesOn(db, id),
     db.select().from(poLines).where(eq(poLines.poId, id)).orderBy(asc(poLines.position)),
     acceptedByLine(db, [id]),
     db.select().from(receipts).where(eq(receipts.poId, id)).orderBy(desc(receipts.createdAt)),
@@ -168,7 +169,7 @@ export async function getOrder(studioId: string, id: string) {
     ...row,
     lines: lines.map((l) => {
       const got = accepted.get(l.id) ?? 0;
-      return { ...l, accepted: got, due: roundQty(l.quantity - got) };
+      return { ...l, code: codes.get(l.id) ?? null, accepted: got, due: roundQty(l.quantity - got) };
     }),
     receipts: grns.map((g) => ({ ...g, lines: grnLines.filter((l) => l.receiptId === g.id) })),
     invoices: invoices.map((i) => ({

@@ -6,6 +6,12 @@ import { z } from "zod";
 import { requireStudio } from "@/lib/auth";
 import * as svc from "@/lib/library-service";
 import { readable } from "@/lib/made";
+import { can } from "@/lib/roles";
+import { formDay, formText } from "@/lib/form-values";
+import * as mar from "@/lib/submittal-service";
+import type { Word } from "@/lib/papers";
+import { today } from "@/lib/procurement";
+import type { Trade } from "@/db/schema";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { followUp } from "@/lib/supply-service";
@@ -47,4 +53,52 @@ export async function swapLine(_: FormState, fd: FormData): Promise<FormState> {
   // The editor below holds the old line, so it starts again from what is saved.
   if (r?.ok) redirect(`/quotes/${quote}?swap=${Date.now()}#check`);
   return r;
+}
+
+// Taking something from the library ------------------------------------------------------------------------------------
+
+export type Found = { id: string; name: string; spec: string | null; unit: string; trade: Trade; fils: number; days: number | null; word: Word; supplier: string | null };
+/** For whoever writes the schedule: the best price that can really be had comes first. */
+export async function findInLibrary(q: string): Promise<Found[]> {
+  const ctx = await requireStudio();
+  if (!can(ctx.role, "manage_procurement") || typeof q !== "string" || q.trim().length < 2) return [];
+  return svc.toBuy(ctx.studio.id, q.slice(0, 100));
+}
+
+// Material approval requests -------------------------------------------------------------------------------------------
+
+const text = (label: string, max = 300) => z.string({ error: `Enter ${label}` }).trim().min(1, `Enter ${label}`).max(max, "That text is too long");
+const fields = (fd: FormData): mar.Fields => ({
+  name: text("the material").parse(fd.get("name")), spec: formText.parse(fd.get("spec")), maker: formText.parse(fd.get("maker")), place: formText.parse(fd.get("place")), sentTo: formText.parse(fd.get("sentTo")),
+  reference: formText.parse(fd.get("reference")), differs: formText.parse(fd.get("differs")), sample: fd.get("sample") === "on",
+});
+export async function startSubmittals(_: FormState, fd: FormData): Promise<FormState> {
+  return save(async (actor) => {
+    const r = await mar.startAll(actor, id.parse(fd.get("leadId")));
+    return `Prepared ${r.made} request(s).${r.papers ? ` The suppliers were asked for ${r.papers} missing paper(s).` : ""}`;
+  });
+}
+export async function addSubmittal(_: FormState, fd: FormData): Promise<FormState> {
+  return save(async (actor) => { await mar.addOne(actor, id.parse(fd.get("leadId")), fields(fd)); return "Added"; });
+}
+export async function saveSubmittal(_: FormState, fd: FormData): Promise<FormState> {
+  const one = id.parse(fd.get("id")), what = String(fd.get("intent") ?? "save");
+  return save(async (actor) => {
+    if (what === "remove") { await mar.dropOne(actor, one); return "Removed"; }
+    const f = fields(fd);
+    if (what === "sent" && !f.sentTo) throw new ProcurementError("Say who it goes to");
+    await mar.saveOne(actor, one, f);
+    if (what !== "sent") return "Saved";
+    await mar.sendOne(actor, one, f.sentTo!, today());
+    return "Marked as sent. Fitwise reminds you to ask for the answer.";
+  });
+}
+export async function answerSubmittal(_: FormState, fd: FormData): Promise<FormState> {
+  return save(async (actor) => {
+    await mar.answerOne(actor, id.parse(fd.get("id")), z.enum(["approved", "noted", "resubmit", "rejected"], { error: "Choose the answer" }).parse(fd.get("status")), formDay("the day").parse(fd.get("answeredOn")) ?? today(), formText.parse(fd.get("answer")));
+    return "Saved";
+  });
+}
+export async function reviseSubmittal(_: FormState, fd: FormData): Promise<FormState> {
+  return save(async (actor) => { await mar.reviseOne(actor, id.parse(fd.get("id"))); return "The next revision is ready to change"; });
 }

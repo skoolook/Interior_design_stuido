@@ -12,6 +12,7 @@ import { Card, Field, Input, PageHeader, Textarea, cx } from "@/components/ui";
 import { Material } from "@/components/material";
 import { Tag } from "../../../leads/badges";
 import { ItemFields } from "../../item-fields";
+import { LibraryPick } from "../../library-pick";
 import { Empty, EventLog, OrdersTable, Section, Stat, Table, buttonLink, linkClass, num, td } from "../../parts";
 import { Schedule } from "./schedule";
 
@@ -144,7 +145,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
           <details open={rows.length === 0}>
             <summary className="font-semibold">{t("Add an item")}</summary>
             <div className="mt-4">
-              <ActionForm action={addItem} hidden={{ leadId }} buttons={[{ label: "Add item" }]} resetOnOk><ItemFields t={t} /></ActionForm>
+              <ActionForm action={addItem} hidden={{ leadId }} buttons={[{ label: "Add item" }]} resetOnOk><LibraryPick /><ItemFields t={t} /></ActionForm>
             </div>
           </details>
           <details>

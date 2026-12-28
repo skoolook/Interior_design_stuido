@@ -151,10 +151,11 @@ const itemSchema = z.object({
   leadTimeDays: formInt("Lead time", 0, 730),
   wastagePct: formInt("Wastage", 0, 100).transform((v) => v ?? 0),
 });
+const fromLibrary = itemSchema.extend({ productId: z.union([z.literal(""), z.undefined(), id]).transform((v) => v || null) });
 
 export async function addItem(_: FormState, fd: FormData): Promise<FormState> {
   return save("Added to the schedule", (actor) =>
-    svc.addItems(actor, id.parse(fd.get("leadId")), [itemSchema.parse(Object.fromEntries(fd))]),
+    svc.addItems(actor, id.parse(fd.get("leadId")), [fromLibrary.parse(Object.fromEntries(fd))]),
   );
 }
 
@@ -322,6 +323,7 @@ export async function recordReceipt(_: FormState, fd: FormData): Promise<FormSta
         rejected: formQty("Rejected").parse(rejected[lineId] || "0"),
         rejectReason: formText.parse(reasons[lineId]),
       };
+    for (const [lineId, code] of Object.entries(numberedFields(fd, "code"))) if (lines[lineId]) lines[lineId].code = code.trim().slice(0, 100) || null;
     const same = numberedFields(fd, "same");
     for (const [lineId, what] of Object.entries(numberedFields(fd, "instead")))
       if (same[lineId] === "no" && lines[lineId]) lines[lineId].instead = required("Say what came instead").pipe(z.string().max(200)).parse(what);
