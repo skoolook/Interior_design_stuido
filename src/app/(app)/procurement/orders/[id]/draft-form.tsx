@@ -4,6 +4,7 @@ import { useState } from "react";
 import { saveDraftPo } from "@/app/actions/procurement";
 import { money, orderTotals, roundQty } from "@/lib/procurement";
 import type { PurchaseOrder } from "@/db/schema";
+import { useTongue } from "@/components/say";
 import { ActionForm } from "@/components/action-form";
 import { Field, Input, Textarea } from "@/components/ui";
 
@@ -11,6 +12,8 @@ type Line = { id: string; name: string; spec: string | null; unit: string; quant
 const n = (v: string) => Number(v.replace(/,/g, "")) || 0;
 
 export function DraftForm({ po, lines }: { po: PurchaseOrder; lines: Line[] }) {
+  const { t, lang } = useTongue();
+  const unitOf = (u: string) => (lang === "ar" ? t(u) : u);
   const [values, setValues] = useState(
     Object.fromEntries(lines.map((l) => [l.id, { qty: String(l.quantity), rate: l.rateFils ? String(l.rateFils / 100) : "" }])),
   );
@@ -36,30 +39,30 @@ export function DraftForm({ po, lines }: { po: PurchaseOrder; lines: Line[] }) {
         {lines.map((l) => (
           <li key={l.id} className="grid grid-cols-2 gap-3 p-4 sm:grid-cols-[1fr_7rem_8rem] sm:items-end">
             <div className="col-span-2 text-sm sm:col-span-1">
-              <p className="font-medium">{l.name}</p>
-              {l.spec && <p className="text-neutral-600">{l.spec}</p>}
+              <p className="font-medium"><bdi>{l.name}</bdi></p>
+              {l.spec && <p className="text-neutral-600"><bdi>{l.spec}</bdi></p>}
             </div>
-            <Field label={`Quantity (${l.unit})`}>
-              <Input name={`qty:${l.id}`} inputMode="decimal" value={values[l.id].qty} onChange={(e) => set(l.id, { qty: e.target.value })} aria-label={`Quantity of ${l.name}, ${l.unit}`} />
+            <Field label={t("Quantity ({unit})", { unit: unitOf(l.unit) })}>
+              <Input name={`qty:${l.id}`} inputMode="decimal" value={values[l.id].qty} onChange={(e) => set(l.id, { qty: e.target.value })} aria-label={t("Quantity of {what}, {unit}", { what: l.name, unit: unitOf(l.unit) })} />
             </Field>
-            <Field label="Rate (AED)">
-              <Input name={`rate:${l.id}`} inputMode="decimal" value={values[l.id].rate} onChange={(e) => set(l.id, { rate: e.target.value })} aria-label={`Rate for ${l.name}`} />
+            <Field label={t("Rate (AED)")}>
+              <Input name={`rate:${l.id}`} inputMode="decimal" value={values[l.id].rate} onChange={(e) => set(l.id, { rate: e.target.value })} aria-label={t("Rate for {what}", { what: l.name })} />
             </Field>
           </li>
         ))}
       </ul>
-      <p className="text-xs text-neutral-500">Set a quantity to 0 to take the line off this order.</p>
+      <p className="text-xs text-neutral-500">{t("Set a quantity to 0 to take the line off this order.")}</p>
       <div className="grid gap-4 sm:grid-cols-4">
-        <Field label="Discount (AED)"><Input name="discountFils" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
-        <Field label="Delivery (AED)"><Input name="deliveryFils" inputMode="decimal" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></Field>
-        <Field label="Advance (%)"><Input name="advancePct" type="number" min={0} max={100} defaultValue={po.advancePct} /></Field>
-        <Field label="Deliver by"><Input name="expectedOn" type="date" defaultValue={po.expectedOn ?? ""} /></Field>
+        <Field label={t("Discount (AED)")}><Input name="discountFils" inputMode="decimal" value={discount} onChange={(e) => setDiscount(e.target.value)} /></Field>
+        <Field label={t("Delivery (AED)")}><Input name="deliveryFils" inputMode="decimal" value={delivery} onChange={(e) => setDelivery(e.target.value)} /></Field>
+        <Field label={t("Advance (%)")}><Input name="advancePct" type="number" min={0} max={100} defaultValue={po.advancePct} /></Field>
+        <Field label={t("Deliver by")}><Input name="expectedOn" type="date" defaultValue={po.expectedOn ?? ""} /></Field>
       </div>
-      <Field label="Payment terms"><Input name="paymentTerms" defaultValue={po.paymentTerms ?? ""} /></Field>
-      <Field label="Delivery address"><Input name="deliveryAddress" defaultValue={po.deliveryAddress ?? ""} /></Field>
-      <Field label="Notes to the supplier"><Textarea name="notes" rows={2} defaultValue={po.notes ?? ""} /></Field>
-      <p className="text-right text-sm tabular-nums">
-        {money(totals.netFils)} before VAT · VAT {po.vatPct}% {money(totals.vatFils)} · <strong>{money(totals.totalFils)}</strong>
+      <Field label={t("Payment terms")}><Input name="paymentTerms" defaultValue={po.paymentTerms ?? ""} /></Field>
+      <Field label={t("Delivery address")}><Input name="deliveryAddress" defaultValue={po.deliveryAddress ?? ""} /></Field>
+      <Field label={t("Notes to the supplier")}><Textarea name="notes" rows={2} defaultValue={po.notes ?? ""} /></Field>
+      <p className="text-end text-sm tabular-nums">
+        {t("{sum} before VAT", { sum: money(totals.netFils) })} · {t("VAT {n}%: {sum}", { n: po.vatPct, sum: money(totals.vatFils) })} · <strong><bdi>{money(totals.totalFils)}</bdi></strong>
       </p>
     </ActionForm>
   );

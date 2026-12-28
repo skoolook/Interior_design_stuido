@@ -1,10 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { addDays, dayText, daysBetween, moneyShort, today } from "@/lib/procurement";
+import { addDays, daysBetween, moneyShort, today } from "@/lib/procurement";
 import { holdUps } from "@/lib/profit";
 import { asideNow } from "@/lib/instead-service";
 import { getOverview, procurementContext } from "@/lib/procurement-data";
 import { Material } from "@/components/material";
+import { readMore } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { PageHeader } from "@/components/ui";
 import { Tag } from "../leads/badges";
@@ -16,7 +17,7 @@ export default async function ProcurementPage() {
   const { studioId, costs, approve, manage } = await procurementContext();
   const [{ projects, orders, items, invoices, openRfqs, committed }, aside] = await Promise.all([getOverview(studioId), asideNow(studioId)]);
   const now = today();
-  const speaks = await tongue(), { t, day, qty, list, around, still } = speaks;
+  const speaks = await tongue(), { t, day, qty, list, around } = speaks;
 
   const waiting = orders.filter((o) => o.status === "pending_approval");
   const unfinished = orders.filter((o) => o.status === "draft" || o.status === "approved");
@@ -80,41 +81,41 @@ export default async function ProcurementPage() {
       )}
 
       {stuck.length > 0 && (
-        <div {...still}><Section title="Stuck: act on these first" aside={<span className="text-sm text-neutral-500">{stuck.length} waiting too long</span>}>
-          <Table label="Work that is stuck" head={["What", "Who acts", { label: "Waiting", right: true }, { label: "Before VAT", right: true }]}>
+        <Section title={t("Stuck: act on these first")} aside={<span className="text-sm text-neutral-500">{t("{n} waiting too long", { n: stuck.length })}</span>}>
+          <Table label={t("Work that is stuck")} head={[t("What"), t("Who acts"), { label: t("Waiting"), right: true }, { label: t("Before VAT"), right: true }]}>
             {stuck.slice(0, 10).map((h) => (
               <tr key={h.key}>
-                <td className={td}><Link className={linkClass} href={h.href}>{h.what}</Link></td>
-                <td className={td}>{h.who}</td>
-                <td className={num}>{h.days} {h.days === 1 ? "day" : "days"}</td>
+                <td className={td}><Link className={linkClass} href={h.href}><bdi>{readMore(speaks, h.what)}</bdi></Link></td>
+                <td className={td}><bdi>{readMore(speaks, h.who)}</bdi></td>
+                <td className={num}>{t(h.days === 1 ? "{n} day" : "{n} days", { n: h.days })}</td>
                 <td className={num}>{h.valueFils ? moneyShort(h.valueFils) : "—"}</td>
               </tr>
             ))}
           </Table>
-          {stuck.length > 10 && <p className="px-5 py-3 text-sm text-neutral-500">And {stuck.length - 10} more.</p>}
-        </Section></div>
+          {stuck.length > 10 && <p className="px-5 py-3 text-sm text-neutral-500">{t("And {n} more.", { n: stuck.length - 10 })}</p>}
+        </Section>
       )}
 
       {costs && waiting.length > 0 && (
-        <div {...still}><Section title={approve ? "Waiting for your approval" : "Waiting for approval"}>
-          <Table label="Orders waiting for approval" head={["Order", "Supplier", "Job", { label: "Before VAT", right: true }]}>
+        <Section title={approve ? t("Waiting for your approval") : t("Waiting for approval")}>
+          <Table label={t("Orders waiting for approval")} head={[t("Order"), t("Supplier"), t("Job"), { label: t("Before VAT"), right: true }]}>
             {waiting.map((o) => (
               <tr key={o.id}>
                 <td className={td}><Link className={linkClass} href={`/procurement/orders/${o.id}`}>{o.number}</Link></td>
-                <td className={td}>{o.supplier}</td>
-                <td className={td}>{o.job}</td>
+                <td className={td}><bdi>{o.supplier}</bdi></td>
+                <td className={td}><bdi>{o.job}</bdi></td>
                 <td className={num}>{moneyShort(o.netFils)}</td>
               </tr>
             ))}
           </Table>
-        </Section></div>
+        </Section>
       )}
 
       {manage && unfinished.length > 0 && (
-        <div {...still}><Section title="Finish these orders" aside={<span className="text-sm text-neutral-500">Drafts, and approved orders not sent yet</span>}>
-          <OrdersTable orders={unfinished.slice(0, 15)} costs={costs} />
-          {unfinished.length > 15 && <p className="px-5 py-3 text-sm"><Link className={linkClass} href="/procurement/orders">See all {unfinished.length}</Link></p>}
-        </Section></div>
+        <Section title={t("Finish these orders")} aside={<span className="text-sm text-neutral-500">{t("Drafts, and approved orders not sent yet")}</span>}>
+          <OrdersTable orders={unfinished.slice(0, 15)} costs={costs} speaks={speaks} />
+          {unfinished.length > 15 && <p className="px-5 py-3 text-sm"><Link className={linkClass} href="/procurement/orders">{t("See all {n}", { n: unfinished.length })}</Link></p>}
+        </Section>
       )}
 
       {urgent.length > 0 && (
@@ -155,21 +156,21 @@ export default async function ProcurementPage() {
       </Section>
 
       {costs && openRfqs.length > 0 && (
-        <div {...still}><Section title="Open quote requests">
-          <Table label="Open quote requests" head={["Request", "Job", "Quotes in", "Deadline"]}>
+        <Section title={t("Open quote requests")}>
+          <Table label={t("Open quote requests")} head={[t("Request"), t("Job"), t("Quotes in"), t("Deadline")]}>
             {openRfqs.map((r) => (
               <tr key={r.id}>
-                <td className={td}><Link className={linkClass} href={`/procurement/rfqs/${r.id}`}>{r.number}</Link> {r.title}</td>
-                <td className={td}>{r.job}</td>
-                <td className={td}>{r.quoted} of {r.invited}</td>
+                <td className={td}><Link className={linkClass} href={`/procurement/rfqs/${r.id}`}>{r.number}</Link> <bdi>{r.title}</bdi></td>
+                <td className={td}><bdi>{r.job}</bdi></td>
+                <td className={td}>{t("{n} of {all}", { n: r.quoted, all: r.invited })}</td>
                 <td className={td}>
-                  <span className="mr-2 whitespace-nowrap">{dayText(r.dueOn)}</span>
-                  {r.dueOn < now ? <Tag tone="amber">Ready to award</Tag> : r.answered === r.invited ? <Tag tone="solid">All answered</Tag> : null}
+                  <span className="me-2 whitespace-nowrap">{day(r.dueOn)}</span>
+                  {r.dueOn < now ? <Tag tone="amber">{t("Ready to award")}</Tag> : r.answered === r.invited ? <Tag tone="solid">{t("All answered")}</Tag> : null}
                 </td>
               </tr>
             ))}
           </Table>
-        </Section></div>
+        </Section>
       )}
 
       <Section title={t("Jobs")}>

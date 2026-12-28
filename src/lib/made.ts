@@ -341,6 +341,19 @@ export const MADE: Record<string, string> = {
 /** What Fitwise writes down as people work, for the daily report. Kept apart, so a task somebody typed never sounds like one of these. */
 export const DONE: Record<string, string> = {
   // What a supplier reads on their own pages
+  // What is stuck in buying. These stand before the general ones.
+  "Invoice {b}: not checked": "الفاتورة {b}: لم تُراجع", "{a}: waiting for approval": "{a}: بانتظار الاعتماد", "{a}: draft not submitted": "{a}: مسودة لم تُقدَّم",
+  "{a}: approved but not sent": "{a}: معتمد ولم يُرسل", "{a}: supplier hasn't confirmed": "{a}: لم يؤكده المورد", "{a}: ready to award": "{a}: جاهز للترسية",
+  // Why buying says no
+  "Enter a rate for {a}": "اكتب سعر {a}", "Say why {a} was rejected": "اكتب سبب رفض {a}", "{a} is already fully ordered": "تم طلب {a} بالكامل", "{a} is blocked and can't be used": "{a} محظور ولا يمكن استخدامه", "{a} is on hold and can't be used": "{a} موقوف مؤقتاً ولا يمكن استخدامه",
+  "{q} is already on order or from your store, so the quantity can't go below that": "{q} مطلوبة أو من مخزنك، فلا يمكن أن تقل الكمية عن ذلك", "{no} asks for this already": "الطلب {no} يسأل عن هذا بالفعل", "{a} is already on this request": "{a} ضمن هذا الطلب بالفعل",
+  "{a} has been ordered or reduced since this request went out, so raise a new request for it": "طُلب {a} أو خُفّضت كميته بعد إرسال هذا الطلب، فأنشئ طلباً جديداً له", "The schedule only needs {q} of {a}": "جدول المواد يحتاج فقط إلى {q} من {a}", "Raise it there first": "زد الكمية هناك أولاً",
+  "The client hasn't approved \"{a}\" yet": "لم يعتمد العميل «{a}» بعد", "The client said no to \"{a}\"": "رفض العميل «{a}»", "Only {q} of {a} is still due": "المتبقي فقط {q} من {a}", "Reject the extra": "ارفض الزائد",
+  "The client hasn't approved a choice for {a}": "لم يعتمد العميل اختياراً لـ {a}", "Reject it instead": "ارفضه بدلاً من ذلك", "Invoice {b} from this supplier was already entered on {a}": "الفاتورة {b} من هذا المورد مسجّلة بالفعل على {a}",
+  "An order can hold {n} files": "يتسع الطلب إلى {n} ملفات", "Remove one first": "احذف واحداً أولاً",
+  // Why an order waits for a yes
+  "Above the {a} approval limit": "أعلى من حد الاعتماد {a}", "With other orders to this supplier in the last {n} days, it comes to {money}, above the {a} approval limit": "مع الطلبات الأخرى لهذا المورد خلال آخر {n} أيام يصل المجموع إلى {money}، وهو أعلى من حد الاعتماد {a}",
+  "{a} was changed after the client approved it": "تغيّر {a} بعد موافقة العميل عليه", "They said yes to: {a}": "وافق العميل على: {a}",
   // Safety papers, delays and what a client pays
   "{n} papers drafted": "تم إعداد {n} من المسودات", "Check each one against the site": "راجع كل واحدة على أرض الموقع", "Approved papers show it": "يظهر في الأوراق المعتمدة",
   "{a}: say who could be harmed and what protects them": "{a}: اكتب من قد يتضرر وما الذي يحميه", "{a}: the risk is still high": "{a}: ما زال الخطر مرتفعاً", "Find a safer way before anyone starts": "ابحث عن طريقة أكثر أماناً قبل بدء العمل",

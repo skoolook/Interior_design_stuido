@@ -12,7 +12,7 @@ import { formAmount, formDay, formInt, formQty, formText, numberedFields, readQu
 import { addDays, parseSchedule, today, type ImportedItem } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import * as bargain from "@/lib/bargain-service";
-import { readable } from "@/lib/made";
+import { readMore } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { moves } from "@/lib/move-service";
 import { followUp, putAway } from "@/lib/supply-service";
@@ -43,8 +43,8 @@ async function run<T>(work: (actor: svc.Actor) => Promise<T>): Promise<{ value: 
     revalidatePath("/accounts", "layout");
     return { value };
   } catch (e) {
-    if (e instanceof svc.ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof svc.ProcurementError) return { error: readMore(await tongue(), e.message) };
+    if (e instanceof z.ZodError) return { error: readMore(await tongue(), e.issues[0].message) };
     throw e;
   }
 }
@@ -52,7 +52,7 @@ async function run<T>(work: (actor: svc.Actor) => Promise<T>): Promise<{ value: 
 async function save(ok: string, work: (actor: svc.Actor) => Promise<unknown>): Promise<FormState> {
   const r = await run(work);
   const speaks = await tongue();
-  return "error" in r ? { error: readable(speaks, r.error) } : { ok: readable(speaks, ok) };
+  return "error" in r ? { error: readMore(speaks, r.error) } : { ok: readMore(speaks, ok) };
 }
 
 // Suppliers -----------------------------------------------------------------

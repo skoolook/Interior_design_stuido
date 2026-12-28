@@ -38,7 +38,7 @@ export function Schedule({
   costs: boolean;
   defaultDue: string;
 }) {
-  const { t, day, qty, list, still } = useTongue();
+  const { t, day, qty, list, lang } = useTongue();
   const [picked, setPicked] = useState<string[]>([]);
   const [mode, setMode] = useState<"rfq" | "po">("rfq");
   const open = rows.filter((r) => r.toOrder > 0);
@@ -125,53 +125,53 @@ export function Schedule({
       </div>
 
       {manage && (
-        <div {...still} className="border-t border-neutral-200 p-5">
+        <div className="border-t border-neutral-200 p-5">
           {chosen.length === 0 ? (
-            <p className="text-sm text-neutral-600">Tick the items you want to buy, then ask suppliers for quotes or order directly.</p>
+            <p className="text-sm text-neutral-600">{t("Tick the items you want to buy, then ask suppliers for quotes or order directly.")}</p>
           ) : suppliers.length === 0 ? (
             <p className="text-sm">
-              <Link href="/procurement/suppliers/new" className="link">Add a supplier</Link> before you buy.
+              <Link href="/procurement/suppliers/new" className="link">{t("Add a supplier")}</Link> {t("before you buy.")}
             </p>
           ) : (
             <>
               <div className="mb-4 flex flex-wrap items-center gap-4">
-                <p className="font-medium">{chosen.length} {chosen.length === 1 ? "item" : "items"} selected</p>
-                <div role="radiogroup" aria-label="How to buy" className="flex gap-2 text-sm">
+                <p className="font-medium">{t("Selected: {n}", { n: chosen.length })}</p>
+                <div role="radiogroup" aria-label={t("How to buy")} className="flex gap-2 text-sm">
                   {(["rfq", "po"] as const).map((m) => (
                     <label key={m} className="flex cursor-pointer items-center gap-2 rounded-full border border-neutral-300 px-3 py-1 transition-colors has-checked:border-neutral-900 has-checked:bg-neutral-100">
                       <input type="radio" name="mode" checked={mode === m} onChange={() => setMode(m)} className="accent-neutral-900" />
-                      {m === "rfq" ? "Ask for quotes" : "Order directly"}
+                      {m === "rfq" ? t("Ask for quotes") : t("Order directly")}
                     </label>
                   ))}
                 </div>
               </div>
-              {made.length > 0 && <p role="note" className="mb-4 max-w-2xl rounded-2xl bg-neutral-100 px-4 py-3 text-sm">{made.length === chosen.length ? "This is made to measure" : `Made to measure: ${made.slice(0, 3).map((r) => r.name).join(", ")}${made.length > 3 ? ` and ${made.length - 3} more` : ""}`}. The way is: {WAY.custom.join(", ").toLowerCase()}.{mode === "po" && " A direct order skips the comparison, so only do it with a price you trust."}{ready > 0 && made.length > 0 && " Ready-made things are quicker in an order of their own."}</p>}
+              {made.length > 0 && <p role="note" className="mb-4 max-w-2xl rounded-2xl bg-neutral-100 px-4 py-3 text-sm">{made.length === chosen.length ? t("This is made to measure.") : made.length > 3 ? t("Made to measure: {list} and {n} more.", { list: made.slice(0, 3).map((r) => r.name).join(", "), n: made.length - 3 }) : t("Made to measure: {list}.", { list: made.map((r) => r.name).join(", ") })} {t("The way is: {list}.", { list: lang === "ar" ? WAY.custom.map((w) => t(w)).join("، ") : WAY.custom.join(", ").toLowerCase() })}{mode === "po" && ` ${t("A direct order skips the comparison, so only do it with a price you trust.")}`}{ready > 0 && made.length > 0 && ` ${t("Ready-made things are quicker in an order of their own.")}`}</p>}
               {mode === "rfq" ? (
                 <ActionForm action={createRfq} hidden={{ leadId }} buttons={[{ label: "Create quote request" }]}>
                   {chosen.map((r) => <input key={r.id} type="hidden" name="itemId" value={r.id} />)}
                   <div className="grid gap-4 sm:grid-cols-[1fr_12rem]">
-                    <Field label="Title"><Input name="title" required maxLength={200} defaultValue={[...trades].map((t) => TRADE_LABEL[t]).join(", ")} /></Field>
-                    <Field label="Quotes due by"><Input name="dueOn" type="date" required defaultValue={defaultDue} /></Field>
+                    <Field label={t("Title")}><Input name="title" required maxLength={200} defaultValue={[...trades].map((t) => TRADE_LABEL[t]).join(", ")} /></Field>
+                    <Field label={t("Quotes due by")}><Input name="dueOn" type="date" required defaultValue={defaultDue} /></Field>
                   </div>
                   <fieldset>
-                    <legend className="mb-2 text-sm font-medium">Suppliers to ask</legend>
+                    <legend className="mb-2 text-sm font-medium">{t("Suppliers to ask")}</legend>
                     <div className="flex flex-wrap gap-2">
                       {sorted.map((s) => (
                         <label key={s.id} className="flex cursor-pointer items-center gap-2 rounded-full border border-neutral-300 px-3 py-1 text-sm transition-colors has-checked:border-neutral-900 has-checked:bg-neutral-100">
                           <input type="checkbox" name="supplierId" value={s.id} className="accent-neutral-900" />
-                          {s.name}
+                          <bdi>{s.name}</bdi>
                         </label>
                       ))}
                     </div>
                   </fieldset>
-                  <Field label="Message to suppliers"><Textarea name="notes" rows={2} /></Field>
+                  <Field label={t("Message to suppliers")}><Textarea name="notes" rows={2} /></Field>
                 </ActionForm>
               ) : (
                 <ActionForm action={createDirectPo} hidden={{ leadId }} buttons={[{ label: "Create draft order" }]}>
                   {chosen.map((r) => <input key={r.id} type="hidden" name="itemId" value={r.id} />)}
-                  <Field label="Supplier" hint="The draft starts with your budget rates. You can change them before submitting.">
+                  <Field label={t("Supplier")} hint={t("The draft starts with your budget rates. You can change them before submitting.")}>
                     <Select name="supplierId" required defaultValue="" className="max-w-sm">
-                      <option value="" disabled>Choose a supplier</option>
+                      <option value="" disabled>{t("Choose a supplier")}</option>
                       {sorted.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
                     </Select>
                   </Field>
