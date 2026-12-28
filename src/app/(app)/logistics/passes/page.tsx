@@ -23,7 +23,7 @@ const TONE: Record<PassStatus, "quiet" | "amber" | "red" | "solid" | "outline"> 
 export default async function PassesPage() {
   const ctx = await requirePermission("view_procurement");
   const actor = actorOf(ctx);
-  const speaks = await tongue(), { t, day, around, still } = speaks;
+  const speaks = await tongue(), { t, day, around } = speaks;
   const manage = can(ctx.role, "manage_procurement");
   const all = await passesOf(actor);
   const D = today();
@@ -37,21 +37,21 @@ export default async function PassesPage() {
       {gone.some((p) => p.note) && <Card className="mb-6 border-red-200"><p className="font-medium text-red-700">{t("Tell the gate")}</p><ul className="mt-2 space-y-1 text-sm">{gone.filter((p) => p.note).map((p) => <li key={p.id}><Link className="link" href={`/logistics/passes/${p.id}`}>{p.number}</Link> <bdi>{p.job}</bdi>, {day(p.day)}: <bdi>{readable(speaks, p.note)}</bdi></li>)}</ul></Card>}
       {open.length ? <ul className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{open.map((p) => <Pass key={p.id} p={p} manage={manage} speaks={speaks} />)}</ul> : <Card className="mb-6"><Empty>{t("No passes are needed. For a job behind a gate, one is filled in for each delivery and return.")}</Empty></Card>}
       {manage && gates.length > 0 && (
-        <div {...still}><Section title="Tools, waste or something else">
+        <Section title={t("Tools, waste or something else")}>
           <div className="p-5">
             <ActionForm action={addPass} buttons={[{ label: "Fill in the pass" }]}>
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Job"><Select name="leadId">{gates.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</Select></Field>
-                <Field label="Which way"><Select name="direction"><option value="in">In</option><option value="out">Out</option></Select></Field>
-                <Field label="What it is for"><Input name="reason" required maxLength={200} placeholder="Tools for the tiling team" /></Field>
-                <Field label="Day"><Input name="day" type="date" min={D} required /></Field>
-                <Field label="Comes out again on" hint="For tools. The pass out is then made with the same list."><Input name="backOn" type="date" min={D} /></Field>
+                <Field label={t("Job")}><Select name="leadId">{gates.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}</Select></Field>
+                <Field label={t("Which way")}><Select name="direction"><option value="in">{t("In")}</option><option value="out">{t("Out")}</option></Select></Field>
+                <Field label={t("What it is for")}><Input name="reason" required maxLength={200} placeholder={t("Tools for the tiling team")} /></Field>
+                <Field label={t("Day")}><Input name="day" type="date" min={D} required /></Field>
+                <Field label={t("Comes out again on")} hint={t("For tools. The pass out is then made with the same list.")}><Input name="backOn" type="date" min={D} /></Field>
               </div>
-              <ItemsField label="What goes through the gate" />
-              <WhoFields />
+              <ItemsField label={t("What goes through the gate")} t={t} />
+              <WhoFields t={t} />
             </ActionForm>
           </div>
-        </Section></div>
+        </Section>
       )}
       {past.length > 0 && <Section title={t("Earlier")}><ul className="divide-y divide-neutral-100 text-sm">{past.map((p) => <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"><span>{manage ? <Link className="link" href={`/logistics/passes/${p.id}`}>{p.number}</Link> : p.number} <bdi>{p.job}</bdi>, {t(p.direction === "in" ? "In on {day}" : "Out on {day}", { day: day(p.day) })}</span><Tag tone="quiet">{t(PASS_SAYS[p.status])}</Tag></li>)}</ul></Section>}
     </div>

@@ -1,8 +1,8 @@
 /** The usual requests to the assistant in Arabic, put into the English it reads. Null when it is something else. */
 import { ARABIC } from "./arabic";
 import { CHIPS } from "./ask";
+import { western } from "./digits";
 
-const western = (s: string) => s.replace(/[٠-٩]/g, (c) => String("٠١٢٣٤٥٦٧٨٩".indexOf(c)));
 /** Letters that people write in more than one way become one. */
 const plain = (s: string) => western(s).replace(/[\u064b-\u0652\u0640]/g, "").replace(/[أإآ]/g, "ا").replace(/ى/g, "ي").replace(/ة/g, "ه").replace(/[؟?!.،]/g, " ").replace(/\s+/g, " ").trim();
 

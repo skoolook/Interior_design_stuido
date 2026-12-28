@@ -118,8 +118,8 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
       <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} speaks={speaks} />
 
+      {routes.length > 0 && <div className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{routes.slice(0, 2).map((r) => <RouteCard key={r.day} r={r} speaks={speaks} />)}</div>}
       <div {...still}>
-      {routes.length > 0 && <div className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{routes.slice(0, 2).map((r) => <RouteCard key={r.day} r={r} />)}</div>}
       {depts && <Departments rows={depts.rows} runs={depts.runs.filter((r) => !r.problem && r.dept !== "all" && r.createdAt >= new Date(`${addDays(now, -6)}T00:00:00+04:00`)).length} />}
       {role === "salesperson" && panels}
       </div>

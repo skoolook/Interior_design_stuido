@@ -17,7 +17,9 @@ import { FILE_KIND_LABEL } from "@/lib/files";
 import { KINDS } from "@/lib/expenses";
 import { ROLE_LABELS } from "@/lib/roles";
 import { GATES, PASS_SAYS, missingOf } from "@/lib/gate";
-import { TRUCKS } from "@/lib/logistics";
+import { TRUCKS, readItems } from "@/lib/logistics";
+import { western } from "@/lib/digits";
+import { formAmount } from "@/lib/form-values";
 import { ITEM_STAGE_LABEL, PO_STATUS_LABEL, PROGRESS_LABEL, TRADE_LABEL, UNITS } from "@/lib/procurement";
 import { NOT_APPROVED } from "@/lib/procurement-service";
 import { ROOM_KINDS, ROOM_PHOTOS, SIDES, SITE_ASKS, gapIn, readSize, surveyGaps } from "@/lib/survey";
@@ -27,20 +29,20 @@ const APP = "src/app/(app)/";
 const read = (f: string) => readFileSync(f, "utf8");
 const has = (text: string, where: string) => assert.ok(Object.hasOwn(ARABIC, text), `No Arabic for "${text}" in ${where}`);
 /** Every plain text in quotes after one of these words. */
-const after = (code: string, before: string) => [...code.matchAll(new RegExp(`${before}\\s*"((?:[^"\\\\]|\\\\.)*)"`, "g"))].map((m) => m[1].replaceAll("\\'", "'"));
+const after = (code: string, before: string) => [...code.matchAll(new RegExp(`${before}\\s*"((?:[^"\\\\]|\\\\.)*)"`, "g"))].map((m) => m[1].replaceAll("\\'", "'").replaceAll("\\n", "\n"));
 
 it("has Arabic for every sentence of the site screens, the tasks and the parts they use", () => {
   const mine = ["page", "ask", "assistant", "ideas", "today", "rooms", "doors", "skyline", "shelf", "pulse", "hear", "move-rest", "habit-card"].map((f) => `${APP}dashboard/${f}.tsx`);
   const survey = ["page", "photo-slot", "site-answers"].map((f) => `${APP}survey/[leadId]/${f}.tsx`);
   const buying = ["layout", "page", "parts", "orders/page", "orders/[id]/page", "orders/[id]/all-came", "orders/[id]/same-check", "orders/[id]/file-form", "projects/[id]/page", "projects/[id]/schedule"].map((f) => `${APP}procurement/${f}.tsx`);
-  const moving = [`${APP}logistics/layout.tsx`, `${APP}logistics/page.tsx`, `${APP}logistics/passes/page.tsx`, "src/app/trip/[token]/page.tsx"];
+  const moving = [`${APP}logistics/layout.tsx`, `${APP}logistics/page.tsx`, ...["passes/page", "passes/[id]/page", "passes/[id]/share-pack", "setup/page", "route-card", "fields"].map((f) => `${APP}logistics/${f}.tsx`), "src/components/share-link.tsx", "src/app/trip/[token]/page.tsx"];
   const office = [`${APP}spending/page.tsx`, `${APP}team/off/page.tsx`, `${APP}team/layout.tsx`, `${APP}team/day/page.tsx`, `${APP}team/day/copy.tsx`, `${APP}team/week/page.tsx`, "src/components/receipt-field.tsx"];
   const files = [...mine, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
   for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\bt\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
-  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
+  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week)|logistics/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
 });
 it("has Arabic for what is said back, also when something is wrong", () => {
@@ -133,6 +135,27 @@ it("keeps what people wrote, and puts days, hours and amounts in their place", (
   assert.deepEqual(lines.map(says), ["مهامك اليوم: 2، منها متأخر: 1. ابدأ بهذه: قياس Villa 7.", "الساعة 16:00: اتصل: Omar.", "ما زلت تنتظر من Sara: تسعير Q-0001.", "الجاهز لموافقتك: 2."]);
   for (const [en, words] of [...Object.entries(MADE), ...Object.entries(DONE)]) { const of = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort(); assert.deepEqual(of(words), of(en), en); assert.doesNotMatch(words.replace(/\{\w+\}/g, ""), /[A-Za-z]/, en); }
 });
+it("has Arabic for what planning a trip or a pass says back", () => {
+  const act = read("src/app/actions/moves.ts").split("// Without signing in")[0];
+  for (const s of [...after(act, "save\\("), ...after(act, "must\\("), ...after(act, "refine\\([^\"]*,"), ...after(act, "ProcurementError\\("), ...after(act, "(?:sent|approved|cancelled|again):")]) if (s) assert.notEqual(readable(ar, s), s, s);
+  for (const s of after(act, "dayMust\\(")) { has(`Choose the ${s}`, "moves.ts"); has(`Enter a valid ${s}`, "moves.ts"); }
+  for (const s of after(act, "formDay\\(")) has(`Enter a valid ${s}`, "moves.ts");
+  for (const f of ["move-service", "pass-service"]) for (const s of after(read(`src/lib/${f}.ts`).split("This link is not valid")[0], "fail\\(")) if (!/^This link/.test(s)) has(s, f);
+  for (const g of Object.values(GATES)) for (const k of g.know) has(k, "gate.ts");
+  const says = (s: string) => readable(ar, s).replace(/[\u2068\u2069\u200f]/g, "");
+  assert.equal(says("This is too much for a 3-ton truck"), "الحمولة أكبر من سعة: شاحنة 3 أطنان");
+  assert.equal(says("Saved. It has 12 boxes, and Fitwise fills the ones it is sure of."), "تم الحفظ. فيه خانات عددها 12، وتُعبأ الخانات المؤكدة تلقائياً.");
+  assert.equal(says("The numbers are filled in. Add what held you up, and what comes next. · due 5 Dec 2026"), "الأرقام مكتوبة مسبقاً. أضف ما عطّلك وما هي الخطوة التالية. · الموعد 5 ديسمبر 2026");
+});
+it("takes numbers from an Arabic keyboard", () => {
+  assert.equal(formAmount("The amount").parse("٣٥٫٥٠"), 3550);
+  assert.equal(formAmount("The amount").parse("١٬٢٠٠"), 120_000);
+  assert.equal(formAmount("The amount").parse("۱۲"), 1200);
+  assert.equal(western("Dubai A ١٢٣٤٥"), "Dubai A 12345");
+  assert.deepEqual(readItems("٤ صناديق عدة\n2 سلالم\n12 pcs Chairs\nسقالة"), [
+    { quantity: 4, unit: "box", name: "عدة" }, { quantity: 2, unit: "pcs", name: "سلالم" }, { quantity: 12, unit: "pcs", name: "Chairs" }, { quantity: 1, unit: "pcs", name: "سقالة" },
+  ]);
+});
 it("reads the daily report in Arabic, and leaves a task of the same words alone", () => {
   const says = (s: string) => readDone(ar, s).replace(/[\u2068\u2069\u200f]/g, "");
   assert.equal(says("New → Qualified"), "جديد ← مؤهل");
@@ -167,7 +190,7 @@ it("keeps every blank, and leaves no English behind", () => {
   for (const [en, ar] of Object.entries(ARABIC)) {
     assert.deepEqual(blanks(ar), blanks(en), en);
     assert.match(ar.replace(/\{\w+\}/g, ""), /[\u0600-\u06ff]|^[ {}()%:·]*$/, en);
-    assert.doesNotMatch(ar.replace(/\{\w+\}|JPG|PNG|WebP/g, ""), /[A-Za-z]/, en);
+    assert.doesNotMatch(ar.replace(/\{\w+\}|PDF|JPG|PNG|WebP/g, ""), /[A-Za-z]/, en);
   }
 });
 it("speaks either language", () => {

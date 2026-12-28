@@ -1,6 +1,7 @@
 /** Reads the lists a firm keeps in Excel: its enquiries, running jobs and suppliers. No database, so it can be unit-tested. */
 import type { LeadStage, ProjectType, Trade } from "@/db/schema";
-import { bankAmount, bankDay, western } from "./bank";
+import { bankAmount, bankDay } from "./bank";
+import { western } from "./digits";
 import { phoneKey } from "./contacts";
 import type { Channel } from "./leads";
 

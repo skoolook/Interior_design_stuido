@@ -2,6 +2,7 @@
  * Which truck, which day, which orders together, and in what order to drive. Weights, sizes and
  * driving times are working figures to plan with, never exact. No database, so it can be unit-tested.
  */
+import { western } from "./digits";
 import { addDays } from "./procurement";
 
 // Where things are ------------------------------------------------------------------------------------
@@ -201,3 +202,12 @@ export function visitRoute(visits: Visit[], start: string | null) {
   });
   return { rows, km };
 }
+
+const UNIT_AR: Record<string, string> = { "قطعة": "pcs", "قطع": "pcs", "حبة": "pcs", "حبات": "pcs", "صندوق": "box", "صناديق": "box", "كيس": "bag", "أكياس": "bag", "لوح": "sheet", "ألواح": "sheet", "لفة": "roll", "لفات": "roll", "طقم": "set", "أطقم": "set", "متر": "m", "كغ": "kg", "كجم": "kg", "لتر": "ltr" };
+/** "12 pcs Chairs" or just "Tool box", one on each line. In Arabic too, with either kind of numbers. */
+export const readItems = (text: string) => text.split(/\r?\n/).map((l) => western(l).trim()).filter(Boolean).slice(0, 100).map((l) => {
+  const m = /^(\d+(?:[.,]\d+)?)\s*(pcs?|nos?|sets?|boxes|box|bags?|sqm|m2|m|sheets?|kg|litres?|l|rolls?|pallets?|loads?|x)?\.?\s+(.+)$/i.exec(l);
+  if (!m) return { quantity: 1, unit: "pcs", name: l.slice(0, 200) };
+  const [first, ...rest] = m[3].split(/\s+/), ar = !m[2] && rest.length ? UNIT_AR[first] : undefined;
+  return { quantity: Number(m[1].replace(",", ".")), unit: ar ?? (!m[2] || m[2].toLowerCase() === "x" ? "pcs" : m[2].toLowerCase()), name: (ar ? rest.join(" ") : m[3]).slice(0, 200) };
+}).filter((i) => i.quantity > 0);

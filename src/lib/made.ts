@@ -96,6 +96,16 @@ export const MADE: Record<string, string> = {
   "{a} asks for time off": "{a} يطلب إجازة", "You stand in for {a}": "تنوب عن {a}", "Your time off is approved: {sum}": "تمت الموافقة على إجازتك: {sum}", "Your time off wasn't approved: {sum}": "لم تتم الموافقة على إجازتك: {sum}", "Time off taken back: {sum}": "أُلغيت الإجازة: {sum}", "{day} to {day2}": "من {day} إلى {day2}", "Your work in those days is covered.": "يوجد من ينوب عنك في تلك الأيام.",
   "Approved: {money} for {a}": "تمت الموافقة: {money} مقابل {a}", "Not approved: {money} for {a}": "لم تتم الموافقة: {money} مقابل {a}", "You get it back from the accountant.": "تسترده من المحاسب.", "Paid back to you: {money}": "أُعيد إليك: {money}", "On {day}": "في {day}",
   "The survey is done: {a}": "اكتمل رفع قياسات الموقع: {a}", "Handover notes: {a}": "ملاحظات التسليم: {a}", "Approval for you: {a}": "موافقة مسندة إليك: {a}", "Bill from {a}": "فاتورة من {a}", "The client takes {a}": "العميل يقبل {a}", "Send back {a}": "أعد {a}", "It can be used now.": "يمكن استخدامه الآن.",
+  // Said back when planning trips and passes
+  "{a} isn't ready before {day}": "{a} غير جاهز قبل {day}",
+  "This is too much for a {sum}": "الحمولة أكبر من سعة: {sum}",
+  "That truck is already on {no} that day": "هذه الشاحنة محجوزة لـ {no} في ذلك اليوم",
+  "Add the area to where the trucks start, such as Al Quoz or Mussafah": "أضف المنطقة إلى مكان انطلاق الشاحنات، مثل القوز أو مصفح",
+  "Add the area to your workshop, such as Al Quoz or Mussafah": "أضف المنطقة إلى عنوان ورشتكم، مثل القوز أو مصفح",
+  "Add the area to the address it goes from, such as Al Quoz or Dubai Marina": "أضف المنطقة إلى عنوان المصدر، مثل القوز أو دبي مارينا",
+  "Add the area to the address it goes to, such as Al Quoz or Dubai Marina": "أضف المنطقة إلى عنوان الوجهة، مثل القوز أو دبي مارينا",
+  "Still missing: {sums}": "ما زال ناقصاً: {sums}",
+  "Saved.": "تم الحفظ.", "It has {n} boxes, and Fitwise fills the ones it is sure of.": "فيه خانات عددها {n}، وتُعبأ الخانات المؤكدة تلقائياً.",
 };
 
 /** What Fitwise writes down as people work, for the daily report. Kept apart, so a task somebody typed never sounds like one of these. */
@@ -210,7 +220,7 @@ function read(tongue: Tongue, text: string | null | undefined, rules: Rule[]) {
     const said = all.map((x) => one(tongue, x, rules));
     return said.some(Boolean) ? said.map((x, n) => x ?? alone(all[n])).join(join) : null;
   };
-  const said = text.split("\n").map((s) => one(tongue, s, rules) ?? (s.includes(" · ") ? s.split(" · ").map((x) => one(tongue, x, rules) ?? alone(x)).join(" · ") : null) ?? parts(s, /(?<=[.?!]) (?=\S)/, " ") ?? s).join("\n");
+  const said = text.split("\n").map((s) => one(tongue, s, rules) ?? (s.includes(" · ") ? s.split(" · ").map((x) => one(tongue, x, rules) ?? parts(x, /(?<=[.?!]) (?=\S)/, " ") ?? alone(x)).join(" · ") : null) ?? parts(s, /(?<=[.?!]) (?=\S)/, " ") ?? s).join("\n");
   // The mark makes a line that begins with a name still start from the right.
   return said === text ? text : `\u200f${said}`;
 }

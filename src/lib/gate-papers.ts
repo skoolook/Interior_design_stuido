@@ -1,5 +1,6 @@
 import "server-only";
-import { PDFCheckBox, PDFDocument, PDFDropdown, PDFName, PDFTextField, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
+import { PDFCheckBox, PDFDocument, PDFDropdown, PDFName, PDFTextField, StandardFonts, rgb, type PDFPage } from "pdf-lib";
+import { typeOf, type Type } from "./pdf-type";
 import { boxFor, type FormFacts } from "./gate";
 
 /** Makes the letter, fills the gate's own form and joins everything into one file. */
@@ -12,17 +13,12 @@ export type LetterFacts = FormFacts & {
   kindLabel: string; address: string | null; trn: string | null; deliveryTo: string; backOn: string | null; attached: string[]; stamp: boolean; color: string;
 };
 const hex = (c: string) => { const m = /^#?([0-9a-f]{6})$/i.exec(c); const n = m ? parseInt(m[1], 16) : 0x18181b; return rgb((n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255); };
-/** The built-in letters are Latin only. Anything else is left out here and stays readable in the app. */
-const plain = (font: PDFFont) => {
-  const ok = new Set(font.getCharacterSet());
-  return (s: string) => [...s.normalize("NFC").replace(/\s+/g, " ")].filter((c) => ok.has(c.codePointAt(0)!)).join("").trim();
-};
-function wrap(text: string, font: PDFFont, size: number, width: number) {
+function wrap(text: string, font: Type, size: number, width: number) {
   const out: string[] = [];
   let line = "";
   for (let w of text.split(" ")) {
-    while (font.widthOfTextAtSize(w, size) > width) { let n = w.length; while (n > 1 && font.widthOfTextAtSize(w.slice(0, n), size) > width) n--; if (line) { out.push(line); line = ""; } out.push(w.slice(0, n)); w = w.slice(n); }
-    if (line && font.widthOfTextAtSize(`${line} ${w}`, size) > width) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w;
+    while (font.width(w, size) > width) { let n = w.length; while (n > 1 && font.width(w.slice(0, n), size) > width) n--; if (line) { out.push(line); line = ""; } out.push(w.slice(0, n)); w = w.slice(n); }
+    if (line && font.width(`${line} ${w}`, size) > width) { out.push(line); line = w; } else line = line ? `${line} ${w}` : w;
   }
   return line ? [...out, line] : out;
 }
@@ -30,13 +26,14 @@ function wrap(text: string, font: PDFFont, size: number, width: number) {
 export async function letterPdf(f: LetterFacts): Promise<Uint8Array> {
   const doc = await PDFDocument.create();
   doc.setTitle(`Gate pass request ${f.number}`);
-  const [normal, bold] = [await doc.embedFont(StandardFonts.Helvetica), await doc.embedFont(StandardFonts.HelveticaBold)];
-  const clean = plain(normal);
+  const said = [f.company, f.address, f.host, f.unit, f.deliveryTo, f.reason, f.driverName, f.plate, f.contact, ...f.items.flatMap((i) => [i.name, i.unit]), ...f.attached];
+  const [normal, bold] = [await typeOf(doc, false, said), await typeOf(doc, true, [f.company, f.host])];
+  const clean = normal.clean;
   let page: PDFPage = doc.addPage(A4), y = A4[1] - 56;
   const next = (need: number) => { if (y - need < 60) { page = doc.addPage(A4); y = A4[1] - 60; return true; } return false; };
-  const text = (s: string, o: { x?: number; size?: number; font?: PDFFont; color?: typeof INK; width?: number; gap?: number } = {}) => {
+  const text = (s: string, o: { x?: number; size?: number; font?: Type; color?: typeof INK; width?: number; gap?: number } = {}) => {
     const { x = L, size = 10.5, font = normal, color = INK, width = R - (o.x ?? L), gap = 1.45 } = o;
-    for (const line of wrap(clean(s), font, size, width)) { next(size); page.drawText(line, { x, y: y - size, size, font, color }); y -= size * gap; }
+    for (const line of wrap(clean(s), font, size, width)) { next(size); font.draw(page, line, { x, y: y - size, size, color }); y -= size * gap; }
   };
   page.drawRectangle({ x: L, y: y + 12, width: 44, height: 4, color: hex(f.color) });
   text(f.company, { size: 17, font: bold });
@@ -53,8 +50,8 @@ export async function letterPdf(f: LetterFacts): Promise<Uint8Array> {
   const row = (k: string, v: string | null) => {
     const lines = wrap(clean(v || "To be confirmed"), normal, 10.5, R - L - 150);
     next(lines.length * 15 + 8);
-    page.drawText(k, { x: L, y: y - 11, size: 10, font: normal, color: SOFT });
-    lines.forEach((l, i) => page.drawText(l, { x: L + 150, y: y - 11 - i * 15, size: 10.5, font: normal, color: INK }));
+    normal.draw(page, k, { x: L, y: y - 11, size: 10, color: SOFT });
+    lines.forEach((l, i) => normal.draw(page, l, { x: L + 150, y: y - 11 - i * 15, size: 10.5, color: INK }));
     y -= lines.length * 15 + 5;
     page.drawLine({ start: { x: L, y }, end: { x: R, y }, thickness: 0.5, color: LINE });
     y -= 3;
@@ -67,15 +64,15 @@ export async function letterPdf(f: LetterFacts): Promise<Uint8Array> {
   row("Vehicle", [f.plate, f.truck].filter(Boolean).join(", "));
   row("Contact", [f.contact, f.contactPhone].filter(Boolean).join(", "));
   y -= 16;
-  const head = () => { page.drawText("No.", { x: L, y: y - 10, size: 9, font: bold, color: SOFT }); page.drawText("Goods", { x: L + 34, y: y - 10, size: 9, font: bold, color: SOFT }); page.drawText("Quantity", { x: R - 90, y: y - 10, size: 9, font: bold, color: SOFT }); y -= 16; page.drawLine({ start: { x: L, y }, end: { x: R, y }, thickness: 1, color: INK }); y -= 4; };
+  const head = () => { bold.draw(page, "No.", { x: L, y: y - 10, size: 9, color: SOFT }); bold.draw(page, "Goods", { x: L + 34, y: y - 10, size: 9, color: SOFT }); bold.draw(page, "Quantity", { x: R - 90, y: y - 10, size: 9, color: SOFT }); y -= 16; page.drawLine({ start: { x: L, y }, end: { x: R, y }, thickness: 1, color: INK }); y -= 4; };
   next(60);
   head();
   f.items.forEach((i, n) => {
-    const lines = wrap(clean(i.name) || "Item, see the list in the app", normal, 10, R - L - 140);
+    const lines = wrap(clean(i.name) || "Item, name to follow", normal, 10, R - L - 140);
     if (next(lines.length * 14 + 6)) head();
-    page.drawText(String(n + 1), { x: L, y: y - 11, size: 10, font: normal, color: SOFT });
-    lines.forEach((l, k) => page.drawText(l, { x: L + 34, y: y - 11 - k * 14, size: 10, font: normal, color: INK }));
-    page.drawText(clean(`${i.quantity.toLocaleString("en-US")} ${i.unit}`).slice(0, 18), { x: R - 90, y: y - 11, size: 10, font: normal, color: INK });
+    normal.draw(page, String(n + 1), { x: L, y: y - 11, size: 10, color: SOFT });
+    lines.forEach((l, k) => normal.draw(page, l, { x: L + 34, y: y - 11 - k * 14, size: 10, color: INK }));
+    normal.draw(page, clean(`${i.quantity.toLocaleString("en-US")} ${i.unit}`).slice(0, 18), { x: R - 90, y: y - 11, size: 10, color: INK });
     y -= lines.length * 14 + 5;
     page.drawLine({ start: { x: L, y }, end: { x: R, y }, thickness: 0.5, color: LINE });
     y -= 2;
@@ -87,7 +84,7 @@ export async function letterPdf(f: LetterFacts): Promise<Uint8Array> {
   text("Yours sincerely,");
   y -= 40;
   page.drawLine({ start: { x: L, y }, end: { x: L + 190, y }, thickness: 0.7, color: INK });
-  if (f.stamp) { page.drawRectangle({ x: R - 150, y: y - 24, width: 150, height: 74, borderColor: LINE, borderWidth: 1 }); page.drawText("Company stamp", { x: R - 144, y: y - 18, size: 8, font: normal, color: SOFT }); }
+  if (f.stamp) { page.drawRectangle({ x: R - 150, y: y - 24, width: 150, height: 74, borderColor: LINE, borderWidth: 1 }); normal.draw(page, "Company stamp", { x: R - 144, y: y - 18, size: 8, color: SOFT }); }
   y -= 6;
   text([f.contact, f.company].filter(Boolean).join(", "), { size: 9.5, width: 240 });
   return doc.save();
@@ -102,7 +99,7 @@ export async function fillForm(data: Uint8Array, f: FormFacts): Promise<{ data: 
   const doc = await PDFDocument.load(data);
   const form = doc.getForm();
   const font = await doc.embedFont(StandardFonts.Helvetica);
-  const clean = plain(font);
+  const ok = new Set(font.getCharacterSet());
   let filled = 0, boxes = 0;
   const empty: string[] = [];
   for (const field of form.getFields()) {
@@ -110,8 +107,9 @@ export async function fillForm(data: Uint8Array, f: FormFacts): Promise<{ data: 
     try {
       if (field instanceof PDFTextField) {
         boxes++;
-        const v = clean(boxFor(name, f) ?? "");
-        if (!v || field.isReadOnly()) { if (!field.isReadOnly()) empty.push(name); continue; }
+        const v = (boxFor(name, f) ?? "").normalize("NFC").replace(/\s+/g, " ").trim();
+        // Their form has Latin letters only. A name with half its letters is worse than none, so it is left for a person.
+        if (!v || [...v].some((c) => !ok.has(c.codePointAt(0)!)) || field.isReadOnly()) { if (!field.isReadOnly()) empty.push(name); continue; }
         const max = field.getMaxLength();
         // Half a number is worse than none.
         if (max != null && v.length > max) { empty.push(name); continue; }

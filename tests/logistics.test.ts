@@ -12,6 +12,7 @@ import { saveDept } from "@/lib/department-service";
 import { boxFor, gateGuess, missingOf, papersFor, type FormFacts } from "@/lib/gate";
 import { fillForm, letterPdf } from "@/lib/gate-papers";
 import * as L from "@/lib/logistics";
+import { typeOf } from "@/lib/pdf-type";
 import { draftOf } from "@/lib/mail";
 import * as mv from "@/lib/move-service";
 import * as ps from "@/lib/pass-service";
@@ -122,6 +123,13 @@ it("fills a form, writes a long letter, and makes a mail that nobody can tamper 
   assert.deepEqual([r.filled, r.boxes, r.empty.sort()], [2, 5, ["Security signature", "Short id Emirates"]]);
   const long = await letterPdf({ ...facts, company: "استوديو Studio", items: Array.from({ length: 90 }, (_, i) => ({ name: `بلاط Tile ${"very-long-word".repeat(i % 9)} ${i}`, quantity: 1, unit: "pcs" })), kindLabel: "", address: null, trn: null, deliveryTo: "Unit", backOn: null, attached: [], stamp: true, color: "nonsense" });
   assert.ok((await PDFDocument.load(long)).getPageCount() >= 3);
+  // Arabic is printed with its own letters, and only then are they put into the file.
+  const short = (reason: string) => letterPdf({ ...facts, reason, kindLabel: "", address: null, trn: null, deliveryTo: "Unit", backOn: null, attached: [], stamp: false, color: "#000000" });
+  const [inEnglish, inArabic] = [await short("Tools"), await short("عدة لفريق البلاط, 3 pcs")];
+  assert.ok(inArabic.length > inEnglish.length + 20_000);
+  const type = await typeOf(await PDFDocument.create(), false, ["سالم"]);
+  assert.equal(type.clean("سالم  Ravi 12"), "سالم Ravi 12");
+  assert.ok(type.width("سالم, 050", 10) > type.width("050", 10));
   const eml = draftOf({ to: "a@b.c\r\nBcc: x@y.z", replyTo: null, subject: "بوابة\r\nX: 1", text: "Hi", files: [{ name: 'a"b\r\n.pdf', type: "application/pdf", data: new Uint8Array([1, 2]) }] }).toString();
   assert.ok(!/^(Bcc|X):/m.test(eml));
   assert.match(eml, /^X-Unsent: 1/m);

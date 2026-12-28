@@ -1,9 +1,10 @@
 /** Reads what people type and paste: a client's message, or a task in one line. No database, so it can be unit-tested. */
 import type { ProjectType } from "@/db/schema";
 import type { Scope } from "./leads";
+import { western } from "./digits";
 import { addDays } from "./procurement";
 
-const western = (s: string) => s.replace(/[٠-٩]/g, (d) => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, (d) => String(d.charCodeAt(0) - 0x6f0)).replace(/٬/g, ",").replace(/٫/g, ".").replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
+const clean = (s: string) => western(s).replace(/[\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "");
 
 export type ReadLead = Partial<{ clientName: string; phone: string; email: string; projectType: ProjectType; scope: Scope; community: string; areaSqft: number; budgetMinAed: number; budgetMaxAed: number; timelineWeeks: number; channel: "whatsapp"; notes: string }>;
 
@@ -49,7 +50,7 @@ function budget(t: string): Pick<ReadLead, "budgetMinAed" | "budgetMaxAed"> {
 
 /** Fills a lead from a message someone sent. Only what is really there: a wrong guess is worse than an empty box. */
 export function readLead(input: string): ReadLead {
-  const all = western(input).slice(0, 4000).trim();
+  const all = clean(input).slice(0, 4000).trim();
   const out: ReadLead = {};
   if (!all) return out;
   // "[24/12/2026, 10:12] Noor Ali: Hello" is how WhatsApp copies messages.
@@ -120,7 +121,7 @@ export function readClock(text: string, clock: string): { text: string; at: stri
 }
 /** "Call Noor on Thursday" is a task for Thursday. Without a day it is for today. */
 export function readTask(input: string, now: string, /** The time now, "14:05". */ clock = "00:00"): { title: string; dueOn: string; call: boolean; /** A time to ring, "16:00". */ at: string | null } {
-  const whole = western(input).replace(/\s+/g, " ").trim();
+  const whole = clean(input).replace(/\s+/g, " ").trim();
   const timed = readClock(whole, clock);
   const text = timed.text.replace(/^(?:remind me|remember|todo:?|task:?)\s+(?:(?:to|about|that)\s+)?/i, "");
   let dueOn = timed.next ? addDays(now, 1) : now;

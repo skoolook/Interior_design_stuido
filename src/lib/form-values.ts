@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { western } from "./digits";
 import { isDay, roundQty } from "./procurement";
 import type { QuoteInput } from "./procurement-service";
 
@@ -15,7 +16,7 @@ export const formText = blankable
 export const formDay = (label: string) =>
   blankable.refine((v) => !v || isDay(v), `Enter a valid ${label}`).transform((v) => v || null);
 
-const toNumber = (v: string) => Number(v.replace(/,/g, ""));
+const toNumber = (v: string) => Number(western(v).replace(/,/g, ""));
 
 /** An amount in dirhams, returned in fils. */
 export const formAmount = (label: string) =>

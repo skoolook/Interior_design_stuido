@@ -1,4 +1,5 @@
 /** Reads a bank statement and finds what each line paid. No database, so it runs in the browser and can be unit-tested. */
+import { western } from "./digits";
 import { addDays, isDay, parseDelimited } from "./procurement";
 
 export type BankLine = { day: string; text: string; /** Money in is above zero, money out below. */ fils: number };
@@ -6,8 +7,6 @@ export type Statement = { lines: BankLine[]; /** Rows with a day or an amount th
 export const MOST_LINES = 3000;
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
-/** Arabic numerals, as some banks write them. */
-export const western = (t: string) => t.replace(/[\u0660-\u0669]/g, (c) => String(c.charCodeAt(0) - 0x660));
 const two = (n: number) => String(n).padStart(2, "0");
 const dayOf = (y: number, m: number, d: number) => { const s = `${y < 100 ? 2000 + y : y}-${two(m)}-${two(d)}`; return isDay(s) ? s : null; };
 /** UAE banks write the day first. Only a sheet that can't be read that way is taken as month first. */

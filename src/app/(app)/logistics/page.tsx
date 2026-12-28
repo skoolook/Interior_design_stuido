@@ -4,7 +4,7 @@ import { addHaul, removeHaul, settleTrip } from "@/app/actions/moves";
 import { requirePermission } from "@/lib/auth";
 import { TRUCKS, clock, fullness, sketch } from "@/lib/logistics";
 import { movesPage, visitsAhead, type TripView } from "@/lib/move-service";
-import { dayText, plural, today } from "@/lib/procurement";
+import { today } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import type { Tongue } from "@/lib/say";
@@ -23,7 +23,7 @@ export const metadata: Metadata = { title: "Trips" };
 
 export default async function TripsPage() {
   const ctx = await requirePermission("view_procurement");
-  const speaks = await tongue(), { t, day, longDay, around, still } = speaks;
+  const speaks = await tongue(), { t, day, longDay, around } = speaks;
   const m = await movesPage(actorOf(ctx));
   const manage = can(ctx.role, "manage_procurement");
   const routes = can(ctx.role, "view_all_leads") ? await visitsAhead(ctx, true) : [];
@@ -70,34 +70,34 @@ export default async function TripsPage() {
           </ul>
         </Section>
       )}
-      {routes.length > 0 && <div {...still}><Section title="Site visits of the sales team"><div className="grid gap-4 p-5 *:min-w-0 lg:grid-cols-2">{routes.map((r) => <RouteCard key={`${r.who}${r.day}`} r={r} who />)}</div></Section></div>}
+      {routes.length > 0 && <Section title={t("Site visits of the sales team")}><div className="grid gap-4 p-5 *:min-w-0 lg:grid-cols-2">{routes.map((r) => <RouteCard key={`${r.who}${r.day}`} r={r} who speaks={speaks} />)}</div></Section>}
 
       {manage && (
-        <div {...still}><Section title="Something else to move">
+        <Section title={t("Something else to move")}>
           <div className="p-5">
             {m.jobs.length ? (
               <ActionForm action={addHaul} buttons={[{ label: "Plan it" }]} resetOnOk>
                 <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="What is this?"><Input name="title" required maxLength={200} placeholder="Leftover tiles back to the store" /></Field>
-                  <Field label="Job"><Select name="leadId">{m.jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</Select></Field>
-                  <Field label="From" hint="With the area, such as Al Quoz. Leave it empty when it comes from the site."><Input name="from" maxLength={200} /></Field>
-                  <Field label="To" hint="Leave it empty when it goes to the site."><Input name="to" maxLength={200} /></Field>
-                  <Field label="Ready on"><Input name="readyOn" type="date" required defaultValue={today()} /></Field>
-                  <Field label="Needed there by"><Input name="byOn" type="date" /></Field>
-                  <Field label="Which way?"><Select name="way"><option value="to">To the job&apos;s site</option><option value="from">Away from the site</option><option value="none">Neither end is the site</option></Select></Field>
+                  <Field label={t("What is this?")}><Input name="title" required maxLength={200} placeholder={t("Leftover tiles back to the store")} /></Field>
+                  <Field label={t("Job")}><Select name="leadId">{m.jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</Select></Field>
+                  <Field label={t("From")} hint={t("With the area, such as Al Quoz. Leave it empty when it comes from the site.")}><Input name="from" maxLength={200} /></Field>
+                  <Field label={t("To")} hint={t("Leave it empty when it goes to the site.")}><Input name="to" maxLength={200} /></Field>
+                  <Field label={t("Ready on")}><Input name="readyOn" type="date" required defaultValue={today()} /></Field>
+                  <Field label={t("Needed there by")}><Input name="byOn" type="date" /></Field>
+                  <Field label={t("Which way?")}><Select name="way"><option value="to">{t("To the job's site")}</option><option value="from">{t("Away from the site")}</option><option value="none">{t("Neither end is the site")}</option></Select></Field>
                 </div>
-                <ItemsField />
+                <ItemsField t={t} />
               </ActionForm>
-            ) : <p className="text-sm text-neutral-600">You need a won job first.</p>}
+            ) : <p className="text-sm text-neutral-600">{t("You need a won job first.")}</p>}
           </div>
-        </Section></div>
+        </Section>
       )}
     </div>
   );
 }
 
 function TripCard({ t: view, speaks, manage, fleet, studio }: { t: TripView; speaks: Tongue; manage: boolean; fleet: { id: string; plate: string; kind: keyof typeof TRUCKS; driverName: string | null }[]; studio: string }) {
-  const { t, still, lang } = speaks, { trip } = view;
+  const { t, day, lang } = speaks, { trip } = view;
   const full = fullness(view.load, trip.kind);
   const hire = !view.driver.plate;
   const at = sketch([view.start, ...view.stops.map((s) => s.area)]);
@@ -138,16 +138,16 @@ function TripCard({ t: view, speaks, manage, fleet, studio }: { t: TripView; spe
         <WayMap label={t("The way: {what}", { what: [view.start, ...view.stops.map((s) => s.name)].join(", ") })} className="hidden w-full rounded-3xl bg-neutral-50 lg:block" points={at.map((p, i) => ({ at: p, label: i ? view.stops[i - 1].name : t("Start: {what}", { what: view.start }) }))} />
       </div>
       {manage && (
-        <div {...still} className="flex flex-wrap items-center justify-between gap-4 border-t border-neutral-100 px-6 py-4 sm:px-8">
-          <ShareLink path={`/trip/${trip.token}`} subject={`Route for ${dayText(trip.day)}`} message={`Hello${view.driver.name ? ` ${view.driver.name}` : ""}, here is the route for ${dayText(trip.day)} from ${studio}, ${plural(view.stops.length, "stop")}:`} phone={view.driver.phone} email={null} />
+        <div className="flex flex-wrap items-center justify-between gap-4 border-t border-neutral-100 px-6 py-4 sm:px-8">
+          <ShareLink speak path={`/trip/${trip.token}`} subject={t("Route for {day}", { day: day(trip.day) })} message={t("{hello}, here is the route for {day} from {studio}, stops: {n}", { hello: view.driver.name ? t("Hello {who}", { who: view.driver.name }) : t("Hello"), day: day(trip.day), studio, n: view.stops.length }).replace(/[\u2068\u2069]/g, "")} phone={view.driver.phone} email={null} />
           <details className="w-full text-sm">
-            <summary className="font-medium">{hire ? "Enter the hired truck" : "Change the day or the truck"}</summary>
+            <summary className="font-medium">{hire ? t("Enter the hired truck") : t("Change the day or the truck")}</summary>
             <ActionForm action={settleTrip} hidden={{ id: trip.id }} buttons={[{ label: "Save", intent: "save" }, ...(trip.fixed ? [{ label: "Let Fitwise plan it", intent: "auto", variant: "secondary" as const }] : [])]} className="mt-4">
               <div className="grid gap-4 sm:grid-cols-2">
-                <Field label="Day"><Input name="day" type="date" required defaultValue={trip.day} /></Field>
-                <Field label="Truck"><Select name="truckId" defaultValue={trip.truckId ?? ""}><option value="">Hired, details below</option>{fleet.map((f) => <option key={f.id} value={f.id}>{f.plate}, {TRUCKS[f.kind].label}</option>)}</Select></Field>
+                <Field label={t("Day")}><Input name="day" type="date" required defaultValue={trip.day} /></Field>
+                <Field label={t("Truck")}><Select name="truckId" defaultValue={trip.truckId ?? ""}><option value="">{t("Hired, details below")}</option>{fleet.map((f) => <option key={f.id} value={f.id}>{f.plate}{lang === "ar" ? "، " : ", "}{t(TRUCKS[f.kind].label)}</option>)}</Select></Field>
               </div>
-              <WhoFields w={trip} />
+              <WhoFields w={trip} t={t} />
             </ActionForm>
           </details>
         </div>
@@ -161,7 +161,7 @@ function Goods({ way, h, speaks }: { way: "Load" | "Unload"; speaks: Tongue; h: 
     <div className="mt-2 rounded-2xl bg-neutral-50 px-4 py-2.5">
       <p><span className="font-medium">{t(way)}:</span> {h.poId ? <Link className={linkClass} href={`/procurement/orders/${h.poId}`}>{h.title}</Link> : <bdi>{readable(speaks, h.title)}</bdi>}</p>
       <p className="text-neutral-600">{h.items.map((i, n) => <span key={n}>{n > 0 && (lang === "ar" ? "، " : ", ")}{qty(i.quantity, i.unit)} <bdi>{i.name}</bdi></span>)}</p>
-      {h.what === "own" && !h.pickedAt && way === "Load" && <ActionForm action={removeHaul} hidden={{ id: h.id }} buttons={[{ label: "Remove", variant: "ghost", confirm: `Remove ${h.title}?` }]} className="mt-1" />}
+      {h.what === "own" && !h.pickedAt && way === "Load" && <ActionForm action={removeHaul} hidden={{ id: h.id }} buttons={[{ label: "Remove", variant: "ghost", confirm: t("Remove {what}?", { what: h.title }) }]} className="mt-1" />}
     </div>
   );
 }

@@ -1,3 +1,4 @@
+import { Digits } from "@/components/digits";
 import { FITWISE, brandStyle } from "@/lib/brand";
 import type { Metadata, Viewport } from "next";
 import { Geist, Geist_Mono } from "next/font/google";
@@ -22,7 +23,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`} style={brandStyle(FITWISE)}>
-      <body className="daylight min-h-screen bg-neutral-100 text-neutral-900">{children}</body>
+      <body className="daylight min-h-screen bg-neutral-100 text-neutral-900"><Digits />{children}</body>
     </html>
   );
 }
