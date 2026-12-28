@@ -4,8 +4,8 @@ import { notFound } from "next/navigation";
 import { cancelRfq, inviteToRfq } from "@/app/actions/procurement";
 import { getStudioSettings } from "@/lib/lead-data";
 import { timeAgo } from "@/lib/leads";
-import { gradeOf } from "@/lib/bargain";
-import { analyse, priceRecord } from "@/lib/bargain-service";
+import { TierTag } from "../../suppliers/rating";
+import { analyse } from "@/lib/bargain-service";
 import { checkOffer, differsText, POINT_LABEL } from "@/lib/spec-check";
 import { dayText, lineTotal, moneyShort, plural, qtyText, today } from "@/lib/procurement";
 import { activeSuppliers, getRfq, listSuppliers, procurementContext } from "@/lib/procurement-data";
@@ -24,10 +24,9 @@ export default async function RfqPage({ params }: PageProps<"/procurement/rfqs/[
   const data = await getRfq(studioId, (await params).id);
   if (!data) notFound();
   const { rfq, quotes, job, orders } = data;
-  const [settings, scored, prices, options] = await Promise.all([
+  const [settings, scored, options] = await Promise.all([
     getStudioSettings(studioId),
     listSuppliers(studioId),
-    priceRecord(studioId),
     manage ? activeSuppliers(studioId) : [],
   ]);
   const found = (await analyse(studioId, rfq.id, { full: data, scored }))!;
@@ -88,7 +87,7 @@ export default async function RfqPage({ params }: PageProps<"/procurement/rfqs/[
                   {q.status === "quoted" ? "Quoted" : q.status === "declined" ? "Declined" : q.viewedAt ? "Opened the link" : "Waiting"}
                 </Tag>
                 {q.submittedAt && <span className="ml-2 text-xs text-neutral-500">{timeAgo(q.submittedAt)}</span>}
-                {(() => { const g = gradeOf(scored.find((s) => s.id === q.supplierId)?.score.overall ?? null, prices.get(q.supplierId)?.above ?? null); return g && <span className="ml-2 text-xs text-neutral-600">Rating {g.letter}: {g.says.toLowerCase()}</span>; })()}
+                {(() => { const r = scored.find((s) => s.id === q.supplierId)?.rating; return r && <span className="ml-2 inline-flex flex-wrap items-center gap-2 text-xs text-neutral-600"><TierTag tier={r.tier} />{r.points != null && `${r.points} of 100`}{(r.weak[0] ?? r.strong[0]) && <span>{r.weak[0] ?? r.strong[0]}</span>}</span>; })()}
                 {q.note && <p className="mt-1 text-neutral-600">{q.note}</p>}
                 {q.paymentTerms && <p className="mt-1 text-xs text-neutral-500">Terms: {q.paymentTerms}</p>}
                 {q.termsAskedAt && <p className="mt-1 text-xs text-neutral-600">{q.termsYes == null ? `Asked for ${q.termsDays} days to pay, no answer yet` : q.termsYes ? `Gave you ${q.termsDays} days to pay` : `Wouldn't give ${q.termsDays} days to pay`}</p>}

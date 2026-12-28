@@ -3,6 +3,7 @@
  * what can go wrong, and what to say to the supplier now. No database, so it can be unit-tested.
  */
 import type { PoProgress, PoStatus, SupplyKind } from "@/db/schema";
+import { hasSize, makeOf } from "./made-to-order";
 import { workDay } from "./logistics";
 import { PROGRESS_STEPS, addDays, daysBetween } from "./procurement";
 import { ENGLISH, type Tongue } from "./say";
@@ -29,6 +30,8 @@ export type SupplyOrder = {
   unanswered: number;
   /** The day before was confirmed with them, by message or on the phone. */
   sureFor: string | null;
+  /** Everything on it comes off a shelf, so nothing is being made. */
+  ready?: boolean;
 };
 export const dueOf = (o: Pick<SupplyOrder, "promisedOn" | "expectedOn">) => o.promisedOn ?? o.expectedOn;
 
@@ -41,7 +44,7 @@ const MOVING = at("ready");
 /** Every step an order has to go through. What doesn't apply to it is left out. */
 export function stepsOf(o: SupplyOrder, now: string): Step[] {
   const due = dueOf(o);
-  const sent = o.sentOn, half = sent && due && daysBetween(sent, due) >= 8 ? addDays(sent, Math.floor(daysBetween(sent, due) / 2)) : null;
+  const sent = o.sentOn, half = !o.ready && sent && due && daysBetween(sent, due) >= 8 ? addDays(sent, Math.floor(daysBetween(sent, due) / 2)) : null;
   const before = (n: number) => (due ? addDays(due, -n) : null);
   const live = o.status === "sent" || o.status === "acknowledged";
   const rows: ([StepKey, boolean, string | null] | false)[] = [
@@ -150,7 +153,7 @@ export function sayAbout(o: SupplyOrder, now: string, said: Said = new Map()): S
   const half = stepsOf(o, now).find((s) => s.key === "started");
   if (half && half.state !== "done" && half.by && half.by <= now) return next("halfway", id, said, now, 2);
   // A long order is asked about every two weeks.
-  if (day != null && day > 3 && o.heardOn && daysBetween(o.heardOn, now) >= 14) return next("halfway", `${id}:${o.heardOn}`, said, now, 2);
+  if (!o.ready && day != null && day > 3 && o.heardOn && daysBetween(o.heardOn, now) >= 14) return next("halfway", `${id}:${o.heardOn}`, said, now, 2);
   return null;
 }
 
@@ -178,7 +181,7 @@ export function sayAboutQuote(q: SupplyQuote, now: string, said: Said = new Map(
 // Before there is an order ---------------------------------------------------------------------------------
 
 export type Gap = { key: string; high: boolean; say: string; act: string; href: string; n: number };
-type Wanted = { id: string; leadId: string; name: string; trade: string; toOrder: number; requiredOn: string | null; budgetRateFils: number | null; stage: string; orderByDay: string | null };
+type Wanted = { id: string; leadId: string; name: string; spec?: string | null; trade: string; toOrder: number; requiredOn: string | null; budgetRateFils: number | null; stage: string; orderByDay: string | null };
 /** What is missing before things can be ordered at all: the holes nobody sees until it is too late. */
 export function gapsOf(items: Wanted[], sources: { trades: string[]; status: string; licenceExpired: boolean; phone: string | null }[], now: string, { t }: Pick<Tongue, "t"> = ENGLISH): Gap[] {
   const open = items.filter((i) => i.toOrder > 0);
@@ -190,6 +193,8 @@ export function gapsOf(items: Wanted[], sources: { trades: string[]; status: str
   add("late", true, late, "{name} should have been ordered already", "{n} things should have been ordered already", "Order them now, or ask for a faster delivery.", job(late));
   add("nobody", true, none, "Nobody on your list supplies {name}", "Nobody on your list supplies {n} of the things you need", "Add a supplier for that trade.", "/procurement/suppliers/new");
   add("noday", true, noDay, "{name} has no date, so it is never asked for", "{n} things have no date, so they are never asked for", "Write the day the site needs them.", job(noDay));
+  const bare = open.filter((i) => makeOf(i) === "custom" && !hasSize(i));
+  add("nosize", true, bare, "{name} is made to measure, but no size is written", "{n} things are made to measure, but no size is written", "Measure on site and add the size, or the quotes can't be compared.", job(bare));
   add("single", false, single, "Only one supplier can bring {name}", "Only one supplier can bring {n} of the things you need", "Find a second one, before the first lets you down.", "/procurement/suppliers");
   add("norate", false, rate, "{name} has no budget, so a high price won't be noticed", "{n} things have no budget, so a high price won't be noticed", "Write what they may cost.", job(rate));
   return out;

@@ -1,4 +1,5 @@
 import "server-only";
+import { makeOf } from "./made-to-order";
 import { type SQL, and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, like, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { autoRuns, gatePasses, gateRules, hauls, leads, memberships, poLines, procurementEvents, procurementItems, procurementProjects, purchaseOrders, rfqAsks, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studios, supplierPeople, supplierInvoices, supplierMessages, supplierReplies, suppliers, tasks, trips, trucks, users, type PoProgress, type SupplyKind } from "@/db/schema";
@@ -33,7 +34,7 @@ export async function openFacts(studioId: string, only?: string): Promise<OrderF
   const [pos, scored, needed, events, bills, loads, passes, asked] = await Promise.all([
     db.select({ po: purchaseOrders, site: procurementProjects }).from(purchaseOrders).innerJoin(procurementProjects, eq(procurementProjects.leadId, purchaseOrders.leadId)).where(inArray(purchaseOrders.id, ids)),
     listSuppliers(studioId),
-    db.select({ poId: poLines.poId, day: sql<string | null>`min(${procurementItems.requiredOn})::text`, trades: sql<string[]>`array_agg(distinct ${procurementItems.trade}::text)` }).from(poLines).innerJoin(procurementItems, eq(procurementItems.id, poLines.itemId)).where(inArray(poLines.poId, ids)).groupBy(poLines.poId),
+    db.select({ poId: poLines.poId, day: sql<string | null>`min(${procurementItems.requiredOn})::text`, trades: sql<string[]>`array_agg(distinct ${procurementItems.trade}::text)`, goods: sql<{ name: string; trade: string }[]>`json_agg(json_build_object('name', ${procurementItems.name}, 'trade', ${procurementItems.trade}))` }).from(poLines).innerJoin(procurementItems, eq(procurementItems.id, poLines.itemId)).where(inArray(poLines.poId, ids)).groupBy(poLines.poId),
     db.select({ poId: procurementEvents.poId, actor: procurementEvents.actor, body: procurementEvents.body, at: procurementEvents.createdAt }).from(procurementEvents).where(inArray(procurementEvents.poId, ids)).orderBy(asc(procurementEvents.createdAt)),
     db.select({ poId: supplierInvoices.poId, status: supplierInvoices.status }).from(supplierInvoices).where(and(inArray(supplierInvoices.poId, ids), ne(supplierInvoices.status, "rejected"))),
     db.select({ poId: hauls.poId, day: trips.day, time: hauls.time, plate: trips.plate, driver: trips.driverName, truck: trucks.plate, own: trucks.driverName }).from(hauls).innerJoin(trips, eq(trips.id, hauls.tripId)).leftJoin(trucks, eq(trucks.id, trips.truckId)).where(and(inArray(hauls.poId, ids), eq(hauls.what, "order"), isNull(hauls.droppedAt))),
@@ -48,7 +49,7 @@ export async function openFacts(studioId: string, only?: string): Promise<OrderF
     const heard = mine.filter((e) => e.actor === s.name || / update: | confirmed /.test(e.body)).at(-1)?.at ?? po.acknowledgedAt;
     const base = {
       id: o.id, number: o.number, status: o.status, progress: o.progress, supplier: o.supplier, phone: waNumber(s.phone) ? s.phone : null,
-      approvedOn: o.approvedAt && today(o.approvedAt), sentOn: o.sentAt && today(o.sentAt), expectedOn: o.expectedOn, promisedOn: o.promisedOn, neededOn: need?.day ?? null,
+      approvedOn: o.approvedAt && today(o.approvedAt), sentOn: o.sentAt && today(o.sentAt), expectedOn: o.expectedOn, promisedOn: o.promisedOn, neededOn: need?.day ?? null, ready: !!need && need.goods.every((g) => makeOf(g) === "ready"),
       moved: dates.filter((d, n) => n > 0 && d > dates[n - 1]).length,
       collect: s.collect, address: po.deliveryAddress, siteContact: !!site.siteContact && !!site.siteContactPhone, advancePct: po.advancePct, advancePaid: bills.some((b) => b.poId === o.id && b.status === "paid"), advanceBilled: bills.some((b) => b.poId === o.id),
       truck: load ? { day: load.day, time: load.time, known: !!((load.plate ?? load.truck) && (load.driver ?? load.own)) } : null, pass: pass ? { approved: pass.status === "approved", driver: !!(pass.driver && pass.plate) } : null,

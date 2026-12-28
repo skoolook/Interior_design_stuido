@@ -91,7 +91,7 @@ export const reviewsOf = (shopId: string) =>
   db.select({ stars: marketReviews.stars, body: marketReviews.body, reply: marketReviews.reply, at: marketReviews.createdAt }).from(marketReviews).where(and(eq(marketReviews.shopId, shopId), eq(marketReviews.hidden, false))).orderBy(desc(marketReviews.createdAt)).limit(20);
 export async function listingPage(side: Side, id: string) {
   if (!isId(id)) return null;
-  const [row] = await db.select({ p: { ...card, spec: listings.spec, description: listings.description, sold: listings.sold }, shop: front }).from(listings).innerJoin(shops, eq(shops.id, listings.shopId)).where(and(eq(listings.id, id), seen(side)));
+  const [row] = await db.select({ p: { ...card, spec: listings.spec, description: listings.description, sold: listings.sold, updatedAt: listings.updatedAt }, shop: front }).from(listings).innerJoin(shops, eq(shops.id, listings.shopId)).where(and(eq(listings.id, id), seen(side)));
   if (!row) return null;
   const photos = await db.select({ id: listingPhotos.id }).from(listingPhotos).where(eq(listingPhotos.listingId, id)).orderBy(asc(listingPhotos.createdAt));
   return { ...row, photos: photos.map((x) => `/market/photo/${x.id}`) };
@@ -342,7 +342,11 @@ export async function saveListing(shop: Shop, id: string | null, { hidden, ...i 
     const [taken] = await tx.select({ id: listings.id }).from(listings).where(and(eq(listings.shopId, shop.id), eq(listings.code, code), id ? ne(listings.id, id) : undefined));
     if (taken) fail("You already have a product with this code");
     const values = { ...i, code, shape: guessShape(i.name), updatedAt: new Date() };
-    if (!id) return (await tx.insert(listings).values({ ...values, shopId: shop.id, status: hidden ? "hidden" : "live" }).returning({ id: listings.id }))[0].id;
+    if (!id) {
+      const [made] = await tx.insert(listings).values({ ...values, shopId: shop.id, status: hidden ? "hidden" : "live" }).returning({ id: listings.id });
+      await follow(tx, [made.id]);
+      return made.id;
+    }
     const [old] = await tx.select().from(listings).where(and(eq(listings.id, id), eq(listings.shopId, shop.id))).for("update");
     if (!old) fail("Product not found");
     // Sample products are on a page anyone can open, so in the demo only their numbers change.
@@ -394,7 +398,7 @@ export async function removeListingPhoto(shop: Shop, id: string, photoId: string
   });
 }
 
-const chunk = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
+export const chunk = <T,>(list: T[], n: number) => Array.from({ length: Math.ceil(list.length / n) }, (_, i) => list.slice(i * n, i * n + n));
 type NewListing = Omit<typeof listings.$inferInsert, "shopId">;
 async function putListings(tx: Tx, shopId: string, rows: NewListing[]) {
   const ids: string[] = [];
@@ -579,8 +583,9 @@ export async function inCatalogue(studioId: string, listingId: string) {
   return p?.id ?? null;
 }
 /** Tells every studio product taken from these listings (or from this shop) the shop's stock and price. Selling prices stay the studio's own. */
-async function follow(tx: Tx, ids: string[] | null, shopId?: string) {
+export async function follow(tx: Tx, ids: string[] | null, shopId?: string) {
   if (ids && !ids.length) return;
+  if (ids) await tx.execute(sql`insert into listing_prices (listing_id, fils) select l.id, l.price_fils from listings l where l.id in (${sql.join(ids.map((x) => sql`${x}::uuid`), sql`, `)}) and l.price_fils is distinct from (select p.fils from listing_prices p where p.listing_id = l.id order by p.at desc, p.id desc limit 1)`);
   const open = sql`(${listings.status} = 'live' and ${shops.status} = 'live')`;
   await tx
     .update(products)

@@ -15,6 +15,7 @@ import { formAmount, formDay, formInt, formQty, formText } from "@/lib/form-valu
 import { getBasket, setBasket, viewer } from "@/lib/market-viewer";
 import { MAX_BASKET, ORDER_STATUS, PAY_BY, type PayBy } from "@/lib/marketplace";
 import * as svc from "@/lib/marketplace-service";
+import { joinFeed, leaveFeed, stillRight } from "@/lib/feed-service";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, fail } from "@/lib/procurement-service";
 import { setSession } from "@/lib/session";
@@ -150,7 +151,8 @@ export async function startShop(_: FormState, fd: FormData): Promise<FormState> 
     }
     await svc.openShop(user.id, input);
   });
-  if (r && "ok" in r && r.ok) redirect("/sell/products?new=1");
+  const from = String(fd.get("from") ?? "").slice(0, 100);
+  if (r && "ok" in r && r.ok) redirect(`/sell/products?new=1${/^[\w-]{20,100}$/.test(from) ? `&from=${from}` : ""}`);
   return r;
 }
 /** The signed-in person's own shop. */
@@ -221,6 +223,19 @@ export async function sendPriceList(_: FormState, fd: FormData): Promise<FormSta
     const r = await svc.importListings(await mine(), await file.text(), formInt("Days", 0, 365).parse(fd.get("leadDays")) ?? 3);
     return `${r.saved.toLocaleString("en-US")} products saved.${r.errors.length ? ` ${r.errors.length} skipped: ${r.errors.slice(0, 3).join(". ")}` : ""}`;
   });
+}
+/** Fills the shop from what they supply to a studio already, and keeps following it. */
+export async function fillShop(_: FormState, fd: FormData): Promise<FormState> {
+  const token = String(fd.get("from") ?? "").slice(0, 100);
+  return run(async () => {
+    const shop = await mine();
+    if (fd.get("intent") === "leave") return void (await leaveFeed(shop, id.parse(fd.get("supplier"))));
+    const n = await joinFeed(shop, token, formInt("Your addition", 0, 500).parse(fd.get("uplift")) ?? 0, formInt("Days", 0, 365).parse(fd.get("leadDays")) ?? 3);
+    return `${n.toLocaleString("en-US")} products are in your shop, and follow what you confirm`;
+  });
+}
+export async function pricesRight(): Promise<FormState> {
+  return run(async () => `${(await stillRight(await mine())).toLocaleString("en-US")} prices confirmed today`);
 }
 export async function sellCatalogue(_: FormState, fd: FormData): Promise<FormState> {
   return run(async () => `${(await svc.listCatalogue(actorOf(await requireStudio()), await mine(), need("a category").parse(fd.get("category")))).toLocaleString("en-US")} products are in your shop`);

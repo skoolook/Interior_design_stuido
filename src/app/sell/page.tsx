@@ -1,4 +1,6 @@
 import Link from "next/link";
+import { redirect } from "next/navigation";
+import { byToken } from "@/lib/supplier-link";
 import { shopOrder } from "@/app/actions/market";
 import { ORDER_LABEL, PAY_LABEL, isOpen, orderNo } from "@/lib/marketplace";
 import { ORDER_VIEWS, shopOrders } from "@/lib/marketplace-service";
@@ -14,14 +16,17 @@ import { ShopForm } from "./shop-form";
 
 export default async function SellPage({ searchParams }: PageProps<"/sell">) {
   const [{ shop, user }, raw] = await Promise.all([viewer(), searchParams]);
+  const from = typeof raw.from === "string" ? raw.from.slice(0, 100) : "", known = from ? await byToken(from) : null;
+  if (shop && known) redirect(`/sell/products?from=${from}`);
   if (!shop)
     return (
       <div className="mx-auto max-w-3xl">
         <h1 className="text-balance text-4xl font-semibold tracking-tight sm:text-5xl">Open your shop</h1>
         <p className="mt-4 max-w-xl text-lg text-neutral-600">Sell to studios, builders and homes across the GCC. Opening is free. You keep your own prices, and buyers pay you directly.</p>
         <ol className="my-8 grid gap-4 sm:grid-cols-3">{[["Tell us who you are", "Your trade licence, where you deliver and how you are paid."], ["Send your products", "One by one, or your whole price list as a file."], ["Take orders", "Accept, deliver and get paid. Your stock counts itself down."]].map(([t, d], n) => <li key={t} className="rounded-3xl bg-white p-6 shadow-card"><span className="text-sm text-neutral-600">{n + 1}</span><p className="mt-1 font-semibold">{t}</p><p className="mt-1 text-sm text-neutral-600">{d}</p></li>)}</ol>
-        {!user && <p className="mb-4 text-sm">Do you have an account already? <Link href="/login?next=/sell" className="link">Sign in first</Link></p>}
-        <Card><ShopForm account={!user} /></Card>
+        {!user && <p className="mb-4 text-sm">Do you have an account already? <Link href={`/login?next=${encodeURIComponent(known ? `/sell?from=${from}` : "/sell")}`} className="link">Sign in first</Link></p>}
+        {known && <p role="status" className="mb-4 rounded-2xl bg-white px-5 py-4 text-sm shadow-card">Your products at {known.studio.name} come along. Nothing is shown before you set your public prices.</p>}
+        <Card><ShopForm account={!user} from={known ? from : undefined} start={known ? { name: known.supplier.name, contactName: known.supplier.contactName ?? "", phone: known.supplier.phone ?? "", email: known.supplier.email ?? "", licenceNo: known.supplier.licenceNo ?? "", licenceExpiry: known.supplier.licenceExpiry ?? "", trn: known.supplier.trn } : undefined} /></Card>
       </div>
     );
   const view = (typeof raw.view === "string" && raw.view in ORDER_VIEWS ? raw.view : "open") as keyof typeof ORDER_VIEWS;

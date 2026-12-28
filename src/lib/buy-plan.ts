@@ -1,9 +1,10 @@
 /** What has to be bought soon, and whom to ask. No database, so it can be unit-tested. */
 import type { Trade } from "@/db/schema";
 import { addDays, orderBy } from "./procurement";
+import type { Tier } from "./vendor-rating";
 
 export type ToBuy = { id: string; leadId: string; name: string; trade: Trade; requiredOn: string | null; leadTimeDays: number | null; toOrder: number; stage: string };
-export type Source = { id: string; name: string; trades: Trade[]; status: string; leadTimeDays: number | null; licenceExpired: boolean; score: { overall: number | null; response: number | null } };
+export type Source = { id: string; name: string; trades: Trade[]; status: string; leadTimeDays: number | null; licenceExpired: boolean; score: { overall: number | null; response: number | null }; /** Preferred ones are asked first, those to avoid only when nobody else can. */ tier?: Tier };
 export type Request = { leadId: string; trade: Trade; items: { id: string; name: string }[]; /** The day the order has to leave. */ orderOn: string; suppliers: { id: string; name: string }[]; quotesOn: string };
 
 /** Prices take a few days to come in and to compare, so asking starts this long before the order. */
@@ -11,7 +12,8 @@ export const ASK_AHEAD = 14;
 /** Who to ask: reliable first, new ones before poor ones, and never more than three. */
 export function sourcesFor(trade: Trade, all: Source[]) {
   const worth = (s: Source) => (s.score.overall ?? 60) + (s.score.response ?? 60) / 10;
-  return all.filter((s) => s.status === "active" && !s.licenceExpired && s.trades.includes(trade)).sort((a, b) => worth(b) - worth(a) || a.name.localeCompare(b.name)).slice(0, 3);
+  const can = all.filter((s) => s.status === "active" && !s.licenceExpired && s.trades.includes(trade)), good = can.filter((s) => s.tier !== "avoid"), first = (s: Source) => Number(s.tier === "preferred");
+  return (good.length ? good : can).sort((a, b) => first(b) - first(a) || worth(b) - worth(a) || a.name.localeCompare(b.name)).slice(0, 3);
 }
 /** One request for each trade of each job, soonest first. Things nobody supplies, or without a date, are left out. */
 export function requestsFor(items: ToBuy[], all: Source[], now: string): Request[] {

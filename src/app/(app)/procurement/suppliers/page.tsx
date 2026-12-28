@@ -2,37 +2,42 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { tradeEnum, type Trade } from "@/db/schema";
 import { TRADES, TRADE_LABEL, moneyShort } from "@/lib/procurement";
-import { gradeOf } from "@/lib/bargain";
-import { priceRecord } from "@/lib/bargain-service";
+import { getStudioSettings } from "@/lib/lead-data";
+import { TIER, byRating, placesOf, weightsFrom, type Tier } from "@/lib/vendor-rating";
 import { listSuppliers, procurementContext } from "@/lib/procurement-data";
 import { Button, Card, Input, PageHeader, Select, cx } from "@/components/ui";
 import { Tag } from "../../leads/badges";
+import { TierTag, WeightsForm } from "./rating";
 import { Empty, Table, buttonLink, linkClass, num, td } from "../parts";
 
 export const metadata: Metadata = { title: "Suppliers" };
 
 export default async function SuppliersPage({ searchParams }: PageProps<"/procurement/suppliers">) {
-  const { studioId, manage } = await procurementContext("view_costs");
+  const { studioId, manage, approve } = await procurementContext("view_costs");
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const trade = tradeEnum.enumValues.find((t) => t === params.trade) as Trade | undefined;
-  const [all, prices] = await Promise.all([listSuppliers(studioId), priceRecord(studioId)]);
-  const grade = (s: (typeof all)[number]) => gradeOf(s.score.overall, prices.get(s.id)?.above ?? null);
-  const rows = all.filter((s) => s.name.toLowerCase().includes(q.toLowerCase()) && (!trade || s.trades.includes(trade)));
-  const pct = (v: number | null) => (v == null ? "—" : `${v}%`);
+  const [all, settings] = await Promise.all([listSuppliers(studioId), getStudioSettings(studioId)]);
+  const tier = typeof params.tier === "string" && params.tier in TIER ? (params.tier as Tier) : undefined;
+  const places = placesOf(all), tiers = (Object.keys(TIER) as Tier[]).flatMap((k) => { const n = all.filter((s) => s.rating.tier === k).length; return n ? [[k, n] as const] : []; });
+  const to = (k?: Tier) => `/procurement/suppliers?${new URLSearchParams(Object.entries({ q, trade: trade ?? "", tier: k ?? "" }).filter(([, v]) => v))}`;
+  const rows = all.filter((s) => s.name.toLowerCase().includes(q.toLowerCase()) && (!trade || s.trades.includes(trade)) && (!tier || s.rating.tier === tier)).sort(byRating);
+  const part = (s: (typeof all)[number], key: string) => { const p = s.rating.parts.find((x) => x.key === key)!; return <td key={key} className={num} title={p.say}>{p.score ?? "—"}</td>; };
   return (
     <>
       <PageHeader
         title="Suppliers"
-        description="Scores come from real deliveries and quote requests, not opinions."
+        description="The best come first. Scores come from real deliveries, quotes and bills, not opinions."
         actions={manage && <Link href="/procurement/suppliers/new" className={cx(buttonLink, "bg-neutral-900 text-white hover:bg-neutral-700")}>Add supplier</Link>}
       />
+      {tiers.length > 1 && <nav aria-label="Which suppliers" className="mb-4 flex flex-wrap gap-2 text-sm font-medium">{[[undefined, all.length] as const, ...tiers].map(([k, n]) => <Link key={k ?? "all"} href={to(k)} aria-current={k === tier || undefined} className={cx("press rounded-full px-3.5 py-1.5", k === tier ? "bg-neutral-900 text-white" : "bg-neutral-200 hover:bg-neutral-300")}>{k ? TIER[k].label : "All"} {n}</Link>)}</nav>}
       <form className="mb-4 flex flex-wrap gap-2" role="search">
         <Input name="q" defaultValue={q} placeholder="Search by name" aria-label="Search by name" className="max-w-xs" />
         <Select name="trade" defaultValue={trade ?? ""} aria-label="Trade" className="max-w-48">
           <option value="">All trades</option>
           {TRADES.map((t) => <option key={t} value={t}>{TRADE_LABEL[t]}</option>)}
         </Select>
+        {tier && <input type="hidden" name="tier" value={tier} />}
         <Button variant="secondary">Filter</Button>
       </form>
       <Card className="p-0">
@@ -41,31 +46,29 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
         ) : (
           <Table
             label="Suppliers"
-            head={["Supplier", "Supplies", { label: "Rating", right: true }, { label: "Score", right: true }, { label: "On time", right: true }, { label: "Accepted", right: true }, { label: "Above lowest price", right: true }, { label: "Answers RFQs", right: true }, { label: "Ordered", right: true }]}
+            head={["Supplier", "Supplies", ...["Score", "Delivery", "Quality", "Price", "Bills", "Answers", "Ordered"].map((label) => ({ label, right: true as const }))]}
           >
             {rows.map((s) => (
               <tr key={s.id}>
                 <td className={td}>
                   <Link className={linkClass} href={`/procurement/suppliers/${s.id}`}>{s.name}</Link>
                   <span className="ml-2 inline-flex gap-1">
+                    <TierTag tier={s.rating.tier} />
                     {s.status === "blocked" && <Tag tone="red">Blocked</Tag>}
                     {s.status === "on_hold" && <Tag tone="amber">On hold</Tag>}
                     {s.licenceExpired && <Tag tone="amber">Licence expired</Tag>}
                   </span>
                 </td>
-                <td className={`${td} text-neutral-600`}>{s.trades.map((t) => TRADE_LABEL[t]).join(", ") || "—"}</td>
-                <td className={`${num} font-semibold`} title={grade(s)?.says}>{grade(s)?.letter ?? "—"}</td>
-                <td className={num}>{s.score.overall ?? "—"}</td>
-                <td className={num}>{pct(s.score.onTime)}</td>
-                <td className={num}>{pct(s.score.quality)}</td>
-                <td className={num}>{(() => { const a = prices.get(s.id)?.above; return a == null ? "—" : a ? `+${a}%` : "Lowest"; })()}</td>
-                <td className={num}>{pct(s.score.response)}</td>
+                <td className={`${td} text-neutral-600`}>{s.trades.map((t) => TRADE_LABEL[t]).join(", ") || "—"}{places.get(s.id)?.some((p) => p.place === 1 && p.of > 1) && <span className="block text-xs">Best for {places.get(s.id)!.filter((p) => p.place === 1 && p.of > 1).map((p) => TRADE_LABEL[p.trade as Trade].toLowerCase()).join(", ")}</span>}</td>
+                <td className={`${num} font-semibold`}>{s.rating.points ?? "—"}</td>
+                {["delivery", "quality", "price", "bills", "answers"].map((k) => part(s, k))}
                 <td className={num}>{moneyShort(s.spendFils)}</td>
               </tr>
             ))}
           </Table>
         )}
       </Card>
+      {approve && <div className="mt-6"><WeightsForm weights={weightsFrom(settings.vendorWeights)} /></div>}
     </>
   );
 }

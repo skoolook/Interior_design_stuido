@@ -7,6 +7,7 @@ import { availabilityText } from "@/lib/materials";
 import { moneyShort, qtyText } from "@/lib/procurement";
 import { getSession } from "@/lib/session";
 import { byToken, categoryNames, markSeen, supplierPage, type Listed } from "@/lib/supplier-link";
+import { feedPreview } from "@/lib/feed-service";
 import { KeepFresh } from "@/components/keep-fresh";
 import { Button, Card, Input, cx, StudioMark } from "@/components/ui";
 import { AddForm, ListForm, StockForm } from "./stock-form";
@@ -35,7 +36,7 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
   if (!(await getSession()).userId) await markSeen(supplier.id);
   const q = typeof find.q === "string" ? find.q.trim().slice(0, 100) : "";
   const page = Math.max(1, Number(find.page) || 1);
-  const [first, categories] = await Promise.all([supplierPage(supplier.id, { q, page, type: find.show === "finish" ? "finish" : "product" }), categoryNames(studio.id)]);
+  const [feed, first, categories] = await Promise.all([feedPreview(token), supplierPage(supplier.id, { q, page, type: find.show === "finish" ? "finish" : "product" }), categoryNames(studio.id)]);
   // A fabric house has no furniture, so it starts on its fabrics.
   const type = find.show === "finish" || (!find.show && !first.counts.product && first.counts.finish) ? "finish" : "product";
   const list = type === "finish" && find.show !== "finish" ? await supplierPage(supplier.id, { q, page, type }) : first;
@@ -89,7 +90,11 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
         </Card>
         {(page > 1 || list.more) && <nav aria-label="Pages" className="mt-4 flex gap-4 text-sm font-medium">{page > 1 && <Link href={to({ page: String(page - 1) })} className="underline underline-offset-4">Back</Link>}{list.more && <Link href={to({ page: String(page + 1) })} className="underline underline-offset-4">More</Link>}</nav>}
       </section>
-      <p className="mt-10 text-sm text-neutral-600">Want to sell to everyone, not only {studio.name}? <Link href="/sell" className="font-medium underline underline-offset-4">Open a shop on the marketplace</Link></p>
+      <Card className="mt-10">
+        <h2 className="text-xl font-semibold tracking-tight">{feed?.feed ? "Your marketplace shop is filled from here" : "Sell these to everyone too"}</h2>
+        <p className="mt-2 max-w-xl text-neutral-600">{feed?.feed ? "What you confirm on this page, stock and price, shows in your shop in the same moment." : `${feed?.ready ? `${feed.ready} of your products can go into a shop of your own in one step.` : "Products you have priced yourself can go into a shop of your own in one step."} You set the public price. What you agreed with ${studio.name} stays between you.`}</p>
+        <Link href={feed?.feed ? "/sell" : `/sell?from=${token}`} className="press mt-4 inline-flex rounded-full bg-neutral-900 px-5 py-2 text-sm font-medium text-white hover:bg-neutral-700">{feed?.feed ? "Go to your shop" : "Open your shop"}</Link>
+      </Card>
     </main>
   );
 }

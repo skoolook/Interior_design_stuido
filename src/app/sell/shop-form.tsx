@@ -11,11 +11,11 @@ const aed = (fils?: number | null) => (fils ? String(fils / 100) : "");
 const check = "flex items-center gap-2 rounded-full border border-neutral-300 px-3.5 py-2 text-sm has-checked:border-neutral-900 has-checked:bg-neutral-900 has-checked:text-white";
 
 /** Opens a shop, or changes one. Someone new gets an account in the same step. */
-export function ShopForm({ shop, account }: { shop?: Shop; account?: boolean }) {
+export function ShopForm({ shop, account, start, from }: { shop?: Shop; account?: boolean; /** What their page at a studio says already. */ start?: Partial<Pick<Shop, "name" | "contactName" | "phone" | "email" | "licenceNo" | "licenceExpiry" | "trn">>; from?: string }) {
   const [transfer, setTransfer] = useState(shop?.payBy.includes("transfer") ?? false);
   const group = "space-y-4 border-t border-neutral-200 pt-6 first-of-type:border-0 first-of-type:pt-0";
   return (
-    <ActionForm action={shop ? updateShop : startShop} buttons={[{ label: shop ? "Save" : "Send for approval" }]} className="space-y-6">
+    <ActionForm action={shop ? updateShop : startShop} hidden={from ? { from } : undefined} buttons={[{ label: shop ? "Save" : "Send for approval" }]} className="space-y-6">
       {account && (
         <fieldset className={group}>
           <legend className="float-left mb-3 w-full text-lg font-semibold">Your sign-in</legend>
@@ -25,20 +25,20 @@ export function ShopForm({ shop, account }: { shop?: Shop; account?: boolean }) 
       <fieldset className={group}>
         <legend className="float-left mb-3 w-full text-lg font-semibold">The shop</legend>
         <div className="clear-both grid gap-4 sm:grid-cols-2">
-          <Field label="Shop name"><Input name="name" required maxLength={100} defaultValue={shop?.name} /></Field>
+          <Field label="Shop name"><Input name="name" required maxLength={100} defaultValue={(shop ?? start)?.name} /></Field>
           <Field label="Colour"><input type="color" name="brandColor" defaultValue={shop?.brandColor ?? "#1d1d1f"} className="h-11 w-full cursor-pointer rounded-xl border border-neutral-300" /></Field>
           <div className="sm:col-span-2"><Field label="What you sell"><Textarea name="about" rows={3} maxLength={1000} defaultValue={shop?.about ?? ""} /></Field></div>
-          <Field label="Contact person"><Input name="contactName" autoComplete="name" required defaultValue={shop?.contactName} /></Field>
-          <Field label="Phone" hint="Buyers see it on their order"><Input name="phone" type="tel" autoComplete="tel" required defaultValue={shop?.phone} /></Field>
-          <Field label="Shop email"><Input name="email" type="email" required defaultValue={shop?.email} /></Field>
+          <Field label="Contact person"><Input name="contactName" autoComplete="name" required defaultValue={(shop ?? start)?.contactName} /></Field>
+          <Field label="Phone" hint="Buyers see it on their order"><Input name="phone" type="tel" autoComplete="tel" required defaultValue={(shop ?? start)?.phone} /></Field>
+          <Field label="Shop email"><Input name="email" type="email" required defaultValue={(shop ?? start)?.email} /></Field>
         </div>
       </fieldset>
       <fieldset className={group}>
         <legend className="float-left mb-3 w-full text-lg font-semibold">Licence and VAT</legend>
         <div className="clear-both grid gap-4 sm:grid-cols-3">
-          <Field label="Trade licence number"><Input name="licenceNo" required maxLength={60} defaultValue={shop?.licenceNo} /></Field>
-          <Field label="Licence runs out"><Input name="licenceExpiry" type="date" required defaultValue={shop?.licenceExpiry} /></Field>
-          <Field label="VAT number (TRN)" hint="Leave blank if not registered"><Input name="trn" inputMode="numeric" defaultValue={shop?.trn ?? ""} /></Field>
+          <Field label="Trade licence number"><Input name="licenceNo" required maxLength={60} defaultValue={(shop ?? start)?.licenceNo} /></Field>
+          <Field label="Licence runs out"><Input name="licenceExpiry" type="date" required defaultValue={(shop ?? start)?.licenceExpiry ?? undefined} /></Field>
+          <Field label="VAT number (TRN)" hint="Leave blank if not registered"><Input name="trn" inputMode="numeric" defaultValue={(shop ?? start)?.trn ?? ""} /></Field>
         </div>
       </fieldset>
       <fieldset className={group}>

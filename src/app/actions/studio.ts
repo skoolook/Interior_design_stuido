@@ -11,6 +11,7 @@ import { tongue } from "@/lib/tongue";
 import { readProducts } from "@/lib/catalogue";
 import { LEVELS } from "@/lib/levels";
 import { libraryMaterials, libraryProducts } from "@/lib/library-full";
+import { learnBought } from "@/lib/feed-service";
 import { formAmount, formDay, formInt, formQty, formText } from "@/lib/form-values";
 import { isDay } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
@@ -273,6 +274,10 @@ export async function saveProduct(_: FormState, fd: FormData): Promise<FormState
 }
 
 /** One batch of a file. The browser splits large files and calls this for each part. */
+/** What was bought from suppliers and isn't in the catalogue yet. */
+export async function addBought(_: FormState, fd: FormData): Promise<FormState> {
+  return save((n) => `${Number(n).toLocaleString("en-US")} products added, with the price you paid last`, (a) => learnBought(a, formInt("Your addition", 0, 500).parse(fd.get("markup")) ?? 40));
+}
 export async function importProducts(text: string): Promise<{ added: number; errors: string[] } | { error: string }> {
   const r = await run(async (actor) => {
     const { items, errors } = readProducts(z.string().max(5_000_000).parse(text));

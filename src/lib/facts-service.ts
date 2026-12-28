@@ -14,6 +14,7 @@ import { questionsFor } from "./funnel";
 import { SALES_DESK, aed, timeAgo } from "./leads";
 import { checksFor, factsOf, leftBehind, pctText, phaseOf } from "./lifecycle";
 import { lifeOf } from "./lifecycle-service";
+import { TIER, byRating } from "./vendor-rating";
 import { visitsAhead } from "./move-service";
 import { addDays, dayText, moneyShort, plural, qtyText, today } from "./procurement";
 import { actorOf, forecastJobs, getOverview, getSchedule, listInvoices, listOrders, listRfqs, listSuppliers } from "./procurement-data";
@@ -234,8 +235,8 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
     }
     case "best_supplier": {
       if (!costs) return { say: NO.buying };
-      const rows = (await listSuppliers(studio.id)).filter((s) => s.score.overall != null).sort((a, b) => b.score.overall! - a.score.overall! || b.orders - a.orders);
-      return { say: rows.length ? `${rows[0].name}, ${rows[0].score.overall} out of 100` : "No supplier has delivered yet, so I can't compare them.", detail: rows.length ? "Half is for being on time, then for good quality and quick answers." : undefined, rows: some(rows).map((s) => ({ title: s.name, detail: [`${s.score.overall} out of 100`, s.score.onTime != null && `${s.score.onTime}% on time`, plural(s.orders, "order")].filter(Boolean).join(", "), href: `/procurement/suppliers/${s.id}`, part: s.score.overall! })) };
+      const rows = (await listSuppliers(studio.id)).filter((s) => s.rating.points != null).sort(byRating), top = rows[0]?.rating;
+      return { say: rows.length ? `${rows[0].name}, ${rows[0].score.overall} out of 100` : "No supplier has delivered yet, so I can't compare them.", detail: rows.length ? `${[top.strong.join(". "), top.weak.length ? `To watch: ${top.weak.join(", ").toLowerCase()}` : ""].filter(Boolean).join(". ")}. ${plural(rows.filter((s) => s.rating.tier === "preferred").length, "supplier")} preferred, ${rows.filter((s) => ["watch", "avoid"].includes(s.rating.tier)).length || "none"} to be careful with.` : undefined, rows: some(rows).map((s) => ({ title: s.name, detail: [`${s.rating.points} out of 100`, TIER[s.rating.tier].label.toLowerCase(), s.rating.weak[0]?.toLowerCase() ?? s.rating.strong[0]?.toLowerCase()].filter(Boolean).join(", "), href: `/procurement/suppliers/${s.id}`, part: s.score.overall! })) };
     }
     case "low": {
       if (!can(role, "view_catalogue")) return { say: NO.stock };

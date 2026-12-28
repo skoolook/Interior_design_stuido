@@ -127,7 +127,7 @@ const readAnswer = (fd: FormData): Answer => ({
 export async function confirmMyStock(_: FormState, fd: FormData): Promise<FormState> {
   return run("Thank you. The studio sees it now.", "/supplier", fd, async (token) => {
     const itemId = z.string().uuid().parse(fd.get("item"));
-    await confirmStock(token, fd.get("type") === "finish" ? { materialId: itemId } : { productId: itemId }, readAnswer(fd));
+    await confirmStock(token, fd.get("type") === "finish" ? { materialId: itemId } : { productId: itemId }, { ...readAnswer(fd), priceFils: fd.get("price") ? formAmount("Price").parse(fd.get("price")) : null });
   });
 }
 const word = (label: string, max: number) => z.string({ error: `Enter ${label}` }).trim().min(1, `Enter ${label}`).max(max, "That text is too long");

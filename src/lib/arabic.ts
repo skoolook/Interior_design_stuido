@@ -703,4 +703,6 @@ export const ARABIC: Record<string, string> = {
   "They get a message with the time, the truck and the place.": "تصلهم رسالة بالوقت والشاحنة والمكان.", "Write a message": "اكتب رسالة", "Your question": "سؤالك", "Arranged. The message to them is on the supplier desk.": "تم الترتيب. الرسالة إليهم في مكتب الموردين.",
   // Leads
   "What next?": "ما التالي؟",
+  // Leads
+  "{name} is made to measure, but no size is written": "{name} يُصنع حسب المقاس، لكن لا يوجد مقاس مكتوب", "{n} things are made to measure, but no size is written": "{n} من الأشياء تُصنع حسب المقاس، لكن لا يوجد مقاس مكتوب", "Measure on site and add the size, or the quotes can't be compared.": "خذ المقاس في الموقع وأضفه، وإلا فلا يمكن مقارنة العروض.",
 };

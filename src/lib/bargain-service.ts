@@ -28,13 +28,15 @@ export async function analyse(studioId: string, id: string, known?: { full?: Ful
     return { id: i.id, name: i.name, unit: i.unit, quantity: i.quantity, budgetRateFils: i.budgetRateFils, requiredOn: i.requiredOn, market: market.get(itemKey(i.name, i.unit)) ?? null, last: was ? paid(was.last) : null, best: was ? paid(was.best) : null };
   });
   const bids: Bid[] = full.quotes.filter((q) => q.status === "quoted").map((q) => ({
-    id: q.id, supplier: q.supplier.name, score: scored.find((s) => s.id === q.supplierId)?.score.overall ?? null, validUntil: q.validUntil, deliveryFils: q.deliveryFils, leadTimeDays: q.leadTimeDays,
+    id: q.id, supplier: q.supplier.name, score: scored.find((s) => s.id === q.supplierId)?.rating.trust ?? null, validUntil: q.validUntil, deliveryFils: q.deliveryFils, leadTimeDays: q.leadTimeDays,
     rates: Object.fromEntries(q.lines.map((l) => [l.rfqItemId, l.rateFils])),
   }));
   const D = today();
   const other = Object.fromEntries(full.quotes.map((q) => [q.id, otherOffers(full.items, q.lines)]));
   // Something else isn't cheaper, it is something else. It only counts when nobody offers what was asked for.
-  const alike = bids.map((b) => ({ ...b, rates: Object.fromEntries(Object.entries(b.rates).filter(([id]) => !other[b.id]?.[id] || !bids.some((x) => x.rates[id] && !other[x.id]?.[id]))) }));
+  // Someone the studio said never to buy from is only advised when nobody else priced it.
+  const never = new Set(full.quotes.filter((q) => scored.find((s) => s.id === q.supplierId)?.prefer === false).map((q) => q.id));
+  const alike = bids.map((b) => ({ ...b, rates: Object.fromEntries(Object.entries(b.rates).filter(([id]) => !(never.has(b.id) && bids.some((x) => x.rates[id] && !never.has(x.id)))).filter(([id]) => !other[b.id]?.[id] || !bids.some((x) => x.rates[id] && !other[x.id]?.[id]))) }));
   const waiting = asked.filter((a) => !a.answeredAt);
   // Not offered again: a line still open, asked about often enough, or where they gave what was asked. Coming back for more after a yes is bad manners.
   const { asks, couldSaveFils } = asksFor(items, alike, D, (quoteId, itemId) => { const mine = asked.filter((x) => x.quoteId === quoteId && x.rfqItemId === itemId); return mine.length >= ROUNDS || mine.some((x) => !x.answeredAt || (x.answerFils != null && x.answerFils <= x.targetFils)); });

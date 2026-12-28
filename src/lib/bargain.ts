@@ -93,10 +93,3 @@ export function asksFor(items: BidItem[], bids: Bid[], now: string, /** Lines th
   const after = bestAward(items, bids.map((b) => ({ ...b, rates: Object.fromEntries(Object.entries(b.rates).map(([id, r]) => [id, asks.find((a) => a.quoteId === b.id && a.itemId === id)?.targetFils ?? r])) })), now);
   return { asks: asks.sort((a, b) => b.savesFils - a.savesFils), couldSaveFils: before && after ? Math.max(0, before.totalFils - after.totalFils) : 0 };
 }
-
-/** One letter for a supplier, from deliveries (most of it) and prices. */
-export function gradeOf(score: number | null, /** Average percent above the lowest quote. */ above: number | null) {
-  if (score == null) return null;
-  const points = above == null ? score : Math.round(score * 0.75 + Math.max(0, 100 - above * 4) * 0.25);
-  return { points, letter: points >= 85 ? "A" : points >= 70 ? "B" : points >= 50 ? "C" : "D", says: points >= 85 ? "Rely on them" : points >= 70 ? "Good, keep an eye on dates" : points >= 50 ? "Only with a second offer" : "Look for someone else" } as const;
-}

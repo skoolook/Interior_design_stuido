@@ -5,6 +5,7 @@ export async function register() {
   const { movesAll } = await import("./lib/move-service");
   const { supplyAll } = await import("./lib/supply-service");
   const { storeAll } = await import("./lib/stock-service");
+  const { rateAll } = await import("./lib/vendor-rating-service");
   const { autopilotAll } = await import("./lib/autopilot");
   const { renewDemo } = await import("./lib/demo");
   const { assist } = await import("./lib/assistant-service");
@@ -16,6 +17,8 @@ export async function register() {
       .then(movesAll)
       // The store first, so that nothing on the shelf is asked for.
       .then(storeAll)
+      // Who is preferred is settled before anybody is asked for a price.
+      .then(rateAll)
       .then(autopilotAll)
       .then(supplyAll)
       .then(() => renewDemo())

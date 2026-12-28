@@ -9,7 +9,7 @@ import { answer } from "@/lib/ask-service";
 import * as auto from "@/lib/automation-service";
 import { isAbout, listOf, requestsFor, sourcesFor, type Source, type ToBuy } from "@/lib/buy-plan";
 import type { StudioContext } from "@/lib/auth";
-import { asksFor, bestAward, gradeOf, targetFor, type Bid, type BidItem } from "@/lib/bargain";
+import { asksFor, bestAward, targetFor, type Bid, type BidItem } from "@/lib/bargain";
 import { analyse, answerAsks, askSuppliers, buyingWins, openAsks, priceRecord } from "@/lib/bargain-service";
 import { doIdea, ideasOf } from "@/lib/idea-service";
 import { addDays, today } from "@/lib/procurement";
@@ -82,10 +82,6 @@ it("counts what asking could save on the whole order, not on every line twice", 
   const { asks, couldSaveFils } = asksFor(items, [bid("a", { x: 10_000 }), bid("b", { x: 10_100 })], D);
   assert.equal(asks.length, 2);
   assert.equal(couldSaveFils, 100_000);
-  assert.equal(gradeOf(null, 3), null);
-  assert.equal(gradeOf(95, 0)!.letter, "A");
-  assert.equal(gradeOf(95, 25)!.letter, "B", "good but dear");
-  assert.equal(gradeOf(30, 0)!.letter, "D");
 });
 
 const tag = `bargain-${Date.now()}`;

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import type { Trade } from "@/db/schema";
-import { addStarter, saveProduct } from "@/app/actions/studio";
+import { addBought, addStarter, saveProduct } from "@/app/actions/studio";
 import { requirePermission } from "@/lib/auth";
 import { TRADES, TRADE_LABEL, moneyShort, qtyText } from "@/lib/procurement";
 import { activeSuppliers } from "@/lib/procurement-data";
@@ -9,7 +9,8 @@ import { can } from "@/lib/roles";
 import { categories } from "@/lib/room-service";
 import { PAGE, findProducts, stockSummary } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
-import { Button, Card, Input, PageHeader, Select, cx } from "@/components/ui";
+import { boughtNotListed } from "@/lib/feed-service";
+import { Button, Card, Field, Input, PageHeader, Select, cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
 import { Section, Stat, linkClass } from "../procurement/parts";
 import { ProductFields } from "./fields";
@@ -29,6 +30,7 @@ export default async function CataloguePage({ searchParams }: PageProps<"/catalo
   const manage = can(role, "manage_catalogue");
   const costs = can(role, "view_costs");
   const [found, stock, cats, suppliers] = await Promise.all([findProducts(studio.id, { q: one("q"), trade, category, stocked, page }), stockSummary(studio.id), categories(studio.id), manage ? activeSuppliers(studio.id) : []]);
+  const bought = manage && costs ? (await boughtNotListed(studio.id)).length : 0;
   const filtered = !!(one("q") || trade || category || stocked);
   const link = (n: number) => `/catalogue?${new URLSearchParams({ ...(one("q") && { q: one("q") }), ...(trade && { trade }), ...(category && { category }), ...(stocked && { stock: "1" }), page: String(n) })}`;
   const total = found.total > 10_000 ? "Over 10,000" : found.total.toLocaleString("en-US");
@@ -50,6 +52,12 @@ export default async function CataloguePage({ searchParams }: PageProps<"/catalo
         <Button>Search</Button>
       </form>
 
+      {bought > 0 && !filtered && (
+        <Card className="mb-6 p-5"><details><summary className="font-medium">Add {bought.toLocaleString("en-US")} things you already buy</summary><div className="mt-4">
+          <p className="mb-4 max-w-2xl text-sm text-neutral-600">They were ordered from your suppliers but aren&apos;t in the catalogue. Each comes in with its supplier and the price you paid last. Things made to measure stay out, because their price is never the same twice.</p>
+          <ActionForm action={addBought} buttons={[{ label: "Add them" }]}><Field label="Your addition on the cost, %"><Input name="markup" inputMode="numeric" defaultValue={40} required className="w-28" /></Field></ActionForm>
+        </div></details></Card>
+      )}
       {found.rows.length === 0 ? (
         <Card className="mb-6 text-center">
           <h2 className="text-xl font-semibold tracking-tight">{filtered ? "Nothing matches" : "Your catalogue is empty"}</h2>

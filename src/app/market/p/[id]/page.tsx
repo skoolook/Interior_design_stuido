@@ -7,6 +7,8 @@ import { PAY_LABEL, readyText, wholeOnly } from "@/lib/marketplace";
 import { browse, inCatalogue, listingPage } from "@/lib/marketplace-service";
 import { viewer } from "@/lib/market-viewer";
 import { can } from "@/lib/roles";
+import { lowestOf, priceStory } from "@/lib/feed-service";
+import { timeAgo } from "@/lib/leads";
 import { NOT_PLACED } from "@/lib/shapes";
 import { ActionForm } from "@/components/action-form";
 import { per, price, Products, Stars } from "@/components/market/bits";
@@ -25,7 +27,7 @@ export default async function MarketProduct({ params }: PageProps<"/market/p/[id
   if (!row) notFound();
   const { p, shop, photos } = row;
   const buyer = !!studio && can(studio.role, "manage_catalogue") && (!side.sample || !!side.demo);
-  const [more, taken] = await Promise.all([browse(side, { category: p.category }), buyer ? inCatalogue(studio.studioId, id) : null]);
+  const [story, low, more, taken] = await Promise.all([priceStory(id), lowestOf(p, side.sample), browse(side, { category: p.category }), buyer ? inCatalogue(studio.studioId, id) : null]);
   const drawing = <Picture p={{ name: p.name, imageUrl: p.image, shape: p.shape, widthMm: p.w, depthMm: p.d, heightMm: p.h }} className="h-full" />;
   const in3d = !p.image && p.shape && p.w && p.d && p.h && !NOT_PLACED.has(p.shape);
   const sold = p.stock != null && p.stock < p.minQty;
@@ -49,6 +51,7 @@ export default async function MarketProduct({ params }: PageProps<"/market/p/[id
           {p.brand && <p className="mt-1 text-neutral-600">{p.brand}</p>}
           <p className="mt-4 text-2xl font-semibold tabular-nums">{price(p.priceFils)}<span className="text-base font-normal text-neutral-600">{per(p.unit)}</span></p>
           <p className="text-sm text-neutral-600">{shop.trn ? "Including VAT" : "This shop charges no VAT"}</p>
+          <p className="mt-1 text-sm text-neutral-600">Price confirmed {timeAgo(p.updatedAt)}{story.lowest != null && (p.priceFils <= story.lowest ? ", the lowest in 90 days" : `, lowest in 90 days ${price(story.lowest)}`)}{low.n > 1 && (p.priceFils <= (low.fils ?? 0) ? `. Lowest of ${low.n} shops` : `. From ${price(low.fils!)} in another shop`)}</p>
           <p className="mt-3 font-medium">{readyText(p)}</p>
           {!sold && (
             <ActionForm action={addToBasket} hidden={{ id }} buttons={[{ label: "Add to basket" }]} className="mt-5">

@@ -8,7 +8,7 @@ import { ActionForm } from "@/components/action-form";
 import { Field, Input, Select, Textarea, cx } from "@/components/ui";
 
 const SAY: Record<Availability, string> = { available: "In stock", order: "Can order it", unavailable: "Not available" };
-function Say({ unit, first, quantity, days }: { unit: string; first: Availability | null; quantity?: number | null; days?: number | null }) {
+function Say({ unit, first, quantity, days, price }: { /** Their price now, when it may be changed here. */ price?: boolean; unit: string; first: Availability | null; quantity?: number | null; days?: number | null }) {
   const [status, setStatus] = useState<Availability>(first ?? "available");
   return (
     <div className="flex flex-wrap items-end gap-3">
@@ -19,6 +19,7 @@ function Say({ unit, first, quantity, days }: { unit: string; first: Availabilit
       </div>
       {status === "available" && <label className="text-sm">How many ({unit}) <Input name="quantity" inputMode="decimal" defaultValue={quantity ?? ""} className="w-28" /></label>}
       {status === "order" && <label className="text-sm">Days to get it <Input name="days" inputMode="numeric" defaultValue={days ?? ""} className="w-28" /></label>}
+      {price && <label className="text-sm">New price, AED before VAT <Input name="price" inputMode="decimal" placeholder="No change" className="w-32" /></label>}
     </div>
   );
 }
@@ -26,7 +27,7 @@ function Say({ unit, first, quantity, days }: { unit: string; first: Availabilit
 export function StockForm({ token, item }: { token: string; item: { id: string; type: string; unit: string; status: Availability | null; quantity: number | null; days: number | null } }) {
   return (
     <ActionForm action={confirmMyStock} hidden={{ token, item: item.id, type: item.type }} buttons={[{ label: item.status ? "Update" : "Confirm" }]} className="space-y-3">
-      <Say unit={item.unit} first={item.status} quantity={item.quantity} days={item.days} />
+      <Say unit={item.unit} first={item.status} quantity={item.quantity} days={item.days} price />
     </ActionForm>
   );
 }

@@ -21,8 +21,8 @@ import { canDraft, draftQuote } from "./estimate-service";
 import { noticesDue, sendNotice } from "./terms-service";
 import { sendNote } from "./note-service";
 import { addDays, awardFlags, dayText, money, moneyShort, plural, today } from "./procurement";
-import { actorOf, listRfqs, listSuppliers, priceBook, toRequest } from "./procurement-data";
-import { awardRfq, createRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
+import { actorOf, listRfqs, listSuppliers, priceBook, readyToOrder, toRequest } from "./procurement-data";
+import { awardRfq, createDirectPo, createRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
 import { decideExpense, toDecide } from "./expense-service";
 import { billingGaps } from "./billing-service";
 import { creditInvoice, creditsDue } from "./credit-service";
@@ -124,6 +124,14 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
   if (can(role, "manage_procurement")) {
     const requests = (await listRfqs(ctx.studio.id, { open: true })).filter((r) => r.quoted > 0);
     const [book, scored] = await Promise.all([requests.length ? priceBook(ctx.studio.id) : undefined, listSuppliers(ctx.studio.id)]);
+    for (const d of (await readyToOrder(ctx.studio.id)).slice(0, 5))
+      out.push({
+        key: `idea:direct:${d.leadId}:${d.supplier.id}:${d.totalFils}:${d.items.map((i) => i.id.slice(0, 8)).join("+")}`,
+        say: `Order ${listOf(d.items.map((i) => i.name))} from ${d.supplier.name} for ${moneyShort(d.totalFils)}`,
+        why: `For ${d.job}. Ready-made, within the budget, at the price they confirmed on ${dayText(today(d.on))}. It has to be ordered by ${dayText(d.by)}.`,
+        yes: "Make the order", href: `/procurement/projects/${d.leadId}`, must: false, auto: "buying",
+        run: (x) => createDirectPo(x, d.leadId, d.supplier.id, d.items.map((i) => i.id), Object.fromEntries(d.items.map((i) => [i.id, i.fils]))),
+      });
     for (const r of (await toRequest(ctx.studio.id, scored)).slice(0, 5)) {
       const what = listOf(r.items.map((i) => i.name));
       out.push({

@@ -143,7 +143,7 @@ it("holds a supplier's new products until the studio prices them", async () => {
   const base = { unit: "pcs", trade: "furniture" as const, labour: false, brand: null, spec: null, widthMm: 800, depthMm: 800, heightMm: 750, imageUrl: "https://example.test/x.jpg", reorderAt: 5, category: "Armchairs", description: null, shape: null, showcase: true };
   await db.insert(products).values({ studioId: b.id, code: "OLD", name: "Old chair", unit: "pcs", costFils: 1, priceFils: 2, category: "Armchairs", shape: "armchair" });
   const stock = { status: "available" as const, quantity: 6, days: null };
-  assert.deepEqual(await link.propose(tokens[0], { products: [{ ...base, code: "N1", name: "Swivel chair", costFils: 100_000, priceFils: 999, stock }, { ...base, code: "OLD", name: "Hijack", costFils: 5, priceFils: 5 }] }), { added: 1, known: 1 });
+  assert.deepEqual(await link.propose(tokens[0], { products: [{ ...base, code: "N1", name: "Swivel chair", costFils: 100_000, priceFils: 999, stock }, { ...base, code: "OLD", name: "Hijack", costFils: 5, priceFils: 5 }] }), { added: 1, updated: 0, known: 1 });
   const get = async (code: string) => (await db.select().from(products).where(eq(products.studioId, b.id))).find((p) => p.code === code);
   const n1 = (await get("N1"))!;
   assert.deepEqual([n1.active, n1.pending, n1.showcase, n1.shape, n1.imageUrl, n1.reorderAt, n1.priceFils], [false, true, false, "armchair", null, null, 100_000]);
@@ -155,7 +155,7 @@ it("holds a supplier's new products until the studio prices them", async () => {
   assert.equal(await link.review(b.owner, rows[0].id, [n1.id], true, 45), 1);
   const now = (await get("N1"))!;
   assert.deepEqual([now.active, now.pending, now.priceFils, now.supplierQty], [true, false, 145_000, 6]);
-  await assert.rejects(link.propose(tokens[0], { products: [{ ...base, code: "N1", name: "Again", costFils: 1, priceFils: 1 }] }), /already/);
+  await assert.rejects(link.propose(tokens[0], { products: [{ ...base, code: "N1", name: "Again", costFils: 1, priceFils: 1 }] }), /Check the price/);
   await link.propose(tokens[0], { products: [{ ...base, code: "N2", name: "Bad chair", costFils: 1_000, priceFils: 1 }] });
   assert.equal(await link.review(b.owner, rows[0].id, [(await get("N2"))!.id, now.id], false, 0), 1, "only what is waiting can be turned down");
   assert.equal(await get("N2"), undefined);

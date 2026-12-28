@@ -170,7 +170,7 @@ it("asks for time to pay only with a reason to give", () => {
   assert.equal(termsGoal({ ...q, terms: "as agreed" }, null, []), null);
 });
 it("finds the holes before there is an order", () => {
-  const item = { id: "i", leadId: "l", name: "Doors", trade: "joinery", toOrder: 1000, requiredOn: "2027-02-01", budgetRateFils: 100, stage: "to_order", orderByDay: "2027-01-10" };
+  const item = { id: "i", leadId: "l", name: "Doors 900 x 2100", trade: "joinery", toOrder: 1000, requiredOn: "2027-02-01", budgetRateFils: 100, stage: "to_order", orderByDay: "2027-01-10" };
   const from = (n: number) => Array.from({ length: n }, () => ({ trades: ["joinery"], status: "active", licenceExpired: false, phone: null }));
   const g = (v: object, n: number) => gapsOf([{ ...item, ...v }], from(n), NOW).map((x) => x.key);
   assert.deepEqual(g({}, 2), []);
@@ -178,6 +178,8 @@ it("finds the holes before there is an order", () => {
   assert.deepEqual(g({}, 0), ["nobody"]);
   assert.deepEqual(g({ requiredOn: null, budgetRateFils: null }, 2), ["noday", "norate"]);
   assert.deepEqual(g({ orderByDay: "2027-01-01" }, 2), ["late"]);
+  assert.deepEqual(g({ name: "Reception desk" }, 2), ["nosize"], "made to measure, and nobody measured");
+  assert.deepEqual(g({ name: "Hinges" }, 2), [], "off the shelf");
   assert.deepEqual(g({ toOrder: 0, requiredOn: null }, 0), []);
 });
 it("sends only at decent hours", () => {

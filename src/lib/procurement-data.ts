@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, gte, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
+import { and, asc, gt, gte, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities,
@@ -10,6 +10,7 @@ import {
   procurementEvents,
   procurementItems,
   procurementProjects,
+  products,
   purchaseOrders,
   receiptLines,
   receipts,
@@ -24,13 +25,18 @@ import {
   type ProcurementItem,
 } from "@/db/schema";
 import type { StudioContext } from "./auth";
+import { makeOf } from "./made-to-order";
+import { ratingsFor } from "./vendor-rating-service";
+import { sameUnit } from "./units";
 import { spentByJob } from "./expense-service";
 import {
   COMMITTED,
   LIVE,
+  addDays,
   daysBetween,
   isId,
   itemStage,
+  lineTotal,
   matchInvoice,
   orderBy,
   orderQuantity,
@@ -387,12 +393,35 @@ export async function getOverview(studioId: string) {
   return { projects, orders, items, invoices, openRfqs, committed, spent };
 }
 
+/**
+ * Ready-made things with a price and stock their supplier confirmed in the past two weeks. Nobody has to be asked:
+ * they can be ordered now, when the price is within the budget.
+ */
+export async function readyToOrder(studioId: string) {
+  const since = new Date(Date.now() - 14 * 86_400_000), D = today();
+  const rows = await db.select({ item: procurementItems, title: leads.title, p: products, s: { id: suppliers.id, name: suppliers.name, days: suppliers.leadTimeDays } }).from(procurementItems)
+    .innerJoin(leads, eq(leads.id, procurementItems.leadId)).innerJoin(procurementProjects, eq(procurementProjects.leadId, leads.id)).innerJoin(products, eq(products.id, procurementItems.productId)).innerJoin(suppliers, eq(suppliers.id, products.supplierId))
+    .where(and(eq(procurementItems.studioId, studioId), eq(leads.stage, "won"), isNull(leads.handedOverAt), eq(suppliers.status, "active"), or(isNull(suppliers.licenceExpiry), gte(suppliers.licenceExpiry, D)), inArray(products.supplierStatus, ["available", "order"]), gte(products.confirmedAt, since), gt(products.supplierPriceFils, 0)));
+  if (!rows.length) return [];
+  const left = new Map((await itemsProgress(rows.map((r) => r.item))).map((i) => [i.id, i]));
+  const good = rows.flatMap(({ item, title, p, s }) => {
+    const i = left.get(item.id)!, fils = p.supplierPriceFils!;
+    if (i.stage !== "to_buy" || !(i.toOrder > 0) || makeOf(item) !== "ready" || !item.requiredOn || !sameUnit(item.unit, p.unit)) return [];
+    if (item.budgetRateFils == null || fils > item.budgetRateFils || (p.supplierStatus === "available" && p.supplierQty != null && p.supplierQty < i.toOrder)) return [];
+    const by = orderBy(item.requiredOn, p.supplierStatus === "order" ? (p.supplierDays ?? s.days ?? 0) : (s.days ?? 3))!;
+    return by > addDays(D, 14) ? [] : [{ leadId: item.leadId, job: title, supplier: s, id: item.id, name: item.name, quantity: i.toOrder, fils, by, on: p.confirmedAt! }];
+  });
+  return [...Map.groupBy(good, (g) => `${g.leadId}|${g.supplier.id}`).values()].map((g) => ({ leadId: g[0].leadId, job: g[0].job, supplier: g[0].supplier, items: g, by: g.map((x) => x.by).sort()[0], totalFils: g.reduce((n, x) => n + lineTotal(x.quantity, x.fils), 0), on: new Date(Math.min(...g.map((x) => x.on.getTime()))) }));
+}
+
 /** Price requests that should go out now, one for each trade of each started job. */
 export async function toRequest(studioId: string, scored?: Awaited<ReturnType<typeof listSuppliers>>) {
   const rows = await db.select({ item: procurementItems, title: leads.title }).from(procurementItems).innerJoin(leads, eq(leads.id, procurementItems.leadId)).innerJoin(procurementProjects, eq(procurementProjects.leadId, leads.id)).where(and(eq(procurementItems.studioId, studioId), eq(leads.stage, "won"), isNull(leads.handedOverAt)));
   if (!rows.length) return [];
-  const [items, all] = await Promise.all([itemsProgress(rows.map((r) => r.item)), scored ?? listSuppliers(studioId)]);
-  return requestsFor(items, all, today()).map((r) => ({ ...r, job: rows.find((x) => x.item.leadId === r.leadId)!.title }));
+  const [every, all, direct] = await Promise.all([itemsProgress(rows.map((r) => r.item)), scored ?? listSuppliers(studioId), readyToOrder(studioId)]);
+  // What can be ordered at a confirmed price needs no request.
+  const has = new Set(direct.flatMap((d) => d.items.map((i) => i.id))), items = every.filter((i) => !has.has(i.id));
+  return requestsFor(items, all.map((s) => ({ ...s, tier: s.rating.tier })), today()).map((r) => ({ ...r, job: rows.find((x) => x.item.leadId === r.leadId)!.title }));
 }
 
 // ---------------------------------------------------------------------------
@@ -509,7 +538,7 @@ export async function listSuppliers(studioId: string) {
       .where(eq(receipts.studioId, studioId))
       .groupBy(receipts.poId),
   ]);
-  const now = today();
+  const now = today(), ratings = await ratingsFor(studioId, rows, orders);
   return rows.map((s) => {
     const mine = orders.filter((o) => o.supplierId === s.id && [...LIVE, "closed"].includes(o.status));
     const got = (poId: string) => rejects.find((r) => r.poId === poId);
@@ -518,18 +547,21 @@ export async function listSuppliers(studioId: string) {
     const asked = quotes.filter(
       (q) => q.supplierId === s.id && q.rfqStatus !== "cancelled" && (q.status !== "invited" || q.dueOn < now || q.rfqStatus !== "open"),
     );
+    const rating = ratings.get(s.id)!;
     return {
       ...s,
+      rating,
       orders: mine.length,
       spendFils: mine.reduce((t, o) => t + o.netFils, 0),
-      score: scorecard({
+      // One score everywhere: the weighed one.
+      score: { ...scorecard({
         dueOrders: due.length,
         onTimeOrders: due.filter((o) => o.delivery === "full" && got(o.id)!.last <= o.expectedOn!).length,
         acceptedQty: mine.reduce((t, o) => t + Number(got(o.id)?.accepted ?? 0), 0),
         rejectedQty: mine.reduce((t, o) => t + Number(got(o.id)?.rejected ?? 0), 0),
         rfqsClosed: asked.length,
         rfqsAnswered: asked.filter((q) => q.status !== "invited").length,
-      }),
+      }), overall: rating.points },
       licenceExpired: !!s.licenceExpiry && s.licenceExpiry < now,
     };
   });

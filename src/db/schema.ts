@@ -36,6 +36,7 @@ import {
   uuid,
   type AnyPgColumn,
 } from "drizzle-orm/pg-core";
+import type { Weights } from "../lib/vendor-rating";
 import type { BillTo } from "../lib/billing";
 import type { Briefing, Paper, SitePeople, WorkKey } from "../lib/safety";
 import type { ChangeStatus, Crew, CrewKey, SnagStatus } from "../lib/site";
@@ -196,6 +197,8 @@ export const studioSettings = pgTable("studio_settings", {
   poApprovalLimitAed: integer("po_approval_limit_aed").notNull().default(10_000),
   /** Awards made with fewer supplier quotes than this need a written reason. */
   minQuotes: integer("min_quotes").notNull().default(3),
+  /** How much each thing counts in a supplier's score. Null = the usual shares. */
+  vendorWeights: jsonb("vendor_weights").$type<Weights>(),
   /** Bills up to this total (AED, incl. VAT) that pass every check are approved without a person. 0 = off. */
   autoApproveBillsAed: integer("auto_approve_bills_aed").notNull().default(0),
   /** Codes in the studio's own chart of accounts, used in the journal. */
@@ -460,12 +463,30 @@ export const suppliers = pgTable(
     lang: text("lang").$type<"en" | "ar">().notNull().default("en"),
     /** They agreed to get WhatsApp messages that Fitwise sends by itself. */
     whatsapp: boolean("whatsapp").notNull().default(false),
+    /** Decided by a person: always asked first, or never. Null = the record decides. */
+    prefer: boolean("prefer"),
+    preferWhy: text("prefer_why"),
+    preferBy: text("prefer_by"),
     createdAt: createdAt(),
   },
   (t) => [
     uniqueIndex("suppliers_studio_name").on(t.studioId, sql`lower(${t.name})`),
     check("suppliers_advance", sql`${t.advancePct} between 0 and 100`),
   ],
+);
+
+/** A supplier's score as it was: one row when it changes. */
+export const supplierRatings = pgTable(
+  "supplier_ratings",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+    day: day("day").notNull(),
+    points: integer("points").notNull(),
+    tier: text("tier").notNull(),
+  },
+  (t) => [uniqueIndex("supplier_ratings_day").on(t.supplierId, t.day)],
 );
 
 /** Procurement set-up for a won lead. The lead is the project. */
@@ -977,6 +998,8 @@ export const products = pgTable(
     supplierQty: qty("supplier_qty"),
     supplierDays: integer("supplier_days"),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    /** The price they typed themselves. An estimate or an old order never stands here. */
+    supplierPriceFils: fils("supplier_price_fils"),
     /** Taken from the marketplace. Its stock and cost follow the shop. */
     listingId: uuid("listing_id").references((): AnyPgColumn => listings.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1552,6 +1575,7 @@ export const materials = pgTable(
     /** Square metres the supplier has, as they last said. */
     supplierQty: qty("supplier_qty"),
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    supplierPriceFils: fils("supplier_price_fils"),
     pending: boolean("pending").notNull().default(false),
     active: boolean("active").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1872,6 +1896,22 @@ export const shops = pgTable(
   ],
 );
 
+/** A shop that fills itself from what its owner already supplies to a studio, at a public price they set. */
+export const shopFeeds = pgTable(
+  "shop_feeds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    shopId: uuid("shop_id").notNull().references(() => shops.id, { onDelete: "cascade" }),
+    supplierId: uuid("supplier_id").notNull().unique().references(() => suppliers.id, { onDelete: "cascade" }),
+    /** Added to the price they give the studio. */
+    upliftPct: integer("uplift_pct").notNull(),
+    leadDays: integer("lead_days").notNull(),
+    pouredAt: timestamp("poured_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("shop_feeds_shop").on(t.shopId), check("shop_feeds_uplift", sql`${t.upliftPct} between 0 and 500`)],
+);
+
 /** One product in one shop. Prices include VAT, as shoppers must see them. */
 export const listings = pgTable(
   "listings",
@@ -1908,6 +1948,18 @@ export const listings = pgTable(
     index("listings_search").using("gin", sql`${t.search} gin_trgm_ops`),
     check("listings_values", sql`${t.priceFils} > 0 and (${t.stock} is null or ${t.stock} >= 0) and ${t.minQty} > 0`),
   ],
+);
+
+/** Every price a product has had, so that nobody has to believe "best price". */
+export const listingPrices = pgTable(
+  "listing_prices",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    listingId: uuid("listing_id").notNull().references(() => listings.id, { onDelete: "cascade" }),
+    fils: fils("fils").notNull(),
+    at: timestamp("at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("listing_prices_listing").on(t.listingId, t.at)],
 );
 
 export const listingPhotos = pgTable(

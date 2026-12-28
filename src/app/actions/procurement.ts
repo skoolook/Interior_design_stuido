@@ -19,6 +19,8 @@ import { followUp, putAway } from "@/lib/supply-service";
 import * as svc from "@/lib/procurement-service";
 import { checkIn, sendBack } from "@/lib/instead-service";
 import { askAboutGoods } from "@/lib/question-service";
+import { CRITERION_KEYS, USUAL, type Weights } from "@/lib/vendor-rating";
+import { setPrefer, setWeights } from "@/lib/vendor-rating-service";
 import * as link from "@/lib/supplier-link";
 import type { FormState } from "./auth";
 
@@ -88,6 +90,14 @@ export async function saveSupplier(_: FormState, fd: FormData): Promise<FormStat
   if ("error" in r) return r;
   if (!existing) redirect(`/procurement/suppliers/${r.value}`);
   return { ok: "Supplier saved" };
+}
+
+export async function choosePreferred(_: FormState, fd: FormData): Promise<FormState> {
+  const how = z.enum(["yes", "no", "auto"]).parse(fd.get("intent"));
+  return save(how === "yes" ? "They are asked first now" : how === "no" ? "They won't be asked or advised any more" : "The record decides again", (actor) => setPrefer(actor, id.parse(fd.get("id")), how === "auto" ? null : how === "yes", String(fd.get("why") ?? "").trim().slice(0, 300) || null));
+}
+export async function saveVendorWeights(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Saved. All scores are worked out again.", (actor) => setWeights(actor, fd.get("intent") === "usual" ? USUAL : (Object.fromEntries(CRITERION_KEYS.map((k) => [k, z.coerce.number({ error: "Use whole numbers from 0 to 100" }).parse(fd.get(k))])) as Weights)));
 }
 
 /** The page a supplier keeps up to date, and what they add there. */

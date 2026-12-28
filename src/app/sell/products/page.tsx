@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
-import { quickStock, sellCatalogue, sendPriceList } from "@/app/actions/market";
+import { fillShop, pricesRight, quickStock, sellCatalogue, sendPriceList } from "@/app/actions/market";
+import { STALE_DAYS, feedPreview, feedsOf, staleOf } from "@/lib/feed-service";
 import { ownCategories, shopListings } from "@/lib/marketplace-service";
 import { viewer } from "@/lib/market-viewer";
 import { can } from "@/lib/roles";
@@ -18,11 +19,20 @@ export default async function ShopProducts({ searchParams }: PageProps<"/sell/pr
   const q = typeof raw.q === "string" ? raw.q.slice(0, 100) : "";
   const show = typeof raw.show === "string" ? raw.show : "";
   const page = Math.max(1, Number(raw.page) || 1);
-  const [list, own] = await Promise.all([shopListings(shop.id, { q, page, show }), studio && can(studio.role, "manage_catalogue") && !shop.sample ? ownCategories(studio.studioId) : []]);
+  const from = typeof raw.from === "string" ? raw.from.slice(0, 100) : "";
+  const [offer, feeds, stale, list, own] = await Promise.all([from && !shop.sample ? feedPreview(from) : null, feedsOf(shop.id), shop.sample ? 0 : staleOf(shop.id), shopListings(shop.id, { q, page, show }), studio && can(studio.role, "manage_catalogue") && !shop.sample ? ownCategories(studio.studioId) : []]);
   const to = (x: Record<string, string>) => `/sell/products?${new URLSearchParams(Object.entries({ q, show, ...x }).filter(([, v]) => v))}`;
   return (
     <>
       {raw.new && <div className="mb-6"><Alert kind="ok">Your shop is sent for approval. Add your products while you wait.</Alert></div>}
+      {offer && !offer.feed && (
+        <Card className="mb-6"><h2 className="text-xl font-semibold tracking-tight">Fill your shop from what you sell to {offer.studio}</h2>
+          <p className="mb-4 mt-2 max-w-2xl text-neutral-600">{offer.ready ? `${offer.ready.toLocaleString("en-US")} products with your own price come in now. Later, whatever you confirm on your page there shows here in the same moment.` : "You haven't priced any product on your page there yet. Add your prices there first."}{offer.unpriced > 0 && ` ${offer.unpriced.toLocaleString("en-US")} without a price from you stay out.`} Buyers never see what {offer.studio} pays.</p>
+          {offer.ready > 0 && <ActionForm action={fillShop} hidden={{ from }} buttons={[{ label: "Fill my shop" }]}><div className="flex flex-wrap gap-4"><Field label="Public price: your price plus, %" hint={shop.trn ? "VAT is added on top" : undefined}><Input name="uplift" inputMode="numeric" defaultValue={15} required className="w-28" /></Field><Field label="Days to deliver"><Input name="leadDays" inputMode="numeric" defaultValue={3} required className="w-28" /></Field></div></ActionForm>}
+        </Card>
+      )}
+      {stale > 0 && <Card className="mb-6 flex flex-wrap items-center justify-between gap-4 p-5"><p className="max-w-xl text-sm"><strong className="font-semibold">{stale.toLocaleString("en-US")} {stale === 1 ? "price is" : "prices are"} older than {STALE_DAYS} days.</strong> Buyers see when a price was last confirmed.</p><ActionForm action={pricesRight} buttons={[{ label: "They are still right", variant: "secondary" }]} className="space-y-0" /></Card>}
+      {feeds.length > 0 && <Card className="mb-6 p-5"><h2 className="font-medium">Follows your pages at studios</h2><ul className="mt-3 space-y-3">{feeds.map((f) => <li key={f.supplierId} className="flex flex-wrap items-center justify-between gap-3 text-sm"><span>{f.studio}, your price plus {f.upliftPct}%</span><ActionForm action={fillShop} hidden={{ supplier: f.supplierId }} buttons={[{ label: "Stop following", intent: "leave", variant: "ghost" }]} className="space-y-0" /></li>)}</ul></Card>}
       <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
         <nav aria-label="Which products" className="flex flex-wrap gap-2 text-sm font-medium">{[["", "All", list.counts.n], ["out", "Sold out", list.counts.out], ["hidden", "Hidden", list.counts.hidden]].map(([k, label, n]) => <Link key={k} href={to({ show: String(k), page: "" })} aria-current={k === show || undefined} className={cx("press rounded-full px-3.5 py-1.5", k === show ? "bg-neutral-900 text-white" : "bg-neutral-200 hover:bg-neutral-300")}>{label} ({n.toLocaleString("en-US")})</Link>)}</nav>
         <Link href="/sell/products/new" className="press rounded-full bg-neutral-900 px-5 py-2 text-sm font-medium text-white hover:bg-neutral-700">Add a product</Link>

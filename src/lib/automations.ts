@@ -62,6 +62,7 @@ export const ALWAYS = [
   "Quotation requests go to the estimator with the least on their desk.",
   "A price below your minimum margin goes to a manager before the client sees it.",
   "An accepted quotation sets up the job: budget, shopping list and site programme.",
+  "Suppliers are scored from their real deliveries, prices and bills. The best become preferred and are asked first.",
   "Supplier bills are checked against the order and what arrived.",
   "Each person's daily report writes itself from what they did.",
 ];

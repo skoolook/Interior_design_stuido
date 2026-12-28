@@ -379,6 +379,13 @@
       "when": 1798447555572,
       "tag": "0053_vendor_assistant",
       "breakpoints": true
+    },
+    {
+      "idx": 54,
+      "version": "7",
+      "when": 1798448527923,
+      "tag": "0054_vendor_rating_feed",
+      "breakpoints": true
     }
   ]
 }

@@ -688,7 +688,7 @@ async function insertPo(tx: Tx, actor: Actor, p: NewPo) {
 }
 
 /** A draft order straight to one supplier, starting from the budget rates. */
-export async function createDirectPo(actor: Actor, leadId: string, supplierId: string, itemIds: string[]) {
+export async function createDirectPo(actor: Actor, leadId: string, supplierId: string, itemIds: string[], /** Prices the supplier gave, by item. */ rates?: Record<string, number>) {
   need(actor, "manage_procurement");
   return db.transaction(async (tx) => {
     const project = await lockProject(tx, actor.studioId, leadId);
@@ -706,14 +706,14 @@ export async function createDirectPo(actor: Actor, leadId: string, supplierId: s
         spec: item.spec,
         unit: item.unit,
         quantity: left,
-        rateFils: item.budgetRateFils ?? 0,
+        rateFils: rates?.[item.id] ?? item.budgetRateFils ?? 0,
       })),
       deliveryFils: 0,
       paymentTerms: supplier.paymentTerms,
       leadTimeDays: supplier.leadTimeDays,
       deliveryAddress: project.siteAddress,
       notes: null,
-      from: null,
+      from: rates ? "their live price" : null,
     });
   });
 }

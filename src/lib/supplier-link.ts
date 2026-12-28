@@ -11,6 +11,7 @@ import { fail, need, newToken, record, type Actor, type Tx } from "./procurement
 import { can } from "./roles";
 import { roomFor } from "./storage";
 import { membersWith, notify, type ProductInput } from "./studio-service";
+import { newPrice, pourFor } from "./feed-service";
 import { warnRooms } from "./room-service";
 import { SALES_DESK } from "./leads";
 
@@ -24,6 +25,7 @@ import { SALES_DESK } from "./leads";
  */
 
 const MAX_PENDING = 2_000;
+const NO_ID = "00000000-0000-0000-0000-000000000000";
 export type ItemKey = { productId: string } | { materialId: string };
 
 // The studio's side ---------------------------------------------------------------
@@ -91,6 +93,7 @@ export async function review(actor: Actor, supplierId: string, ids: string[], ac
           await tx.update(materials).set({ ...now, pending: false, active: true }).where(m).returning({ id: materials.id }),
         ]
       : [await tx.delete(products).where(p).returning({ id: products.id }), await tx.delete(materials).where(m).returning({ id: materials.id })];
+    if (accept) await pourFor(tx, supplierId, [...(await tx.select({ code: products.code }).from(products).where(inArray(products.id, done[0].map((x) => x.id).concat(NO_ID)))), ...(await tx.select({ code: materials.code }).from(materials).where(inArray(materials.id, done[1].map((x) => x.id).concat(NO_ID))))].map((x) => x.code));
     return done.flat().length;
   });
 }
@@ -183,7 +186,7 @@ export async function supplierPage(supplierId: string, f: { q: string; type: "pr
   };
 }
 
-export type Answer = { status: Availability; quantity: number | null; days: number | null };
+export type Answer = { status: Availability; quantity: number | null; days: number | null; /** Their price now, before VAT. */ priceFils?: number | null };
 /** The supplier says what they have. Everyone who asked hears it, and open rooms show it within seconds. */
 export async function confirmStock(token: string, key: ItemKey, a: Answer) {
   const { supplier } = await opened(token);
@@ -200,6 +203,8 @@ export async function confirmStock(token: string, key: ItemKey, a: Answer) {
     const p = await tx.update(products).set({ supplierStatus: a.status, supplierQty: quantity, supplierDays: days, confirmedAt: now }).where(and(eq(products.studioId, supplier.studioId), mine.p, eq(products.code, asked.code))).returning({ id: products.id });
     const before = await tx.select({ id: materials.id, status: materials.status, name: materials.name }).from(materials).where(and(eq(materials.studioId, supplier.studioId), mine.m, eq(materials.code, asked.code))).for("update");
     if (before.length) await tx.update(materials).set({ status: a.status, supplierQty: quantity, leadDays: days, confirmedAt: now, updatedAt: now }).where(inArray(materials.id, before.map((x) => x.id)));
+    if (a.priceFils) await newPrice(tx, supplier, asked.code, a.priceFils);
+    await pourFor(tx, supplier.id, [asked.code]);
     await tx.update(suppliers).set({ answeredAt: now }).where(eq(suppliers.id, supplier.id));
     const ids = [...p, ...before].map((x) => x.id);
     const waiting = await tx.update(supplierQuestions).set({ answeredAt: now }).where(and(eq(supplierQuestions.supplierId, supplier.id), isNull(supplierQuestions.answeredAt), or(inArray(supplierQuestions.productId, ids), inArray(supplierQuestions.materialId, ids)))).returning({ by: supplierQuestions.askedById, href: supplierQuestions.href });
@@ -227,18 +232,39 @@ export async function propose(token: string, list: { products?: NewProduct[]; fi
     const shapes = await usualShapes(tx, supplier.studioId, ps.flatMap((x) => x.category ?? []));
     const owner = { studioId: supplier.studioId, supplierId: supplier.id, pending: true, active: false };
     const newP = ps.length
-      ? await tx.insert(products).values(ps.map(({ stock, ...x }) => ({ ...x, ...owner, imageUrl: null, reorderAt: null, showcase: false, labour: false, priceFils: x.costFils, shape: x.shape ?? shapes.get(x.category ?? "") ?? null, supplierStatus: stock?.status ?? null, supplierQty: says(stock).quantity, supplierDays: says(stock).days, confirmedAt: says(stock).at }))).onConflictDoNothing().returning({ id: products.id })
+      ? await tx.insert(products).values(ps.map(({ stock, ...x }) => ({ ...x, ...owner, imageUrl: null, reorderAt: null, showcase: false, labour: false, priceFils: x.costFils, supplierPriceFils: x.costFils || null, shape: x.shape ?? shapes.get(x.category ?? "") ?? null, supplierStatus: stock?.status ?? null, supplierQty: says(stock).quantity, supplierDays: says(stock).days, confirmedAt: says(stock).at }))).onConflictDoNothing().returning({ id: products.id })
       : [];
     const newM = ms.length
-      ? await tx.insert(materials).values(ms.map(({ stock, ...x }) => ({ ...x, ...owner, photo: null, vendor: supplier.name, upliftPct: 0, status: stock?.status ?? x.status, supplierQty: says(stock).quantity, leadDays: stock ? says(stock).days : x.leadDays, confirmedAt: says(stock).at }))).onConflictDoNothing().returning({ id: materials.id })
+      ? await tx.insert(materials).values(ms.map(({ stock, ...x }) => ({ ...x, ...owner, photo: null, supplierPriceFils: x.costFils || null, vendor: supplier.name, upliftPct: 0, status: stock?.status ?? x.status, supplierQty: says(stock).quantity, leadDays: stock ? says(stock).days : x.leadDays, confirmedAt: says(stock).at }))).onConflictDoNothing().returning({ id: materials.id })
       : [];
     const added = newP.length + newM.length;
+    // The same code again is their new price and stock, for their own goods only.
+    const again = [...ps, ...ms].filter((x) => x.costFils > 0);
+    const [ownP, ownM] = again.length ? await Promise.all([
+      tx.select({ code: products.code, cost: products.supplierPriceFils }).from(products).where(and(eq(products.studioId, supplier.studioId), eq(products.supplierId, supplier.id), eq(products.pending, false), inArray(products.code, again.map((x) => x.code)))),
+      tx.select({ code: materials.code, cost: materials.supplierPriceFils }).from(materials).where(and(eq(materials.studioId, supplier.studioId), eq(materials.supplierId, supplier.id), eq(materials.pending, false), inArray(materials.code, again.map((x) => x.code)))),
+    ]) : [[], []];
+    const known = new Map([...ownP, ...ownM].map((x) => [x.code, x.cost]));
+    const changed = again.filter((x) => known.has(x.code));
+    for (const x of changed) if (known.get(x.code) !== x.costFils) await newPrice(tx, supplier, x.code, x.costFils);
+    for (const x of changed) if (x.stock) {
+      const s = { supplierQty: says(x.stock).quantity, confirmedAt: now };
+      await tx.update(products).set({ ...s, supplierStatus: x.stock.status, supplierDays: says(x.stock).days }).where(and(eq(products.studioId, supplier.studioId), eq(products.supplierId, supplier.id), eq(products.code, x.code)));
+      await tx.update(materials).set({ ...s, status: x.stock.status, leadDays: says(x.stock).days }).where(and(eq(materials.studioId, supplier.studioId), eq(materials.supplierId, supplier.id), eq(materials.code, x.code)));
+    }
+    if (changed.length) {
+      const at = and(eq(products.studioId, supplier.studioId), eq(products.supplierId, supplier.id), inArray(products.code, changed.map((x) => x.code)));
+      await tx.update(products).set({ confirmedAt: now }).where(at);
+      await pourFor(tx, supplier.id, changed.map((x) => x.code));
+      await tx.update(suppliers).set({ answeredAt: now }).where(eq(suppliers.id, supplier.id));
+      if (!added) return { added: 0, updated: changed.length, known: ps.length + ms.length - changed.length };
+    }
     if (!added) fail(ps.length + ms.length === 1 ? "This code is already on the studio's list" : "All of these codes are already on the studio's list");
     if (photo && added === 1) await addPhoto(tx, supplier.studioId, newP[0] ? { productId: newP[0].id } : { materialId: newM[0].id }, photo);
     await tx.update(suppliers).set({ answeredAt: now }).where(eq(suppliers.id, supplier.id));
     const people = await membersWith(tx, supplier.studioId, ["owner", "estimator"]);
     await notify(tx, supplier.studioId, people.map((x) => x.id), null, { title: `${supplier.name} added ${added === 1 ? "a product" : `${added.toLocaleString("en-US")} products`}`, detail: "Look at them and set your price", href: `/procurement/suppliers/${supplier.id}#new` });
-    return { added, known: ps.length + ms.length - added };
+    return { added, updated: changed.length, known: ps.length + ms.length - added - changed.length };
   });
 }
 /** Products of the same kind are drawn alike. */
