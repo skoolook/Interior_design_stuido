@@ -211,7 +211,7 @@ export async function confirmStock(token: string, key: ItemKey, a: Answer) {
       : await tx.select({ code: materials.code, name: materials.name }).from(materials).where(and(eq(materials.id, key.materialId), mine.m));
     if (!asked) fail("That product is no longer on your list");
     // A finish and the product with the same code are the same goods.
-    const p = await tx.update(products).set({ supplierStatus: a.status, supplierQty: quantity, supplierDays: days, confirmedAt: now }).where(and(eq(products.studioId, supplier.studioId), mine.p, eq(products.code, asked.code))).returning({ id: products.id });
+    const p = await tx.update(products).set({ supplierStatus: a.status, supplierQty: quantity, supplierDays: days, confirmedAt: now, ...(a.status === "unavailable" && { offerFils: null, offerUntil: null }) }).where(and(eq(products.studioId, supplier.studioId), mine.p, eq(products.code, asked.code))).returning({ id: products.id });
     const before = await tx.select({ id: materials.id, status: materials.status, name: materials.name }).from(materials).where(and(eq(materials.studioId, supplier.studioId), mine.m, eq(materials.code, asked.code))).for("update");
     if (before.length) await tx.update(materials).set({ status: a.status, supplierQty: quantity, leadDays: days, confirmedAt: now, updatedAt: now }).where(inArray(materials.id, before.map((x) => x.id)));
     if (a.priceFils) await newPrice(tx, supplier, asked.code, a.priceFils);

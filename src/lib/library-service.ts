@@ -9,7 +9,7 @@ import { pourFor } from "./feed-service";
 import { SALES_DESK } from "./leads";
 import { memberships, users } from "@/db/schema";
 import { PAPERS, SURE_DAYS, bestFirst, missingPapers, papersFor, priceNow, wordOn, type Offer, type Paper, type Word } from "./papers";
-import { addDays, dayText, isDay, isId, lineTotal, money, today } from "./procurement";
+import { plural, addDays, dayText, isDay, isId, lineTotal, money, today } from "./procurement";
 import { listSuppliers } from "./procurement-data";
 import { fail, need, newToken, record, type Actor, type Tx } from "./procurement-service";
 import { EDITABLE } from "./quotes";
@@ -153,14 +153,16 @@ export async function askPapers(actor: Actor, ids: string[]) {
     if (!rows.length) fail("Nothing to ask: no supplier is set, or all papers are here");
     await tx.insert(paperAsks).values(rows).onConflictDoNothing();
     await openPages(tx, actor, ps.filter((p) => !p.token).map((p) => p.supplierId!));
-    return { papers: rows.length, suppliers: new Set(ps.filter((p) => papers.get(p.id)!.missing.length).map((p) => p.supplierId)).size };
+    // Without a page the question waits until procurement opens one.
+    const reached = ps.filter((p) => (p.token || can(actor.role, "manage_procurement")) && papers.get(p.id)!.missing.length), waits = ps.filter((p) => !reached.includes(p) && papers.get(p.id)!.missing.length);
+    return { papers: reached.reduce((n, p) => n + papers.get(p.id)!.missing.length, 0), suppliers: new Set(reached.map((p) => p.supplierId)).size, without: new Set(waits.map((p) => p.supplierId)).size };
   });
 }
 /** Whoever buys may open a supplier's page, so the question has somewhere to go. */
 async function openPages(tx: Tx, actor: Actor, ids: string[]) {
   if (!ids.length || !can(actor.role, "manage_procurement")) return;
   for (const id of new Set(ids)) await tx.update(suppliers).set({ token: newToken() }).where(and(eq(suppliers.id, id), eq(suppliers.studioId, actor.studioId), isNull(suppliers.token)));
-  await record(tx, actor, {}, `Opened product pages for ${new Set(ids).size} suppliers`);
+  await record(tx, actor, {}, `Opened product pages for ${plural(new Set(ids).size, "supplier")}`);
 }
 
 // Offers from more than one supplier -------------------------------------------------------------------------------
@@ -286,7 +288,7 @@ export async function libraryHealth(studioId: string) {
       n: count(products.id), fresh: sql<number>`count(*) filter (where ${products.confirmedAt} >= ${since.toISOString()}::timestamptz)::int`, gone: sql<number>`count(*) filter (where ${products.supplierStatus} = 'unavailable')::int`, held: sql<number>`count(*) filter (where ${products.priceUntil} >= ${D}::date)::int`, offers: sql<number>`count(*) filter (where ${products.offerUntil} >= ${D}::date)::int`,
     }).from(suppliers).innerJoin(products, eq(products.supplierId, suppliers.id)).where(and(open, eq(suppliers.status, "active"))).groupBy(suppliers.id).orderBy(sql`count(*) filter (where ${products.confirmedAt} >= ${since.toISOString()}::timestamptz)::float / count(*)`, desc(count(products.id)), asc(suppliers.name)),
     db.select({ n: count(), without: sql<number>`count(*) filter (where ${products.supplierId} is null)::int`, fresh: sql<number>`count(*) filter (where ${products.supplierId} is not null and ${products.confirmedAt} >= ${since.toISOString()}::timestamptz)::int`, gone: sql<number>`count(*) filter (where ${products.supplierStatus} = 'unavailable')::int` }).from(products).where(open),
-    db.select({ id: products.id, name: products.name, unit: products.unit, usual: products.costFils, fils: products.offerFils, until: products.offerUntil, supplier: suppliers.name, image: products.imageUrl, shape: products.shape, w: products.widthMm, d: products.depthMm, h: products.heightMm }).from(products).innerJoin(suppliers, eq(suppliers.id, products.supplierId)).where(and(open, gte(products.offerUntil, D), gt(products.offerFils, 0))).orderBy(asc(products.offerUntil)).limit(24),
+    db.select({ id: products.id, name: products.name, unit: products.unit, usual: products.costFils, fils: products.offerFils, until: products.offerUntil, supplier: suppliers.name, image: products.imageUrl, shape: products.shape, w: products.widthMm, d: products.depthMm, h: products.heightMm }).from(products).innerJoin(suppliers, eq(suppliers.id, products.supplierId)).where(and(open, gte(products.offerUntil, D), gt(products.offerFils, 0), sql`${products.supplierStatus} is distinct from 'unavailable'`)).orderBy(asc(products.offerUntil)).limit(24),
     db.select({ supplierId: products.supplierId, n: count() }).from(paperAsks).innerJoin(products, eq(products.id, paperAsks.productId)).where(eq(paperAsks.studioId, studioId)).groupBy(products.supplierId),
   ]);
   return { suppliers: rows.map((r) => ({ ...r, papers: asks.find((a) => a.supplierId === r.id)?.n ?? 0 })), all, offers, papers: asks.reduce((n, a) => n + a.n, 0) };

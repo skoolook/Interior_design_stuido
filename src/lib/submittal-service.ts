@@ -8,7 +8,7 @@ import { DOES } from "./automations";
 import { canFile, designJob } from "./design-service";
 import { joinPdf } from "./gate-papers";
 import { askPapers, papersOf } from "./library-service";
-import { MAR_SAID as SAID, PAPERS, marCode as codeOf, papersFor, type Paper } from "./papers";
+import { MAR_SAID as SAID, PAPERS, marCode as codeOf, papersFor, saidOf, type Paper } from "./papers";
 import { addDays, dayText, isId, today } from "./procurement";
 import { fail, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
@@ -91,7 +91,8 @@ export async function sendOne(actor: Actor, id: string, sentTo: string, on: stri
   await db.transaction(async (tx) => {
     const { row, lead } = await lockOne(tx, actor, id);
     if (row.status !== "draft") fail("This one has been sent already");
-    await put(tx, id, { status: "sent", sentTo, sentOn: on, answeredOn: null, answer: null });
+    const [item] = row.itemId ? await tx.select().from(procurementItems).where(eq(procurementItems.id, row.itemId)) : [];
+    await put(tx, id, { status: "sent", itemSaid: item ? saidOf(item) : null, sentTo, sentOn: on, answeredOn: null, answer: null });
     await log(tx, actor.studioId, lead.id, actor.userId, `Sent ${codeOf(row)} to ${sentTo}: ${row.name}`);
   });
 }

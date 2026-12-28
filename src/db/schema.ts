@@ -1889,6 +1889,8 @@ export const submittals = pgTable(
     leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
     itemId: uuid("item_id").references(() => procurementItems.id, { onDelete: "set null" }),
     productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    /** What the schedule said when it was sent, so a later change of the material is noticed. */
+    itemSaid: text("item_said"),
     number: integer("number").notNull(),
     revision: integer("revision").notNull().default(0),
     name: text("name").notNull(),

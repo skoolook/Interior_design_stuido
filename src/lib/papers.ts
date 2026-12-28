@@ -60,9 +60,11 @@ export const bestFirst = (all: Offer[]) => {
 
 // Material approval requests -----------------------------------------------------------------------------------------
 
+/** The material as the schedule describes it. Capitals and spaces don't make it another one. */
+export const saidOf = (i: { name: string; spec: string | null }) => [i.name, i.spec ?? ""].map((x) => x.toLowerCase().replace(/\s+/g, " ").trim()).join("|");
 export const marCode = (s: { number: number; revision: number }) => `MAR-${String(s.number).padStart(3, "0")}${s.revision ? ` Rev ${s.revision}` : ""}`;
 export const MAR_SAID = { approved: "approved", noted: "approved as noted", resubmit: "to be sent again", rejected: "rejected" } as const;
 export const MAR_LABEL = { draft: "To send", sent: "With them", approved: "Approved", noted: "Approved as noted", resubmit: "Send again", rejected: "Rejected" } as const;
 /** What a manager should know before something is bought that nobody has approved yet. Null when it is approved. */
-export const marWarning = (s: { name: string; number: number; revision: number; status: keyof typeof MAR_LABEL }) =>
-  s.status === "approved" || s.status === "noted" ? null : `${s.name} isn't approved yet: ${marCode(s)} ${s.status === "draft" ? "hasn't been sent" : s.status === "sent" ? "is waiting for an answer" : `was ${s.status === "resubmit" ? "sent back" : "rejected"}`}`;
+export const marWarning = (s: { name: string; number: number; revision: number; status: keyof typeof MAR_LABEL; itemSaid: string | null }, now: string | null = null) =>
+  s.status === "approved" || s.status === "noted" ? (s.itemSaid && now && s.itemSaid !== now ? `${s.name} was changed after ${marCode(s)} was approved` : null) : `${s.name} isn't approved yet: ${marCode(s)} ${s.status === "draft" ? "hasn't been sent" : s.status === "sent" ? "is waiting for an answer" : `was ${s.status === "resubmit" ? "sent back" : "rejected"}`}`;

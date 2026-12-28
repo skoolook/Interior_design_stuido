@@ -135,6 +135,10 @@ it("lets a supplier put offers forward", async () => {
   assert.deepEqual(await lib.offersFor(b.id, p.id), []);
   await lib.putForward(s.token!, p.id, null);
   assert.equal((await again(p.id)).offerFils, null);
+  await lib.putForward(s.token!, p.id, { fils: 40_000, until: addDays(D, 5) });
+  await link.confirmStock(s.token!, { productId: p.id }, { status: "unavailable", quantity: null, days: null });
+  assert.equal((await again(p.id)).offerUntil, null, "what can't be had isn't on offer");
+  assert.equal((await lib.libraryHealth(a.id)).offers.length, 0);
 });
 
 it("asks for missing papers and files them with the product", async () => {
@@ -142,6 +146,9 @@ it("asks for missing papers and files them with the product", async () => {
   const p = await product(a, { code: "P1", supplierId: s.id, name: "Steel door, FD60", trade: "joinery", category: "Doors" });
   await assert.rejects(lib.askPapers(a.sales, [p.id]), /role/);
   await assert.rejects(lib.askPapers(b.buyer, [p.id]), /Nothing to ask/);
+  await db.update(suppliers).set({ token: null }).where(eq(suppliers.id, s.id));
+  assert.deepEqual(await lib.askPapers({ ...a.buyer, role: "designer" }, [p.id]), { papers: 0, suppliers: 0, without: 1 }, "nobody is told that it was asked while there is no page");
+  await db.update(suppliers).set({ token: s.token }).where(eq(suppliers.id, s.id));
   assert.equal((await lib.askPapers(a.buyer, [p.id])).papers, 3);
   assert.deepEqual((await lib.papersFrom(s.id)).asked.map((x) => x.kind).sort(), ["data_sheet", "fire_certificate", "mill_certificate"]);
   const pdf = Buffer.from("%PDF-1.4\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF", "latin1");

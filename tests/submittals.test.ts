@@ -112,8 +112,13 @@ it("won't let unapproved materials through without a manager, and reads the code
   await mar.answerOne(A.project_manager, r.id, "noted", D, "Colour to match");
   const other = await order(theirs, 2);
   assert.ok(!(await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, other.po)))[0].approvalReasons.some((x) => /MAR/.test(x)), "approved as noted is approved");
+  // The material on the schedule becomes another one: the approval was for something else.
+  await db.update(procurementItems).set({ spec: "FD30" }).where(eq(procurementItems.id, item.id));
+  await db.delete(purchaseOrders).where(eq(purchaseOrders.id, other.po));
+  const changed = await order(theirs, 1);
+  assert.match((await db.select().from(purchaseOrders).where(eq(purchaseOrders.id, changed.po)))[0].approvalReasons.join(), /was changed after MAR-\d+ Rev 1 was approved/);
   assert.equal((await codesOn(db, o.po)).get(o.line.id), "SD-60/A");
-  assert.equal((await codesOn(db, other.po)).size, 0, "another supplier's code says nothing about theirs");
+  assert.equal((await codesOn(db, changed.po)).size, 0, "another supplier's code says nothing about theirs");
   const came = (accepted: number, rejected: number, code: string | null) => ({ receivedOn: D, deliveryNoteNo: null, note: null, lines: { [o.line.id]: { accepted, rejected, rejectReason: rejected ? "Wrong item" : null, code } } });
   await assert.rejects(recordReceipt(A.surveyor, o.po, came(2, 0, "SD-60/B")), /the box says SD-60\/B, but SD-60\/A was ordered/);
   await recordReceipt(A.surveyor, o.po, came(0, 1, "SD-60/B"));

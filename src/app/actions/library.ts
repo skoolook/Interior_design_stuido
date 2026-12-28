@@ -45,7 +45,7 @@ export async function askAboutQuote(_: FormState, fd: FormData): Promise<FormSta
 export async function askForPapers(_: FormState, fd: FormData): Promise<FormState> {
   return save(async (actor) => {
     const r = await svc.askPapers(actor, z.array(id).max(200).parse(String(fd.get("ids") ?? "").split(",").filter(Boolean)));
-    return `Asked for ${many(r.papers, "paper")} from ${many(r.suppliers, "supplier")}`;
+    return [r.papers && `Asked for ${many(r.papers, "paper")} from ${many(r.suppliers, "supplier")}.`, r.without && `${many(r.without, "supplier")} will be asked once procurement opens a page for them.`].filter(Boolean).join(" ");
   });
 }
 export async function swapLine(_: FormState, fd: FormData): Promise<FormState> {

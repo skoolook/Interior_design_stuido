@@ -1,5 +1,5 @@
 import "server-only";
-import { marWarning, sameCode } from "./papers";
+import { marWarning, saidOf, sameCode } from "./papers";
 import { otherOffers } from "./spec-check";
 import { nameKey, sameUnit, unitOf } from "./units";
 import { randomBytes } from "node:crypto";
@@ -811,7 +811,8 @@ export async function submitPo(actor: Actor, poId: string) {
       if (as && as.toLowerCase() !== itemWords(l).toLowerCase()) reasons.push(`${l.name} was changed after the client approved it. They said yes to: ${as.slice(0, 200)}`);
     }
     const asks = await tx.select().from(submittals).where(inArray(submittals.itemId, lines.map((l) => l.itemId)));
-    reasons.push(...asks.flatMap((s) => marWarning(s) ?? []));
+    const said = asks.length ? new Map((await tx.select().from(procurementItems).where(inArray(procurementItems.id, asks.map((s) => s.itemId!)))).map((i) => [i.id, saidOf(i)])) : new Map<string, string>();
+    reasons.push(...asks.flatMap((s) => marWarning(s, said.get(s.itemId!)) ?? []));
     const auto = reasons.length === 0;
     await tx
       .update(purchaseOrders)
