@@ -42,10 +42,10 @@ export async function startPay(_: FormState, fd: FormData): Promise<FormState> {
 }
 export async function savePayLine(_: FormState, fd: FormData): Promise<FormState> {
   return save("Saved", (a) => {
-    const halves = (formQty("Unpaid days").parse(fd.get("unpaid")) ?? 0) * 2;
+    const halves = (formQty("Unpaid days").parse(fd.get("unpaid") || "0") ?? 0) * 2;
     if (!Number.isInteger(halves)) throw new ProcurementError("Enter whole or half days");
     return svc.saveLine(a, id.parse(fd.get("id")), {
-      unpaidHalves: halves, overtimeMinutes: Math.round((formQty("Extra hours").parse(fd.get("overtime")) ?? 0) * 60),
+      unpaidHalves: halves, overtimeMinutes: Math.round((formQty("Extra hours").parse(fd.get("overtime") || "0") ?? 0) * 60),
       extraFils: formAmount("The extra").parse(fd.get("extra")) ?? 0, lessFils: formAmount("The deduction").parse(fd.get("less")) ?? 0, note: formText.parse(fd.get("note")),
     });
   });

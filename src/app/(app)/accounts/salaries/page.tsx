@@ -34,24 +34,23 @@ export default async function SalariesPage({ searchParams }: PageProps<"/account
       [t("Basic pay and allowances"), l.earnedFils], [t("Unpaid days"), -l.unpaidFils], [t("Extra hours"), l.overtimeFils],
       [t("Commission"), l.commissionFils], [t("Extra"), l.extraFils], [t("Deduction"), -l.lessFils],
     ];
+    const shown = parts.filter(([, fils], i) => i === 0 || fils);
     return (
       <li key={l.id} className="px-5 py-4">
         <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
           <div className="min-w-0">
             <p className="font-medium"><bdi>{l.name}</bdi></p>
-            {l.job && <p className="text-sm text-neutral-600"><bdi>{l.job}</bdi></p>}
+            <p className="text-sm text-neutral-600">{l.job && <><bdi>{l.job}</bdi>{t(", ")}</>}<Link href={`/payslip/${l.id}`} className={linkClass}>{t("Payslip")}</Link></p>
           </div>
           <p className={cx("font-semibold tabular-nums", l.netFils < 0 && "text-red-700")}>{money(l.netFils)}</p>
         </div>
         {run!.status === "draft" && l.notes.length > 0 && <div className="mt-2 flex flex-wrap gap-2">{l.notes.map((n) => <Tag key={n} tone="amber">{readable(speaks, n)}</Tag>)}</div>}
-        <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
-          {parts.filter(([, fils], i) => i === 0 || fils).map(([name, fils]) => <div key={name}><dt className="text-neutral-600">{name}</dt><dd className="tabular-nums" dir="ltr">{money(fils)}</dd></div>)}
-        </dl>
+        {shown.length > 1 && <dl className="mt-3 flex flex-wrap gap-x-6 gap-y-2 text-sm">
+          {shown.map(([name, fils]) => <div key={name}><dt className="text-neutral-600">{name}</dt><dd className="tabular-nums" dir="ltr">{money(fils)}</dd></div>)}
+        </dl>}
         {l.note && <p className="mt-2 text-sm text-neutral-600" dir="auto">{l.note}</p>}
-        <div className="mt-3 flex flex-wrap items-start gap-x-5 gap-y-3">
-          <Link href={`/payslip/${l.id}`} className={cx(linkClass, "text-sm")}>{t("Payslip")}</Link>
           {run!.status === "draft" && (
-            <details className="min-w-0 grow basis-full">
+            <details className="mt-2">
               <summary className={summary}>{t("Unpaid days, extra hours and more")}</summary>
               <ActionForm action={savePayLine} hidden={{ id: l.id }} buttons={[{ label: "Save" }]} className="mt-4 max-w-2xl space-y-4">
                 <div className="grid gap-4 sm:grid-cols-2">
@@ -64,7 +63,6 @@ export default async function SalariesPage({ searchParams }: PageProps<"/account
               </ActionForm>
             </details>
           )}
-        </div>
       </li>
     );
   };
