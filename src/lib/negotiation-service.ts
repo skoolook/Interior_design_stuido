@@ -95,6 +95,8 @@ export async function offerPrice(actor: Actor, quoteId: string, netFils: number,
     if (quote.status !== "sent") fail("This quotation isn't with the client");
     const from = baseNet(quote, await linesOf(tx, quoteId));
     if (netFils >= from) fail(`The price is ${moneyShort(from)} before VAT already`);
+    // A missing nought would reach the client at once.
+    if (netFils < from / 4) fail("Please check the amount you typed");
     const [theirs] = await tx.select({ fils: quoteMessages.offerFils }).from(quoteMessages).where(and(eq(quoteMessages.quotationId, quoteId), eq(quoteMessages.fromClient, true), inArray(quoteMessages.offer, WAITING))).limit(1);
     if (theirs && netFils < theirs.fils!) fail(`They offered ${moneyShort(theirs.fils!)}. That is more than this.`);
     const offer = await moveTo(tx, actor, quote, lead, netFils);

@@ -200,6 +200,7 @@ it("bargains without ever giving the margin away unnoticed", async () => {
   assert.equal((await quoteOf()).offFils, 10_000_00);
   await assert.rejects(talk.settleOffer(A.salesperson, low.id, true, null), /manager/);
   assert.equal(await talk.offerPrice(A.salesperson, q.id, 75_000_00, "Our best"), "manager");
+  await assert.rejects(talk.offerPrice(A.sales_manager ?? A.owner, q.id, 9_000_00, null), /check the amount/);
   const seen = talk.forClient(await talk.talkOf(q));
   assert.ok(!seen.some((m) => m.offerFils === 75_000_00));
   const mine = (await waiting()).find((m) => !m.fromClient)!;

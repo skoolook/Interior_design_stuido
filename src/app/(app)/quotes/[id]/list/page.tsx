@@ -5,6 +5,8 @@ import { requirePermission } from "@/lib/auth";
 import { boqFor } from "@/lib/boq-service";
 import { actorOf } from "@/lib/procurement-data";
 import { levelFor } from "@/lib/segments";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { CHECKED, FIT_OUT } from "@/lib/uae";
 import { PageHeader } from "@/components/ui";
 import { BoqList } from "./list";
@@ -19,12 +21,13 @@ export default async function BoqPage({ params }: PageProps<"/quotes/[id]/list">
   // Finished quotations are read on their own page, which also says why.
   if (!data) redirect(`/quotes/${id}`);
   const { quote, lead, segment, hints, rates, start, picked, again, stays } = data;
+  const speaks = await tongue(), { t, around, back } = speaks;
   const usual = lead.scope === "full_fit_out" ? FIT_OUT[segment]?.[levelFor(lead)] : undefined;
   return (
-    <>
-      <Link href={`/quotes/${id}`} className="text-sm text-neutral-600 hover:text-neutral-900">← {quote.number}</Link>
-      <div className="mt-3"><PageHeader title="List of works" description={`${lead.title}. Every trade this job needs, with quantities and your rates. Only people who price see this page.`} /></div>
-      <BoqList id={id} seen={quote.updatedAt.toISOString()} hints={hints} rates={rates} start={{ kind: start.kind, authority: start.authority, strip: start.strip, furniture: start.furniture }} given={start.given} counted={start.counted} left={start.left} picked={picked} again={again} stays={stays} usual={usual ? { from: usual[0], to: usual[1], checked: CHECKED } : null} />
-    </>
+    <div {...around}>
+      <Link href={`/quotes/${id}`} className="text-sm text-neutral-600 hover:text-neutral-900">{back} {quote.number}</Link>
+      <div className="mt-3"><PageHeader title={t("List of works")} description={t("{title}. Every trade this job needs, with quantities and your rates. Only people who price see this page.", { title: lead.title })} /></div>
+      <BoqList id={id} seen={quote.updatedAt.toISOString()} hints={hints} rates={rates} start={{ kind: start.kind, authority: start.authority, strip: start.strip, furniture: start.furniture }} given={start.given} counted={start.counted} left={start.left} picked={picked} again={again} stays={stays} usual={usual ? { from: usual[0], to: usual[1], checked: speaks.lang === "ar" ? readable(speaks, CHECKED) : CHECKED } : null} />
+    </div>
   );
 }

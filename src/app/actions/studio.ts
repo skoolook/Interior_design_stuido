@@ -6,6 +6,8 @@ import { redirect } from "next/navigation";
 import { z } from "zod";
 import { tradeEnum, type Trade } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { readProducts } from "@/lib/catalogue";
 import { LEVELS } from "@/lib/levels";
 import { libraryMaterials, libraryProducts } from "@/lib/library-full";
@@ -31,6 +33,8 @@ const id = z.string().uuid("Something went wrong. Reload the page and try again.
 const optionalId = z.union([z.literal(""), z.null(), z.undefined(), id]).transform((v) => v || null);
 const required = (message: string, max = 300) => z.string({ error: message }).trim().min(1, message).max(max, "That text is too long");
 
+/** A message with a value in it, in the reader's language. */
+const said = async (message: string) => readable(await tongue(), message);
 async function run<T>(work: (actor: Actor) => Promise<T>): Promise<{ value: T } | { error: string }> {
   const actor = actorOf(await requireStudio());
   try {
@@ -38,8 +42,8 @@ async function run<T>(work: (actor: Actor) => Promise<T>): Promise<{ value: T } 
     revalidatePath("/", "layout");
     return { value };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof ProcurementError) return { error: await said(e.message) };
+    if (e instanceof z.ZodError) return { error: await said(e.issues[0].message) };
     throw e;
   }
 }
@@ -97,7 +101,7 @@ export async function makeDraft(_: FormState, fd: FormData): Promise<FormState> 
   try {
     await draftQuote(actor, id.parse(fd.get("id")));
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
+    if (e instanceof ProcurementError) return { error: await said(e.message) };
     throw e;
   }
   revalidatePath("/", "layout");

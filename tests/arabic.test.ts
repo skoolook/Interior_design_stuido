@@ -23,6 +23,10 @@ import { KINDS as KINDS_OF_WORK } from "@/lib/boq";
 import { LEVEL_LABEL, LOOKS } from "@/lib/levels";
 import { MESSAGE_KEYS, messageInfo } from "@/lib/messages";
 import { PHASES } from "@/lib/lifecycle";
+import { AUTHORITIES, AUTHORITY_KEYS, FACT_KEYS, KINDS as PLACES, KIND_KEYS, fact, linesFor } from "@/lib/boq";
+import { CHECKED } from "@/lib/uae";
+import { openPoints, worksFor } from "@/lib/estimate";
+import { SETS } from "@/lib/sets";
 import { PLANS, QUESTIONS } from "@/lib/funnel";
 import { SPACES } from "@/lib/planner";
 import { visitText } from "@/lib/visits";
@@ -39,7 +43,7 @@ import { western } from "@/lib/digits";
 import { formAmount } from "@/lib/form-values";
 import { ITEM_STAGE_LABEL, PO_STATUS_LABEL, PROGRESS_LABEL, TRADE_LABEL, UNITS } from "@/lib/procurement";
 import { NOT_APPROVED } from "@/lib/procurement-service";
-import { ROOM_KINDS, ROOM_PHOTOS, SIDES, SITE_ASKS, gapIn, readSize, surveyGaps } from "@/lib/survey";
+import { ROOM_KINDS, ROOM_PHOTOS, SIDES, SITE_ASKS, gapIn, readSize, siteRisks, suggestRisk, surveyGaps } from "@/lib/survey";
 import { CAUSES } from "@/lib/terms";
 
 const APP = "src/app/(app)/";
@@ -56,12 +60,13 @@ it("has Arabic for every sentence of the site screens, the tasks and the parts t
   const office = [`${APP}spending/page.tsx`, `${APP}team/off/page.tsx`, `${APP}team/layout.tsx`, `${APP}team/day/page.tsx`, `${APP}team/day/copy.tsx`, `${APP}team/week/page.tsx`, "src/components/receipt-field.tsx"];
   const boss = [...["panels", "departments", "setup"].map((f) => `${APP}dashboard/${f}.tsx`), ...["page", "tide", "track"].map((f) => `${APP}overview/${f}.tsx`), `${APP}team/target.tsx`, `${APP}team/departments/parts.tsx`, `${APP}team/departments/page.tsx`, `${APP}team/results/page.tsx`, `${APP}team/page.tsx`, `${APP}team/invite-form.tsx`, `${APP}team/new-password.tsx`, `${APP}team/targets/page.tsx`, "src/components/copy-text.tsx", `${APP}leads/badges.tsx`];
   const selling = [...["page", "board", "new/page", "[id]/page", "[id]/lead-forms", "[id]/message-card", "[id]/design/page"].map((f) => `${APP}leads/${f}.tsx`), `${APP}referrals/page.tsx`, ...["lead-form", "segment-card", "standard-picks", "room/design-ideas", "tabs", "option-view"].map((f) => `src/components/${f}.tsx`)];
-  const files = [...mine, ...boss, ...selling, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
+  const quoting = ["page", "parts", "[id]/page", "[id]/talk", "[id]/editor", "[id]/list/page", "[id]/list/list"].map((f) => `${APP}quotes/${f}.tsx`);
+  const files = [...mine, ...quoting, ...boss, ...selling, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
   for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\b(?:t|say)\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
-  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics|leads\/\[id\]|components\/(road|segment-card|standard-picks|room)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
+  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics|leads\/\[id\]|quotes|components\/(road|segment-card|standard-picks|room)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
 });
 it("has Arabic for what is said back, also when something is wrong", () => {
@@ -232,7 +237,7 @@ it("keeps every blank, and leaves no English behind", () => {
   for (const [en, ar] of Object.entries(ARABIC)) {
     assert.deepEqual(blanks(ar), blanks(en), en);
     assert.match(ar.replace(/\{\w+\}/g, ""), /[\u0600-\u06ff]|^[ {}()%:·]*$/, en);
-    assert.doesNotMatch(ar.replace(/\{\w+\}|PDF|JPG|PNG|WebP/g, ""), /[A-Za-z]/, en);
+    assert.doesNotMatch(ar.replace(/\{\w+\}|PDF|JPG|PNG|WebP|https:\/\//g, ""), /[A-Za-z]/, en);
   }
 });
 it("speaks either language", () => {
@@ -277,7 +282,7 @@ it("has Arabic for how the company stands, whatever the numbers are", () => {
   add("1 more is due later or without a date.", "2 more are due later or without a date.", "Given out this week: 1 done, 2 open.", "Given out this week: 1 done, 2 open, 1 late.", "1 of 6 people needs a look", "2 of 6 people need a look", "won of AED 5,000 this month, 1 day left", "1 quotation sent, 1 call or visit logged, 0 jobs won.", "Open quotations usually bring about AED 9,000 more.", "Fitwise did 3 steps by itself this week", "Given to Omar, you", "4 things to do first today", "3 closed leads", "1 job");
   assert.ok(said.size > 150, `only ${said.size}`);
   assert.deepEqual([...said].filter((s) => /[A-Za-z]/.test(bare(readable(ar, s)))), []);
-  const says = (s: string) => readable(ar, s).replace(/[\u2068\u2069\u200f]/g, "");
+  const says = (s: string) => readable(ar, s).replace(/[\u2068\u2069\u200f]/g, "").replace(/\u00a0/g, " ");
   assert.equal(says("Aa, Bb, Cc and 2 more"), "Aa, Bb, Cc and 2 more");
   assert.equal(says("Nobody is off track. Aa, Bb, Cc and 2 more need a look."), "لا أحد خارج المسار. بحاجة إلى متابعة: Aa، Bb، Cc وآخرون (2).");
   assert.equal(says("Most worth doing: collect INV-0001 from Xx, AED 45,000."), "الأهم الآن: تحصيل INV-0001 من Xx، AED 45,000.");
@@ -309,4 +314,33 @@ it("reads the notes of the follow-up plan in Arabic", () => {
     const note = `${x.say}.${x.message ? ` The message "${messageInfo(x.message).label}" is ready on the lead.` : ""}`;
     assert.doesNotMatch(readable(ar, note), /[A-Za-z]{3}/, note);
   }
+});
+
+it("has Arabic for everything about a quotation", () => {
+  const list = [...Object.values(QUOTE_STATUS_LABEL), ...Object.values(SETS).map((s) => s.label), "Quantity", "Unit", "Cost (AED)", "Price (AED)", ...after(read(`${APP}quotes/page.tsx`).split("const COLUMNS")[1].split("];")[0], "\\["), ...after(read(`${APP}quotes/[id]/talk.tsx`).split("const SAYS")[1].split("}")[0], ":"), ...siteRisks({ state: "strip", access: "stairs", power: "full", water: "move", hours: "night", duct: "make" }).map((r) => r.why), ...siteRisks({ state: "lived", access: "lift", power: "unsure", hours: "day" }).map((r) => r.why), ...suggestRisk(null).why];
+  for (const s of list.filter((x) => !/^[a-z]/.test(x))) has(s, "a quotation");
+  const acts = read("src/app/actions/studio.ts").split("// The client's side")[0];
+  for (const s of [...after(acts, "(?:save|required|ProcurementError|refine|int|min|max|positive|error)\\((?:[^\")]*, )?"), ...after(acts, "(?:error|agreed|manager|refused):"), ...after(acts, "(?:\\?|:)").filter((x) => /^[A-Z]/.test(x))]) has(s, "actions/studio.ts");
+  const services = read("src/lib/studio-service.ts").split("// The client's side")[0].split("export async function startPlan")[0].replaceAll("This link isn't valid", "") + read("src/lib/estimate-service.ts") + read("src/lib/negotiation-service.ts").split("export async function teamWrites")[1];
+  for (const s of after(services, "fail\\(")) if (!/^($|This quotation has expired|The studio changed|The price has changed|This quotation is no longer)/.test(s)) has(s, "a service");
+});
+it("explains the draft of a quotation in Arabic", () => {
+  const site = { measured: true, scope: "full_fit_out", type: "office", sqm: 120.5, wallSqm: 300, desks: 12, pieces: 40, weeks: 8, strip: true };
+  const why = ["office", "f_and_b", "villa"].flatMap((type) => ["full_fit_out", "furniture", "design_only", "renovation"].flatMap((scope) => [true, false].flatMap((measured) => worksFor({ ...site, type, scope, measured, wallSqm: measured ? 300 : null } as never).map((w) => w.why))));
+  const base = { brief: "Oak and marble. Phase 1 only", type: "office", scope: "full_fit_out", measured: false, sqm: 120, netFils: 90_000_000, budgetAed: 500_000, perSqm: 1, wants: [], missing: ["paint", "lights"], marginPct: 5, minPct: 20 };
+  const points = [base, { ...base, netFils: 1_000_000, perSqm: 9_000_000 }].flatMap((b) => openPoints(b as never));
+  assert.ok(why.length > 40 && points.length > 14, `${why.length} ${points.length}`);
+  const all = [...why, ...points, "From the brief: workstations, 12 people", "A measured room: meeting table, 8 people", "In 3 of your 5 similar jobs, about this much for the size. Cost from your last order with Oak", "The price is AED 5,000 before VAT already", "They offered AED 4,000. That is more than this.", "QT-0004 is already open for this lead", "The price must be an amount in AED"];
+  assert.deepEqual([...new Set(all)].map((s) => `${s} => ${bare(readable(ar, s))}`).filter((s) => /[A-Za-z]{2}/.test(s.split(" => ")[1].replace(/oak|marble|Phase 1 only|paint|lights|or|and|AED|QT/gi, ""))), []);
+});
+
+it("has Arabic for the whole list of works, and the notes it leaves", () => {
+  const said = new Set<string>([...Object.values(PLACES), ...Object.values(AUTHORITIES).map((a) => a.label), ...FACT_KEYS.flatMap((k) => [fact(k).label, fact(k).unit, fact(k).get]), CHECKED]);
+  for (const kind of KIND_KEYS) for (const authority of AUTHORITY_KEYS) for (const strip of [true, false]) for (const sqft of [600, 9_000, 200_000]) for (const l of linesFor({ kind, authority, strip, furniture: true }, { sqft }, {})) for (const x of [l.name, l.section, l.how, l.unit]) said.add(x);
+  assert.ok(said.size > 250, `only ${said.size}`);
+  for (const s of said) if (s) has(s, "the list of works");
+  const service = read("src/lib/boq-service.ts");
+  for (const s of [...after(service, "fail\\("), ...after(service, "from(?: =|:)"), ...after(service, "quote\\.weeks \\?")]) has(s, "boq-service.ts");
+  const notes = ["Counted by hand", "Carpet share, with 5% for cutting. Assumed: floor area, closed rooms. Guide price from the ready-made library", "Find out first: floor area, ceiling height. Until then 40% of this price rests on assumptions.", "1 row uses guide prices from the ready-made library. Put your own rates in the catalogue.", "12 rows use guide prices from the ready-made library. Put your own rates in the catalogue.", "1 row has no rate and was left out: Track lights. Type the rates in the list of works.", "8 rows have no rate and were left out: Track lights; Wall tiles, and 6 more. Type the rates in the list of works.", "2 rows have no rate and were left out: Track lights; Wall tiles. Type the rates in the list of works.", "1 other line stayed on the quotation. Check that nothing is in twice.", "3 other lines stayed on the quotation. Check that nothing is in twice.", "The rate for wall tiles has changed. Reload the page.", "Floor area can be up to 500,000", "One on the escape route. Check the approved drawing. Assumed: closed rooms"];
+  assert.deepEqual(notes.map((s) => `${s} => ${bare(readable(ar, s))}`).filter((s) => /[A-Za-z]{2}/.test(s.split(" => ")[1])), []);
 });

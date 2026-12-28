@@ -7,8 +7,8 @@ export type Lang = "en" | "ar";
 export type Dictionary = Record<string, string>;
 export type Say = (english: string, put?: Record<string, string | number>) => string;
 
-/** Keeps an English name in its place inside an Arabic sentence. */
-export const alone = (v: string | number) => `\u2068${v}\u2069`;
+/** Keeps an English name in its place inside an Arabic sentence, and an amount on one line. */
+export const alone = (v: string | number) => `\u2068${String(v).replace(/\b(AED) (?=\d)/g, "$1\u00a0")}\u2069`;
 
 export const sayWith = (words: Dictionary | null): Say => (english, put) => {
   const text = (words && Object.hasOwn(words, english) && words[english]) || english;
