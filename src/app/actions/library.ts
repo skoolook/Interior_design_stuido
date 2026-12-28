@@ -21,6 +21,7 @@ import type { FormState } from "./auth";
 /** Actions that keep the library true. The service checks who may do what. */
 
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
+const many = (n: number, what: string) => `${n} ${what}${n === 1 ? "" : "s"}`;
 async function save(work: (actor: Actor) => Promise<string>): Promise<FormState> {
   const actor = actorOf(await requireStudio()), speaks = await tongue();
   try {
@@ -38,13 +39,13 @@ async function save(work: (actor: Actor) => Promise<string>): Promise<FormState>
 export async function askAboutQuote(_: FormState, fd: FormData): Promise<FormState> {
   return save(async (actor) => {
     const r = await svc.askAboutQuote(actor, id.parse(fd.get("id")));
-    return [r.asked && `Asked ${r.suppliers} supplier(s) about ${r.asked} product(s). Their answers show here.`, r.without && `No supplier page for ${r.without} product(s). Procurement can open one.`].filter(Boolean).join(" ");
+    return [r.asked && `Asked ${many(r.suppliers, "supplier")} about ${many(r.asked, "product")}. Their answers show here.`, r.without && `No supplier page for ${many(r.without, "product")}. Procurement can open one.`].filter(Boolean).join(" ");
   });
 }
 export async function askForPapers(_: FormState, fd: FormData): Promise<FormState> {
   return save(async (actor) => {
     const r = await svc.askPapers(actor, z.array(id).max(200).parse(String(fd.get("ids") ?? "").split(",").filter(Boolean)));
-    return `Asked for ${r.papers} paper(s) from ${r.suppliers} supplier(s)`;
+    return `Asked for ${many(r.papers, "paper")} from ${many(r.suppliers, "supplier")}`;
   });
 }
 export async function swapLine(_: FormState, fd: FormData): Promise<FormState> {
@@ -75,7 +76,7 @@ const fields = (fd: FormData): mar.Fields => ({
 export async function startSubmittals(_: FormState, fd: FormData): Promise<FormState> {
   return save(async (actor) => {
     const r = await mar.startAll(actor, id.parse(fd.get("leadId")));
-    return `Prepared ${r.made} request(s).${r.papers ? ` The suppliers were asked for ${r.papers} missing paper(s).` : ""}`;
+    return `Prepared ${many(r.made, "request")}.${r.papers ? ` The suppliers were asked for ${many(r.papers, "missing paper")}.` : ""}`;
   });
 }
 export async function addSubmittal(_: FormState, fd: FormData): Promise<FormState> {

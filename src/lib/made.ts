@@ -359,6 +359,38 @@ export const MADE: Record<string, string> = {
   "Add the area to the address it goes to, such as Al Quoz or Dubai Marina": "أضف المنطقة إلى عنوان الوجهة، مثل القوز أو دبي مارينا",
   "Still missing: {sums}": "ما زال ناقصاً: {sums}",
   "Saved.": "تم الحفظ.", "It has {n} boxes, and Fitwise fills the ones it is sure of.": "فيه خانات عددها {n}، وتُعبأ الخانات المؤكدة تلقائياً.",
+  // The living library and material approvals
+  "Asked {n} supplier(s) about {m} product(s). Their answers show here.": "تم سؤال {n} من المورّدين عن {m} من المنتجات. ستظهر الردود هنا.",
+  "No supplier page for {n} product(s). Procurement can open one.": "لا توجد صفحة مورّد لـ {n} من المنتجات. يمكن للمشتريات فتحها.",
+  "Asked {n} supplier(s) about {m} product(s). Their answers show here. No supplier page for {q} product(s). Procurement can open one.": "تم سؤال {n} من المورّدين عن {m} من المنتجات. ستظهر الردود هنا. ولا توجد صفحة مورّد لـ {q} من المنتجات، ويمكن للمشتريات فتحها.",
+  "Asked for {n} paper(s) from {m} supplier(s)": "تم طلب {n} من الأوراق من {m} من المورّدين",
+  "Prepared {n} request(s).": "تم تجهيز {n} من الطلبات.",
+  "Prepared {n} request(s). The suppliers were asked for {m} missing paper(s).": "تم تجهيز {n} من الطلبات. وطُلب من المورّدين {m} من الأوراق الناقصة.",
+  "An offer has to be below your usual price of {money}": "يجب أن يكون العرض أقل من سعرك المعتاد {money}",
+  "Up to {n} offers can run at the same time": "يمكن تشغيل {n} عروض كحد أقصى في الوقت نفسه",
+  "You agreed to keep {money} for {a} until {day}. You can lower it, not raise it.": "وافقت على تثبيت {money} لـ {a} حتى {day}. يمكنك خفضه لا رفعه.",
+  "{a}: the box says {b}, but {c} was ordered. Enter it under Rejected as a wrong item.": "{a}: الرمز على الصندوق {b} بينما المطلوب {c}. سجّله ضمن المرفوض كصنف خاطئ.",
+  "{a} isn't approved yet: {no} hasn't been sent": "{a} غير معتمد بعد: لم يُرسل {no}",
+  "{a} isn't approved yet: {no} is waiting for an answer": "{a} غير معتمد بعد: {no} بانتظار الرد",
+  "{a} isn't approved yet: {no} was sent back": "{a} غير معتمد بعد: أُعيد {no}",
+  "{a} isn't approved yet: {no} was rejected": "{a} غير معتمد بعد: رُفض {no}",
+  "Ask the consultant about {no}: {a}": "اسأل الاستشاري عن {no}: {a}",
+  "Ask {b} about {no}: {a}": "اسأل {b} عن {no}: {a}",
+  "Send {no} again: {a}": "أعد إرسال {no}: {a}",
+  "{a}. Sent on {day}. It can't be bought before the answer.": "{a}. أُرسل في {day}. لا يمكن شراؤه قبل الرد.",
+  "{a} has an offer: {b}": "لدى {a} عرض: {b}",
+  "{money} until {day}, {n}% below their usual price": "{money} حتى {day}، أقل بنسبة {n}% من سعرهم المعتاد",
+  "{a} sent the {sum}": "أرسل {a}: {sum}",
+  "Prepared {n} material approval request(s)": "تم تجهيز {n} من طلبات اعتماد المواد",
+  "Prepared {no}: {a}": "تم تجهيز {no}: {a}",
+  "Sent {no} to {b}: {a}": "أُرسل {no} إلى {b}: {a}",
+  "{no} approved: {a}": "اعتُمد {no}: {a}",
+  "{no} approved as noted: {a}": "اعتُمد {no} مع ملاحظات: {a}",
+  "{no} to be sent again: {a}": "{no} مطلوب إعادة إرساله: {a}",
+  "{no} rejected: {a}": "رُفض {no}: {a}",
+  "Started {no}: {a}": "بدأت مراجعة {no}: {a}",
+  "Removed {no}: {a}": "حُذف {no}: {a}",
+  "Kept at the price you promised: {n}": "بقي على السعر الذي وعدت به: {n}",
 };
 
 /** What Fitwise writes down as people work, for the daily report. Kept apart, so a task somebody typed never sounds like one of these. */
@@ -488,7 +520,7 @@ export const DONE: Record<string, string> = {
 const DAY = "\\d{1,2} [A-Z][a-z]{2,8} \\d{4}";
 const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
 const AGO = `just now|\\d+ (?:min|h|d) ago|${DAY}`;
-const KIND: Record<string, string> = { ago: AGO, ago2: AGO, money2: "AED [\\d,.]+", unit: "[a-zA-Z² ]+", visit: "(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day,? \\d{1,2} [A-Z][a-z]+, \\d{1,2}(?::\\d\\d)? ?[ap]m", names: ".+", tasks: ".+", day: DAY, day2: DAY, mon: "(?:January|February|March|April|May|June|July|August|September|October|November|December) \\d{4}", time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: m²| (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
+const KIND: Record<string, string> = { ago: AGO, ago2: AGO, money2: "AED [\\d,.]+", unit: "[a-zA-Z² ]+", visit: "(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day,? \\d{1,2} [A-Z][a-z]+, \\d{1,2}(?::\\d\\d)? ?[ap]m", names: ".+", tasks: ".+", day: DAY, day2: DAY, mon: "(?:January|February|March|April|May|June|July|August|September|October|November|December) \\d{4}", time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: m²| (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+(?: Rev \\d+)?", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
 const plainOf = (s: string) => s.replace(/\{\w+\}|\(s\)/g, "");
 /** Those that say more come first, so "Call Sara again" isn't a person called "Sara again". */
 const rulesOf = (words: Record<string, string>) => Object.keys(words).sort((a, b) => plainOf(b).length - plainOf(a).length).map((en) => ({

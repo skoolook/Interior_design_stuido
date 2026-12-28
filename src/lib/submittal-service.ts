@@ -52,7 +52,7 @@ export async function startAll(actor: Actor, leadId: string) {
     if (!items.length) fail("Every material on the schedule has a request already");
     const [{ last, to }] = await tx.select({ last: sql<number>`coalesce(max(${submittals.number}), 0)::int`, to: sql<string | null>`max(${submittals.sentTo})` }).from(submittals).where(eq(submittals.leadId, leadId));
     await tx.insert(submittals).values(items.map(({ i, p }, n) => ({ studioId: actor.studioId, leadId, itemId: i.id, productId: p?.id ?? null, number: last + n + 1, name: i.name, spec: i.spec ?? p?.spec ?? null, maker: p?.brand ?? null, place: i.room, sentTo: to, createdById: actor.userId })));
-    await log(tx, actor.studioId, lead.id, actor.userId, `Prepared ${items.length} material approval request(s)`);
+    await log(tx, actor.studioId, lead.id, actor.userId, `Prepared ${items.length} material approval ${items.length === 1 ? "request" : "requests"}`);
     return items;
   });
   const linked = made.flatMap(({ p }) => (p?.supplierId ? [p.id] : []));
