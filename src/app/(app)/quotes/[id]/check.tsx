@@ -33,7 +33,7 @@ export function BeforeItGoes({ id, check, editing, speaks }: { id: string; check
         </ul>
       )}
       {ask.length > 0 && <div className="mt-4 border-t border-neutral-100 pt-4"><p className="mb-3 text-sm text-neutral-600">{t("The suppliers are asked whether they have it and to keep the price until {day}. They aren't told that it was chosen, so you can still bargain.", { day: day(check.until) })}</p><ActionForm action={askAboutQuote} hidden={{ id }} buttons={[{ label: "Ask the suppliers" }]} /></div>}
-      {!ask.length && waits > 0 && <p className="mt-4 text-sm text-neutral-600">{t("Waiting for answers on {n} product(s). They show here by themselves.", { n: waits })}</p>}
+      {waits > 0 && <p className="mt-4 text-sm text-neutral-600">{t("Waiting for answers on {n} product(s). They show here by themselves.", { n: waits })}</p>}
     </Card>
   );
 }
