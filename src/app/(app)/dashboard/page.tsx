@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { requireStudio } from "@/lib/auth";
-import { readable } from "@/lib/made";
+import { readMore, readable } from "@/lib/made";
 import { alone } from "@/lib/say";
 import { tongue } from "@/lib/tongue";
 import { dayOf } from "@/lib/day";
@@ -48,9 +48,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   if (ctx.role === "partner") redirect("/referrals");
   const { user, studio, role } = ctx;
   const { denied } = await searchParams;
-  const speaks = await tongue(), { t, around, lang } = speaks;
-  // What only managers see is still in English, and reads from left to right.
-  const still = lang === "ar" ? ({ lang: "en", dir: "ltr" } as const) : {};
+  const speaks = await tongue(), { t, around, lang, list } = speaks;
 
   const desk = SALES_DESK.includes(role);
   const [day, habits, people, moves] = await Promise.all([dayOf(ctx), habitsOf(actorOf(ctx)), can(role, "manage_team") ? sellers(studio.id) : role === "salesperson" ? sellers(studio.id, user.id) : [], board(ctx)]);
@@ -82,11 +80,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
   const climb = people.length > 0 ? {
     wins: rows.filter((r) => r.stage === "won" && r.closedAt && today(r.closedAt).startsWith(now.slice(0, 7))).map((r) => ({ day: Number(today(r.closedAt!).slice(8)), aed: r.wonValueAed ?? 0 })),
     targetAed: people.reduce((s, p) => s + (p.targetAed ?? 0), 0), day: d, days: new Date(Date.UTC(y, m, 0)).getUTCDate(), own: role === "salesperson",
-    note: company?.pace?.likelyFils ? `Open quotations usually bring about ${moneyShort(company.pace.likelyFils)} more.` : seller ? `${plural(seller.quotes, "quotation")} sent, ${plural(seller.talks, "call or visit", "calls and visits")} logged, ${plural(seller.wonCount, "job")} won.` : undefined,
+    note: company?.pace?.likelyFils ? readable(speaks, `Open quotations usually bring about ${moneyShort(company.pace.likelyFils)} more.`) : seller ? readable(speaks, `${plural(seller.quotes, "quotation")} sent, ${plural(seller.talks, "call or visit", "calls and visits")} logged, ${plural(seller.wonCount, "job")} won.`) : undefined,
     call: seller?.goal.toCall,
   } : null;
 
-  const panels = <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} orders={orders} people={people} collect={collect} today={now} />;
+  const panels = <RolePanels role={role} userId={user.id} moves={moves} quotes={quotes} orders={orders} people={people} collect={collect} today={now} speaks={speaks} />;
   return (
     <div {...around}>
       <div data-hour={hour < 11 ? "morning" : hour < 16 ? "day" : "evening"}>
@@ -103,38 +101,33 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
         </div>
       )}
 
-      <div {...still}>
-      {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} />}
+      {can(role, "manage_settings") && !isDemo(user.email) && <Setup ctx={ctx} speaks={speaks} />}
       {(climb || collect) && (
         <div className="mb-8 grid gap-4 lg:grid-cols-6 lg:gap-5">
-          {climb && <Climb {...climb} wide={!collect} />}
-          {collect && <Coming rows={weeks!.rows} total={collect.rows.reduce((s, p) => s + p.grossFils, 0)} wide={!climb} />}
+          {climb && <Climb {...climb} t={t} wide={!collect} />}
+          {collect && <Coming rows={weeks!.rows} total={collect.rows.reduce((s, p) => s + p.grossFils, 0)} wide={!climb} speaks={speaks} />}
         </div>
       )}
-      {company && (company.people.length > 0 || company.moves.length > 0) && <CompanyCard c={company} />}
-      </div>
+      {company && (company.people.length > 0 || company.moves.length > 0) && <CompanyCard c={company} speaks={speaks} />}
       <Ideas ideas={ideas} speaks={speaks} />
       <Assistant desk={assistant} speaks={speaks} />
-      {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} {...habitText(habits[0])} />}
+      {habits[0] && <HabitCard key={habits[0].key} id={habits[0].key} seen={readable(speaks, habitText(habits[0]).seen)} offer={readable(speaks, habitText(habits[0]).offer)} />}
       <Today tasks={tasks} later={later} done={doneOn(now)} week={days.map((day) => ({ day, count: doneOn(day) }))} today={now} speaks={speaks} />
 
       {routes.length > 0 && <div className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{routes.slice(0, 2).map((r) => <RouteCard key={r.day} r={r} speaks={speaks} />)}</div>}
-      <div {...still}>
-      {depts && <Departments rows={depts.rows} runs={depts.runs.filter((r) => !r.problem && r.dept !== "all" && r.createdAt >= new Date(`${addDays(now, -6)}T00:00:00+04:00`)).length} />}
+      {depts && <Departments rows={depts.rows} runs={depts.runs.filter((r) => !r.problem && r.dept !== "all" && r.createdAt >= new Date(`${addDays(now, -6)}T00:00:00+04:00`)).length} speaks={speaks} />}
       {role === "salesperson" && panels}
-      </div>
       {role !== "salesperson" && role !== "sales_coordinator" && role !== "accountant" && role !== "estimator" && <Rooms jobs={jobs} speaks={speaks} />}
 
       <details className="group mb-8">
         <summary className="press mx-auto flex w-fit cursor-pointer list-none items-center gap-2 rounded-full border border-black/10 bg-white px-6 py-3 font-medium shadow-card [&::-webkit-details-marker]:hidden"><span className="group-open:hidden">{t("Show everything")}</span><span className="hidden group-open:inline">{t("Show less")}</span></summary>
         <div className="mt-8">
       <Doors role={role} t={t} />
-      <div {...still}>
       {role !== "salesperson" && panels}
 
       {desk && cashCows.length > 0 && (
         <section className="mb-8">
-          <h2 className="mb-3 text-lg font-semibold tracking-tight">Your best opportunities</h2>
+          <h2 className="mb-3 text-lg font-semibold tracking-tight">{t("Your best opportunities")}</h2>
           <ul className="grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             {cashCows.slice(0, 4).map((r) => (
               <li key={r.id}>
@@ -142,10 +135,10 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
                   <Material id={r.id} className="h-24 sm:h-28" />
                   <span className="block p-4">
                     <span className="flex items-start justify-between gap-2">
-                      <span className="min-w-0 truncate font-medium">{r.clientName}</span>
-                      <ScoreBadge score={r.score} />
+                      <span dir="auto" className="min-w-0 truncate font-medium">{r.clientName}</span>
+                      <ScoreBadge score={r.score} t={t} />
                     </span>
-                    <span className="mt-1 block truncate text-sm text-neutral-600">{STAGE_LABEL[r.stage]}{r.community && `, ${r.community}`}</span>
+                    <span className="mt-1 block truncate text-sm text-neutral-600">{list([readMore(speaks, STAGE_LABEL[r.stage]), r.community])}</span>
                     <span className="mt-2 block text-sm font-medium tabular-nums">{aed(r.budgetMaxAed)}</span>
                   </span>
                 </Link>
@@ -156,12 +149,11 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
       )}
 
       {desk && <div className="mb-8 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat label="Open leads" value={String(open.length)} hint={aed(open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)) + " in budgets"} />
-        <Stat label="Not contacted in time" value={String(overdue.length)} hint={`Target: ${settings.speedToLeadMinutes} min`} alert={overdue.length > 0} />
-        <Stat label="Won this month" value={aed(wonThisMonth.reduce((s, r) => s + (r.wonValueAed ?? 0), 0))} hint={plural(wonThisMonth.length, "job")} />
-        <Stat label="Win rate" value={winRate == null ? "—" : `${winRate}%`} hint={plural(closed.length, "closed lead")} />
+        <Stat label={t("Open leads")} value={String(open.length)} hint={t("{money} in budgets", { money: aed(open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)) })} />
+        <Stat label={t("Not contacted in time")} value={String(overdue.length)} hint={t("Target: {n} min", { n: settings.speedToLeadMinutes })} alert={overdue.length > 0} />
+        <Stat label={t("Won this month")} value={aed(wonThisMonth.reduce((s, r) => s + (r.wonValueAed ?? 0), 0))} hint={readable(speaks, plural(wonThisMonth.length, "job"))} />
+        <Stat label={t("Win rate")} value={winRate == null ? "—" : `${winRate}%`} hint={readable(speaks, plural(closed.length, "closed lead"))} />
       </div>}
-      </div>
 
         </div>
       </details>

@@ -231,7 +231,7 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
   }
   if (what === "new") {
     const rows = day.open.filter((l) => l.stage === "new" && !l.firstContactAt);
-    return { say: rows.length ? `${plural(rows.length, "new lead")} to call` : "Every new lead has been called.", rows: rows.slice(0, 8).map((l) => ({ title: l.clientName, detail: `Waiting since ${timeAgo(l.createdAt)}`, href: `/leads/${l.id}`, hot: true })) };
+    return { say: rows.length ? `${plural(rows.length, "new lead")} to call` : "Every new lead has been called.", rows: rows.slice(0, 8).map((l) => ({ title: l.clientName, detail: `Came ${timeAgo(l.createdAt)}`, href: `/leads/${l.id}`, hot: true })) };
   }
   return { say: jobs.length ? `${plural(jobs.length, "job")} running` : "No job is running.", rows: jobs.slice(0, 8).map((j) => ({ title: j.title, detail: j.health ? `${j.health.progress}% done` : "No site programme yet", href: `/projects/${j.id}`, part: j.health?.progress })) };
 }

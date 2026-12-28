@@ -12,7 +12,7 @@ export const alone = (v: string | number) => `\u2068${v}\u2069`;
 
 export const sayWith = (words: Dictionary | null): Say => (english, put) => {
   const text = (words && Object.hasOwn(words, english) && words[english]) || english;
-  return put ? text.replace(/\{(\w+)\}/g, (_, k: string) => (words ? alone(put[k] ?? "") : String(put[k] ?? ""))) : text;
+  return put ? text.replace(/\{(\w+)\}(%?)/g, (_, k: string, pct: string) => (words ? alone(`${put[k] ?? ""}${pct}`) : `${put[k] ?? ""}${pct}`)) : text;
 };
 
 const AR_DAY = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });

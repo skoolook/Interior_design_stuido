@@ -1,10 +1,11 @@
+import { ENGLISH, type Say } from "@/lib/say";
 import { cx } from "@/components/ui";
 
-export function ScoreBadge({ score }: { score: number }) {
+export function ScoreBadge({ score, t = ENGLISH.t }: { score: number; t?: Say }) {
   const tone =
     score >= 70 ? "bg-neutral-900 text-white" : score >= 45 ? "bg-neutral-200 text-neutral-900" : "bg-neutral-100 text-neutral-600";
   return (
-    <span className={cx("inline-flex min-w-9 justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums", tone)} title="Lead score out of 100">
+    <span className={cx("inline-flex min-w-9 justify-center rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums", tone)} title={t("Lead score out of 100")}>
       {score}
     </span>
   );

@@ -140,7 +140,7 @@ export async function giveMoves(_: FormState, fd: FormData): Promise<FormState> 
   const key = fd.get("key") ? z.string().max(200).parse(fd.get("key")) : null;
   let got = { n: 0, who: [] as string[] };
   const r = await save("", async () => { got = await coach.giveOut(ctx, key ? [key] : null); });
-  return r?.error ? r : { ok: got.n ? `Given to ${got.who.join(", ")}` : "Already with someone" };
+  return r?.error ? r : { ok: got.n ? readable(await tongue(), `Given to ${got.who.join(", ")}`) : "Already with someone" };
 }
 export async function askPerson(_: FormState, fd: FormData): Promise<FormState> {
   const ctx = await requireStudio();

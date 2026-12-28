@@ -6,7 +6,7 @@ import { leadChannelEnum, leadStageEnum, projectTypeEnum } from "@/db/schema";
 import { requirePermission, requireStudio } from "@/lib/auth";
 import type { Intent } from "@/lib/ask";
 import { inEnglish } from "@/lib/ask-ar";
-import { readable } from "@/lib/made";
+import { readMore, readable } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { carryOut, type Reply } from "@/lib/ask-service";
 import { claudeCheck, converse, switchClaude, type Past } from "@/lib/claude-service";
@@ -112,10 +112,10 @@ const pastShape = z.array(z.object({ you: z.string().max(4000), back: z.string()
 async function inTheirWords(r: Reply): Promise<Reply> {
   const speaks = await tongue();
   if (speaks.lang === "en") return r;
-  const s = (x: string | undefined) => (x == null ? x : readable(speaks, x));
+  const s = (x: string | undefined) => (x == null ? x : readMore(speaks, x));
   return {
-    ...r, say: readable(speaks, r.say), detail: s(r.detail), yes: s(r.yes), go: r.go && { ...r.go, label: readable(speaks, r.go.label) },
-    rows: r.rows?.map((x) => ({ ...x, title: readable(speaks, x.title), detail: readable(speaks, x.detail) })), ideas: r.ideas?.map((x) => ({ ...x, say: readable(speaks, x.say), why: readable(speaks, x.why), yes: readable(speaks, x.yes) })),
+    ...r, say: readMore(speaks, r.say), detail: s(r.detail), yes: s(r.yes), go: r.go && { ...r.go, label: readMore(speaks, r.go.label) },
+    rows: r.rows?.map((x) => ({ ...x, title: readMore(speaks, x.title), detail: readMore(speaks, x.detail) })), ideas: r.ideas?.map((x) => ({ ...x, say: readMore(speaks, x.say), why: readMore(speaks, x.why), yes: readMore(speaks, x.yes) })),
   };
 }
 const didWords = async (d: Did): Promise<Did> => { const speaks = await tongue(); return { ...d, ok: d.ok && readable(speaks, d.ok), error: d.error && readable(speaks, d.error) }; };

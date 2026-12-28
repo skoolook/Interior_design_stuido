@@ -4,12 +4,13 @@ import { db } from "@/db";
 import { invitations, leads, memberships, products, suppliers, users } from "@/db/schema";
 import type { StudioContext } from "@/lib/auth";
 import { daysBetween, today } from "@/lib/procurement";
+import type { Tongue } from "@/lib/say";
 import { cx } from "@/components/ui";
 
 const DAYS = 45;
 
 /** The first steps of a new studio, ticked off by what is really there. It goes away once they are done. */
-export async function Setup({ ctx }: { ctx: StudioContext }) {
+export async function Setup({ ctx, speaks: { t } }: { ctx: StudioContext; speaks: Tongue }) {
   const { studio } = ctx;
   if (daysBetween(today(studio.createdAt), today()) > DAYS) return null;
   const s = studio.id;
@@ -37,8 +38,8 @@ export async function Setup({ ctx }: { ctx: StudioContext }) {
   return (
     <section aria-labelledby="setup" className="mb-8 overflow-hidden rounded-3xl bg-neutral-900 text-white shadow-card">
       <div className="p-6 sm:p-8">
-        <p className="text-neutral-300">{done} of {steps.length} done</p>
-        <h2 id="setup" className="mt-1 text-3xl font-semibold tracking-tight">Set up {studio.name}</h2>
+        <p className="text-neutral-300">{t("{n} of {m} done", { n: done, m: steps.length })}</p>
+        <h2 id="setup" className="mt-1 text-3xl font-semibold tracking-tight">{t("Set up {name}", { name: studio.name })}</h2>
         <span aria-hidden className="mt-5 block h-1.5 rounded-full bg-white/20"><span className="block h-1.5 rounded-full bg-white" style={{ width: `${(done / steps.length) * 100}%` }} /></span>
       </div>
       <ol className="divide-y divide-white/10 border-t border-white/10">
@@ -47,8 +48,8 @@ export async function Setup({ ctx }: { ctx: StudioContext }) {
             <Link href={x.href} className={cx("flex items-center gap-4 px-6 py-4 transition-colors hover:bg-white/5 sm:px-8", x.done && "text-neutral-300")}>
               <span aria-hidden className={cx("grid h-8 w-8 shrink-0 place-items-center rounded-full text-sm font-semibold", x.done ? "bg-white/20" : n === next ? "bg-white text-neutral-900" : "border border-white/40")}>{x.done ? "✓" : n + 1}</span>
               <span className="min-w-0">
-                <span className="block font-medium">{x.title}{x.done && <span className="sr-only"> (done)</span>}</span>
-                {!x.done && <span className="block text-sm text-neutral-300">{x.what}</span>}
+                <span className="block font-medium">{t(x.title)}{x.done && <span className="sr-only"> ({t("Done")})</span>}</span>
+                {!x.done && <span className="block text-sm text-neutral-300">{t(x.what)}</span>}
               </span>
             </Link>
           </li>

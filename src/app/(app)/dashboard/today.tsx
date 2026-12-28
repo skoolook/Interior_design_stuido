@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { readable } from "@/lib/made";
+import { readMore, readable } from "@/lib/made";
 import type { Tongue } from "@/lib/say";
 import type { Task } from "@/lib/today";
 import { cx } from "@/components/ui";
@@ -41,7 +41,7 @@ const Row = ({ t, speaks }: { t: Task; speaks: Tongue }) => (
       </span>
       <span className="min-w-0 flex-1">
         <span dir="auto" className="block truncate rtl:line-clamp-2 rtl:whitespace-normal rtl:text-right font-medium">{readable(speaks, t.title)}</span>
-        <span dir="auto" className="block truncate rtl:line-clamp-2 rtl:whitespace-normal rtl:text-right text-sm text-neutral-600">{readable(speaks, t.detail)}</span>
+        <span dir="auto" className="block truncate rtl:line-clamp-2 rtl:whitespace-normal rtl:text-right text-sm text-neutral-600">{readMore(speaks, t.detail)}</span>
       </span>
     </Link>
     {t.late && <Tag tone="red">{speaks.t("Late")}</Tag>}

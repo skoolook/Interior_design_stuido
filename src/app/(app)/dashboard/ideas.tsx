@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { IdeaCard } from "@/lib/idea-service";
-import { readable } from "@/lib/made";
+import { readMore } from "@/lib/made";
 import type { Tongue } from "@/lib/say";
 import { ideaAction } from "@/app/actions/day";
 import { ActionForm } from "@/components/action-form";
@@ -32,8 +32,8 @@ function Tile({ i, n, speaks }: { i: IdeaCard; n: number; speaks: Tongue }) {
     <li className="deal flex w-[82%] shrink-0 snap-center flex-col overflow-hidden rounded-[2rem] border border-black/5 bg-white shadow-card sm:w-auto" style={{ animationDelay: `${n * 70}ms`, animationFillMode: "backwards" }}>
       <IdeaArt id={i.key} className="h-36 w-full" />
       <div className="flex flex-1 flex-col p-6">
-        <h3 className="text-balance text-xl font-semibold leading-tight tracking-[-0.015em]"><bdi>{readable(speaks, i.say)}</bdi></h3>
-        <p className="mb-5 mt-2 text-pretty text-sm text-neutral-600"><bdi>{readable(speaks, i.why)}</bdi> <Link href={i.href} className="font-medium text-neutral-900 underline underline-offset-4" aria-label={`${t("Look first")}: ${i.say}`}>{t("Look first")}</Link></p>
+        <h3 className="text-balance text-xl font-semibold leading-tight tracking-[-0.015em]"><bdi>{readMore(speaks, i.say)}</bdi></h3>
+        <p className="mb-5 mt-2 text-pretty text-sm text-neutral-600"><bdi>{readMore(speaks, i.why)}</bdi> <Link href={i.href} className="font-medium text-neutral-900 underline underline-offset-4" aria-label={`${t("Look first")}: ${readMore(speaks, i.say)}`}>{t("Look first")}</Link></p>
         <ActionForm className="mt-auto" action={ideaAction} hidden={{ key: i.key }} buttons={[{ label: i.yes, intent: "yes" }, ...(i.must ? [] : [{ label: "No", intent: "no", variant: "ghost" as const }])]} />
       </div>
     </li>

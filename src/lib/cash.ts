@@ -1,8 +1,11 @@
 /** Money due in and out, week by week. No database, so it can be unit-tested. */
 import { addDays, dayText } from "./procurement";
+import type { Tongue } from "./say";
 
 type Due = { dueOn: string | null; fils: number };
 export type CashWeek = { key: string; label: string; in: number; out: number };
+/** The name of a week in the reader's language. */
+export const weekName = (speaks: Tongue, r: CashWeek) => (r.key === "late" || r.label === "This week" ? speaks.t(r.label) : speaks.day(r.key).replace(/ \d{4}$/, ""));
 /** What was due before today comes first; then one week each, from today on. What is due later or has no date is left out and counted. */
 export function cashWeeks(coming: Due[], going: Due[], now: string, weeks = 8) {
   const ends = Array.from({ length: weeks }, (_, n) => addDays(now, n * 7));

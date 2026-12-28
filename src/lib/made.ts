@@ -50,7 +50,7 @@ export const MADE: Record<string, string> = {
 
   // Selling
   "Call {a}": "اتصل: {a}", "Call {a} again": "اتصل مرة أخرى: {a}", "WhatsApp {a}": "راسل على واتساب: {a}", "Email {a}": "أرسل بريداً إلى {a}", "Waiting {sum}": "ينتظر منذ {sum}", "just now": "لحظات", "{n} min": "{n} دقيقة", "{n} h": "{n} ساعة", "{n} d": "{n} يوم", "up to {money}": "حتى {money}",
-  "Give {a} a salesperson": "حدد موظف مبيعات للعميل {a}", "Nobody owns this lead yet": "لا أحد مسؤول عن هذا العميل بعد", "{a} is still waiting for a call": "{a} ما زال ينتظر اتصالاً", "For {sum}.": "منذ {sum}.", "Call or pass it on": "اتصل أو حوّله إلى زميل",
+  "Give {a} a salesperson": "حدد موظف مبيعات للعميل {a}", "Nobody owns this lead yet": "لا أحد مسؤول عن هذا العميل بعد", "{a} is still waiting for a call": "{a} ما زال ينتظر اتصالاً", "For {n} min.": "منذ {n} دقيقة.", "For {n} h.": "منذ {n} ساعة.", "For {n} d.": "منذ {n} يوم.", "For just now.": "منذ الآن.", "For {day}.": "منذ {day}.", "Add the photo of the receipt afterwards": "أضف صورة الإيصال لاحقاً", "For the office, paid by you today": "للمكتب، ودفعتها أنت اليوم", "Call or pass it on": "اتصل أو حوّله إلى زميل",
   "Book the site visit with {a}": "حدد موعد زيارة الموقع مع {a}", "Site visit with {a}, {time}": "زيارة الموقع مع {a}، الساعة {time}", "Confirm tomorrow's visit with {a}": "أكّد زيارة الغد مع {a}", "The message is ready on the lead.": "الرسالة جاهزة في صفحة العميل.", "Ask {a} how their project went": "اسأل {a} كيف سار مشروعهم", "They said no last time.": "رفضوا في المرة السابقة.", "Things change.": "قد تتغير الأمور.",
   "Follow up on {no}": "متابعة {no}", "Follow up on {no} again": "متابعة {no} مرة أخرى", "Call {a}: they just opened {b}": "اتصل: {a}، فتح للتو {b}", "Answer {a} on {no}": "رد على {a} بخصوص {no}", "Answer the offer of {a} on {no}": "رد على عرض {a} بخصوص {no}", "Ask {a} for a review and a referral": "اطلب من {a} تقييماً وترشيحاً",
   "Call {a}: they gave {n} of 5 stars": "اتصل: {a}، أعطى {n} من 5 نجوم", "Decision day: call {a}": "يوم القرار، اتصل: {a}", "Get in touch with {a}": "تواصل مع {a}", "Nothing has happened for {n} days.": "لا جديد منذ أيام عددها {n}.", "Ask {a} to approve change {n}": "اطلب من {a} اعتماد التغيير رقم {n}", "The work shouldn't start before the answer.": "لا يبدأ العمل قبل الرد.",
@@ -96,6 +96,112 @@ export const MADE: Record<string, string> = {
   "{a} asks for time off": "{a} يطلب إجازة", "You stand in for {a}": "تنوب عن {a}", "Your time off is approved: {sum}": "تمت الموافقة على إجازتك: {sum}", "Your time off wasn't approved: {sum}": "لم تتم الموافقة على إجازتك: {sum}", "Time off taken back: {sum}": "أُلغيت الإجازة: {sum}", "{day} to {day2}": "من {day} إلى {day2}", "Your work in those days is covered.": "يوجد من ينوب عنك في تلك الأيام.",
   "Approved: {money} for {a}": "تمت الموافقة: {money} مقابل {a}", "Not approved: {money} for {a}": "لم تتم الموافقة: {money} مقابل {a}", "You get it back from the accountant.": "تسترده من المحاسب.", "Paid back to you: {money}": "أُعيد إليك: {money}", "On {day}": "في {day}",
   "The survey is done: {a}": "اكتمل رفع قياسات الموقع: {a}", "Handover notes: {a}": "ملاحظات التسليم: {a}", "Approval for you: {a}": "موافقة مسندة إليك: {a}", "Bill from {a}": "فاتورة من {a}", "The client takes {a}": "العميل يقبل {a}", "Send back {a}": "أعد {a}", "It can be used now.": "يمكن استخدامه الآن.",
+  // How the company stands, and what to do first
+  "{names} is off track.": "خارج المسار: {names}.", "{names} are off track.": "خارج المسار: {names}.", "{names} is off track, and {n} more need(s) a look.": "خارج المسار: {names}، وبحاجة إلى متابعة أيضاً: {n}.", "{names} are off track, and {n} more need(s) a look.": "خارج المسار: {names}، وبحاجة إلى متابعة أيضاً: {n}.",
+  "Nobody is off track. {names} need(s) a look.": "لا أحد خارج المسار. بحاجة إلى متابعة: {names}.", "Everyone is on track.": "الجميع على المسار.", "Most worth doing: {sum}.": "الأهم الآن: {sum}.", "Most worth doing: {sum}, {money}.": "الأهم الآن: {sum}، {money}.",
+  "{a} of {money} won this month, with {n} day(s) left.": "تم الفوز بمبلغ {a} من {money} هذا الشهر، والأيام المتبقية: {n}.", "Of what was given out this week, {n} is done.": "مما أُسند هذا الأسبوع، أُنجز {n}.", "Of what was given out this week, {n} are done.": "مما أُسند هذا الأسبوع، أُنجز {n}.", "Of what was given out this week, {n} is done and {m} late.": "مما أُسند هذا الأسبوع، أُنجز {n} وتأخر {m}.",
+  "Of what was given out this week, {n} are done and {m} late.": "مما أُسند هذا الأسبوع، أُنجز {n} وتأخر {m}.", "{n} open, colleagues have {m}": "المفتوح {n}، ولدى الزملاء {m}", "{n} late": "متأخر: {n}", "{n} of {m} late": "متأخر {n} من {m}",
+  "{n} of {m} late, {a}% finished on time": "متأخر {n} من {m}، وأُنجز في الموعد {a}%", "{n} of {m} late, and only {a}% finished on time": "متأخر {n} من {m}، وأُنجز في الموعد {a}% فقط", "{n} new lead(s) not called in time": "عملاء جدد لم يُتصل بهم في الوقت: {n}", "{a} of {money} won, {n}% of the month gone": "تم الفوز بمبلغ {a} من {money}، ومضى {n}% من الشهر",
+  "{n} quotation(s) without an answer": "عروض أسعار بلا رد: {n}", "{n} done this week, {m} the week before": "أُنجز {n} هذا الأسبوع، و{m} في الأسبوع السابق", "{n} done this week": "أُنجز {n} هذا الأسبوع", "Nothing finished in Fitwise in 14 days": "لم يُنجز شيء في النظام خلال 14 يوماً",
+  "Nothing finished in seven days": "لم يُنجز شيء خلال سبعة أيام", "Nothing is late": "لا شيء متأخر", "Nothing is waiting": "لا شيء في الانتظار", "{n} thing(s) waiting, and nobody has this job": "في الانتظار {n}، ولا أحد يتولى هذا العمل",
+  "Until {day}": "حتى {day}", "Move some of it to a colleague. This isn't about effort.": "انقل جزءاً منه إلى زميل. الأمر لا يتعلق بالجهد.", "Ask what is in the way, then agree what comes first.": "اسأل عما يعيق العمل، ثم اتفقا على الأولويات.", "The first studio to call usually gets the visit.": "الشركة التي تتصل أولاً تحصل على الزيارة غالباً.",
+  "{n} quotation is with clients without an answer.": "عروض أسعار لدى العملاء بلا رد: {n}.", "{n} quotations are with clients without an answer.": "عروض أسعار لدى العملاء بلا رد: {n}.", "That is the shortest way back.": "هذا أقصر طريق للعودة إلى المسار.", "There are too few open leads to reach it.": "العملاء المفتوحون أقل من أن يتحقق الهدف.",
+  "Give more leads, or a campaign.": "أسند عملاء أكثر أو أطلق حملة.", "Go through the open leads together and choose three to close.": "راجعا العملاء المفتوحين معاً واختارا ثلاثة لإغلاقهم.", "A call in the first week wins the most.": "الاتصال في الأسبوع الأول هو الأكثر نجاحاً.", "Ask if something holds them up.": "اسأل إن كان هناك ما يعيق العمل.",
+  "They may work outside Fitwise.": "ربما يجري العمل خارج النظام.", "Ask before you judge.": "اسأل قبل أن تحكم.", "Finish the late work": "أنجز العمل المتأخر", "Finish the late work, starting with: {sum}": "أنجز العمل المتأخر، وابدأ بـ: {sum}",
+  "Call the new lead that nobody has called": "اتصل بالعميل الجديد الذي لم يتصل به أحد", "Call the {n} new leads that nobody has called": "اتصل بالعملاء الجدد الذين لم يتصل بهم أحد، عددهم: {n}", "Call the clients of the {n} quotation(s) without an answer": "اتصل بعملاء عروض الأسعار التي بلا رد، عددها: {n}", "Choose the three leads closest to a yes, and call them": "اختر أقرب ثلاثة عملاء إلى الموافقة واتصل بهم",
+  "Nobody has called in {n} day(s)": "لم يتصل أحد منذ أيام عددها {n}", "Nobody has called in the time you set": "لم يتصل أحد خلال الوقت المحدد", "No word in {n} day(s), and nothing is planned": "لا تواصل منذ أيام عددها {n}، ولا شيء مخطط", "Sent {n} day(s) ago, no word in {m} day(s)": "أُرسل قبل أيام عددها {n}، ولا رد منذ {m}",
+  "Waiting {n} day(s) for a price": "ينتظر السعر منذ أيام عددها {n}", "The client can't say yes before it": "لا يستطيع العميل الموافقة قبله", "It was due {n} day(s) ago, and no invoice has gone out": "استحقت قبل أيام عددها {n}، ولم تُرسل فاتورة", "{n} day(s) late": "متأخر، عدد الأيام: {n}",
+  "Heading for too little profit, you want {a}%": "يتجه إلى ربح قليل جداً، والمطلوب {a}%", "Heading for {a}% profit, you want {b}%": "يتجه إلى ربح {a}%، والمطلوب {b}%", "Ask suppliers again for what isn't ordered yet, and charge for changes": "اطلب من الموردين مجدداً سعر ما لم يُطلب بعد، واحسب قيمة التغييرات", "{a}% done, {n}% planned": "المنجز {a}%، والمخطط {n}%",
+  "A late handover holds back the last payment": "تأخر التسليم يؤخر الدفعة الأخيرة", "Get {n} more quotation(s) to clients this month": "أرسلوا عروض أسعار إضافية هذا الشهر، عددها: {n}", "{money} to go in {n} day(s)": "المتبقي {money} والأيام المتبقية {n}", "What is with clients now usually brings about {money}": "ما لدى العملاء الآن يجلب عادةً نحو {money}",
+  "Close what is already with clients": "أغلقوا ما هو لدى العملاء الآن", "{a} to go, and the open quotations usually bring about {money}": "المتبقي {a}، وعروض الأسعار المفتوحة تجلب عادةً نحو {money}", "Get more quotations to clients this month": "أرسلوا عروض أسعار أكثر هذا الشهر", "{n} of {m} lost lead(s) said: {sum}": "السبب لدى {n} من {m} من العملاء المفقودين: {sum}",
+  "Offer two or three options at different prices, so the answer is which one, not whether": "اعرضوا خيارين أو ثلاثة بأسعار مختلفة، ليكون السؤال أيها لا هل", "Send the first price within three days, and call the same week": "أرسلوا السعر الأول خلال ثلاثة أيام، واتصلوا في الأسبوع نفسه", "Ask what the other studio did better, and show finished jobs of the same kind": "اسألوا بماذا تفوقت الشركة الأخرى، واعرضوا مشاريع منجزة من النوع نفسه", "Show the 3D room before the price": "اعرضوا الغرفة ثلاثية الأبعاد قبل السعر",
+  "Work on this first: {sum}": "ابدأوا بمعالجة هذا: {sum}", "Look for more customers like this: {sum}": "ابحثوا عن عملاء أكثر من هذا النوع: {sum}", "You win {a}% of them, {n} of {m}": "تفوزون بنسبة {a}% منهم، {n} من {m}", "Over all it is {a}%": "والنسبة العامة {a}%",
+  "Choose more carefully here: {sum}": "اختاروا بعناية أكبر هنا: {sum}", "Agree the budget before you design": "اتفقوا على الميزانية قبل التصميم", "Know what {a} offers": "اعرفوا ما تقدمه {a}", "{n} leads went to them": "ذهب إليهم من العملاء: {n}",
+  "Given to {names}": "أُسندت إلى: {names}", "This is already settled": "هذا الأمر محسوم بالفعل", "Choose someone in your team": "اختر شخصاً من فريقك", "{a} has nothing to catch up on": "لا يوجد عمل متأخر لدى {a}",
+  "From {a}: {tasks}": "من {a}: {tasks}", "First call": "أول اتصال", "Finish pricing {no}": "إكمال تسعير {no}", "Decide on {no}": "القرار بشأن {no}",
+  "{no} was declined. Offer again or close": "رُفض {no}. قدّم عرضاً جديداً أو أغلقه", "{sum} payment is late": "دفعة متأخرة: {sum}", "Make the site programme": "إعداد برنامج التنفيذ", "Measure the site": "قياس الموقع",
+  "Layout and 3D room": "المخطط والغرفة ثلاثية الأبعاد", "Agree the price": "الاتفاق على السعر", "Book the site visit": "حجز زيارة الموقع", "{n} day(s)": "الأيام: {n}",
+  "{n} job(s)": "المشاريع: {n}", "{n} closed lead(s)": "العملاء المغلقون: {n}", "Open quotations usually bring about {money} more.": "عروض الأسعار المفتوحة تجلب عادةً نحو {money} إضافية.", "{n} quotation(s) sent, {m} call or visit logged, {a} job(s) won.": "عروض الأسعار المرسلة: {n}، المكالمات والزيارات: {m}، المشاريع التي تم الفوز بها: {a}.",
+  "{n} quotation(s) sent, {m} calls and visits logged, {a} job(s) won.": "عروض الأسعار المرسلة: {n}، المكالمات والزيارات: {m}، المشاريع التي تم الفوز بها: {a}.", "Fitwise did {n} step(s) by itself this week": "أُنجزت خطوات تلقائياً هذا الأسبوع: {n}", "{n} more is due later or without a date.": "دفعات لاحقة أو بلا تاريخ: {n}.", "{n} more are due later or without a date.": "دفعات لاحقة أو بلا تاريخ: {n}.",
+  "Given out this week: {n} done, {m} open.": "المُسند هذا الأسبوع: تم {n}، مفتوح {m}.", "Given out this week: {n} done, {m} open, {a} late.": "المُسند هذا الأسبوع: تم {n}، مفتوح {m}، متأخر {a}.", "{n} of {m} person needs a look": "{n} من {m} بحاجة إلى متابعة", "{n} of {m} people need(s) a look": "{n} من {m} بحاجة إلى متابعة",
+  "won of {money} this month, {n} day(s) left": "من هدف {money} هذا الشهر، والأيام المتبقية: {n}", "You wrote “{a}” {n} time(s), once a week.": "كتبت «{a}» مرة كل أسبوع، عدد المرات: {n}.", "You wrote “{a}” {n} time(s), once a month.": "كتبت «{a}» مرة كل شهر، عدد المرات: {n}.", "Put it on your list every {sum}?": "هل أضعها في قائمتك كل {sum}؟",
+  "Put it on your list every month, on day {n}?": "هل أضعها في قائمتك كل شهر، في اليوم {n}؟", "When a new lead comes to you, you write “{a}”. You did it for {n} of the last {m}.": "عندما يصلك عميل جديد تكتب «{a}». فعلت ذلك مع {n} من آخر {m}.", "When a lead reaches {sum}, you write “{a}”. You did it for {n} of the last {m}.": "عندما يصل العميل إلى مرحلة «{sum}» تكتب «{a}». فعلت ذلك مع {n} من آخر {m}.", "Put it on your list by itself, due in {n} day(s)?": "هل أضعها في قائمتك تلقائياً، وموعدها بعد أيام عددها {n}؟",
+  "Put it on your list by itself, due the same day?": "هل أضعها في قائمتك تلقائياً، وموعدها في اليوم نفسه؟", "Monday": "اثنين", "Tuesday": "ثلاثاء", "Wednesday": "أربعاء",
+  "Thursday": "خميس", "Friday": "جمعة", "Saturday": "سبت", "Sunday": "أحد",
+  // Work that is ready for a yes, and what the assistant answers
+  "every day": "كل يوم", "every Monday": "كل اثنين", "every Tuesday": "كل ثلاثاء", "every Wednesday": "كل أربعاء", "every Thursday": "كل خميس", "every Friday": "كل جمعة", "every Saturday": "كل سبت", "every Sunday": "كل أحد", "every month, on day {n}": "كل شهر، في اليوم {n}",
+  "On your list {sum}, starting {sum2}": "في قائمتك {sum}، ابتداءً من {sum2}",
+  "On {a}'s list, for {sum}": "في قائمة {a}، {sum}", "{day} at {time}": "{day}، الساعة {time}", "today at {time}": "اليوم، الساعة {time}", "today": "اليوم", "{money} for {a}": "{money} مقابل {a}",
+  "On the job of {a}, paid by you today": "على مشروع {a}، ودفعتها أنت اليوم", "Ask for {day} off?": "هل أطلب إجازة يوم {day}؟", "Ask for {day} to {day2} off?": "هل أطلب إجازة من {day} إلى {day2}؟", "Take {day} off?": "هل أسجل إجازة يوم {day}؟", "Take {day} to {day2} off?": "هل أسجل إجازة من {day} إلى {day2}؟",
+  "To {a}, about {b}": "إلى {a}، بخصوص {b}", "To everyone in the team, about {a}": "إلى كل الفريق، بخصوص {a}", "To everyone in the team": "إلى كل الفريق", "To {a}": "إلى {a}", "A note on {a}": "ملاحظة على {a}",
+  "Ideas for a {sum}": "أفكار لنوع المكان: {sum}", "Ideas for an {sum}": "أفكار لنوع المكان: {sum}", "Due {day}, {sum}": "الموعد {day}، {sum}", "Needs {sums}": "ينقص: {sums}", "{money} a {sum}, from {a}": "{money} لكل {sum}، من {a}",
+  "{n} item(s) like that": "بنود مشابهة: {n}", "Now: {sum}": "الآن: {sum}", "Next: {sum}": "التالي: {sum}", "Why did {a} say no?": "لماذا رفض {a}؟", "What is {a} worth?": "كم تبلغ قيمة {a}؟",
+  "Write it down": "تدوينها", "The lead's page asks for one more thing.": "صفحة العميل تطلب معلومة إضافية.", "Check the name, or ask who looks after them.": "راجع الاسم، أو اسأل عمن يتابعه.",
+  "Give me the size and I draw a layout you can walk through in 3D.": "أعطني المساحة وسأرسم مخططاً يمكنك التجول فيه بشكل ثلاثي الأبعاد.", "The ready sets show one part at a time, with prices.": "وتعرض المجموعات الجاهزة كل جزء على حدة مع الأسعار.",
+  "Draw a layout": "رسم مخطط", "From the size and the rooms you need": "من المساحة والغرف المطلوبة", "Ready sets": "مجموعات جاهزة", "Reception, cabins, seating and more": "الاستقبال والمكاتب المغلقة والمقاعد وغيرها",
+  "Order from {a} for {money}": "اطلب من {a} بمبلغ {money}", "{no} for {a}, before VAT": "الطلب {no} لمشروع {a}، قبل الضريبة", "It needs a manager's approval": "يحتاج إلى موافقة مدير", "Accept {a}'s bill of {money}": "اقبل فاتورة {a} بمبلغ {money}",
+  "{a} matches the order and what arrived": "الفاتورة {a} تطابق الطلب وما وصل", "Offer {a} {money}": "قدّم إلى {a} عرضاً بمبلغ {money}", "{no} leaves you {a}%, or {money}": "يبقى لكم من {no} ربح {a}%، أي {money}", "That is below your minimum": "هذا أقل من الحد الأدنى لديكم",
+  "{n} line(s) has no cost yet": "بنود بلا تكلفة بعد: {n}", "{n} line(s) have no cost yet": "بنود بلا تكلفة بعد: {n}", "Give {a} {day} off": "امنح {a} إجازة يوم {day}", "Give {a} {day} to {day2} off": "امنح {a} إجازة من {day} إلى {day2}",
+  "{a} stands in and gets the work due in those days": "ينوب {a} ويستلم عمل تلك الأيام", "Nobody stands in yet": "لا أحد ينوب بعد", "Open it to choose someone": "افتحها لاختيار شخص", "{names} is away then too, with the same job": "غائب أيضاً في الفترة نفسها وبالعمل نفسه: {names}",
+  "Approve {money} that {a} spent": "وافق على {money} أنفقها {a}", "{a}, for the office, {day}": "{a}، للمكتب، {day}", "{a}, {day}": "{a}، {day}", "The receipt is there": "الإيصال موجود",
+  "There is no receipt yet": "لا يوجد إيصال بعد", "The contract of {a} is now less than what you invoiced": "أصبحت قيمة عقد {a} أقل مما فُوتر", "The credit note is for {a}, which is paid, so this money goes back to them": "الإشعار الدائن يخص {a}، وهي مدفوعة، لذا يُعاد هذا المبلغ إلى العميل", "The credit note is for {a}, which isn't paid yet": "الإشعار الدائن يخص {a}، ولم تُدفع بعد",
+  "It can't be changed afterwards": "لا يمكن تغييره بعد ذلك", "Invoice {a} for {money}": "أصدر فاتورة إلى {a} بمبلغ {money}", "{sum}, was due {day}": "{sum}، كان الموعد {day}", "{sum}, due {day}": "{sum}، الموعد {day}",
+  "The amount can't be changed afterwards": "لا يمكن تغيير المبلغ بعد ذلك", "Their billing details miss {sum}, so add that first": "تنقص بيانات الفوترة: {sum}، فأضفها أولاً", "the name to put on the invoice": "الاسم الذي يُكتب على الفاتورة", "the address": "العنوان",
+  "the emirate": "الإمارة", "the VAT number, or a tick that they have none": "الرقم الضريبي، أو علامة بعدم وجوده", "Give {a} to {b}": "أسند {a} إلى {b}", "Nobody looks after this lead": "لا أحد يتابع هذا العميل",
+  "{a} has the fewest open leads, {n}": "لدى {a} أقل عدد من العملاء المفتوحين: {n}", "Make the site programme for {a}": "أعد برنامج التنفيذ لمشروع {a}", "The job is won, but no dates are set": "تم الفوز بالمشروع دون تحديد مواعيد", "You can change every step afterwards": "يمكنك تغيير كل خطوة لاحقاً",
+  "Draft the safety papers for {a}": "أعد مسودة أوراق السلامة لمشروع {a}", "Work starts on {day}, and the building usually asks for them": "يبدأ العمل في {day}، وإدارة المبنى تطلبها عادةً", "Work has started, and the building usually asks for them": "بدأ العمل، وإدارة المبنى تطلبها عادةً", "You check and approve each one": "تراجع كل ورقة وتعتمدها",
+  "Tell the client about {n} day(s) lost: {a}": "أبلغ العميل بأيام ضائعة عددها {n}: {a}", "The time for a notice ended on {day}": "انتهت مهلة الإشعار في {day}", "The last day for a notice is {day}": "آخر يوم للإشعار {day}", "It goes on the client's page, for them to agree": "يظهر في صفحة العميل ليوافق عليه",
+  "Make the first design options for {a}": "أعد أول خيارات التصميم لمشروع {a}", "Two or three, within the budget, from your own catalogue": "خياران أو ثلاثة ضمن الميزانية ومن كتالوجكم", "The client sees nothing until you share them": "لا يرى العميل شيئاً حتى تشاركها", "Make a first draft of {no} for {a}": "أعد مسودة أولى من {no} للعميل {a}",
+  "From the brief, the size and your own prices": "من المتطلبات والمساحة وأسعاركم", "You check every line before anyone else sees a number": "تراجع كل بند قبل أن يرى أحد أي رقم", "Ask {a} for a pass, in on {day}": "اطلب من {a} تصريح دخول ليوم {day}", "Ask {a} for a pass, out on {day}": "اطلب من {a} تصريح خروج ليوم {day}",
+  "The letter, the form and the papers go to {a}": "يُرسل الخطاب والنموذج والأوراق إلى {a}", "Ask {names} to price {a}": "اطلب سعر {a} من: {names}", "For {a}": "لمشروع {a}", "It should have been ordered by {day} to arrive in time": "كان يجب طلبه قبل {day} ليصل في الموعد",
+  "It has to be ordered by {day} to arrive in time": "يجب طلبه قبل {day} ليصل في الموعد", "You have only {n} supplier(s) for this; your studio asks for {m} quotes": "لديكم موردون لهذا عددهم {n} فقط، والمطلوب عروض عددها {m}", "Then send each one their link": "ثم أرسل إلى كل مورد رابطه", "Then send each supplier their link": "ثم أرسل إلى كل مورد رابطه",
+  "Ask for better prices on {a}, to save up to {money}": "اطلب أسعاراً أفضل على {a} لتوفير حتى {money}", "{n} price(s) above what you paid before, your budget or another quote": "أسعار أعلى مما دفعتم سابقاً أو من الميزانية أو من عرض آخر، عددها: {n}", "For example {a}: {money} from {b}, ask {c}": "مثلاً {a}: السعر {money} من {b}، اطلب {c}", "Buy {a} from {b} for {money}": "اشترِ {a} من {b} بمبلغ {money}",
+  "Lowest price for every item": "أقل سعر لكل بند", "{a}: {money} more than the lowest: {sum}": "{a}: أعلى من الأقل بمبلغ {money}، السبب: {sum}", "{a}'s quote has expired": "انتهت صلاحية عرض {a}", "{a} would deliver too late": "سيتأخر {a} في التوصيل",
+  "a second delivery from {a} costs {money}": "توصيلة ثانية من {a} تكلف {money}", "{a} has no record with you yet": "لا سجل سابق لدى {a} معكم", "better record: {a} against {n} of 100": "سجل أفضل: {a} مقابل {n} من 100", "Asking brought prices down by {money}": "خفّض التفاوض الأسعار بمبلغ {money}",
+  "Good to know: {why}": "للعلم: {why}", "This makes a draft order": "ينتج عن ذلك مسودة طلب", "This makes {n} draft orders": "ينتج عن ذلك مسودات طلبات عددها {n}", "Send {no} on its way: {a}, {money}": "أرسل الطلب {no}: {a}، {money}",
+  "Within your limits it is approved at once": "يُعتمد فوراً إن كان ضمن الحد المسموح", "Above them a manager is asked first": "وإن تجاوزه يُسأل مدير أولاً", "Move {n} late task(s) from {a} to {b}": "انقل مهام متأخرة عددها {n} من {a} إلى {b}", "“{sum}”": "«{sum}»",
+  "{a} has {n} late, {b} none": "لدى {a} متأخر {n}، ولا شيء متأخر لدى {b}", "Let Fitwise do the routine steps in {sum}": "تنفيذ الخطوات المعتادة تلقائياً في قسم {sum}", "You and your team said yes {n} times in 30 days": "وافقتم {n} مرة خلال 30 يوماً", "Money and anything a client sees still waits for you": "أما المال وكل ما يراه العميل فيبقى بانتظارك",
+  "Moves late tasks to a colleague in the same job who has room": "نقل المهام المتأخرة إلى زميل في العمل نفسه لديه وقت", "Gives a lead that nobody looks after to the salesperson with the fewest": "إسناد العميل الذي لا يتابعه أحد إلى مندوب المبيعات الأقل عملاء", "Makes the first design options for a lead that reached design": "إعداد أول خيارات التصميم للعميل الذي وصل إلى مرحلة التصميم", "Makes the first draft of a price, for a person to check": "إعداد أول مسودة للسعر ليراجعها شخص",
+  "Makes price requests two weeks before an order has to leave": "إعداد طلبات الأسعار قبل موعد الطلب بأسبوعين", "Asks suppliers for a better price, on their link": "طلب سعر أفضل من الموردين عبر رابطهم", "Makes the site programme when a job is won": "إعداد برنامج التنفيذ عند الفوز بالمشروع", "Emails complete gate passes, once you allow it under Trips and gates": "إرسال التصاريح المكتملة بالبريد بعد سماحك بذلك في الرحلات والبوابات",
+  "Checks every bill against the order and the goods, and again when goods arrive": "مراجعة كل فاتورة مع الطلب والمواد، ومرة أخرى عند وصولها", "Up to the limit in Settings it accepts what matches": "وقبول المطابق منها حتى الحد المحدد في الإعدادات", "Ask {a} about {b}": "اسأل {a} عن {b}", "Ask {a} for {no}": "اطلب {no} من {a}",
+  "It is held up: {a}": "معطّل: {a}", "It is {n} day(s) late, at {sum}": "متأخر، عدد الأيام: {n}، في مرحلة: {sum}", "{a} needs the price today": "يحتاج {a} إلى السعر اليوم", "{a} has been waiting since {day}": "ينتظر {a} منذ {day}",
+  "The message: “{a}”": "الرسالة: «{a}»", "You put it on your list yourself.": "وضعتها في قائمتك بنفسك.", "I can tell you who is off track, how to earn more, and give out the work that puts it right.": "يمكنني أن أخبرك من هو خارج المسار وكيف يزيد الدخل، وأن أسند العمل الذي يصحح ذلك.", "I draft prices and design options, prepare orders and invoices for your yes, put things on your list, remember what comes back, log a call, move a lead, add a lead from a message, and tell you what is late, unpaid or next.": "أعدّ مسودات الأسعار وخيارات التصميم، وأجهّز الطلبات والفواتير لموافقتك، وأضيف إلى قائمتك، وأتذكر ما يتكرر، وأسجل مكالمة، وأنقل عميلاً إلى مرحلة أخرى، وأضيف عميلاً من رسالة، وأخبرك بالمتأخر وغير المدفوع وما يلي.",
+  "Your role can't do that": "دورك لا يسمح بذلك", "Shall I fill in a new lead?": "هل أضيف عميلاً جديداً؟", "You check it before it is saved.": "تراجعه قبل الحفظ.", "Fill it in": "تعبئته",
+  "Open the lead": "فتح صفحة العميل", "Which one do you mean?": "أيهم تقصد؟", "Remind {names} now?": "هل أذكّرهم الآن: {names}؟", "{n} thing(s) you gave to others.": "مهام أسندتها إلى غيرك: {n}.",
+  "Remind them": "تذكيرهم", "Remind them now": "تذكيرهم الآن", "Nobody owes you anything.": "لا أحد مدين لك بشيء.", "Yes, every time": "نعم، في كل مرة",
+  "Log it": "تسجيلها", "I'll log the call.": "سأسجل المكالمة.", "You talked to {a}": "تحدثت مع {a}", "{a} didn't answer": "لم يرد {a}",
+  "{a} is already in {sum}.": "{a} في مرحلة {sum} بالفعل.", "{a} goes to {sum}": "ينتقل {a} إلى مرحلة {sum}", "It is in {sum} now.": "المرحلة الحالية: {sum}.", "Your own report is ready to check.": "تقريرك جاهز للمراجعة.",
+  "Open it": "فتحه", "Open": "فتح", "Ask {a} for this week's report?": "هل أطلب من {a} تقرير هذا الأسبوع؟", "Ask everyone for this week's report?": "هل أطلب من الجميع تقرير هذا الأسبوع؟",
+  "The numbers are filled in already.": "الأرقام مكتوبة مسبقاً.", "They add what held them up, and what comes next.": "يضيفون ما عطّلهم وما هي الخطوة التالية.", "I'll ask again every Friday.": "سأطلبه مجدداً كل جمعة.", "Ask every week": "طلبه كل أسبوع",
+  "Ask now": "طلبه الآن", "Only a manager gives out work.": "المدير فقط يسند العمل.", "Everything important is already with someone.": "كل ما هو مهم مُسند بالفعل.", "Everything is already with someone.": "كل شيء مُسند بالفعل.",
+  "Nothing is off track.": "لا شيء خارج المسار.", "{n} task(s) given out, {m} late.": "المهام المُسندة {n}، المتأخر {m}.", "I keep asking for them.": "أتابعها باستمرار.", "Give out {n} task(s)?": "هل أسند هذه المهام، وعددها {n}؟",
+  "Give out {n} task(s)": "إسناد المهام ({n})", "To {names}.": "إلى: {names}.", "I follow up until each is done.": "أتابع حتى تُنجز كلها.", "Give them out": "إسنادها",
+  "Designs are with your sales and design team.": "التصاميم لدى فريقي المبيعات والتصميم.", "Only a manager sees how a colleague is doing.": "المدير فقط يرى سير عمل الزملاء.", "{n} of your {m} thing(s) is late.": "المتأخر من مهامك {n} من {m}.", "{n} of your {m} thing(s) are late.": "المتأخر من مهامك {n} من {m}.",
+  "You are on track.": "أنت على المسار.", "See your week": "عرض أسبوعك", "{m} the week before": "في الأسبوع السابق {m}", "{n} waiting": "في الانتظار: {n}",
+  "None late": "لا شيء متأخر", "Target this month": "هدف هذا الشهر", "{a} of {money}": "{a} من {money}", "Calls and visits this month": "مكالمات وزيارات هذا الشهر",
+  "{n}, and {m} quotation(s) sent": "{n}، وعروض أسعار مرسلة: {m}", "Ask {a} today": "اطلب من {a} اليوم", "This is ready for your yes": "هذا جاهز لموافقتك", "{n} things are ready for your yes": "جاهز لموافقتك: {n}",
+  "The first {n} of {m} things are ready for your yes": "جاهز لموافقتك، أول {n} من {m}", "Nothing is waiting for your yes.": "لا شيء ينتظر موافقتك.", "Nothing is waiting for your yes for {a}.": "لا شيء ينتظر موافقتك بخصوص {a}.", "Shall I remind you today?": "هل أذكّرك اليوم؟",
+  "I look again every few minutes, and tell you when something is.": "أراجع كل بضع دقائق وأخبرك عند وجود شيء.", "Put it on my list": "أضفه إلى قائمتي", "{n} thing(s) with others": "مهام لدى الآخرين: {n}", "I remind them every second day once it is late.": "أذكّرهم كل يومين عند التأخر.",
+  "Shall I do it now?": "هل أفعل ذلك الآن؟", "reminded once": "تم التذكير مرة", "reminded {n} times": "مرات التذكير: {n}", "Sales results are with your sales team.": "نتائج المبيعات لدى فريق المبيعات.",
+  "{money} won this month": "تم الفوز بمبلغ {money} هذا الشهر", "Buying is with your procurement team.": "الشراء لدى فريق المشتريات.", "{n} price request(s) to send": "طلبات أسعار للإرسال: {n}", "Nothing has to be ordered in the next two weeks.": "لا شيء يجب طلبه خلال الأسبوعين القادمين.",
+  "They are ready for your yes on the first page.": "جاهزة لموافقتك في الصفحة الأولى.", "Order by {day}": "يجب الطلب قبل {day}", "Trucks and gates are with procurement and the project team.": "الشاحنات والبوابات لدى المشتريات وفريق المشروع.", "{n} trip(s) planned, {m} gate pass open": "الرحلات المخططة {n}، التصاريح المفتوحة {m}",
+  "{n} trip(s) planned, {m} gate passes open": "الرحلات المخططة {n}، التصاريح المفتوحة {m}", "{day}: {sum}": "{day}: {sum}", "{no}, in on {day}": "{no}، دخول في {day}", "{no}, out on {day}": "{no}، خروج في {day}",
+  "All your registers in one Excel file, with what to decide first.": "كل سجلاتكم في ملف إكسل واحد، مع ما يجب حسمه أولاً.", "Open reports": "فتح التقارير", "This week's reports": "تقارير هذا الأسبوع", "Your report is filled in.": "تقريرك معبأ.",
+  "Only a manager sees the whole company.": "المدير فقط يرى الشركة كلها.", "Only a manager sees every department.": "المدير فقط يرى كل الأقسام.", "Invite your team, and I'll tell you how it goes.": "ادعُ فريقك وسأخبرك كيف يسير العمل.", "Say “get the team on track” and I give out what puts it right.": "اكتب «أعد الفريق إلى المسار» وسأسند ما يصحح الوضع.",
+  "No lead has been won or lost yet.": "لم يُحسم أمر أي عميل بعد.", "Most often: {sum}": "السبب الأكثر تكراراً: {sum}", "Nobody wrote down why leads were lost.": "لم يكتب أحد سبب خسارة العملاء.", "{n} of {m} closed lead(s) lost in a year.": "خسارة {n} من {m} من العملاء المحسومين خلال سنة.",
+  "You win most with {sum}, {a}%.": "أعلى نسبة فوز مع: {sum}، {a}%.", "Start with what is already on the table.": "ابدأ بما هو مطروح الآن.", "{n} department needs a look": "أقسام بحاجة إلى متابعة: {n}", "{n} departments need a look": "أقسام بحاجة إلى متابعة: {n}",
+  "Every department is on track.": "كل الأقسام على المسار.", "{n} things waiting, {m} of them late.": "في الانتظار {n}، منها متأخر {m}.", "Nothing waits for you.": "لا شيء ينتظرك.", "Client payments are with your accountant.": "دفعات العملاء لدى المحاسب.",
+  "{money} to come from clients": "المنتظر من العملاء {money}", "Every invoice is paid.": "كل الفواتير مدفوعة.", "{money}, was due {day}": "{money}، كان الموعد {day}", "{n} quotation(s) open": "عروض الأسعار المفتوحة: {n}",
+  "No quotation is open.": "لا يوجد عرض سعر مفتوح.", "{n} new lead(s) to call": "عملاء جدد للاتصال: {n}", "Every new lead has been called.": "تم الاتصال بكل العملاء الجدد.", "Came {n} min ago": "وصل قبل {n} دقيقة",
+  "Came {n} h ago": "وصل قبل {n} ساعة", "Came {n} d ago": "وصل قبل {n} يوم", "Came just now": "وصل الآن", "Came {day}": "وصل في {day}",
+  "Buying prices are with your procurement team.": "أسعار الشراء لدى فريق المشتريات.", "You haven't bought “{a}” yet.": "لم تشتروا «{a}» بعد.", "Open the price book": "فتح سجل الأسعار", "I can't show you that one.": "لا يمكنني عرض ذلك لك.",
+  "{sum} is in {sum2}": "{sum} في مرحلة {sum2}", "Nothing is planned next.": "لا شيء مخطط بعد ذلك.", "Tell me when to call.": "أخبرني متى أتصل.", "Every step is finished": "كل الخطوات منجزة",
+  "Quotation {no}": "عرض السعر {no}", "{n} task(s) given to {names}.": "المهام المُسندة: {n}، إلى: {names}.", "I'll follow up.": "سأتابع.", "Asked {a}.": "تم الطلب من {a}.",
+  "Asked {n} person.": "تم الطلب من أشخاص عددهم {n}.", "Asked {n} people.": "تم الطلب من أشخاص عددهم {n}.", "They have been asked already, or sent it.": "طُلب منهم بالفعل أو أرسلوه.", "From now on every Friday.": "من الآن كل جمعة.",
+  "{n} person reminded.": "تم تذكير أشخاص عددهم {n}.", "{n} people reminded.": "تم تذكير أشخاص عددهم {n}.", "They all heard it today already.": "وصلهم التذكير اليوم بالفعل.", "That time has passed.": "فات ذلك الوقت.",
+  "Say another one.": "اكتب وقتاً آخر.", "{a} has it.": "وصلت إلى {a}.", "Your team can see it.": "يمكن لفريقك رؤيتها.", "Asked.": "تم الطلب.",
+  "You hear as soon as it is decided.": "ستعرف فور اتخاذ القرار.", "Noted.": "تم التسجيل.", "Add the receipt on Spending.": "أضف الإيصال في صفحة المصروفات.", "It comes back {sum}.": "ستعود {sum}.",
+  "Sent to {a}.": "أُرسلت إلى {a}.", "Sent to everyone.": "أُرسلت إلى الجميع.", "Written down.": "تم تدوينها.", "Fine.": "حسناً.",
   // Said back when planning trips and passes
   "{a} isn't ready before {day}": "{a} غير جاهز قبل {day}",
   "This is too much for a {sum}": "الحمولة أكبر من سعة: {sum}",
@@ -158,14 +264,14 @@ export const DONE: Record<string, string> = {
   "AC and ventilation works": "أعمال التكييف والتهوية", "Fire alarm and sprinkler changes": "تعديلات إنذار الحريق والرشاشات", "Tiling and stone": "البلاط والحجر", "Wood, vinyl and carpet floors": "أرضيات الخشب والفينيل والسجاد",
   "Joinery and furniture fixing": "تركيب النجارة والأثاث", "Painting and wall finishes": "الدهان وتشطيب الجدران", "Glass and metal works": "أعمال الزجاج والمعادن", "Deliveries, lifting and waste": "التوريد والرفع والمخلفات",
   "Above the {money} approval limit": "أعلى من حد الموافقة {money}", "Takes the job {money} over its procurement budget": "يتجاوز ميزانية مشتريات المشروع بمبلغ {money}", "Supplier's trade licence expired on {day}": "انتهت الرخصة التجارية للمورد في {day}", "Only {n} of the {m} quotes your studio asks for came in": "وصل من عروض الأسعار {n} والمطلوب {m}",
-  "A higher rate was chosen": "اختير سعر أعلى", "A chosen quote has expired": "انتهت صلاحية عرض مختار", "Total billed is {money} more than the order": "إجمالي الفواتير أعلى من الطلب بمبلغ {money}", "Billed {money} ahead of goods accepted on site": "فُوتر {money} قبل استلام المواد في الموقع",
+  "A higher rate was chosen": "اختير سعر أعلى", "A chosen quote has expired": "انتهت صلاحية عرض مختار", "Total billed is {money} more than the order": "إجمالي الفواتير أعلى من الطلب بمبلغ {money}", "VAT should be {money} ({n}%), not {a}": "يجب أن تكون الضريبة {money} ({n}%) وليس {a}", "Billed {money} ahead of goods accepted on site": "فُوتر {money} قبل استلام المواد في الموقع",
   "Looks like invoice {a}, already entered": "تشبه الفاتورة {a} المُدخلة سابقاً", "Same amount as {a} of {day}": "المبلغ نفسه في {a} بتاريخ {day}", "Charges VAT, but the supplier has no VAT number on file": "تتضمن ضريبة دون رقم ضريبي مسجّل للمورد", "Entered and approved by the same person": "أدخلها ووافق عليها الشخص نفسه",
   "Dated before the order was approved on {day}": "تاريخها قبل اعتماد الطلب في {day}", "Trade licence had expired on {day}": "كانت الرخصة التجارية منتهية منذ {day}", "Payment was due on {day}": "كان موعد الدفع {day}", "No invoice file attached to the order": "لا يوجد ملف فاتورة مرفق بالطلب",
   "Contract {money}": "قيمة العقد {money}",
 };
 
 const DAY = "\\d{1,2} [A-Z][a-z]{2,8} \\d{4}";
-const KIND: Record<string, string> = { day: DAY, day2: DAY, time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m²|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
+const KIND: Record<string, string> = { names: ".+", tasks: ".+", day: DAY, day2: DAY, time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m²|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
 const plainOf = (s: string) => s.replace(/\{\w+\}|\(s\)/g, "");
 /** Those that say more come first, so "Call Sara again" isn't a person called "Sara again". */
 const rulesOf = (words: Record<string, string>) => Object.keys(words).sort((a, b) => plainOf(b).length - plainOf(a).length).map((en) => ({
@@ -180,6 +286,8 @@ const isoOf = (d: string) => { const [n, m, y] = d.split(" "); return `${y}-${St
 export const clock24 = (t: string) => { const [, h, m, x] = /(\d+)(?::(\d\d))? ?([ap])m/i.exec(t)!; return `${String((Number(h) % 12) + (x.toLowerCase() === "p" ? 12 : 0)).padStart(2, "0")}:${m ?? "00"}`; };
 
 const quantity = (v: string) => { const [, n, unit] = /^([\d,.]+) ?(.*)$/.exec(v)!; return [n, unit && unitIn(ARABIC, unit)].filter(Boolean).join(" "); };
+/** "Omar, Priya and 2 more" */
+const namesOf = (v: string) => { const [, who, more] = /^(.*?)(?: and (\d+) more)?$/.exec(v)!; return who.split(/, | and /).map((x) => alone(x === "you" ? "أنت" : x)).join("، ") + (more ? ` وآخرون (${alone(more)})` : ""); };
 function one(tongue: Tongue, text: string, rules: Rule[] = RULES): string | null {
   if (Object.hasOwn(ARABIC, text)) return ARABIC[text];
   if (new RegExp(`^${DAY}$`).test(text)) return alone(tongue.day(isoOf(text)));
@@ -189,9 +297,10 @@ function one(tongue: Tongue, text: string, rules: Rule[] = RULES): string | null
     if (!got) continue;
     const put = Object.fromEntries(names.map((k, n) => {
       const v = got[n + 1];
-      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "iso" ? alone(tongue.day(v)) : k === "q" ? alone(quantity(v)) : k === "time" ? alone(clock24(v)) : k === "sum" ? (part(v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => part(x) ?? alone(x)).join("، ") : k === "why" ? v.split("; ").map((x) => part(x) ?? alone(x)).join("؛ ") : alone(v)];
+      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "iso" ? alone(tongue.day(v)) : k === "q" ? alone(quantity(v)) : k === "time" ? alone(clock24(v)) : k === "sum" || k === "sum2" ? (part(v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => part(x) ?? alone(x)).join("، ") : k === "names" ? namesOf(v) : k === "tasks" ? v.split(/(?<=\S)\. (?=\S)/).map((x) => part(x) ?? alone(x)).join(". ") : k === "why" ? v.split("; ").map((x) => part(x) ?? alone(x)).join("؛ ") : alone(v)];
     }));
-    return says.replace(/\{(\w+)\}/g, (_, k: string) => put[k]);
+    // A percent sign stays with its number.
+    return says.replace(/\{(\w+)\}(%?)/g, (_, k: string, pct: string) => (pct ? put[k].replace(/\u2069$/, "%\u2069") : put[k]));
   }
   return null;
 }
@@ -200,6 +309,14 @@ export function readable(tongue: Tongue, text: string): string;
 export function readable(tongue: Tongue, text: string | null | undefined): string | null;
 export function readable(tongue: Tongue, text: string | null | undefined) {
   return read(tongue, text, RULES);
+}
+/** The same where a problem with a bill, a stage or a step can stand in it. */
+export function readMore(tongue: Tongue, text: string) {
+  const said = read(tongue, text, DONE_RULES) ?? text, at = text.indexOf(": ");
+  if (said !== text || at < 0 || tongue.lang === "en") return said;
+  // "INV 2207: Billed AED 500 ahead of goods accepted on site": whatever it is about, what comes after is known.
+  const after = one(tongue, text.slice(at + 2), DONE_RULES);
+  return after ? `\u200f${alone(text.slice(0, at))}: ${after}` : text;
 }
 /** The same for a line of the daily report. A reason or a note at the end is read on its own. */
 export function readDone(tongue: Tongue, text: string) {
@@ -212,15 +329,27 @@ export function readDone(tongue: Tongue, text: string) {
   if (!bits.flat().some((x) => say(x))) return read(tongue, text, DONE_RULES) ?? text;
   return `\u200f${bits.map((bit) => bit.map((x) => say(x) ?? alone(x)).join(" ")).join(" · ")}`;
 }
+/** Where a sentence ends. What stands in quotes stays in one piece. */
+const SENTENCE = /(?<=[.?!]) (?=\S)(?![^“]*”)/;
 function read(tongue: Tongue, text: string | null | undefined, rules: Rule[]) {
   if (!text || tongue.lang === "en") return text ?? null;
+  /** A sentence is known with or without its full stop. */
+  const line = (x: string) => {
+    const got = one(tongue, x, rules);
+    if (!x.endsWith(".") || (got && !/\.\u2069$/.test(got))) return got;
+    const bare = one(tongue, x.slice(0, -1), rules);
+    return bare ? `${bare}.` : got;
+  };
   const parts = (s: string, cut: RegExp | string, join: string): string | null => {
     const all = s.split(cut);
     if (all.length < 2) return null;
-    const said = all.map((x) => one(tongue, x, rules));
+    const said = all.map(line);
     return said.some(Boolean) ? said.map((x, n) => x ?? alone(all[n])).join(join) : null;
   };
-  const said = text.split("\n").map((s) => one(tongue, s, rules) ?? (s.includes(" · ") ? s.split(" · ").map((x) => one(tongue, x, rules) ?? parts(x, /(?<=[.?!]) (?=\S)/, " ") ?? alone(x)).join(" · ") : null) ?? parts(s, /(?<=[.?!]) (?=\S)/, " ") ?? s).join("\n");
+  /** Split where a name took the next sentence with it, but only when every piece is then known. */
+  const apart = (x: string) => { const all = x.split(" · ").map((y) => y.split(SENTENCE).map(line)); return all.flat().length > 1 && all.flat().every(Boolean) ? all.map((y) => y.join(" ")).join(" · ") : null; };
+  const whole = (x: string) => { const got = line(x); return got && /\u2068[^\u2069]*(?:[.?!] \S| · )/.test(got) ? (apart(x) ?? got) : got; };
+  const said = text.split("\n").map((s) => whole(s) ?? (s.includes(" · ") ? s.split(" · ").map((x) => whole(x) ?? parts(x, SENTENCE, " ") ?? alone(x)).join(" · ") : null) ?? parts(s, SENTENCE, " ") ?? s).join("\n");
   // The mark makes a line that begins with a name still start from the right.
   return said === text ? text : `\u200f${said}`;
 }

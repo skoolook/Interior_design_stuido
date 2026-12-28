@@ -21,7 +21,7 @@ export function Rooms({ jobs, margin, speaks = ENGLISH }: { speaks?: Tongue; job
                 <span className="flex items-start justify-between gap-3"><span dir="auto" className="min-w-0 truncate rtl:line-clamp-2 rtl:whitespace-normal rtl:text-right font-semibold tracking-tight">{j.title}</span><span className="shrink-0 whitespace-nowrap"><HealthTag health={j.health} t={t} /></span></span>
                 <span className="mb-2 mt-3 flex items-baseline justify-between gap-3"><span className="text-3xl font-semibold tracking-tight tabular-nums">{j.health!.progress}%</span><span dir="auto" className="min-w-0 truncate text-sm text-neutral-600">{j.health!.blocked[0]?.blocker ?? (j.health!.now && t(j.health!.now.name))}</span></span>
                 <ProgressBar health={j.health!} t={t} />
-                {margin && <Margin m={margin(j.id)} />}
+                {margin && <Margin m={margin(j.id)} t={t} />}
               </span>
             </Link>
           </li>
@@ -31,4 +31,4 @@ export function Rooms({ jobs, margin, speaks = ENGLISH }: { speaks?: Tongue; job
   );
 }
 
-const Margin = ({ m }: { m: { pct: number | null; low: boolean } | null }) => <span className="mt-3 flex justify-between text-sm"><span className="text-neutral-600">Margin</span><span className={m?.low ? "font-semibold text-red-700" : "font-semibold"}>{m?.pct == null ? "Not known yet" : `${m.pct}%${m.low ? ", below your minimum" : ""}`}</span></span>;
+const Margin = ({ m, t }: { t: Tongue["t"]; m: { pct: number | null; low: boolean } | null }) => <span className="mt-3 flex justify-between text-sm"><span className="text-neutral-600">{t("Margin")}</span><span className={m?.low ? "font-semibold text-red-700" : "font-semibold"}>{m?.pct == null ? t("Not known yet") : m.low ? t("{pct}, below your minimum", { pct: `${m.pct}%` }) : `${m.pct}%`}</span></span>;

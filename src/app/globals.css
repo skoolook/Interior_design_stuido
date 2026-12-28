@@ -106,6 +106,9 @@
 /* Bars and the ring draw themselves once. */
 @utility grow-x {
   transform-origin: left;
+  &:dir(rtl) {
+    transform-origin: right;
+  }
   animation: grow-x 900ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
 @keyframes grow-x {
