@@ -393,6 +393,13 @@
       "when": 1798477561512,
       "tag": "0055_invoice_parts",
       "breakpoints": true
+    },
+    {
+      "idx": 56,
+      "version": "7",
+      "when": 1798478213468,
+      "tag": "0056_salaries",
+      "breakpoints": true
     }
   ]
 }

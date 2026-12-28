@@ -50,6 +50,19 @@ export type BoardRow = Awaited<ReturnType<typeof board>>[number];
 const startOf = (day: string) => new Date(`${day}T00:00:00+04:00`);
 const median = (list: number[]) => (list.length ? list.sort((a, b) => a - b)[Math.floor((list.length - 1) / 2)] : null);
 
+/** What the clients of each salesperson paid in a month, before VAT. An invoice paid in parts counts part by part, each in its own month. */
+export async function paidFor(studioId: string, ids: string[], month: string) {
+  if (!ids.length) return new Map<string, number>();
+  const gross = sql`nullif(${clientPayments.netFils} + ${clientPayments.vatFils} - ${clientPayments.creditNetFils} - ${clientPayments.creditVatFils}, 0)`, net = sql`(${clientPayments.netFils} - ${clientPayments.creditNetFils})`;
+  const rows = (await Promise.all([
+    db.select({ id: leads.ownerId, net: sql<string>`sum(${net} - round(${net}::numeric * ${clientPayments.receivedFils} / ${gross}))` }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), sql`to_char(${clientPayments.paidOn}, 'YYYY-MM') = ${month}`, inArray(leads.ownerId, ids))).groupBy(leads.ownerId),
+    db.select({ id: leads.ownerId, net: sql<string>`sum(round(${net}::numeric * ${clientReceipts.fils} / ${gross}))` }).from(clientReceipts).innerJoin(clientPayments, eq(clientPayments.id, clientReceipts.paymentId)).innerJoin(leads, eq(leads.id, clientReceipts.leadId)).where(and(eq(clientReceipts.studioId, studioId), sql`to_char(${clientReceipts.receivedOn}, 'YYYY-MM') = ${month}`, inArray(leads.ownerId, ids))).groupBy(leads.ownerId),
+  ])).flat();
+  const out = new Map<string, number>();
+  for (const r of rows) out.set(r.id!, (out.get(r.id!) ?? 0) + Number(r.net ?? 0));
+  return out;
+}
+
 /** How each person who sells is doing this month. */
 export async function sellers(studioId: string, userId?: string) {
   const thisMonth = today().slice(0, 7);
@@ -68,13 +81,7 @@ export async function sellers(studioId: string, userId?: string) {
     db.select({ id: activities.userId, n: sql<string>`count(*)` }).from(activities).where(and(eq(activities.studioId, studioId), gte(activities.createdAt, month), inArray(activities.type, [...CONTACT_ACTIVITIES]), inArray(activities.userId, ids))).groupBy(activities.userId),
   ]);
   const targets = await targetsOf(studioId, thisMonth, ids);
-  // Without VAT. An invoice paid in parts counts part by part, each in its own month.
-  const gross = sql`nullif(${clientPayments.netFils} + ${clientPayments.vatFils} - ${clientPayments.creditNetFils} - ${clientPayments.creditVatFils}, 0)`, net = sql`(${clientPayments.netFils} - ${clientPayments.creditNetFils})`;
-  const [whole, parts] = await Promise.all([
-    db.select({ id: leads.ownerId, net: sql<string>`sum(${net} - round(${net}::numeric * ${clientPayments.receivedFils} / ${gross}))` }).from(clientPayments).innerJoin(leads, eq(leads.id, clientPayments.leadId)).where(and(eq(clientPayments.studioId, studioId), gte(clientPayments.paidOn, `${thisMonth}-01`), inArray(leads.ownerId, ids))).groupBy(leads.ownerId),
-    db.select({ id: leads.ownerId, net: sql<string>`sum(round(${net}::numeric * ${clientReceipts.fils} / ${gross}))` }).from(clientReceipts).innerJoin(clientPayments, eq(clientPayments.id, clientReceipts.paymentId)).innerJoin(leads, eq(leads.id, clientReceipts.leadId)).where(and(eq(clientReceipts.studioId, studioId), gte(clientReceipts.receivedOn, `${thisMonth}-01`), inArray(leads.ownerId, ids))).groupBy(leads.ownerId),
-  ]);
-  const paid = [...whole, ...parts];
+  const paid = await paidFor(studioId, ids, thisMonth);
   const lines = sent.length ? Map.groupBy(await db.select().from(quotationLines).where(inArray(quotationLines.quotationId, sent.map((s) => s.q.id))), (l) => l.quotationId) : new Map();
   return people.map((p) => {
     const mine = rows.filter((r) => r.ownerId === p.id);
@@ -91,7 +98,7 @@ export async function sellers(studioId: string, userId?: string) {
       targetAed: goal.total?.wonAed ?? p.targetAed,
       goal,
       // Earned when the client pays, not when they sign.
-      earnedFils: commission(paid.filter((x) => x.id === p.id).reduce((s, x) => s + Number(x.net ?? 0), 0), p.bps),
+      earnedFils: commission(paid.get(p.id) ?? 0, p.bps),
       comingFils: commission(won.reduce((s, r) => s + (r.won ?? 0), 0) * 100, p.bps),
       open: open.length,
       openAed: open.reduce((s, r) => s + (r.budget ?? 0), 0),

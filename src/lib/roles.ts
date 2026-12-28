@@ -55,7 +55,8 @@ export type Permission =
   | "price_quotes"
   | "view_catalogue"
   | "manage_catalogue"
-  | "manage_money";
+  | "manage_money"
+  | "view_pay";
 
 const PERMISSIONS: Record<Permission, Role[]> = {
   manage_team: ["owner", "sales_manager"],
@@ -74,6 +75,8 @@ const PERMISSIONS: Record<Permission, Role[]> = {
   manage_catalogue: ["owner", "sales_manager", "estimator", "buyer", "project_manager"],
   // Records money in and out. Deciding to spend it stays with approve_spend.
   manage_money: ["owner", "sales_manager", "accountant"],
+  // What each person earns. Only an owner says yes to it.
+  view_pay: ["owner", "accountant"],
 };
 
 export function can(role: Role, permission: Permission) {

@@ -1,3 +1,4 @@
+import type { PayStatus } from "@/lib/pay";
 import type { Label, PaidKind } from "@/lib/bank";
 import type { QuestionKind, QuestionStatus } from "@/lib/questions";
 import type { CauseKey, DelayStatus } from "@/lib/terms";
@@ -2487,6 +2488,57 @@ export const passwordLinks = pgTable(
   },
   (t) => [index("password_links_user").on(t.userId)],
 );
+
+/** Who is paid every month. Someone without a sign-in, like a fitter, can be here too. */
+export const payPeople = pgTable("pay_people", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studioId: studioRef(),
+  /** Their sign-in, so they can open their own payslips. */
+  userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+  name: text("name").notNull(),
+  job: text("job"),
+  joinedOn: day("joined_on").notNull(),
+  leftOn: day("left_on"),
+  basicFils: fils("basic_fils").notNull(),
+  allowanceFils: fils("allowance_fils").notNull().default(0),
+  hoursPerDay: integer("hours_per_day").notNull().default(8),
+  createdAt: createdAt(),
+}, (t) => [index("pay_people_studio").on(t.studioId), uniqueIndex("pay_people_user").on(t.studioId, t.userId)]);
+
+/** The salaries of one month. Prepared, approved by the owner, then paid. */
+export const payRuns = pgTable("pay_runs", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studioId: studioRef(),
+  month: text("month").notNull(),
+  status: text("status").$type<PayStatus>().notNull().default("draft"),
+  approvedBy: text("approved_by"),
+  approvedAt: timestamp("approved_at", { withTimezone: true }),
+  paidOn: day("paid_on"),
+  ref: text("ref"),
+  createdAt: createdAt(),
+}, (t) => [uniqueIndex("pay_runs_month").on(t.studioId, t.month)]);
+
+/** One salary of one month, with the figures it was worked out from. */
+export const payLines = pgTable("pay_lines", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  studioId: studioRef(),
+  runId: uuid("run_id").notNull().references(() => payRuns.id, { onDelete: "cascade" }),
+  personId: uuid("person_id").notNull().references(() => payPeople.id, { onDelete: "cascade" }),
+  name: text("name").notNull(),
+  job: text("job"),
+  basicFils: fils("basic_fils").notNull(),
+  allowanceFils: fils("allowance_fils").notNull(),
+  days: integer("days").notNull(),
+  monthDays: integer("month_days").notNull(),
+  hoursPerDay: integer("hours_per_day").notNull(),
+  unpaidHalves: integer("unpaid_halves").notNull().default(0),
+  overtimeMinutes: integer("overtime_minutes").notNull().default(0),
+  commissionFils: fils("commission_fils").notNull().default(0),
+  extraFils: fils("extra_fils").notNull().default(0),
+  lessFils: fils("less_fils").notNull().default(0),
+  note: text("note"),
+  netFils: fils("net_fils").notNull(),
+}, (t) => [uniqueIndex("pay_lines_person").on(t.runId, t.personId), index("pay_lines_studio").on(t.studioId)]);
 
 /** Money spent without a purchase order: a taxi, a box of screws, two extra men for a day. */
 export const expenses = pgTable(

@@ -53,7 +53,7 @@ export function PartPicker({ kind, value, onPick, tools, match, label: given, no
           {places.length > 0 && (
             <div className="grid grid-cols-2 gap-2">
               {places.map((n) => (
-                <select key={n} aria-label={`${label}: ${n}`} value={have[n]} onChange={(e) => pick(pickPart(list!, now, n, e.target.value))} className={cx(select, places.length === 1 && "col-span-2")}>
+                <select key={n} aria-label={`${label}: ${say("Choice {n}", { n })}`} value={have[n]} onChange={(e) => pick(pickPart(list!, now, n, e.target.value))} className={cx(select, places.length === 1 && "col-span-2")}>
                   {choices(n).map((v) => <option key={v}>{v}</option>)}
                 </select>
               ))}

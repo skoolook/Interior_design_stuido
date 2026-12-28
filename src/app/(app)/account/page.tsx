@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { eq } from "drizzle-orm";
 import { db } from "@/db";
 import { users } from "@/db/schema";
@@ -7,6 +8,8 @@ import { ActionForm } from "@/components/action-form";
 import { Alert, Card, Field, Input, PageHeader } from "@/components/ui";
 import { tongue } from "@/lib/tongue";
 import { studioOf } from "@/lib/auth";
+import { myPayslips } from "@/lib/pay-service";
+import { money } from "@/lib/procurement";
 import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
 import { RecoveryCode } from "./code";
 import { TwoStep } from "./two-step";
@@ -14,11 +17,12 @@ import { TwoStep } from "./two-step";
 export const metadata: Metadata = { title: "My account" };
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
-  const { user } = await studioOf();
+  const { user, studio } = await studioOf();
   const { back, two } = await searchParams;
   const [me] = await db.select({ phone: users.phone, code: users.recoveryHash, twoStep: users.twoStepAt }).from(users).where(eq(users.id, user.id));
   const demo = isDemo(user.email);
-  const { t, around } = await tongue();
+  const { t, day, month, around } = await tongue();
+  const slips = await myPayslips(studio.id, user.id);
   return (
     <div {...around}>
       <PageHeader title={t("My account")} description={t("Your name, your password, and your way back in.")} />
@@ -34,6 +38,13 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
           <Field label={t("Phone")}><Input name="phone" type="tel" dir="ltr" autoComplete="tel" defaultValue={me.phone ?? ""} /></Field>
         </ActionForm>
       </Card>
+      {slips.length > 0 && (
+        <Card className="mt-6" id="payslips">
+          <h2 className="mb-1 font-semibold">{t("Your payslips")}</h2>
+          <p className="mb-3 text-sm text-neutral-600">{t("Only you, the owner and the accountant can open them.")}</p>
+          <ul className="divide-y divide-neutral-100">{slips.map((s) => <li key={s.id} className="flex flex-wrap items-baseline justify-between gap-x-4 py-3 text-sm"><Link className="link" href={`/payslip/${s.id}`}>{month(s.month)}</Link><span className="text-neutral-600"><span className="tabular-nums">{money(s.netFils)}</span>{t(", ")}{t("paid {day}", { day: day(s.paidOn) })}</span></li>)}</ul>
+        </Card>
+      )}
       <Card className="mt-6">
         <h2 className="mb-1 font-semibold">{t("If you forget your password")}</h2>
         <p className="mb-4 text-sm text-neutral-600">{t(me.code ? "You have a recovery code. A new one takes its place." : "Make a recovery code and keep it somewhere safe. With it you get back in by yourself.")} {t("A manager can also make a link for people in their team.")}</p>
