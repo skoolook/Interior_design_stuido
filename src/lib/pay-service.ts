@@ -155,7 +155,7 @@ export async function approveRun(actor: Actor, id: string, sawFils: number) {
   });
 }
 /** Someone who may see salaries, the accountant first. */
-async function payer(tx: Tx, studioId: string) {
+export async function payer(tx: Tx, studioId: string) {
   const who = await pick(tx, studioId, DOES.account);
   const [m] = who ? await tx.select({ role: memberships.role }).from(memberships).where(and(eq(memberships.studioId, studioId), eq(memberships.userId, who))) : [];
   return m && ["owner", "accountant"].includes(m.role) ? who : ((await owners(tx, studioId))[0] ?? null);

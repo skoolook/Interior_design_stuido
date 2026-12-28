@@ -40,6 +40,7 @@ export const AUTOMATIONS = {
   pay_plan: { group: "Getting paid", label: "Plan the client's payments", what: "When a job is won, its payment stages are worked out from your payment terms, and extra work is added as it is accepted.", for: "Accountant", on: true },
   pay_chase: { group: "Getting paid", label: "Chase late payments", what: "When a client is this late, their salesperson is asked to call. They know the client best.", for: "Salesperson", on: true, days: { usual: 3, label: "Days late", max: 60 } },
   payroll: { group: "Paying people", label: "Prepare the salaries", what: "From the 25th, the month's salaries are worked out from each person's pay, their first and last day, and the commission of the month before. Whoever keeps the accounts checks them, and the owner says yes.", for: "Accountant", on: true },
+  company_tax: { group: "Taxes", label: "Remind to file the corporate tax return", what: "This many days before the return and the payment are due, whoever keeps the accounts gets a task, with the year's figures ready.", for: "Accountant", on: true, days: { usual: 60, label: "Days before", max: 180 } },
   backup: { group: "Keeping your data safe", label: "Remind to save a copy", what: "When nobody has downloaded a backup for this long, the owner gets a task.", for: "Studio owner", on: true, days: { usual: 7, label: "Days between copies", max: 90 } },
 } satisfies Record<string, Automation>;
 export type AutoKey = keyof typeof AUTOMATIONS;

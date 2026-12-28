@@ -210,6 +210,8 @@ export const studioSettings = pgTable("studio_settings", {
   codeCosts: text("code_costs").notNull().default("5100"),
   /** SHA-256 of the key that accounting software uses to read the accounts feed. */
   accountsKeyHash: text("accounts_key_hash").unique(),
+  /** The month the financial year starts, January = 1. */
+  taxYearStart: integer("tax_year_start").notNull().default(1),
   /** The address of the public enquiry page. Null = switched off. */
   enquiryToken: text("enquiry_token").unique(),
   /** The referral programme for clients: what they get, and what their friend gets. */
@@ -2539,6 +2541,16 @@ export const payLines = pgTable("pay_lines", {
   note: text("note"),
   netFils: fils("net_fils").notNull(),
 }, (t) => [uniqueIndex("pay_lines_person").on(t.runId, t.personId), index("pay_lines_studio").on(t.studioId)]);
+
+/** What the owner or the accountant entered for one financial year, for the corporate tax estimate. */
+export const taxYears = pgTable("tax_years", {
+  studioId: studioRef(),
+  startsOn: day("starts_on").notNull(),
+  /** Rent, licences and other costs that aren't in Fitwise. */
+  otherFils: fils("other_fils").notNull().default(0),
+  relief: boolean("relief").notNull().default(false),
+  filedOn: day("filed_on"),
+}, (t) => [primaryKey({ columns: [t.studioId, t.startsOn] })]);
 
 /** Money spent without a purchase order: a taxi, a box of screws, two extra men for a day. */
 export const expenses = pgTable(

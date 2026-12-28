@@ -15,6 +15,7 @@ export default async function AccountsLayout({ children }: LayoutProps<"/account
           { href: "/accounts/bank", label: t("Bank") },
           ...(can(ctx.role, "view_pay") ? [{ href: "/accounts/salaries", label: t("Salaries") }] : []),
           { href: "/accounts/audit", label: t("Bill audit") },
+          ...(can(ctx.role, "view_pay") ? [{ href: "/accounts/tax", label: t("Corporate tax") }] : []),
           { href: "/accounts/rewards", label: t("Rewards") },
           { href: "/accounts/e-invoicing", label: t("E-invoicing") },
           { href: "/accounts/export", label: t("Export and link") },

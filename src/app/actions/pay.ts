@@ -6,13 +6,14 @@ import { requireStudio } from "@/lib/auth";
 import { formAmount, formDay, formInt, formQty, formText } from "@/lib/form-values";
 import { readable } from "@/lib/made";
 import { sentOf } from "@/lib/once";
+import * as tax from "@/lib/company-tax-service";
 import * as svc from "@/lib/pay-service";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import { tongue } from "@/lib/tongue";
 import type { FormState } from "./auth";
 
-/** Salaries. The service checks who may do what. */
+/** Salaries and corporate tax. The services check who may do what. */
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
 async function save(ok: string, work: (actor: Actor) => Promise<unknown>): Promise<FormState> {
   const actor = actorOf(await requireStudio()), speaks = await tongue();
@@ -60,4 +61,14 @@ export async function movePay(_: FormState, fd: FormData): Promise<FormState> {
 }
 export async function payPay(_: FormState, fd: FormData): Promise<FormState> {
   return save("Paid. Everyone with a sign-in can open their payslip.", (a) => svc.payRun(a, String(fd.get("id")), { on: formDay("payment date").parse(fd.get("on")) ?? "", ref: String(fd.get("ref") ?? "") }));
+}
+
+export async function saveTax(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Saved", (a) => tax.saveTax(a, String(fd.get("from")), { otherFils: formAmount("Other costs").parse(fd.get("other")) ?? 0, relief: fd.get("relief") === "on" }));
+}
+export async function saveTaxStart(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Saved", (a) => tax.saveTaxStart(a, Number(fd.get("month"))));
+}
+export async function fileTax(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Noted", (a) => tax.fileTax(a, String(fd.get("from")), formDay("day").parse(fd.get("on")) ?? ""));
 }
