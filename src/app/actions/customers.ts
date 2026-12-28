@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { leadChannelEnum } from "@/db/schema";
 import { requireStudio } from "@/lib/auth";
 import * as svc from "@/lib/contact-service";
@@ -23,14 +25,14 @@ const segment = z.union([z.literal(""), z.null(), z.string().refine(isSegment, "
 const whole = (label: string, max = 1e9) => z.preprocess((v) => String(v ?? "").replace(/[,\s]/g, ""), z.string().refine((v) => v === "" || (/^\d+$/.test(v) && Number(v) <= max), `Check ${label}. Use whole numbers`)).transform((v) => (v === "" ? null : Number(v)));
 
 async function save(work: (actor: Actor) => Promise<string>): Promise<{ ok?: string; error?: string }> {
-  const actor = actorOf(await requireStudio());
+  const actor = actorOf(await requireStudio()), speaks = await tongue();
   try {
-    const ok = await work(actor);
+    const ok = readable(speaks, await work(actor));
     revalidatePath("/", "layout");
     return { ok };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof ProcurementError) return { error: readable(speaks, e.message) };
+    if (e instanceof z.ZodError) return { error: readable(speaks, e.issues[0].message) };
     throw e;
   }
 }

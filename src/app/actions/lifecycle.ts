@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { requireStudio } from "@/lib/auth";
 import { formDay, formText } from "@/lib/form-values";
 import { HANDOVER } from "@/lib/lifecycle";
@@ -24,7 +26,8 @@ async function save(work: (actor: Actor) => Promise<string>) {
   const actor = actorOf(await requireStudio());
   const r = await attempt(() => work(actor));
   revalidatePath("/", "layout");
-  return r;
+  const speaks = await tongue();
+  return r && { ...r, ok: r.ok && readable(speaks, r.ok), error: r.error && readable(speaks, r.error) };
 }
 
 export async function setCloseOn(_: FormState, fd: FormData): Promise<FormState> {

@@ -208,6 +208,16 @@ export const MADE: Record<string, string> = {
   "It looks every ten minutes": "تتم المراجعة كل عشر دقائق", "Fitwise did {n} step(s) just now": "خطوات نُفّذت الآن: {n}", "{n} open thing(s) handed over": "أعمال مفتوحة تم تسليمها: {n}", "Department not found": "القسم غير موجود",
   "Sales can't be closed: every lead needs someone who sells": "لا يمكن إغلاق المبيعات: كل عميل يحتاج إلى من يتابعه", "Nobody else in your team may do this work": "لا أحد غيرهم في فريقك يمكنه القيام بهذا العمل", "This person's role doesn't allow this work. Choose someone else.": "دور هذا الشخص لا يسمح بهذا العمل. اختر شخصاً آخر.", "Enter an amount in AED": "أدخل مبلغاً بالدرهم",
   "Enter whole dirhams": "أدخل مبلغاً بالدراهم الصحيحة", "Enter an amount above 0": "أدخل مبلغاً أكبر من صفر", "That is too much": "هذا مبلغ كبير جداً", "Only people who sell have a target": "الهدف لمن يعمل في المبيعات فقط",
+  // People and targets
+  "{mon}": "{mon}", "{n} person in {a}": "{a}، عدد الأشخاص: {n}", "{n} people in {a}": "{a}، عدد الأشخاص: {n}", "In 12 months: {n} job(s) won, {money}": "خلال 12 شهراً: مشاريع تم الفوز بها {n}، بقيمة {money}",
+  "In 12 months: {n} job(s) won, {money}, {m}% of finished leads": "خلال 12 شهراً: مشاريع تم الفوز بها {n}، بقيمة {money}، أي {m}% من العملاء المحسومين", "Saved for {mon}": "تم الحفظ لشهر {mon}", "Shared between {n} person": "تم التوزيع، عدد الأشخاص: {n}", "Shared between {n} people": "تم التوزيع، عدد الأشخاص: {n}",
+  "Your target for {mon} is set": "تم تحديد هدفك لشهر {mon}", "Enter what the team should sell": "أدخل ما يجب أن يبيعه الفريق", "Check the sales. Use whole numbers": "راجع المبيعات. استخدم أرقاماً صحيحة", "Check the calls. Use whole numbers": "راجع المكالمات. استخدم أرقاماً صحيحة",
+  "Check the quotations. Use whole numbers": "راجع عروض الأسعار. استخدم أرقاماً صحيحة", "Check the amount. Use whole numbers": "راجع المبلغ. استخدم أرقاماً صحيحة", "Check {sum}. Use whole numbers": "راجع الخانة: {sum}. استخدم أرقاماً صحيحة", "The kinds of customers add up to {money}, more than the total": "مجموع أنواع العملاء {money}، وهو أكثر من الإجمالي",
+  "Choose a month": "اختر شهراً", "Commission can be 0 to 20%": "يمكن أن تكون العمولة من 0 إلى 20%", "Enter a percentage, like 2 or 1.5": "أدخل نسبة مئوية، مثل 2 أو 1.5", "Enter a valid email address": "أدخل بريداً إلكترونياً صحيحاً",
+  "You can't invite someone with that role": "لا يمكنك دعوة شخص بهذا الدور", "This person is already in your team": "هذا الشخص في فريقك بالفعل", "Invitation created for {a}. Copy the link and send it to them.": "أُنشئت الدعوة لـ {a}. انسخ الرابط وأرسله.", "This person isn't in your team any more": "لم يعد هذا الشخص في فريقك",
+  "You can't remove this person": "لا يمكنك إزالة هذا الشخص", "A studio needs an owner": "تحتاج الشركة إلى مالك", "{a} has left the team": "غادر {a} الفريق", "{n} open thing was handed to colleagues": "أعمال مفتوحة سُلّمت إلى الزملاء: {n}",
+  "{n} open things were handed to colleagues": "أعمال مفتوحة سُلّمت إلى الزملاء: {n}", "Nothing was open": "لم يكن هناك عمل مفتوح", "Person not found": "الشخص غير موجود", "Send this link to them only. It works once, for 24 hours.": "أرسل هذا الرابط إليه وحده. يعمل مرة واحدة خلال 24 ساعة.",
+  "Switched off. They sign in with their password alone until they set it up again.": "تم الإيقاف. يكون الدخول بكلمة المرور وحدها حتى إعداد التحقق من جديد.", "This is switched off in the shared demo. Create your own studio to use it.": "هذا متوقف في العرض التجريبي المشترك. أنشئ شركتك لاستخدامه.",
   // Said back when planning trips and passes
   "{a} isn't ready before {day}": "{a} غير جاهز قبل {day}",
   "This is too much for a {sum}": "الحمولة أكبر من سعة: {sum}",
@@ -277,7 +287,7 @@ export const DONE: Record<string, string> = {
 };
 
 const DAY = "\\d{1,2} [A-Z][a-z]{2,8} \\d{4}";
-const KIND: Record<string, string> = { names: ".+", tasks: ".+", day: DAY, day2: DAY, time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m²|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
+const KIND: Record<string, string> = { names: ".+", tasks: ".+", day: DAY, day2: DAY, mon: "(?:January|February|March|April|May|June|July|August|September|October|November|December) \\d{4}", time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m²|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
 const plainOf = (s: string) => s.replace(/\{\w+\}|\(s\)/g, "");
 /** Those that say more come first, so "Call Sara again" isn't a person called "Sara again". */
 const rulesOf = (words: Record<string, string>) => Object.keys(words).sort((a, b) => plainOf(b).length - plainOf(a).length).map((en) => ({
@@ -288,6 +298,7 @@ type Rule = ReturnType<typeof rulesOf>[number];
 const RULES = rulesOf(MADE), DONE_RULES = [...rulesOf(DONE), ...RULES];
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
+const MONTH = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { month: "long", year: "numeric", timeZone: "UTC" });
 const isoOf = (d: string) => { const [n, m, y] = d.split(" "); return `${y}-${String(MONTHS.indexOf(m.slice(0, 3).toLowerCase()) + 1).padStart(2, "0")}-${n.padStart(2, "0")}`; };
 export const clock24 = (t: string) => { const [, h, m, x] = /(\d+)(?::(\d\d))? ?([ap])m/i.exec(t)!; return `${String((Number(h) % 12) + (x.toLowerCase() === "p" ? 12 : 0)).padStart(2, "0")}:${m ?? "00"}`; };
 
@@ -303,7 +314,7 @@ function one(tongue: Tongue, text: string, rules: Rule[] = RULES): string | null
     if (!got) continue;
     const put = Object.fromEntries(names.map((k, n) => {
       const v = got[n + 1];
-      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "iso" ? alone(tongue.day(v)) : k === "q" ? alone(quantity(v)) : k === "time" ? alone(clock24(v)) : k === "sum" || k === "sum2" ? (part(v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => part(x) ?? alone(x)).join("، ") : k === "names" ? namesOf(v) : k === "tasks" ? v.split(/(?<=\S)\. (?=\S)/).map((x) => part(x) ?? alone(x)).join(". ") : k === "why" ? v.split("; ").map((x) => part(x) ?? alone(x)).join("؛ ") : alone(v)];
+      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "iso" ? alone(tongue.day(v)) : k === "mon" ? alone(MONTH.format(new Date(isoOf(`1 ${v}`)))) : k === "q" ? alone(quantity(v)) : k === "time" ? alone(clock24(v)) : k === "sum" || k === "sum2" ? (part(v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => part(x) ?? alone(x)).join("، ") : k === "names" ? namesOf(v) : k === "tasks" ? v.split(/(?<=\S)\. (?=\S)/).map((x) => part(x) ?? alone(x)).join(". ") : k === "why" ? v.split("; ").map((x) => part(x) ?? alone(x)).join("؛ ") : alone(v)];
     }));
     // A percent sign stays with its number.
     return says.replace(/\{(\w+)\}(%?)/g, (_, k: string, pct: string) => (pct ? put[k].replace(/\u2069$/, "%\u2069") : put[k]));

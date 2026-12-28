@@ -3,6 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import * as svc from "@/lib/account-service";
 import { requirePermission, requireUser } from "@/lib/auth";
 import { actorOf } from "@/lib/procurement-data";
@@ -53,7 +55,8 @@ export async function newLink(_: (FormState & { link?: string }) | undefined, fd
   const id = z.uuid().safeParse(fd.get("membershipId"));
   if (!id.success) return { error: "Person not found" };
   const r = await answer(() => svc.makeLink(actorOf(ctx), id.data));
-  return "error" in r ? r : { ok: "Send this link to them only. It works once, for 24 hours.", link: `/reset/${r.got}` };
+  const speaks = await tongue();
+  return "error" in r ? { ...r, error: r.error && readable(speaks, r.error) } : { ok: readable(speaks, "Send this link to them only. It works once, for 24 hours."), link: `/reset/${r.got}` };
 }
 export async function followLink(_: FormState, fd: FormData): Promise<FormState> {
   const r = await answer(() => svc.followLink(word(fd, "token"), word(fd, "next")));
