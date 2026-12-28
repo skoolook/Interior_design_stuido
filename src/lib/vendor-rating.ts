@@ -81,7 +81,9 @@ export function rate(f: VendorFacts, weights: Weights = USUAL): Rating {
   const points = total == null ? null : clamp(total), finished = f.orders.length;
   const d = by("delivery"), q = by("quality");
   const own = points == null ? "new" : points < 50 ? "avoid" : points < 65 || (d ?? 100) < 50 || (q ?? 100) < 60 ? "watch"
-    : points >= PREFERRED.points && finished >= PREFERRED.orders && (d ?? 0) >= PREFERRED.delivery && (q ?? 0) >= PREFERRED.quality ? "preferred" : "approved";
+    : points >= PREFERRED.points && finished >= PREFERRED.orders && (d ?? 0) >= PREFERRED.delivery && (q ?? 0) >= PREFERRED.quality ? "preferred"
+    // Part of a first order says too little to call anyone good.
+    : finished === 0 ? "new" : "approved";
   const tier: Tier = !f.usable || f.licence === "expired" ? "stopped" : f.prefer === true ? "preferred" : f.prefer === false ? "avoid" : own;
   const known = parts.filter((p) => p.score != null && p.key !== "papers" && weights[p.key] > 0);
   const missing = own === "preferred" ? [] : [

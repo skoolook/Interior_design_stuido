@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { listingPrices, listings, memberships, notifications, products, shops, studios, suppliers, users, type Shop } from "@/db/schema";
 import { boughtNotListed, feedPreview, feedsOf, joinFeed, leaveFeed, learnBought, lowestOf, priceStory, staleOf, stillRight } from "@/lib/feed-service";
@@ -53,6 +53,15 @@ it("takes a list sent again as new prices, for their own goods", async () => {
   const r = await propose(token, { products: [row] } as unknown as Parameters<typeof propose>[1]);
   assert.deepEqual([r.added, r.updated], [0, 1]);
   assert.deepEqual((await inShop()).map((l) => [l.priceFils, l.stock]), [[10_800, 3]]);
+});
+it("puts a new product in their shop at once, and out of the studio's catalogue until it says yes", async () => {
+  const row = { name: "New stool", unit: "pcs", code: "S9", brand: null, spec: null, description: null, category: "Chairs", trade: "furniture" as const, labour: false, costFils: 5_000, priceFils: 5_000, widthMm: null, depthMm: null, heightMm: null };
+  assert.equal((await propose(token, { products: [row] } as unknown as Parameters<typeof propose>[1])).added, 1);
+  assert.equal((await inShop()).find((l) => l.code === "S9")?.priceFils, 6_000);
+  const [p] = await db.select().from(products).where(and(eq(products.supplierId, supplierId), eq(products.code, "S9")));
+  assert.deepEqual([p.active, p.pending], [false, true]);
+  await db.delete(listings).where(and(eq(listings.shopId, shop.id), eq(listings.code, "S9")));
+  await db.delete(products).where(eq(products.id, p.id));
 });
 it("notices old prices, and leaves when told to", async () => {
   await db.update(listings).set({ updatedAt: new Date(Date.now() - 20 * 86_400_000) }).where(eq(listings.shopId, shop.id));

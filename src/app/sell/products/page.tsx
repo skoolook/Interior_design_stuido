@@ -46,7 +46,7 @@ export default async function ShopProducts({ searchParams }: PageProps<"/sell/pr
         </div></details>
         {own.length > 0 && <details className="mt-4 border-t border-neutral-200 pt-4"><summary className="font-medium">Sell from {studio!.name}&apos;s own catalogue</summary><div className="mt-4"><ActionForm action={sellCatalogue} buttons={[{ label: "Put them in my shop", variant: "secondary" }]}><Field label="Category" hint={shop.trn ? "Your selling price, with 5% VAT added" : "Your selling price"}><Select name="category">{own.map((c) => <option key={c.name} value={c.name}>{c.name} ({c.n.toLocaleString("en-US")})</option>)}</Select></Field></ActionForm></div></details>}
       </Card>
-      <form role="search" className="mb-4 flex max-w-md gap-2">{show && <input type="hidden" name="show" value={show} />}<Input name="q" type="search" defaultValue={q} aria-label="Search your products" placeholder="Search by name or code" /><Button variant="secondary">Search</Button></form>
+      <form role="search" aria-label="My products" className="mb-4 flex max-w-md gap-2">{show && <input type="hidden" name="show" value={show} />}<Input name="q" type="search" defaultValue={q} aria-label="Search your products" placeholder="Search by name or code" /><Button variant="secondary">Search</Button></form>
       <Card className="p-0">
         {list.rows.length === 0 ? <p className="p-8 text-neutral-600">{q || show ? "Nothing matches." : "Your products show here."}</p> : (
           <ul className="divide-y divide-neutral-200">

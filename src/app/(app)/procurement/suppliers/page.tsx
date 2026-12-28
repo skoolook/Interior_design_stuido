@@ -57,9 +57,9 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
           >
             {rows.map((s) => (
               <tr key={s.id}>
-                <td className={td}>
+                <td className={`${td} min-w-52`}>
                   <Link className={linkClass} href={`/procurement/suppliers/${s.id}`}>{s.name}</Link>
-                  <span className="ml-2 inline-flex gap-1">
+                  <span className="mt-1 flex flex-wrap gap-1">
                     <TierTag tier={s.rating.tier} />
                     {s.status === "blocked" && <Tag tone="red">Blocked</Tag>}
                     {s.status === "on_hold" && <Tag tone="amber">On hold</Tag>}

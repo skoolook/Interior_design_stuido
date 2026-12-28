@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, isNull, lt, min, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, inArray, isNull, lt, min, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { listingPrices, listings, materials, memberships, poLines, products, purchaseOrders, procurementItems, shopFeeds, shops, studios, suppliers, type Shop } from "@/db/schema";
 import { codeFrom } from "./catalogue";
@@ -18,11 +18,13 @@ import { chunk, follow } from "./marketplace-service";
  */
 
 const NOBODY = "00000000-0000-0000-0000-000000000000";
+// What still waits for the studio's yes is the supplier's to sell all the same.
+const theirs = { p: or(products.active, products.pending), m: or(materials.active, materials.pending) };
 type Goods = { code: string; name: string; brand: string | null; category: string; spec: string | null; unit: string; costFils: number; w: number | null; d: number | null; h: number | null; shape: string | null; stock: number | null; days: number | null; gone: boolean };
 async function goodsOf(tx: Tx | typeof db, supplierId: string, codes?: string[]): Promise<Goods[]> {
   const [ps, ms] = await Promise.all([
-    tx.select().from(products).where(and(eq(products.supplierId, supplierId), products.active, eq(products.labour, false), isNull(products.listingId), codes ? inArray(products.code, codes) : undefined)).limit(10_000),
-    tx.select().from(materials).where(and(eq(materials.supplierId, supplierId), materials.active, codes ? inArray(materials.code, codes) : undefined)).limit(10_000),
+    tx.select().from(products).where(and(eq(products.supplierId, supplierId), theirs.p, eq(products.labour, false), isNull(products.listingId), codes ? inArray(products.code, codes) : undefined)).limit(10_000),
+    tx.select().from(materials).where(and(eq(materials.supplierId, supplierId), theirs.m, codes ? inArray(materials.code, codes) : undefined)).limit(10_000),
   ]);
   const rows: Goods[] = [
     ...ps.map((p) => ({ code: p.code, name: p.name, brand: p.brand, category: p.category ?? "Other", spec: p.spec, unit: p.unit, costFils: p.supplierPriceFils ?? 0, w: p.widthMm, d: p.depthMm, h: p.heightMm, shape: p.shape, stock: p.supplierStatus === "available" ? p.supplierQty : null, days: p.supplierDays, gone: p.supplierStatus === "unavailable" })),
@@ -38,8 +40,8 @@ export async function feedPreview(token: string) {
   if (!row) return null;
   const id = row.supplier.id;
   const [[p], [m], [f]] = await Promise.all([
-    db.select({ all: count(), ready: count(products.supplierPriceFils) }).from(products).where(and(eq(products.supplierId, id), products.active, eq(products.labour, false), isNull(products.listingId))),
-    db.select({ all: count(), ready: count(materials.supplierPriceFils) }).from(materials).where(and(eq(materials.supplierId, id), materials.active)),
+    db.select({ all: count(), ready: count(products.supplierPriceFils) }).from(products).where(and(eq(products.supplierId, id), theirs.p, eq(products.labour, false), isNull(products.listingId))),
+    db.select({ all: count(), ready: count(materials.supplierPriceFils) }).from(materials).where(and(eq(materials.supplierId, id), theirs.m)),
     db.select().from(shopFeeds).where(eq(shopFeeds.supplierId, id)),
   ]);
   const ready = p.ready + m.ready;

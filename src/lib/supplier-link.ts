@@ -271,6 +271,7 @@ export async function propose(token: string, list: { products?: NewProduct[]; fi
       if (!added) return { added: 0, updated: changed.length, known: ps.length + ms.length - changed.length };
     }
     if (!added) fail(ps.length + ms.length === 1 ? "This code is already on the studio's list" : "All of these codes are already on the studio's list");
+    await pourFor(tx, supplier.id, [...ps, ...ms].map((x) => x.code));
     if (photo && added === 1) await addPhoto(tx, supplier.studioId, newP[0] ? { productId: newP[0].id } : { materialId: newM[0].id }, photo);
     await tx.update(suppliers).set({ answeredAt: now }).where(eq(suppliers.id, supplier.id));
     const people = await membersWith(tx, supplier.studioId, ["owner", "estimator"]);
