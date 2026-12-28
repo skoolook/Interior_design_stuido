@@ -10,6 +10,8 @@ import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { memberships, users } from "@/db/schema";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { requireStudio } from "@/lib/auth";
 import { saveRule, sweep } from "@/lib/automation-service";
 import { autopilot } from "@/lib/autopilot";
@@ -28,14 +30,14 @@ import type { FormState } from "./auth";
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
 
 async function save(ok: string, work: (actor: Actor) => Promise<unknown>): Promise<FormState> {
-  const actor = actorOf(await requireStudio());
+  const actor = actorOf(await requireStudio()), speaks = await tongue();
   try {
     await work(actor);
     revalidatePath("/", "layout");
     return { ok };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof ProcurementError) return { error: readable(speaks, e.message) };
+    if (e instanceof z.ZodError) return { error: readable(speaks, e.issues[0].message) };
     throw e;
   }
 }
@@ -155,7 +157,7 @@ export async function sendWeekly(_: FormState, fd: FormData): Promise<FormState>
 export async function askWeekly(): Promise<FormState> {
   let n = 0;
   const r = await save("", async (actor) => { n = await coach.askReports(actor, null); });
-  return r?.error ? r : { ok: n ? `Asked ${n} ${n === 1 ? "person" : "people"}` : "Everyone was asked already" };
+  return r?.error ? r : { ok: n ? (await tongue()).t(n === 1 ? "Asked {n} person" : "Asked {n} people", { n }) : "Everyone was asked already" };
 }
 export async function answerWeekly(_: FormState, fd: FormData): Promise<FormState> {
   return save("Sent", (actor) => coach.replyReport(actor, id.parse(fd.get("id")), z.string().trim().min(1, "Write something first").max(1000, "Keep it under 1,000 letters").parse(fd.get("body") ?? "")));

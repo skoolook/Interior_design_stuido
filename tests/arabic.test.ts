@@ -10,7 +10,7 @@ import { planOf } from "@/lib/bring-service";
 import { HANDOVER } from "@/lib/lifecycle";
 import { KIND_SAYS, QUESTION_SAYS } from "@/lib/questions";
 import { PROJECT_TYPE_LABEL } from "@/lib/leads";
-import { MADE, readable } from "@/lib/made";
+import { DONE, MADE, readDone, readable } from "@/lib/made";
 import { ENGLISH, agoAr, sayWith, tongueOf } from "@/lib/say";
 import { CHANGE_SAYS, CREW, SNAG_SAYS, crewText } from "@/lib/site";
 import { FILE_KIND_LABEL } from "@/lib/files";
@@ -34,13 +34,13 @@ it("has Arabic for every sentence of the site screens, the tasks and the parts t
   const survey = ["page", "photo-slot", "site-answers"].map((f) => `${APP}survey/[leadId]/${f}.tsx`);
   const buying = ["layout", "page", "parts", "orders/page", "orders/[id]/page", "orders/[id]/all-came", "orders/[id]/same-check", "orders/[id]/file-form", "projects/[id]/page", "projects/[id]/schedule"].map((f) => `${APP}procurement/${f}.tsx`);
   const moving = [`${APP}logistics/layout.tsx`, `${APP}logistics/page.tsx`, `${APP}logistics/passes/page.tsx`, "src/app/trip/[token]/page.tsx"];
-  const office = [`${APP}spending/page.tsx`, `${APP}team/off/page.tsx`, `${APP}team/layout.tsx`, "src/components/receipt-field.tsx"];
+  const office = [`${APP}spending/page.tsx`, `${APP}team/off/page.tsx`, `${APP}team/layout.tsx`, `${APP}team/day/page.tsx`, `${APP}team/day/copy.tsx`, `${APP}team/week/page.tsx`, "src/components/receipt-field.tsx"];
   const files = [...mine, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
   for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\bt\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
-  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/off/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
+  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
 });
 it("has Arabic for what is said back, also when something is wrong", () => {
@@ -131,7 +131,20 @@ it("keeps what people wrote, and puts days, hours and amounts in their place", (
   assert.equal(readable(ar, null), null);
   const lines = briefText({ tasks: [{ title: "Measure Villa 7", late: true }, { title: "Book the lift" }], reminders: [{ title: "Call Omar", at: "16:00" }], waiting: [{ who: "Sara", title: "Price Q-0001" }], ready: 2 });
   assert.deepEqual(lines.map(says), ["مهامك اليوم: 2، منها متأخر: 1. ابدأ بهذه: قياس Villa 7.", "الساعة 16:00: اتصل: Omar.", "ما زلت تنتظر من Sara: تسعير Q-0001.", "الجاهز لموافقتك: 2."]);
-  for (const [en, words] of Object.entries(MADE)) { const of = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort(); assert.deepEqual(of(words), of(en), en); assert.doesNotMatch(words.replace(/\{\w+\}/g, ""), /[A-Za-z]/, en); }
+  for (const [en, words] of [...Object.entries(MADE), ...Object.entries(DONE)]) { const of = (s: string) => [...s.matchAll(/\{\w+\}/g)].map((m) => m[0]).sort(); assert.deepEqual(of(words), of(en), en); assert.doesNotMatch(words.replace(/\{\w+\}/g, ""), /[A-Za-z]/, en); }
+});
+it("reads the daily report in Arabic, and leaves a task of the same words alone", () => {
+  const says = (s: string) => readDone(ar, s).replace(/[\u2068\u2069\u200f]/g, "");
+  assert.equal(says("New → Qualified"), "جديد ← مؤهل");
+  assert.equal(says("Asked for a quotation (QT-0001)"), "طلب عرض سعر (QT-0001)");
+  assert.equal(says("Wrote the site report for 2026-12-25"), "كتب تقرير الموقع ليوم 25 ديسمبر 2026");
+  assert.equal(says("Took 3 sheets Oak veneer from stock"), "أخذ من المخزن: 3 لوح Oak veneer");
+  assert.equal(says("Approved the safety paper for tiling and stone"), "وافق على ورقة السلامة: البلاط والحجر");
+  assert.equal(says("Awarded RFQ-0001 although only 2 of the 3 quotes your studio asks for came in; a higher rate was chosen. Reason: Best date"), "أرسى RFQ-0001 رغم ما يلي: وصل من عروض الأسعار 2 والمطلوب 3؛ اختير سعر أعلى. السبب: Best date");
+  assert.equal(says("Snag 4 needs more work: the paint runs"), "الملاحظة رقم 4 تحتاج إلى عمل إضافي: the paint runs");
+  assert.equal(says("Something nobody knows"), "Something nobody knows");
+  assert.equal(readDone(ENGLISH, "New → Qualified"), "New → Qualified");
+  assert.equal(readable(ar, "Updated Villa 7"), "Updated Villa 7");
 });
 it("reads what a survey still misses, and what was typed wrong", () => {
   const room = { id: "r", name: "R", w: 4000, w2: null, d: 4000, d2: 4100, h: null, h2: null, doors: null, windows: null };

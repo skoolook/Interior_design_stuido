@@ -28,7 +28,7 @@ export function agoAr(d: Date, now = new Date()) {
 }
 
 /** "sheets" is the same unit as "sheet". */
-const unitIn = (words: Dictionary | null, unit: string) => words?.[[unit, unit.replace(/s$/, ""), unit.replace(/es$/, "")].find((u) => Object.hasOwn(words, u)) ?? ""] ?? unit;
+export const unitIn = (words: Dictionary | null, unit: string) => words?.[[unit, unit.replace(/s$/, ""), unit.replace(/es$/, "")].find((u) => Object.hasOwn(words, u)) ?? ""] ?? unit;
 
 /** Everything a page needs to speak one language. */
 export function tongueOf(lang: Lang, words: Dictionary | null) {
