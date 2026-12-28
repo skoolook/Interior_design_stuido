@@ -1,7 +1,8 @@
 /** Automations a studio puts together itself. No database, so it can be unit-tested. */
 import type { LeadChannel, LeadStage, ProjectType, Role } from "@/db/schema";
-import { CHANNEL_LABEL, STAGE_LABEL, aed } from "./leads";
+import { CHANNEL_LABEL, PROJECT_TYPE_LABEL, STAGE_LABEL, aed } from "./leads";
 import { ROLE_LABELS } from "./roles";
+import type { Lang, Say } from "./say";
 
 export const WHEN = {
   lead_new: { label: "A new lead comes in", short: "a new lead comes in" },
@@ -66,6 +67,29 @@ export function sentence(r: Pick<OwnRule, "trigger" | "only" | "steps">, people:
   });
   return `${when}${only ? `, if ${only}` : ""}: ${steps.join("; then ")}.`;
 }
+
+/** The same in the language of whoever reads it. What people typed stays as typed. */
+export function sentenceIn(r: Pick<OwnRule, "trigger" | "only" | "steps">, people: { id: string; name: string }[], t: Say, lang: Lang) {
+  if (lang === "en") return sentence(r, people);
+  const d = r.trigger, or = (a: string[]) => a.join(t(" or "));
+  const when = d.when === "stage" ? t("When a lead reaches {stage}", { stage: t(STAGE_LABEL[d.stage!]) })
+    : d.when === "stuck" ? t("When a lead has been on {stage} for this many days: {n}", { stage: t(STAGE_LABEL[d.stage!]), n: d.days! })
+    : d.when === "ending" ? t("Before a job ends, by this many days: {n}", { n: d.days! })
+    : t(`When ${whenInfo(d.when).short}`);
+  const only = [
+    r.only.types?.length && t("the project is {kinds}", { kinds: or(r.only.types.map((x) => t(PROJECT_TYPE_LABEL[x]))) }),
+    r.only.channel && t("it came by {way}", { way: t(CHANNEL_LABEL[r.only.channel]) }),
+    r.only.fromAed && t("it is worth {money} or more", { money: aed(r.only.fromAed) }),
+  ].filter(Boolean).join(t(" and "));
+  const steps = r.steps.map((s) => {
+    const who = s.who === "sales" ? t("The lead's salesperson") : s.who in ROLE_LABELS ? t(ROLE_LABELS[s.who as Role]) : (people.find((p) => p.id === s.who)?.name ?? t("a manager"));
+    const text = plainlyIn(s.text, t), due = s.days ? t("due in days: {n}", { n: s.days }) : t("due the same day");
+    return s.do === "give" ? t("hand the lead to {who}", { who }) : s.do === "tell" ? t("tell {who} “{text}”", { who, text }) : t(s.do === "call" ? "ask {who} to call: “{text}”, {due}" : "give {who} a task: “{text}”, {due}", { who, text, due });
+  });
+  return `${when}${only ? t(", if {only}", { only }) : ""}: ${steps.join(t("; then "))}.`;
+}
+/** A ready step has its own words in Arabic, a typed one only gets its two blanks filled. */
+const plainlyIn = (text: string, t: Say) => t(text, { client: t("the client"), job: t("the job") });
 
 /** Ready ones to start from. */
 export const RECIPES: { key: string; why: string; rule: OwnRule }[] = [
