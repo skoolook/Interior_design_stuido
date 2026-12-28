@@ -1530,4 +1530,6 @@ export const ARABIC: Record<string, string> = {
   "Where is it now?": "أين البضاعة الآن؟", "In our store, for this job": "في مخزننا، لهذا المشروع", "Went from the store to site on {day}": "خرجت من المخزن إلى الموقع في {day}", "Waiting in the store": "تنتظر في المخزن", "It went to site": "خرجت إلى الموقع",
   "Waiting for their job": "بضاعة تنتظر مشروعها", "Bought for a job and kept here until the site can take them. They aren't free stock.": "اشتُريت لمشروع وتبقى هنا حتى يكون الموقع جاهزاً. ليست مخزوناً متاحاً لغيره.", "More than two weeks": "أكثر من أسبوعين", "came on {day}": "وصلت في {day}", "Written down. It is on site now.": "تم التسجيل. البضاعة في الموقع الآن.",
   "This isn't in the store any more. Reload the page.": "لم تعد هذه البضاعة في المخزن. حدّث الصفحة.",
+  // Leads
+  "{a} can get it in {n} days, confirmed {when}": "يستطيع {a} توفيره خلال (بالأيام): {n}، آخر تأكيد {when}", "{a} has it, confirmed {when}": "متوفر لدى {a}، آخر تأكيد {when}", "{a} doesn't have it, confirmed {when}": "غير متوفر لدى {a}، آخر تأكيد {when}", "{a} has {n}, confirmed {when}": "لدى {a}: {n}، آخر تأكيد {when}", "{a} can order it, confirmed {when}": "يستطيع {a} طلبه، آخر تأكيد {when}",
 };

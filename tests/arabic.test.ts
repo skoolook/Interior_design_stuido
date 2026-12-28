@@ -91,6 +91,8 @@ it("has Arabic for every sentence of the site screens, the tasks and the parts t
   let n = 0;
   for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\b(?:t|say)\([^("<]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
+  // A sentence with a gap to fill is always for a person, also where it is chosen by nested conditions.
+  for (const f of new Set(files)) for (const [, text] of read(f).matchAll(/(?:[?:(] |[(])"([^"<>=`\n]*\{[a-z][a-z0-9]*\}[^"<>=`\n]*)"/g)) if (!text.includes("${") && /[A-Za-z]/.test(text.replace(/\{\w+\}/g, ""))) has(text, f);
   // Buttons are put into Arabic by the form itself.
   for (const f of files.filter((x) => /site\/page|projects\/|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics|leads\/\[id\]|quotes|accounts|procurement\/(desk|stock)|components\/(road|segment-card|standard-picks|room)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
