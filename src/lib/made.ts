@@ -7,7 +7,8 @@
  * "(s)" may be there or not.
  */
 import { ARABIC } from "./arabic";
-import { alone, unitIn, type Tongue } from "./say";
+import { agoAr, alone, unitIn, type Tongue } from "./say";
+import { ANSWERS } from "./made-answers";
 
 export const MADE: Record<string, string> = {
   "cost \"{a}\" isn't an amount": "التكلفة «{a}» ليست مبلغاً", "price \"{a}\" isn't an amount": "السعر «{a}» ليس مبلغاً", "width \"{a}\" isn't a size in mm": "العرض «{a}» ليس مقاساً بالمليمتر",
@@ -66,7 +67,7 @@ export const MADE: Record<string, string> = {
   "Send {a} the invoice for {b}": "أرسل إلى {a} فاتورة {b}", "Bring down the cost of {a}": "خفّض تكلفة {a}", "Ask suppliers again for what isn't ordered yet, and charge for changes.": "اطلب من الموردين أسعاراً جديدة لما لم يُطلب بعد، واحتسب التغييرات.",
 
   // Selling
-  "Call {a}": "اتصل: {a}", "Call {a} again": "اتصل مرة أخرى: {a}", "WhatsApp {a}": "راسل على واتساب: {a}", "Email {a}": "أرسل بريداً إلى {a}", "Waiting {sum}": "ينتظر منذ {sum}", "just now": "لحظات", "{n} min": "{n} دقيقة", "{n} h": "{n} ساعة", "{n} d": "{n} يوم", "up to {money}": "حتى {money}",
+  "Call {a}": "اتصل: {a}", "Call {a} again": "اتصل مرة أخرى: {a}", "WhatsApp {a}": "راسل على واتساب: {a}", "Email {a}": "أرسل بريداً إلى {a}", "Waiting for {a}": "بانتظار {a}", "Waiting {sum}": "ينتظر منذ {sum}", "just now": "لحظات", "{n} min": "{n} دقيقة", "{n} h": "{n} ساعة", "{n} d": "{n} يوم", "up to {money}": "حتى {money}",
   "Give {a} a salesperson": "حدد موظف مبيعات للعميل {a}", "Nobody owns this lead yet": "لا أحد مسؤول عن هذا العميل بعد", "{a} is still waiting for a call": "{a} ما زال ينتظر اتصالاً", "For {n} min.": "منذ {n} دقيقة.", "For {n} h.": "منذ {n} ساعة.", "For {n} d.": "منذ {n} يوم.", "For just now.": "منذ الآن.", "For {day}.": "منذ {day}.", "Add the photo of the receipt afterwards": "أضف صورة الإيصال لاحقاً", "For the office, paid by you today": "للمكتب، ودفعتها أنت اليوم", "Call or pass it on": "اتصل أو حوّله إلى زميل",
   "Book the site visit with {a}": "حدد موعد زيارة الموقع مع {a}", "Site visit with {a}, {time}": "زيارة الموقع مع {a}، الساعة {time}", "Confirm tomorrow's visit with {a}": "أكّد زيارة الغد مع {a}", "The message is ready on the lead.": "الرسالة جاهزة في صفحة العميل.", "The message \"{sum}\" is ready on the lead.": "الرسالة {sum} جاهزة في صفحة العميل.", "Ask {a} how their project went": "اسأل {a} كيف سار مشروعهم", "They said no last time.": "رفضوا في المرة السابقة.", "Things change.": "قد تتغير الأمور.",
   "Follow up on {no}": "متابعة {no}", "Follow up on {no} again": "متابعة {no} مرة أخرى", "Call {a}: they just opened {b}": "اتصل: {a}، فتح للتو {b}", "Answer {a} on {no}": "رد على {a} بخصوص {no}", "Answer the offer of {a} on {no}": "رد على عرض {a} بخصوص {no}", "Ask {a} for a review and a referral": "اطلب من {a} تقييماً وترشيحاً",
@@ -484,7 +485,8 @@ export const DONE: Record<string, string> = {
 
 const DAY = "\\d{1,2} [A-Z][a-z]{2,8} \\d{4}";
 const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
-const KIND: Record<string, string> = { visit: "(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day,? \\d{1,2} [A-Z][a-z]+, \\d{1,2}(?::\\d\\d)? ?[ap]m", names: ".+", tasks: ".+", day: DAY, day2: DAY, mon: "(?:January|February|March|April|May|June|July|August|September|October|November|December) \\d{4}", time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: m²| (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
+const AGO = `just now|\\d+ (?:min|h|d) ago|${DAY}`;
+const KIND: Record<string, string> = { ago: AGO, ago2: AGO, money2: "AED [\\d,.]+", unit: "[a-zA-Z² ]+", visit: "(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day,? \\d{1,2} [A-Z][a-z]+, \\d{1,2}(?::\\d\\d)? ?[ap]m", names: ".+", tasks: ".+", day: DAY, day2: DAY, mon: "(?:January|February|March|April|May|June|July|August|September|October|November|December) \\d{4}", time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: m²| (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
 const plainOf = (s: string) => s.replace(/\{\w+\}|\(s\)/g, "");
 /** Those that say more come first, so "Call Sara again" isn't a person called "Sara again". */
 const rulesOf = (words: Record<string, string>) => Object.keys(words).sort((a, b) => plainOf(b).length - plainOf(a).length).map((en) => ({
@@ -492,7 +494,7 @@ const rulesOf = (words: Record<string, string>) => Object.keys(words).sort((a, b
   is: new RegExp(`^${en.replace(/[.*+?^$|()[\]\\]/g, "\\$&").replace(/\\\(s\\\)/g, "s?").replace(/\{(\w+)\}/g, (_, k: string) => `(${KIND[k] ?? ".+?"})`)}$`, "i"), says: words[en],
 }));
 type Rule = ReturnType<typeof rulesOf>[number];
-const RULES = rulesOf(MADE), DONE_RULES = [...rulesOf(DONE), ...RULES];
+const RULES = rulesOf(MADE), DONE_RULES = [...rulesOf(DONE), ...RULES], ANSWER_RULES = [...rulesOf(ANSWERS), ...DONE_RULES];
 
 const MONTHS = ["jan", "feb", "mar", "apr", "may", "jun", "jul", "aug", "sep", "oct", "nov", "dec"];
 const MONTH = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { month: "long", year: "numeric", timeZone: "UTC" });
@@ -504,6 +506,8 @@ const AR_WEEK = ["الأحد", "الاثنين", "الثلاثاء", "الأرب
 const AR_MONTH = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { month: "long", timeZone: "UTC" });
 /** "Monday 5 January, 10:00 am" */
 const visitOf = (v: string) => { const [, w, d, m, at] = /^(\w+),? (\d+) (\w+), (.*)$/.exec(v)!; return `${AR_WEEK[WEEK.indexOf(w)]} ${d} ${AR_MONTH.format(new Date(Date.UTC(2027, MONTHS.indexOf(m.slice(0, 3).toLowerCase()), 1)))}، ${clock24(at)}`; };
+/** "5 min ago", or the day it was. */
+const agoOf = (tongue: Tongue, v: string) => { const m = /^(\d+) (min|h|d) ago$/i.exec(v); return m ? agoAr(new Date(0), new Date(Number(m[1]) * { min: 60_000, h: 3_600_000, d: 86_400_000 }[m[2].toLowerCase() as "min"])) : /^just/i.test(v) ? agoAr(new Date(0), new Date(0)) : alone(tongue.day(isoOf(v))); };
 /** "Omar, Priya and 2 more" */
 const namesOf = (v: string) => { const [, who, more] = /^(.*?)(?: and (\d+) more)?$/.exec(v)!; return who.split(/, | and /).map((x) => alone(x === "you" ? "أنت" : x)).join("، ") + (more ? ` وآخرون (${alone(more)})` : ""); };
 function one(tongue: Tongue, text: string, rules: Rule[] = RULES): string | null {
@@ -515,7 +519,7 @@ function one(tongue: Tongue, text: string, rules: Rule[] = RULES): string | null
     if (!got) continue;
     const put = Object.fromEntries(names.map((k, n) => {
       const v = got[n + 1];
-      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "iso" ? alone(tongue.day(v)) : k === "mon" ? alone(MONTH.format(new Date(isoOf(`1 ${v}`)))) : k === "q" ? alone(quantity(v)) : k === "time" ? alone(clock24(v)) : k === "visit" ? alone(visitOf(v)) : k === "sum" || k === "sum2" ? (part(v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => part(x) ?? alone(x)).join("، ") : k === "names" ? namesOf(v) : k === "tasks" ? v.split(/(?<=\S)\. (?=\S)/).map((x) => part(x) ?? alone(x)).join(". ") : k === "why" ? v.split("; ").map((x) => part(x) ?? alone(x)).join("؛ ") : alone(v)];
+      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "iso" ? alone(tongue.day(v)) : k === "mon" ? alone(MONTH.format(new Date(isoOf(`1 ${v}`)))) : k === "q" ? alone(quantity(v)) : k === "ago" || k === "ago2" ? agoOf(tongue, v) : k === "unit" ? alone(unitIn(ARABIC, v)) : k === "time" ? alone(clock24(v)) : k === "visit" ? alone(visitOf(v)) : k === "sum" || k === "sum2" ? (part(v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => part(x) ?? alone(x)).join("، ") : k === "names" ? namesOf(v) : k === "tasks" ? v.split(/(?<=\S)\. (?=\S)/).map((x) => part(x) ?? alone(x)).join(". ") : k === "why" ? v.split("; ").map((x) => part(x) ?? alone(x)).join("؛ ") : alone(v)];
     }));
     // A percent sign stays with its number.
     return says.replace(/\{(\w+)\}(%?)/g, (_, k: string, pct: string) => (pct ? put[k].replace(/\u2069$/, "%\u2069") : put[k]));
@@ -536,6 +540,11 @@ export function readMore(tongue: Tongue, text: string) {
   // "INV 2207: Billed AED 500 ahead of goods accepted on site": whatever it is about, what comes after is known.
   const rest = text.slice(at + 2), after = (Object.hasOwn(ARABIC, cap(rest)) ? ARABIC[cap(rest)] : null) ?? one(tongue, rest, DONE_RULES);
   return after ? `\u200f${alone(text.slice(0, at))}: ${after}` : text;
+}
+/** An answer of the assistant. */
+export function readAnswer(tongue: Tongue, text: string) {
+  const said = read(tongue, text, ANSWER_RULES) ?? text;
+  return said !== text ? said : readMore(tongue, text);
 }
 /** The same for a line of the daily report. A reason or a note at the end is read on its own. */
 export function readDone(tongue: Tongue, text: string) {
