@@ -260,7 +260,7 @@ it("shows work that is ready for a yes, and the assistant's answers, in Arabic",
   assert.match(readMore(ar, "Asha: needs a push"), new RegExp(`Asha.*: ${ARABIC["Needs a push"]}$`));
   assert.match(readMore(ar, "Khalid: behind the target"), /هدف/);
   for (const d of Object.values(DEPTS)) said.push(d.what, `${d.routine.join(". ")}. Money, and anything a client sees, still waits for a yes.`);
-  said.push(..."Saved. 1 open thing handed over. Fitwise did 3 steps just now.|On. Fitwise did 1 step just now.|On. It looks every ten minutes.|Off. The routine steps wait for a yes again.|Check deliveries|Site meeting|Send the VAT papers|Order samples|Only people who sell have a target|Nobody else in your team may do this work".split("|"));
+  said.push(..."1 step in 30 days|3 steps in 30 days|Fitwise runs the routine in 2 of 6 departments|Saved. 1 open thing handed over. Fitwise did 3 steps just now.|On. Fitwise did 1 step just now.|On. It looks every ten minutes.|Off. The routine steps wait for a yes again.|Check deliveries|Site meeting|Send the VAT papers|Order samples|Only people who sell have a target|Nobody else in your team may do this work".split("|"));
   const swallowed = [...new Set(said)].filter((s) => /\u2068[^\u2069]*(?:[.?!] [A-Z]| · )/.test(readMore(ar, s).replace(/«[^»]*»/g, "")));
   assert.match(readMore(ar, "For Villa. It has to be ordered by 5 Jan 2027 to arrive in time."), /^\u200fلمشروع/);
   assert.deepEqual(swallowed.map((s) => `${s} => ${readMore(ar, s)}`), []);

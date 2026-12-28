@@ -203,6 +203,7 @@ export const MADE: Record<string, string> = {
   "You hear as soon as it is decided.": "ستعرف فور اتخاذ القرار.", "Noted.": "تم التسجيل.", "Add the receipt on Spending.": "أضف الإيصال في صفحة المصروفات.", "It comes back {sum}.": "ستعود {sum}.",
   "Sent to {a}.": "أُرسلت إلى {a}.", "Sent to everyone.": "أُرسلت إلى الجميع.", "Written down.": "تم تدوينها.", "Fine.": "حسناً.",
   // Departments and targets
+  "{n} step(s) in 30 days": "خطوات خلال 30 يوماً: {n}", "Fitwise runs the routine in {n} of {m} departments": "أقسام تُنفَّذ خطواتها المعتادة تلقائياً: {n} من {m}",
   "Money, and anything a client sees, still waits for a yes": "أما المال وكل ما يراه العميل فينتظر الموافقة", "Off": "متوقف", "On": "مفعّل", "The routine steps wait for a yes again": "عادت الخطوات المعتادة إلى انتظار الموافقة",
   "It looks every ten minutes": "تتم المراجعة كل عشر دقائق", "Fitwise did {n} step(s) just now": "خطوات نُفّذت الآن: {n}", "{n} open thing(s) handed over": "أعمال مفتوحة تم تسليمها: {n}", "Department not found": "القسم غير موجود",
   "Sales can't be closed: every lead needs someone who sells": "لا يمكن إغلاق المبيعات: كل عميل يحتاج إلى من يتابعه", "Nobody else in your team may do this work": "لا أحد غيرهم في فريقك يمكنه القيام بهذا العمل", "This person's role doesn't allow this work. Choose someone else.": "دور هذا الشخص لا يسمح بهذا العمل. اختر شخصاً آخر.", "Enter an amount in AED": "أدخل مبلغاً بالدرهم",

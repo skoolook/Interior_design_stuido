@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { requirePermission } from "@/lib/auth";
 import { departments, type DeptRow } from "@/lib/department-service";
+import { plural } from "@/lib/procurement";
 import { onTimePct, type Pending } from "@/lib/depts";
 import { readMore, readable } from "@/lib/made";
 import { ROLE_LABELS } from "@/lib/roles";
@@ -27,7 +28,7 @@ export default async function DepartmentsPage() {
       <PageHeader title={t("Departments")} description={t("What waits in each, whether it moves, and who does it.")} />
       <section aria-labelledby="run" className="mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 rounded-[2rem] border border-black/5 bg-white p-6 shadow-card sm:p-8">
         <div className="min-w-0 flex-1 basis-72">
-          <h2 id="run" className="text-xl font-semibold tracking-tight">{on === rows.length ? t("Fitwise runs the routine everywhere") : on ? t("Departments where Fitwise runs the routine: {n} of {m}", { n: on, m: rows.length }) : t("Let Fitwise run the routine")}</h2>
+          <h2 id="run" className="text-xl font-semibold tracking-tight">{on === rows.length ? t("Fitwise runs the routine everywhere") : on ? readable(speaks, `Fitwise runs the routine in ${on} of ${rows.length} departments`) : t("Let Fitwise run the routine")}</h2>
           <p className="mt-1 text-neutral-600">{t("It shares out leads and late tasks, and prepares designs, price requests and site programmes. Money, and anything a client sees, still waits for a yes.")}</p>
         </div>
         <ActionForm action={runAll} buttons={on === rows.length ? [{ label: "Wait for a yes again", intent: "off", variant: "secondary" }] : [{ label: "Run every department", intent: "on" }]} />
@@ -120,7 +121,7 @@ function Dept({ r, speaks }: { r: DeptRow; speaks: Tongue }) {
           <h3 className="font-semibold">{t("Done by Fitwise")}</h3>
           {ran.length ? (
             <>
-              <p className="mt-1 text-sm text-neutral-600">{t("Steps in 30 days: {n}", { n: ran.length })}</p>
+              <p className="mt-1 text-sm text-neutral-600">{readable(speaks, `${plural(ran.length, "step")} in 30 days`)}</p>
               <ul className="mt-3 space-y-2 text-sm">{ran.slice(0, 6).map((x) => <li key={x.id}><Link href={x.href} className="underline-offset-4 hover:underline"><bdi>{readMore(speaks, x.say)}</bdi></Link> <span className="text-neutral-600">{speaks.ago(x.createdAt)}</span></li>)}</ul>
             </>
           ) : <p className="mt-2 text-sm text-neutral-600">{r.auto ? t("Nothing yet. It looks every ten minutes.") : t("Nothing. The routine steps wait for a yes on the first page.")}</p>}
