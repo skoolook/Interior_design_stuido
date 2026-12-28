@@ -88,6 +88,7 @@ import * as questions from "./question-service";
 import { briefFor } from "./planner";
 import * as works from "./site-service";
 import * as time from "./terms-service";
+import * as pay from "./pay-service";
 import * as svc from "./procurement-service";
 import { removeSampleShops, seedMarket } from "./demo-market";
 import * as link from "./supplier-link";
@@ -473,6 +474,7 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
   // Design and Estimation already run by themselves, so the owner sees what that looks like.
   await setAuto(p.owner, "design", true);
   await setAuto(p.owner, "estimation", true);
+  await salaries(studioId);
   await autopilot(studioId);
   // Two weekly reports are in, one with a problem. The others were asked and still have to send theirs.
   await coach.askReports(p.owner, null);
@@ -797,6 +799,27 @@ export function freshDemoUser(rebuild = false): Promise<string> {
  * Empties the demo studio but leaves its library, which is 26,000 products and nearly all of its size.
  * Writing those anew each day would fill a small disk. Only products that were touched go, and come back fresh.
  */
+/** What the sample team earns: made-up round figures. Last month is paid, and this month works itself out. */
+async function salaries(studioId: string) {
+  const earns: Record<string, [string, number, number]> = { salesperson: ["Interior sales", 5_000, 3_000], designer: ["Interior designer", 6_000, 4_000], estimator: ["Estimator", 6_000, 3_500], project_manager: ["Project manager", 8_000, 5_000], buyer: ["Procurement officer", 5_500, 3_000], accountant: ["Accountant", 5_500, 3_000], sales_coordinator: ["Sales coordinator", 4_000, 2_500], surveyor: ["Site supervisor", 4_000, 2_500], sales_manager: ["Sales manager", 9_000, 6_000] };
+  const D = today(), team = await db.select({ id: users.id, name: users.name, role: memberships.role }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(eq(memberships.studioId, studioId)).orderBy(asc(users.name));
+  const boss = team.find((m) => m.role === "owner")!, owner: svc.Actor = { studioId, userId: boss.id, name: boss.name, role: "owner" };
+  const add = (name: string, [job, basic, allowance]: [string, number, number], n: number, userId: string | null = null) => pay.savePerson(owner, null, { name, job, userId, joinedOn: addDays(D, -(260 + n * 170)), leftOn: null, basicFils: basic * 100, allowanceFils: allowance * 100, hoursPerDay: 8 });
+  let n = 0;
+  for (const m of team) if (earns[m.role]) await add(m.name, earns[m.role], n++, m.id);
+  await add("Fitter one (sample)", ["Joiner", 1_800, 900], n++);
+  await add("Fitter two (sample)", ["Painter", 1_600, 900], n++);
+  const last = addDays(`${D.slice(0, 7)}-01`, -1);
+  await pay.startRun(owner, last.slice(0, 7));
+  const run = async () => (await pay.salariesOf(owner)).run!;
+  const fitter = (await run()).lines.find((l) => l.name.startsWith("Fitter one"))!;
+  await pay.saveLine(owner, fitter.id, { unpaidHalves: 0, overtimeMinutes: 14 * 60, extraFils: 0, lessFils: 0, note: null });
+  const { id, fils } = await run();
+  await pay.approveRun(owner, id, fils);
+  await pay.payRun(owner, id, { on: last, ref: "SAL-DEMO" });
+  await db.delete(tasks).where(and(eq(tasks.studioId, studioId), like(tasks.autoKey, "pay:%")));
+}
+
 async function empty(studioId: string, ownerId: string) {
   const same = (p: Record<string, unknown>) => JSON.stringify(LIBRARY_SAYS.map((k) => (p[k] == null ? null : String(p[k]))));
   const fresh = new Map<string, string>();
