@@ -414,6 +414,13 @@
       "when": 1798480146930,
       "tag": "0058_unpaid_leave",
       "breakpoints": true
+    },
+    {
+      "idx": 59,
+      "version": "7",
+      "when": 1798480387559,
+      "tag": "0059_living_library",
+      "breakpoints": true
     }
   ]
 }

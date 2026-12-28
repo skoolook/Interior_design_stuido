@@ -27,6 +27,7 @@ import {
 import type { StudioContext } from "./auth";
 import { makeOf } from "./made-to-order";
 import { ratingsFor } from "./vendor-rating-service";
+import { priceNow } from "./papers";
 import { sameUnit } from "./units";
 import { spentByJob } from "./expense-service";
 import {
@@ -405,7 +406,7 @@ export async function readyToOrder(studioId: string) {
   if (!rows.length) return [];
   const left = new Map((await itemsProgress(rows.map((r) => r.item))).map((i) => [i.id, i]));
   const good = rows.flatMap(({ item, title, p, s }) => {
-    const i = left.get(item.id)!, fils = p.supplierPriceFils!;
+    const i = left.get(item.id)!, fils = priceNow(p, D)!;
     if (i.stage !== "to_buy" || !(i.toOrder > 0) || makeOf(item) !== "ready" || !item.requiredOn || !sameUnit(item.unit, p.unit)) return [];
     if (item.budgetRateFils == null || fils > item.budgetRateFils || (p.supplierStatus === "available" && p.supplierQty != null && p.supplierQty < i.toOrder)) return [];
     const by = orderBy(item.requiredOn, p.supplierStatus === "order" ? (p.supplierDays ?? s.days ?? 0) : (s.days ?? 3))!;

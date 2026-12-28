@@ -15,6 +15,8 @@ import { AVAILABILITY, MATERIAL_KINDS, PATTERNS, readMaterials } from "@/lib/mat
 import { moves } from "@/lib/move-service";
 import * as svc from "@/lib/procurement-service";
 import { byToken, confirmStock, propose, type Answer } from "@/lib/supplier-link";
+import { putForward, sendPaper, stillRight } from "@/lib/library-service";
+import { PAPERS, type Paper } from "@/lib/papers";
 import { getSession } from "@/lib/session";
 import { readMore } from "@/lib/made";
 import { ARABIC } from "@/lib/arabic";
@@ -133,7 +135,25 @@ const readAnswer = (fd: FormData): Answer => ({
 export async function confirmMyStock(_: FormState, fd: FormData): Promise<FormState> {
   return run("Thank you. The studio sees it now.", "/supplier", fd, async (token) => {
     const itemId = z.string().uuid().parse(fd.get("item"));
-    await confirmStock(token, fd.get("type") === "finish" ? { materialId: itemId } : { productId: itemId }, { ...readAnswer(fd), priceFils: fd.get("price") ? formAmount("Price").parse(fd.get("price")) : null });
+    await confirmStock(token, fd.get("type") === "finish" ? { materialId: itemId } : { productId: itemId }, { ...readAnswer(fd), priceFils: fd.get("price") ? formAmount("Price").parse(fd.get("price")) : null, holds: fd.get("holds") === "on" });
+  });
+}
+export async function allStillRight(_: FormState, fd: FormData): Promise<FormState> {
+  return run("Thank you. Your whole list is confirmed for today.", "/supplier", fd, async (token) => void (await stillRight(token)));
+}
+export async function offerMyProduct(_: FormState, fd: FormData): Promise<FormState> {
+  const stop = fd.get("intent") === "stop";
+  return run(stop ? "The offer has ended." : "Your offer is running. The studio's buyers have been told.", "/supplier", fd, async (token) => {
+    const itemId = z.string().uuid().parse(fd.get("item"));
+    await putForward(token, itemId, stop ? null : { fils: formAmount("Offer price").refine((v) => !!v, "Enter your offer price").parse(fd.get("offer"))!, until: formDay("last day").refine((v) => !!v, "Choose the last day of the offer").parse(fd.get("until"))! });
+  });
+}
+export async function sendMyPaper(_: FormState, fd: FormData): Promise<FormState> {
+  return run("Thank you. The paper is with the product now.", "/supplier", fd, async (token) => {
+    const file = fd.get("file");
+    if (!(file instanceof File) || !file.size) throw new svc.ProcurementError("Choose a file");
+    if (file.size > 10 * 1024 * 1024) throw new svc.ProcurementError("Files can be up to 10 MB");
+    await sendPaper(token, z.string().uuid().parse(fd.get("item")), z.enum(PAPERS as [Paper, ...Paper[]], { error: "Choose what it is" }).parse(fd.get("kind")), { name: cleanFileName(file.name), data: Buffer.from(await file.arrayBuffer()) }, formDay("last day").parse(fd.get("expiresOn")));
   });
 }
 const word = (label: string, max: number) => z.string({ error: `Enter ${label}` }).trim().min(1, `Enter ${label}`).max(max, "That text is too long");
@@ -173,7 +193,7 @@ export async function sendMyList(_: FormState, fd: FormData): Promise<FormState>
     if (!(finishes ?? products)!.items.length) svc.fail(errors.slice(0, 3).join(". ") || "The file is empty");
     // Only their price is known, whichever column it was in.
     const res = await propose(token, { finishes: finishes?.items, products: products?.items.map((x) => ({ ...x, costFils: x.costFils || x.priceFils })) });
-    done = [`New for the studio: ${res.added.toLocaleString("en-US")}`, res.updated && `Prices updated: ${res.updated.toLocaleString("en-US")}`, res.known && `On their list already: ${res.known.toLocaleString("en-US")}`, errors.length && `Rows skipped: ${errors.length.toLocaleString("en-US")}`, ...errors.slice(0, 3)].filter(Boolean).join(". ");
+    done = [`New for the studio: ${res.added.toLocaleString("en-US")}`, res.updated && `Prices updated: ${res.updated.toLocaleString("en-US")}`, res.known && `On their list already: ${res.known.toLocaleString("en-US")}`, "held" in res && `Kept at the price you promised: ${res.held}`, errors.length && `Rows skipped: ${errors.length.toLocaleString("en-US")}`, ...errors.slice(0, 3)].filter(Boolean).join(". ");
   });
   return r && "ok" in r ? { ok: saidIn(fd)(done) } : r;
 }

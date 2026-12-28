@@ -3,7 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { moveStock, saveProduct, setStandard } from "@/app/actions/studio";
 import { requirePermission } from "@/lib/auth";
-import { TRADE_LABEL, money } from "@/lib/procurement";
+import { offersFor, papersOf } from "@/lib/library-service";
+import { PAPERS, wordOn } from "@/lib/papers";
+import { DESIGN_KIND_LABEL } from "@/lib/approvals";
+import { askForPapers } from "@/app/actions/library";
+import { WordTag } from "../word";
+import { TRADE_LABEL, money, today } from "@/lib/procurement";
 import { activeSuppliers } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { LEVELS, LEVEL_LABEL } from "@/lib/levels";
@@ -17,6 +22,7 @@ import { ActionForm } from "@/components/action-form";
 import { Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { tongue } from "@/lib/tongue";
 import { Empty, Section, Stat, Table, num, td } from "../../procurement/parts";
+import { Tag } from "../../leads/badges";
 import { FileList } from "../../design/parts";
 import { DesignUpload } from "../../design/upload";
 import { PhotoForm } from "../../photo-form";
@@ -32,12 +38,15 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/[id]
   const make = makeOf(data.product);
   const { product: p, onHand, moves } = data;
   const manage = can(role, "manage_catalogue");
-  const [photos, cats, files] = await Promise.all([productPhotos(p.id), categories(studio.id), productFiles(studio.id, p.id)]);
+  const [photos, cats, files] = await Promise.all([productPhotos(p.id), categories(studio.id), productFiles(studio.id, p.id, can(role, "view_procurement"))]);
+  const costs = can(role, "view_costs") && !p.labour, D = today();
+  const [offers, papers] = await Promise.all([costs ? offersFor(studio.id, p.id) : [], p.labour ? null : papersOf(studio.id, [p.id]).then((m) => m.get(p.id)!)]);
+  const word = wordOn({ onShelf: Math.max(0, onHand), needed: 1, status: p.supplierStatus, quantity: p.supplierQty, at: p.confirmedAt });
   const market = marketCheck(p);
   const where = market && standing(p.priceFils, p.unit, market);
   const [suppliers, jobs] = manage ? await Promise.all([activeSuppliers(studio.id), wonJobs(studio.id)]) : [[], []];
   const margin = p.priceFils > 0 ? Math.round(((p.priceFils - p.costFils) / p.priceFils) * 100) : null;
-  const speaks = await tongue(), { t, around, ago, qty, unit, list, back } = speaks;
+  const speaks = await tongue(), { t, around, ago, qty, unit, list, back, day } = speaks;
   return (
     <div {...around}>
       <Link href="/catalogue" className="text-sm text-neutral-600 hover:text-neutral-900">{back} {t("Catalogue")}</Link>
@@ -56,6 +65,12 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/[id]
             <p className="mt-5 rounded-2xl bg-neutral-100 px-4 py-3 text-sm">
               <strong>{t("UAE price check.")}</strong> {t("{what}: AED {a} to {b}", { what: t(market.what), a: market.low.toLocaleString("en-US"), b: market.high.toLocaleString("en-US") })} {market.unit === "pcs" ? t("per piece") : t("per {unit}", { unit: unit(market.unit) })}.{where && ` ${t(where === "within" ? "Yours is inside that range." : where === "below" ? "Yours is below that range." : "Yours is above that range.")}`}
               <span className="block text-neutral-600">{t("A rough guide from public UAE prices in {mon}. Only your team sees this.", { mon: t(MARKET_SEEN) })}</span>
+            </p>
+          )}
+          {!p.labour && (
+            <p className="mt-5 flex flex-wrap items-center gap-x-3 gap-y-2 text-sm">
+              <WordTag word={word} days={p.supplierDays} t={t} />
+              <span className="text-neutral-600">{p.confirmedAt ? t("The supplier last confirmed it {when}.", { when: ago(p.confirmedAt) }) : p.supplierId ? t("Its supplier has never confirmed it here.") : t("No supplier is set yet.")}{costs && p.priceUntil && p.priceUntil >= D && ` ${t("The price is held until {day}.", { day: day(p.priceUntil) })}`}</span>
             </p>
           )}
           <p className="mt-4 flex flex-wrap gap-4 text-sm [&_a]:font-medium [&_a]:underline [&_a]:underline-offset-4">
@@ -123,10 +138,33 @@ export default async function ProductPage({ params }: PageProps<"/catalogue/[id]
             </div>
           </Section>
         )}
+        {offers.length > 1 && (
+          <Section title={t("Where to buy it")}>
+            <p className="px-5 pt-4 text-sm text-neutral-600">{t("The same kind and size from every supplier who has it. The first is the best price you can really have now.")}</p>
+            <Table label={t("Where to buy it")} head={[t("Supplier"), t("Product"), t("Can it be had?"), { label: t("Price"), right: true }]}>
+              {offers.map((o, n) => (
+                <tr key={o.id}>
+                  <td className={td}><bdi className="font-medium">{o.supplier}</bdi>{n === 0 && o.word !== "gone" && o.word !== "ask" && <span className="ms-2"><Tag tone="solid">{t("Best now")}</Tag></span>}</td>
+                  <td className={td}>{o.id === p.id ? t("This one") : <Link className="underline underline-offset-4" href={`/catalogue/${o.id}`}><bdi>{o.name}</bdi></Link>}</td>
+                  <td className={td}><WordTag word={o.word} days={o.days} t={t} /></td>
+                  <td className={num}>{money(o.fils)}{o.offerUntil ? <span className="block text-xs text-neutral-600">{t("offer until {day}", { day: day(o.offerUntil) })}</span> : o.held && <span className="block text-xs text-neutral-600">{t("price held")}</span>}</td>
+                </tr>
+              ))}
+            </Table>
+          </Section>
+        )}
+        {papers && (manage || role === "designer") && papers.need.length > 0 && (
+          <Section title={t("Papers for approval")}>
+            <div id="papers" className="space-y-4 p-5">
+              <ul className="flex flex-wrap gap-2 text-sm">{papers.need.map((k) => <li key={k}><Tag tone={papers.missing.includes(k) ? (papers.asked.includes(k) ? "outline" : "red") : "solid"}>{t(papers.missing.includes(k) ? (papers.asked.includes(k) ? "{what}: asked" : "{what}: missing") : "{what}: here", { what: t(DESIGN_KIND_LABEL[k]) })}</Tag></li>)}</ul>
+              {papers.missing.length > 0 && p.supplierId && <ActionForm action={askForPapers} hidden={{ ids: p.id }} buttons={[{ label: "Ask the supplier for them", variant: "secondary" }]} />}
+            </div>
+          </Section>
+        )}
         {(manage || files.length > 0) && !p.labour && (
           <Section title={t("3D models, data sheets and certificates")}>
             {files.length > 0 && <FileList files={files} speaks={speaks} />}
-            {manage && <div className="p-5"><DesignUpload target={{ productId: p.id }} kinds={["model", "data_sheet", "fire_certificate", "drawing", "other"]} /></div>}
+            {manage && <div className="p-5"><DesignUpload target={{ productId: p.id }} kinds={["model", ...PAPERS, "drawing", "other"]} /></div>}
           </Section>
         )}
         {manage && (

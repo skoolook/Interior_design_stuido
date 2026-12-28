@@ -178,6 +178,14 @@ export function sayAboutQuote(q: SupplyQuote, now: string, said: Said = new Map(
   return q.status === "invited" ? next("price", q.id, said, now, patience) : null;
 }
 
+/** What a supplier is asked about their own list, one thing at a time: a client's question first, then papers, then the whole list. */
+export type ListWant = { supplierId: string; kind: "ask" | "papers" | "list"; since: string };
+export function sayAboutList(w: ListWant, now: string, said: Said = new Map()): Say | null {
+  const s = next(w.kind, `${w.supplierId}:${w.since}`, said, now, w.kind === "ask" ? 1 : w.kind === "papers" ? 3 : 7);
+  // Nobody has to phone about a whole list. After two messages it shows as old, and that is all.
+  return s && w.kind === "list" && s.n >= CALL_FROM ? null : s;
+}
+
 // Before there is an order ---------------------------------------------------------------------------------
 
 export type Gap = { key: string; high: boolean; say: string; act: string; href: string; n: number };

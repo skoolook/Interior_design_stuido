@@ -75,10 +75,10 @@ export const NEEDS_FIRE_CERT = ["Wall panels", "Acoustic and privacy", "Curtains
 
 // Files --------------------------------------------------------------------------
 
-export const DESIGN_KINDS = ["model", "drawing", "fire_drawing", "fire_certificate", "approval", "data_sheet", "photo", "other"] as const;
+export const DESIGN_KINDS = ["model", "drawing", "fire_drawing", "fire_certificate", "approval", "data_sheet", "test_report", "mill_certificate", "conformity", "warranty", "photo", "other"] as const;
 export type DesignKind = (typeof DESIGN_KINDS)[number];
 export const DESIGN_KIND_LABEL: Record<DesignKind, string> = {
-  model: "3D model", drawing: "Drawing", fire_drawing: "Fire safety drawing", fire_certificate: "Fire certificate", approval: "Permit or approval", data_sheet: "Data sheet", photo: "Photo", other: "Other",
+  model: "3D model", drawing: "Drawing", fire_drawing: "Fire safety drawing", fire_certificate: "Fire certificate", approval: "Permit or approval", data_sheet: "Data sheet", test_report: "Test report", mill_certificate: "Mill certificate (MTC)", conformity: "Certificate of conformity", warranty: "Warranty letter", photo: "Photo", other: "Other",
 };
 export const MAX_DESIGN_BYTES = 25 * 1024 * 1024;
 export const DESIGN_ACCEPT = ".glb,.gltf,.obj,.stl,.3ds,.fbx,.skp,.step,.stp,.ifc,.rvt,.dwg,.dxf,.pdf,.jpg,.jpeg,.png,.webp,.zip,.docx,.xlsx";

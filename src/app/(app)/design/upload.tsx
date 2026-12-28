@@ -17,6 +17,7 @@ export function DesignUpload({ target, kinds, approvals = [] }: { target: { lead
           <Input type="file" name="file" required accept={DESIGN_ACCEPT} onChange={(e) => { const big = (e.target.files?.[0]?.size ?? 0) > MAX_DESIGN_BYTES; setTooBig(big); if (big) e.target.value = ""; }} />
         </Field>
         <Field label={t("What is it?")}><Select name="kind">{kinds.map((k) => <option key={k} value={k}>{t(DESIGN_KIND_LABEL[k])}</option>)}</Select></Field>
+        {"productId" in target && <Field label={t("Valid until, if it runs out")}><Input type="date" name="expiresOn" /></Field>}
         {approvals.length > 0 && <Field label={t("For which approval?")}><Select name="approvalId"><option value="">{t("None")}</option>{approvals.map((a) => <option key={a.id} value={a.id}>{t(a.name)}</option>)}</Select></Field>}
       </div>
       {tooBig && <Alert kind="error">{t("That file is over 25 MB. Save a lighter copy and try again.")}</Alert>}

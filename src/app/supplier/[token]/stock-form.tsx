@@ -1,10 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import { addMyProduct, confirmMyStock, sendMyList } from "@/app/actions/supplier-portal";
+import { addMyProduct, allStillRight, confirmMyStock, offerMyProduct, sendMyList, sendMyPaper } from "@/app/actions/supplier-portal";
 import { shrink } from "@/lib/shrink";
 import { KIND_LABEL, MATERIAL_KINDS, PATTERNS, PATTERN_LABEL, type Availability } from "@/lib/materials";
 import { useTongue } from "@/components/say";
+import { DESIGN_KIND_LABEL } from "@/lib/approvals";
+import { PAPERS, type Paper } from "@/lib/papers";
 import { ActionForm } from "@/components/action-form";
 import { Field, Input, Select, Textarea, cx } from "@/components/ui";
 
@@ -27,11 +29,43 @@ function Say({ unit, first, quantity, days, price }: { /** Their price now, when
   );
 }
 
-export function StockForm({ token, item }: { token: string; item: { id: string; type: string; unit: string; status: Availability | null; quantity: number | null; days: number | null } }) {
-  const { lang } = useTongue();
+export function StockForm({ token, item, hold }: { /** The day they are asked to keep the price until, in words. */ hold?: string | null; token: string; item: { id: string; type: string; unit: string; status: Availability | null; quantity: number | null; days: number | null } }) {
+  const { t, lang } = useTongue();
   return (
     <ActionForm action={confirmMyStock} hidden={{ token, l: lang, item: item.id, type: item.type }} buttons={[{ label: item.status ? "Update" : "Confirm" }]} className="space-y-3">
       <Say unit={item.unit} first={item.status} quantity={item.quantity} days={item.days} price />
+      {hold && <label className="flex items-center gap-3 text-sm"><input type="checkbox" name="holds" defaultChecked className="h-5 w-5" />{t("We keep the price until {day}", { day: hold })}</label>}
+    </ActionForm>
+  );
+}
+
+export const StillRight = ({ token }: { token: string }) => {
+  const { lang } = useTongue();
+  return <ActionForm action={allStillRight} hidden={{ token, l: lang }} buttons={[{ label: "Everything is still right" }]} />;
+};
+
+export function OfferForm({ token, item, running }: { token: string; item: string; running: string | null }) {
+  const { t, lang } = useTongue();
+  return (
+    <ActionForm action={offerMyProduct} hidden={{ token, l: lang, item }} buttons={[{ label: "Offer it", variant: "secondary" as const }, ...(running ? [{ label: "End the offer", intent: "stop", variant: "ghost" as const }] : [])]} className="space-y-3">
+      {running && <p className="text-sm font-medium">{running}</p>}
+      <div className="flex flex-wrap items-end gap-3">
+        <label className="text-sm">{t("Offer price, AED before VAT")} <Input name="offer" inputMode="decimal" className="w-36" /></label>
+        <label className="text-sm">{t("Last day")} <Input type="date" name="until" className="w-44" /></label>
+      </div>
+    </ActionForm>
+  );
+}
+
+export function PaperForm({ token, item, kind }: { token: string; item: string; /** Set when they were asked for this one. */ kind?: Paper }) {
+  const { t, lang } = useTongue();
+  return (
+    <ActionForm action={sendMyPaper} hidden={{ token, l: lang, item, ...(kind && { kind }) }} buttons={[{ label: "Send the paper", variant: "secondary" }]} resetOnOk className="space-y-3">
+      <div className="flex flex-wrap items-end gap-3">
+        {!kind && <label className="text-sm">{t("What is it?")} <Select name="kind">{PAPERS.map((k) => <option key={k} value={k}>{t(DESIGN_KIND_LABEL[k])}</option>)}</Select></label>}
+        <label className="text-sm">{t("PDF or photo")} <Input type="file" name="file" required accept="application/pdf,image/jpeg,image/png,image/webp" className="max-w-72" /></label>
+        <label className="text-sm">{t("Valid until, if it runs out")} <Input type="date" name="expiresOn" className="w-44" /></label>
+      </div>
     </ActionForm>
   );
 }

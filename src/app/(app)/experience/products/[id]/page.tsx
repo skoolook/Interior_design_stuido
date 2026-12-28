@@ -51,7 +51,7 @@ export default async function ShowProduct({ params }: PageProps<"/experience/pro
         </div>
         <div>
           <h1 className="text-balance text-4xl font-semibold tracking-tight"><bdi>{p.name}</bdi></h1>
-          <p className="mt-3 flex flex-wrap items-center gap-3 text-2xl font-semibold tabular-nums">{moneyShort(p.priceFils)} {p.inStock && <Tag>{t("In stock")}</Tag>}</p>
+          <p className="mt-3 flex flex-wrap items-center gap-3 text-2xl font-semibold tabular-nums">{moneyShort(p.priceFils)} {p.inStock ? <Tag>{t("In stock")}</Tag> : <Tag tone="outline">{p.days ? t("{n} days to order", { n: p.days }) : t("Delivery time on request")}</Tag>}</p>
           <p className="text-sm text-neutral-600">{p.unit === "pcs" ? t("per piece") : t("per {unit}", { unit: unit(p.unit) })} · {t("before VAT")}</p>
           {p.description && <p className="mt-5 text-lg text-pretty" dir="auto">{p.description}</p>}
           {p.spec && <p className="mt-3 text-neutral-600" dir="auto">{p.spec}</p>}

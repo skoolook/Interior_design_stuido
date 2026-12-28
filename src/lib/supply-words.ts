@@ -26,6 +26,9 @@ const EN: Record<SupplyKind, (w: Words, day: string) => string> = {
   late: (w, d) => `Order ${w.number} was due on ${d} and the site is waiting. Which day does it come?`,
   pickup: (w) => `${w.n ? "The pickup has a new time. " : ""}Our driver collects order ${w.number} on ${dayText(w.pick?.day ?? null)} at ${w.pick?.time}${w.pick?.truck ? `, ${w.pick.truck}` : ""}. ${w.pick?.from ? `We come to ${w.pick.from}. ` : ""}Is that right, is it packed by then, and is somebody there to load it?`,
   place: (w) => `Order ${w.number} goes to ${w.place?.address ?? "the address on the order"}.${w.place?.contact ? ` On site: ${w.place.contact}.` : ""}${w.place?.map ? ` Map: ${w.place.map}` : ""}`,
+  ask: (w) => `A client is choosing now. Do you have ${w.what}, and does your price stay? One tap on your page answers it.`,
+  papers: (w) => `We are preparing the approval papers. Please add the papers for ${w.what} on your page. Every client who chooses your product then sees it is ready.`,
+  list: (w) => (w.n ? "We still show your products from an older list. Is it right? One tap on your page keeps it, and you can add new ones and offers." : "Are your products and prices on our list still right? One tap on your page keeps them. You can add new products, special offers and certificates there too."),
   own: (w) => w.body ?? "",
 };
 const english = (kind: SupplyKind, w: Words) => `Hello${w.contact ? ` ${w.contact}` : ""}, this is ${w.studio}. ${EN[kind](w, dayText(w.day))}\n${w.url}`;
@@ -41,6 +44,9 @@ const AR: typeof EN = {
   late: (w, d) => `كان موعد أمر الشراء ${w.number} في ${d} والموقع ينتظر. في أي يوم سيصل؟`,
   pickup: (w) => `${w.n ? "تغيّر موعد الاستلام. " : ""}يستلم سائقنا أمر الشراء ${w.number} في ${arDay(w.pick?.day ?? null)} الساعة ${w.pick?.time}${w.pick?.truck ? `، ${w.pick.truck}` : ""}. ${w.pick?.from ? `نأتي إلى ${w.pick.from}. ` : ""}هل هذا صحيح، وهل سيكون مغلّفاً، وهل يوجد من يساعد في التحميل؟`,
   place: (w) => `عنوان تسليم أمر الشراء ${w.number}: ${w.place?.address ?? "العنوان المذكور في الطلب"}.${w.place?.contact ? ` المسؤول في الموقع: ${w.place.contact}.` : ""}${w.place?.map ? ` الخريطة: ${w.place.map}` : ""}`,
+  ask: (w) => `أحد العملاء يختار الآن. هل يتوفر لديكم ${w.what}، وهل يبقى السعر كما هو؟ يكفي الرد بلمسة واحدة على صفحتكم.`,
+  papers: (w) => `نجهّز أوراق الاعتماد. نرجو إضافة أوراق ${w.what} على صفحتكم، ليرى كل عميل يختار منتجكم أنه جاهز.`,
+  list: (w) => (w.n ? "ما زلنا نعرض منتجاتكم من قائمة قديمة. هل هي صحيحة؟ لمسة واحدة على صفحتكم تؤكدها، ويمكنكم إضافة منتجات وعروض جديدة." : "هل ما زالت منتجاتكم وأسعاركم في قائمتنا صحيحة؟ لمسة واحدة على صفحتكم تؤكدها، ويمكنكم أيضاً إضافة منتجات جديدة وعروض وشهادات."),
   own: (w) => w.body ?? "",
 };
 const arabic = (kind: SupplyKind, w: Words) => `مرحباً${w.contact ? ` ${w.contact}` : ""}، معكم ${w.studio}. ${AR[kind](w, arDay(w.day))}\n${w.url}`;

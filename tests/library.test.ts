@@ -1,77 +1,168 @@
 import assert from "node:assert/strict";
-import { it } from "node:test";
-import { DEFAULT_RATES, cutList, layOut, newUnit, priceRoom, sellingRates, swapMaterial, usedMaterials, type RoomData } from "@/lib/cabinet";
-import { SCENE_DATA, starterProducts } from "@/lib/library";
-import { STARTER_MATERIALS, alternatives, readMaterials, type Mat, type Mats } from "@/lib/materials";
-import { MARKET } from "@/lib/market";
-import { SHAPES } from "@/lib/shapes";
+import { after, before, it } from "node:test";
+import { and, eq, inArray } from "drizzle-orm";
+import { db } from "@/db";
+import { clients, designFiles, leads, memberships, notifications, paperAsks, products, quotationLines, quotations, studioSettings, studios, supplierMessages, supplierQuestions, suppliers, users } from "@/db/schema";
+import * as lib from "@/lib/library-service";
+import { addDays, today } from "@/lib/procurement";
+import type { Actor } from "@/lib/procurement-service";
+import { browseProducts, standards } from "@/lib/room-service";
+import * as link from "@/lib/supplier-link";
+import { followUp } from "@/lib/supply-service";
 
-const mats: Mat[] = STARTER_MATERIALS.map((m) => ({ ...m, id: `${m.vendor}/${m.code}`, photo: null }));
-const byId: Mats = Object.fromEntries(mats.map((m) => [m.id, m]));
-const pick = (code: string) => mats.find((m) => m.code === code)!.id;
-function kitchen(): RoomData {
-  const d: RoomData = { room: { w: 6000, d: 4000, h: 2800 }, floor: pick("F-01"), walls: pick("9010"), priceFinishes: true, carcass: pick("B100"), worktop: pick("Q-02"), sheet: { l: 2800, w: 2070, kerf: 4, trim: 10 }, units: [], items: [] };
-  for (const [kind, w, code] of [["base", 600, "L-01"], ["base", 900, "L-01"], ["tall", 600, "V-OAK"], ["wall", 900, "L-02"], ["wardrobe", 1800, "V-OAK"], ["shelves", 1200, "L-02"], ["desk", 1400, "L-01"]] as const)
-    d.units.push(newUnit(d, kind, "back", { w, finish: pick(code) }));
-  return d;
+const tag = `library-${Date.now()}`, D = today();
+const made = { studios: [] as string[], users: [] as string[] };
+type Role = "owner" | "salesperson" | "estimator" | "buyer" | "surveyor";
+async function studio() {
+  const [s] = await db.insert(studios).values({ name: tag }).returning();
+  made.studios.push(s.id);
+  await db.insert(studioSettings).values({ studioId: s.id });
+  const actor = async (role: Role): Promise<Actor> => {
+    const [u] = await db.insert(users).values({ email: `${tag}-${s.id}-${role}@example.test`, name: role, passwordHash: "x" }).returning();
+    made.users.push(u.id);
+    await db.insert(memberships).values({ userId: u.id, studioId: s.id, role });
+    return { studioId: s.id, userId: u.id, name: role, role };
+  };
+  return { id: s.id, owner: await actor("owner"), sales: await actor("salesperson"), estimator: await actor("estimator"), buyer: await actor("buyer"), surveyor: await actor("surveyor") };
 }
+let a: Awaited<ReturnType<typeof studio>>, b: typeof a;
+before(async () => { [a, b] = await Promise.all([studio(), studio()]); });
+after(async () => {
+  await db.delete(studios).where(inArray(studios.id, made.studios));
+  await db.delete(users).where(inArray(users.id, made.users));
+  await db.$client.end();
+});
+const supplier = async (s: typeof a, name: string, page = true) => {
+  const [row] = await db.insert(suppliers).values({ studioId: s.id, name, phone: "+971501234567", trades: ["furniture"] }).returning();
+  if (page) await link.setSupplierLink(s.owner, row.id, true);
+  return (await db.select().from(suppliers).where(eq(suppliers.id, row.id)))[0];
+};
+const product = async (s: typeof a, x: Partial<typeof products.$inferInsert> & { code: string }) =>
+  (await db.insert(products).values({ studioId: s.id, name: `Task chair, ${x.code}`, unit: "pcs", trade: "furniture", costFils: 50_000, priceFils: 80_000, category: "Task chairs", shape: "chair", widthMm: 600, depthMm: 600, heightMm: 1000, showcase: true, ...x }).returning())[0];
+const quote = async (s: typeof a, lines: { p: typeof products.$inferSelect; quantity: number }[], budget: number | null, status: "requested" | "sent" = "requested") => {
+  const [c] = await db.insert(clients).values({ studioId: s.id, name: "Client", phone: "+971500000001" }).returning();
+  const [l] = await db.insert(leads).values({ studioId: s.id, clientId: c.id, title: "Office", projectType: "office", scope: "full_fit_out", channel: "website", ownerId: s.sales.userId, budgetMaxAed: budget } as typeof leads.$inferInsert).returning();
+  const [q] = await db.insert(quotations).values({ studioId: s.id, leadId: l.id, number: `QT-${Math.random().toString().slice(2, 9)}`, status, validUntil: addDays(D, 20), token: `${tag}-${crypto.randomUUID()}` } as typeof quotations.$inferInsert).returning();
+  const rows = await db.insert(quotationLines).values(lines.map(({ p, quantity }, position) => ({ quotationId: q.id, position, name: p.name, unit: p.unit, trade: p.trade, quantity, costFils: p.costFils, priceFils: p.priceFils, productId: p.id }))).returning();
+  return { q, rows: rows.sort((x, y) => x.position - y.position) };
+};
+const again = async (id: string) => (await db.select().from(products).where(eq(products.id, id)))[0];
 
-it("has products and materials for every ready-made room", () => {
-  const codes = new Set(starterProducts(40).map((p) => p.code));
-  for (const [name, s] of Object.entries(SCENE_DATA)) {
-    for (const [code] of s.items) assert.ok(codes.has(code), `${name}: ${code}`);
-    for (const m of [s.floor, s.walls, s.worktop, ...s.items.map((i) => i[4]), ...(s.units ?? []).map((u) => u[3])]) if (m) assert.ok(mats.some((x) => x.code === m), `${name}: ${m}`);
-  }
+it("confirms a whole list with one tap, without making up numbers", async () => {
+  const s = await supplier(a, "List House");
+  const [counted, gone, order, never] = [
+    await product(a, { code: "L1", supplierId: s.id, supplierStatus: "available", supplierQty: 5, confirmedAt: new Date(0) }), await product(a, { code: "L2", supplierId: s.id, supplierStatus: "unavailable", confirmedAt: new Date(0) }),
+    await product(a, { code: "L3", supplierId: s.id, supplierStatus: "order", supplierDays: 20, confirmedAt: new Date(0) }), await product(a, { code: "L4", supplierId: s.id }),
+  ];
+  assert.equal(await lib.stillRight(s.token!), 3);
+  const [c, g, o, n] = await Promise.all([counted, gone, order, never].map((p) => again(p.id)));
+  assert.deepEqual([c.supplierStatus, c.supplierQty, c.confirmedAt! > new Date(1)], ["available", null, true], "an old count isn't kept");
+  assert.deepEqual([g.supplierStatus, g.confirmedAt!.getTime()], ["unavailable", 0]);
+  assert.deepEqual([o.supplierStatus, o.supplierDays, n.supplierStatus, n.supplierPriceFils], ["order", 20, "available", null], "our estimate isn't their price");
+  await assert.rejects(lib.stillRight("x".repeat(30)), /closed/);
+  const shown = (await browseProducts(a.id, { q: "task chair" })).rows;
+  assert.ok(!shown.some((p) => p.id === gone.id), "nobody is shown what can't be had");
+  assert.deepEqual([shown.find((p) => p.id === counted.id)!.inStock, shown.find((p) => p.id === order.id)!.inStock, shown.find((p) => p.id === order.id)!.days], [true, false, 20]);
+  assert.ok(!(await browseProducts(a.id, { stocked: true })).rows.some((p) => p.id === order.id));
+  assert.ok(!(await standards(a.id, ["Task chairs"]))[0].picks.some((x) => x.p.id === gone.id));
+  assert.ok(!JSON.stringify(shown).includes("List House"));
+  await db.delete(products).where(eq(products.supplierId, s.id));
 });
 
-it("can draw every product inside its own size", () => {
-  for (const p of starterProducts(40)) {
-    if (!p.showcase) continue;
-    const shape = SHAPES[p.shape!];
-    assert.ok(shape, `${p.code} has the unknown shape ${p.shape}`);
-    assert.ok(p.description && p.category, p.code);
-    for (const q of shape.build(p.widthMm!, p.heightMm!, p.depthMm!)) assert.ok(q.size.every((n) => n > 0 && Number.isFinite(n)), p.code);
-  }
-  assert.ok(MARKET.every((m) => m.low < m.high));
+it("checks a quotation, asks the suppliers and holds their price", async () => {
+  const [one, two, closed] = [await supplier(a, "One"), await supplier(a, "Two"), await supplier(a, "Closed", false)];
+  const old = await product(a, { code: "Q1", supplierId: one.id, supplierPriceFils: 50_000 });
+  const gone = await product(a, { code: "Q2", supplierId: two.id, supplierStatus: "unavailable", confirmedAt: new Date() });
+  const cheap = await product(a, { code: "Q3", supplierId: two.id, supplierStatus: "available", confirmedAt: new Date(), costFils: 30_000, priceFils: 45_000 });
+  const shut = await product(a, { code: "Q4", supplierId: closed.id, name: "Bench, long", category: "Benches", shape: "bench" });
+  await product(b, { code: "Q5", priceFils: 10 });
+  const { q, rows } = await quote(a, [{ p: old, quantity: 10 }, { p: gone, quantity: 2 }, { p: shut, quantity: 1 }], 9_000);
+  const lines = () => db.select().from(quotationLines).where(eq(quotationLines.quotationId, q.id));
+  const net = 13 * 80_000;
+  const c = await lib.quoteCheck(q, await lines(), net, 900_000, true);
+  assert.deepEqual([c.over, c.lines.length], [140_000, 3]);
+  const by = (id: string) => c.lines.find((l) => l.productId === id)!;
+  assert.deepEqual([by(old.id).word, by(old.id).open, by(gone.id).word, by(gone.id).swap?.id], ["ask", true, "gone", cheap.id]);
+  assert.ok(c.lines.every((l) => !l.swap || l.swap.id === cheap.id), "never another studio's product");
+  assert.ok(!(await lib.quoteCheck(q, await lines(), net, null, false)).lines.some((l) => l.dearerFils), "no costs for sales");
+
+  await assert.rejects(lib.askAboutQuote(a.surveyor, q.id));
+  await assert.rejects(lib.askAboutQuote(b.owner, q.id), /not found/);
+  assert.deepEqual(await lib.askAboutQuote(a.sales, q.id), { asked: 1, suppliers: 1, without: 1 }, "sales can't open a supplier's page");
+  const page = await link.supplierPage(one.id, { q: "", type: "product", page: 1 });
+  assert.deepEqual([page.questions.length, page.questions[0].hold, page.questions[0].quantity], [1, addDays(D, 20), 10]);
+  await lib.askAboutQuote(a.sales, q.id);
+  assert.equal((await db.select().from(supplierQuestions).where(eq(supplierQuestions.productId, old.id))).length, 1, "asked once");
+  assert.ok((await lib.quoteCheck(q, await lines(), net, null, false)).lines.find((l) => l.productId === old.id)!.asked);
+
+  await link.confirmStock(one.token!, { productId: old.id }, { status: "available", quantity: null, days: null, priceFils: 52_000, holds: true });
+  const held = await again(old.id);
+  assert.deepEqual([held.priceUntil, held.supplierPriceFils], [addDays(D, 20), 52_000]);
+  const after = (await lib.quoteCheck(q, await lines(), net, null, true)).lines.find((l) => l.productId === old.id)!;
+  assert.deepEqual([after.word, after.open, after.asked, after.dearerFils], ["sure", false, false, 2_000]);
+  await assert.rejects(link.confirmStock(one.token!, { productId: old.id }, { status: "available", quantity: null, days: null, priceFils: 60_000 }), /agreed to keep/);
+  await link.confirmStock(one.token!, { productId: old.id }, { status: "available", quantity: null, days: null, priceFils: 51_000 });
+  assert.equal((await again(old.id)).supplierPriceFils, 51_000, "lower is always welcome");
+  const list = { unit: "pcs", trade: "furniture" as const, labour: false, brand: null, spec: null, description: null, category: "Task chairs", widthMm: null, depthMm: null, heightMm: null, imageUrl: null, reorderAt: null, shape: null, showcase: false };
+  const sent = await link.propose(one.token!, { products: [{ ...list, code: "Q1", name: old.name, costFils: 70_000, priceFils: 70_000 }] });
+  assert.equal((sent as { held?: number }).held, 1);
+  assert.equal((await again(old.id)).supplierPriceFils, 51_000, "a new list doesn't break the promise");
+
+  await assert.rejects(lib.swapLine(a.sales, q.id, rows[1].id, cheap.id), /role/);
+  await assert.rejects(lib.swapLine(a.estimator, q.id, rows[1].id, (await db.select().from(products).where(eq(products.studioId, b.id)))[0].id), /changed meanwhile/);
+  await lib.swapLine(a.estimator, q.id, rows[1].id, cheap.id);
+  const line = (await lines()).find((l) => l.id === rows[1].id)!;
+  assert.deepEqual([line.productId, line.priceFils, line.costFils, line.quantity], [cheap.id, 45_000, 30_000, 2]);
+  await db.update(quotations).set({ status: "sent" }).where(eq(quotations.id, q.id));
+  await assert.rejects(lib.swapLine(a.estimator, q.id, rows[1].id, old.id), /new version/, "what the client has stays as it is");
 });
 
-it("cuts every panel from the sheets without overlap", () => {
-  const d = kitchen();
-  const need = new Map<string, number>();
-  for (const c of cutList(d, byId)) need.set(c.key, (need.get(c.key) ?? 0) + c.qty);
-  for (const g of layOut(d, byId)) {
-    assert.equal(g.tooBig.length, 0, g.material);
-    assert.equal(g.sheets.flat().length, need.get(g.key), g.material);
-    for (const s of g.sheets)
-      for (const [i, a] of s.entries()) {
-        assert.ok(a.x >= 0 && a.y >= 0 && a.x + a.l <= g.sheet.l && a.y + a.w <= g.sheet.w, `${g.material} ${a.name} is off the sheet`);
-        for (const b of s.slice(i + 1)) assert.ok(a.x + a.l <= b.x || b.x + b.l <= a.x || a.y + a.w <= b.y || b.y + b.w <= a.y, `${g.material}: ${a.name} over ${b.name}`);
-      }
-  }
+it("lets a supplier put offers forward", async () => {
+  const s = await supplier(a, "Offer House"), other = await supplier(a, "Rival House");
+  const p = await product(a, { code: "O1", supplierId: s.id, name: "Stool, high", category: "Stools" });
+  const rival = await product(a, { code: "O2", supplierId: other.id, name: "Stool, high", category: "Stools", costFils: 45_000, supplierStatus: "available", confirmedAt: new Date() });
+  await assert.rejects(lib.putForward(other.token!, p.id, { fils: 40_000, until: D }), /no longer on your list/);
+  await assert.rejects(lib.putForward(s.token!, p.id, { fils: 50_000, until: D }), /below your usual price/);
+  await assert.rejects(lib.putForward(s.token!, p.id, { fils: 40_000, until: addDays(D, -1) }), /last day/);
+  assert.equal((await lib.offersFor(a.id, p.id))[0].id, rival.id);
+  await lib.putForward(s.token!, p.id, { fils: 40_000, until: addDays(D, 5) });
+  const [best] = await lib.offersFor(a.id, p.id);
+  assert.deepEqual([best.id, best.fils, best.offerUntil, best.word], [p.id, 40_000, addDays(D, 5), "sure"]);
+  assert.equal((await again(p.id)).priceFils, 80_000, "the client's price doesn't move");
+  assert.ok((await db.select().from(notifications).where(eq(notifications.userId, a.buyer.userId))).some((n) => /has an offer/.test(n.title)));
+  assert.ok(!(await db.select().from(notifications).where(eq(notifications.userId, a.sales.userId))).some((n) => /has an offer/.test(n.title)));
+  assert.equal((await lib.libraryHealth(a.id)).offers.length, 1);
+  assert.deepEqual(await lib.offersFor(b.id, p.id), []);
+  await lib.putForward(s.token!, p.id, null);
+  assert.equal((await again(p.id)).offerFils, null);
 });
 
-it("prices the same for people who may not see costs, and shows them none", () => {
-  const d = kitchen();
-  const full = priceRoom(d, byId, DEFAULT_RATES, {});
-  assert.ok(full.costFils > 0 && full.priceFils > full.costFils);
-  assert.equal(full.priceFils, full.lines.reduce((s, l) => s + Math.round(l.priceFils * l.quantity), 0));
-  const safe = sellingRates(mats, DEFAULT_RATES);
-  const seen = priceRoom(d, Object.fromEntries(safe.mats.map((m) => [m.id, m])), safe.rates, {});
-  assert.ok(Math.abs(seen.priceFils - full.priceFils) <= full.lines.length * 500, `${seen.priceFils} and ${full.priceFils}`);
-  assert.equal(safe.rates.markupPct, 0);
+it("asks for missing papers and files them with the product", async () => {
+  const s = await supplier(a, "Paper House"), other = await supplier(a, "Other Paper House");
+  const p = await product(a, { code: "P1", supplierId: s.id, name: "Steel door, FD60", trade: "joinery", category: "Doors" });
+  await assert.rejects(lib.askPapers(a.sales, [p.id]), /role/);
+  await assert.rejects(lib.askPapers(b.buyer, [p.id]), /Nothing to ask/);
+  assert.equal((await lib.askPapers(a.buyer, [p.id])).papers, 3);
+  assert.deepEqual((await lib.papersFrom(s.id)).asked.map((x) => x.kind).sort(), ["data_sheet", "fire_certificate", "mill_certificate"]);
+  const pdf = Buffer.from("%PDF-1.4\n%âãÏÓ\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF", "latin1");
+  await assert.rejects(lib.sendPaper(other.token!, p.id, "mill_certificate", { name: "mtc.pdf", data: pdf }, null), /no longer on your list/);
+  await assert.rejects(lib.sendPaper(s.token!, p.id, "mill_certificate", { name: "mtc.pdf", data: Buffer.from("hello there") }, null), /PDF or a photo/);
+  await assert.rejects(lib.sendPaper(s.token!, p.id, "fire_certificate", { name: "fire.pdf", data: pdf }, addDays(D, -1)), /run out/);
+  await lib.sendPaper(s.token!, p.id, "fire_certificate", { name: "fire.pdf", data: pdf }, addDays(D, 30));
+  const x = (await lib.papersOf(a.id, [p.id])).get(p.id)!;
+  assert.deepEqual([x.missing, x.asked.sort()], [["data_sheet", "mill_certificate"], ["data_sheet", "mill_certificate"]]);
+  assert.equal((await db.select().from(designFiles).where(eq(designFiles.productId, p.id)))[0].supplierId, s.id);
+  assert.ok((await db.select().from(notifications).where(eq(notifications.userId, a.buyer.userId))).some((n) => /sent the fire/.test(n.title)));
+  assert.equal((await db.select().from(paperAsks).where(eq(paperAsks.productId, p.id))).length, 2);
 });
 
-it("offers a replacement for a finish that has run out, and swaps it everywhere", () => {
-  const d = kitchen();
-  const gone = { ...byId[pick("L-01")], status: "unavailable" as const };
-  const [other] = alternatives(gone, mats);
-  assert.ok(other && other.id !== gone.id && other.status !== "unavailable");
-  const next = swapMaterial(d, gone.id, other.id);
-  assert.ok(!usedMaterials(next).has(gone.id) && usedMaterials(next).has(other.id));
-});
-
-it("reads a vendor's list and names the rows it can't use", () => {
-  const { items, errors } = readMaterials("Vendor,Code,Name,Type,Colour,Cost,Availability,Lead days\nAcme,A1,Oak light,Laminate,#c9a36b,145,Available,\nAcme,A2,Grey,Laminate,#888888,120,Out of stock,\nAcme,,No code,Laminate,#888888,1,,\n");
-  assert.deepEqual(items.map((m) => [m.code, m.status, m.costFils]), [["A1", "available", 14_500], ["A2", "unavailable", 12_000]]);
-  assert.equal(errors.length, 1);
+it("writes to suppliers about one thing at a time", async () => {
+  await followUp(a.id);
+  const rows = await db.select({ kind: supplierMessages.kind, name: suppliers.name, po: supplierMessages.poId }).from(supplierMessages).innerJoin(suppliers, eq(suppliers.id, supplierMessages.supplierId)).where(eq(supplierMessages.studioId, a.id));
+  assert.ok(rows.some((r) => r.kind === "papers" && r.name === "Paper House"), JSON.stringify(rows));
+  assert.equal(new Set(rows.map((r) => r.name)).size, rows.length, "one message each");
+  const n = rows.length;
+  await followUp(a.id);
+  assert.equal((await db.select().from(supplierMessages).where(eq(supplierMessages.studioId, a.id))).length, n, "not twice on a day");
+  assert.equal((await db.select().from(supplierMessages).where(and(eq(supplierMessages.studioId, b.id)))).length, 0);
 });

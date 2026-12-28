@@ -1,4 +1,5 @@
 import "server-only";
+import { SURE_DAYS, wordOn } from "./papers";
 import { and, asc, count, desc, eq, gte, inArray, isNotNull, lte, ne, or, sql, type SQL } from "drizzle-orm";
 import { db } from "@/db";
 import { leads, materials, photos, products, quotationLines, quotations, rooms, stockMoves, type Trade } from "@/db/schema";
@@ -162,11 +163,15 @@ export async function photo(id: string) {
 
 // Products for customers -------------------------------------------------------
 
-export type Showcase = { id: string; name: string; category: string | null; description: string | null; image: string | null; shape: string; w: number; d: number; h: number; priceFils: number; unit: string; inStock: boolean; spec: string | null; brand: string | null };
+export type Showcase = { id: string; name: string; category: string | null; description: string | null; image: string | null; shape: string; w: number; d: number; h: number; priceFils: number; unit: string; /** On our own shelf, or confirmed by its supplier in the past two weeks. */ inStock: boolean; /** Days to get it, when its supplier orders it in. */ days?: number | null; spec: string | null; brand: string | null };
 export const SHOW_PAGE = 24;
 export type Browse = { q?: string; category?: string; /** The first words of a name, such as "Corner desk". */ kind?: string; page?: number; id?: string; minFils?: number; maxFils?: number; stocked?: boolean; byPrice?: boolean; /** Leaves out what is sold by the metre, sheet or box. */ placeable?: boolean };
 const canPlace = sql`coalesce(${products.shape}, 'block') not in (${sql.join([...NOT_PLACED].map((s) => sql`${s}`), sql`, `)})`;
-const inStock = sql`(${products.reorderAt} is not null and (select coalesce(sum(m.quantity), 0) from stock_moves m where m.product_id = products.id) > 0)`;
+const onShelf = sql`(${products.reorderAt} is not null and (select coalesce(sum(m.quantity), 0) from stock_moves m where m.product_id = products.id) > 0)`;
+const confirmed = sql`(${products.supplierStatus} = 'available' and coalesce(${products.supplierQty}, 1) > 0 and ${products.confirmedAt} > now() - make_interval(days => ${SURE_DAYS}::int))`;
+const inStock = sql`(${onShelf} or ${confirmed})`;
+/** What its supplier no longer has isn't shown to a customer, unless it is on our own shelf. */
+const canSell = sql`(${products.supplierStatus} is distinct from 'unavailable' or ${onShelf})`;
 const kindOf = sql<string>`split_part(${products.name}, ',', 1)`;
 /** The different things in a category, such as corner desks and sit-stand desks, the most common first. */
 export async function kindsIn(studioId: string, category: string) {
@@ -180,7 +185,7 @@ export async function browseProducts(studioId: string, f: Browse): Promise<{ row
   const words = (f.q ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 6);
   const where = and(
     eq(products.studioId, studioId), products.active, products.showcase, f.id ? eq(products.id, f.id) : undefined, f.category ? eq(products.category, f.category) : undefined, f.category && f.kind ? sql`${kindOf} = ${f.kind}` : undefined,
-    f.minFils ? gte(products.priceFils, f.minFils) : undefined, f.maxFils ? lte(products.priceFils, f.maxFils) : undefined, f.stocked ? inStock : undefined,
+    f.minFils ? gte(products.priceFils, f.minFils) : undefined, f.maxFils ? lte(products.priceFils, f.maxFils) : undefined, f.stocked ? inStock : undefined, f.id ? undefined : canSell,
     f.placeable ? canPlace : undefined,
     ...words.map((w) => sql`${products.search} like ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`),
   );
@@ -201,7 +206,8 @@ export async function browseProducts(studioId: string, f: Browse): Promise<{ row
   };
 }
 const showcase = (p: typeof products.$inferSelect, left: number | null): Showcase => ({
-  id: p.id, name: p.name, category: p.category, description: p.description, image: p.imageUrl, spec: p.spec, brand: p.brand, unit: p.unit, priceFils: p.priceFils, inStock: (left ?? 0) > 0,
+  id: p.id, name: p.name, category: p.category, description: p.description, image: p.imageUrl, spec: p.spec, brand: p.brand, unit: p.unit, priceFils: p.priceFils,
+  ...((w) => ({ inStock: w === "shelf" || w === "sure", days: w === "order" ? p.supplierDays : null }))(wordOn({ onShelf: Math.max(0, left ?? 0), needed: 1, status: p.supplierStatus, quantity: p.supplierQty, at: p.confirmedAt })),
   shape: p.shape && p.shape in SHAPES ? p.shape : "block", w: p.widthMm ?? 600, d: p.depthMm ?? 600, h: p.heightMm ?? 600,
 });
 
@@ -217,7 +223,7 @@ export async function standards(studioId: string, wanted: string[]): Promise<Sta
   const found = await db.execute<{ id: string; category: string; level: Level; chosen: boolean; stock: string | null }>(sql`
     with shown as (
       select id, category, shape, unit, price_fils, standard, reorder_at, count(*) over (partition by category, shape, unit) as alike
-      from products where studio_id = ${studioId} and active and showcase and not labour and category in (${list})
+      from products where studio_id = ${studioId} and active and showcase and not labour and category in (${list}) and ${canSell}
     ), common as (
       select *, dense_rank() over (partition by category order by alike desc, shape, unit) as kind from shown
     ), ranked as (
@@ -301,7 +307,7 @@ export async function suggest(studioId: string, bought: { room: string; productI
   const known = new Map((await db.select({ id: products.id, category: products.category, name: products.name }).from(products).where(and(eq(products.studioId, studioId), inArray(products.id, ids)))).map((p) => [p.id, p]));
   const wants = goesWith(bought.flatMap((b) => (known.has(b.productId) ? [{ ...b, category: known.get(b.productId)!.category, name: known.get(b.productId)!.name }] : [])), limit);
   if (!wants.length) return [];
-  const show = and(eq(products.studioId, studioId), products.active, products.showcase);
+  const show = and(eq(products.studioId, studioId), products.active, products.showcase, canSell);
   const favourites = await db
     .select({ p: products, n: count() })
     .from(quotationLines)

@@ -12,7 +12,8 @@ import { addDays, dayText, isDay, today } from "./procurement";
 import { listOrders, listSuppliers, runningSchedule } from "./procurement-data";
 import { ProcurementError, enterQuote, fail, lockPo, markPoSent, need, record, type Actor, type Tx } from "./procurement-service";
 import { notify } from "./studio-service";
-import { dueOf, gapsOf, personFor, risksOf, safetyOf, sayAbout, sayAboutQuote, stepsOf, stillAsks, type Person, type Said, type Say, type SupplyOrder } from "./supply";
+import { dueOf, gapsOf, personFor, risksOf, safetyOf, sayAbout, sayAboutList, sayAboutQuote, stepsOf, stillAsks, type ListWant, type Person, type Said, type Say, type SupplyOrder } from "./supply";
+import { listWants, wantedNames } from "./library-service";
 import { coreOf, isClear, readDate, readPrices, readReply, wordsFor, type Words } from "./supply-words";
 import { ENGLISH, type Tongue } from "./say";
 import { waNumber } from "./uae";
@@ -75,16 +76,16 @@ async function saidSoFar(tx: Db, studioId: string): Promise<Said> {
   return out;
 }
 
-type Line = { personId?: string | null; trades: string[] } & Say & { supplierId: string; supplier: string; poId: string | null; quoteId: string | null; leadId: string; number: string };
+type Line = { personId?: string | null; trades: string[] } & Say & { supplierId: string; supplier: string; poId: string | null; quoteId: string | null; leadId: string | null; number: string };
 /** What has to be said today, and to whom. */
 export async function followUp(studioId: string) {
   const r = await rulesOf(db, studioId);
   const D = today();
   if (!r.supply.on) return void (await db.delete(supplierMessages).where(and(eq(supplierMessages.studioId, studioId), eq(supplierMessages.state, "ready"))));
-  const [orders, quotes] = await Promise.all([openFacts(studioId), quotesOpen(studioId)]);
+  const [orders, quotes, lists] = await Promise.all([openFacts(studioId), quotesOpen(studioId), listWants(studioId, r.catalogue.on ? r.catalogue.days : null)]);
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`supply:${studioId}`}))`);
-    await settle(tx, studioId, orders, quotes.map(({ q, round }) => ({ id: q.id, asks: round != null || (q.termsAskedAt && q.termsYes == null) ? "better" : q.status === "invited" ? "price" : null })));
+    await settle(tx, studioId, orders, quotes.map(({ q, round }) => ({ id: q.id, asks: round != null || (q.termsAskedAt && q.termsYes == null) ? "better" : q.status === "invited" ? "price" : null })), lists);
     const said = await saidSoFar(tx, studioId);
     // What a supplier wrote waits for one of us, so nobody asks them again.
     const answered = await tx.select({ poId: supplierReplies.poId, quoteId: supplierReplies.quoteId }).from(supplierReplies).where(and(eq(supplierReplies.studioId, studioId), isNull(supplierReplies.doneAt)));
@@ -93,8 +94,9 @@ export async function followUp(studioId: string) {
     const lines: Line[] = [
       ...orders.flatMap((o) => { const s = sayAbout(o, D, said); return s ? [{ ...s, supplierId: o.supplierId, supplier: o.supplier, poId: o.id, quoteId: null, leadId: o.leadId, number: o.number, trades: o.trades }] : []; }),
       ...quotes.flatMap(({ q, rfq, s: sup, round }) => { const s = sayAboutQuote({ id: q.id, status: q.status, closesOn: rfq.dueOn, better: round != null ? Number(round) : q.termsAskedAt && q.termsYes == null ? 0 : null }, D, said); return s ? [{ ...s, supplierId: sup.id, supplier: sup.name, poId: null, quoteId: q.id, leadId: rfq.leadId, number: rfq.number, trades: wants.find((w) => w.quoteId === q.id)?.trades ?? [] }] : []; }),
-    ].filter((l) => !answered.some((a) => (l.poId ? a.poId === l.poId : a.quoteId === l.quoteId)));
-    for (const l of lines) l.personId = personFor(people.get(l.supplierId) ?? [], l.trades, l.n, whoSpoke.get(l.poId ?? l.quoteId!), D)?.id ?? null;
+      ...lists.flatMap((w) => { const s = sayAboutList(w, D, said); return s ? [{ ...s, supplierId: w.supplierId, supplier: "", poId: null, quoteId: null, leadId: null, number: "", trades: [] }] : []; }),
+    ].filter((l) => (!l.poId && !l.quoteId) || !answered.some((a) => (l.poId ? a.poId === l.poId : a.quoteId === l.quoteId)));
+    for (const l of lines) l.personId = personFor(people.get(l.supplierId) ?? [], l.trades, l.n, whoSpoke.get(l.poId ?? l.quoteId ?? ""), D)?.id ?? null;
     // Overtaken by events: nobody has to send it any more.
     await tx.delete(supplierMessages).where(and(eq(supplierMessages.studioId, studioId), eq(supplierMessages.state, "ready"), notInArray(supplierMessages.kind, ["place", "own"]), lines.length ? notInArray(supplierMessages.key, lines.map((l) => l.key)) : undefined));
     if (lines.length) await tx.insert(supplierMessages).values(lines.map((l) => ({ studioId, supplierId: l.supplierId, poId: l.poId, quoteId: l.quoteId, key: l.key, kind: l.kind, way: l.way, personId: l.personId }))).onConflictDoUpdate({ target: [supplierMessages.studioId, supplierMessages.key], set: { personId: sql`excluded.person_id` }, setWhere: eq(supplierMessages.state, "ready") });
@@ -125,10 +127,11 @@ async function spokeLast(tx: Db, studioId: string) {
 }
 
 /** Questions that were answered, on the supplier's own page or in the order itself, or that came to nothing. */
-async function settle(tx: Tx, studioId: string, orders: OrderFacts[], quotes: { id: string; asks: SupplyKind | null }[]) {
+async function settle(tx: Tx, studioId: string, orders: OrderFacts[], quotes: { id: string; asks: SupplyKind | null }[], wants: ListWant[]) {
   const open = await tx.select({ m: supplierMessages, heard: sql<string | null>`(select max(e.created_at)::text from ${procurementEvents} e where e.po_id = ${sql.raw('"supplier_messages"."po_id"')} and (e.body like '% update: %' or (e.actor = ${sql.raw('"suppliers"."name"')} and e.body not ilike '%invoice%')))` }).from(supplierMessages).innerJoin(suppliers, eq(suppliers.id, supplierMessages.supplierId)).where(and(eq(supplierMessages.studioId, studioId), inArray(supplierMessages.state, ["sent", "failed"])));
   const over = open.filter(({ m, heard }) => {
     if (m.kind === "own") return m.state === "sent" && m.sentAt! < new Date(Date.now() - 7 * 86_400_000);
+    if (m.kind === "ask" || m.kind === "papers" || m.kind === "list") return !wants.some((w) => w.supplierId === m.supplierId && w.kind === m.kind && m.key.startsWith(`${m.kind}:${w.supplierId}:${w.since}:`));
     if (m.quoteId) return quotes.find((q) => q.id === m.quoteId)?.asks !== m.kind;
     const o = orders.find((x) => x.id === m.poId);
     return !o || !stillAsks(o, m.kind, m.key) || (["late", "halfway", "ready"].includes(m.kind) && !!heard && new Date(heard) > m.sentAt!);
@@ -151,9 +154,15 @@ async function tell(studioId: string, rows: Row[], base: string): Promise<Told[]
     quoteIds.length ? db.select({ q: rfqQuotes, rfq: rfqs, job: leads.title }).from(rfqQuotes).innerJoin(rfqs, eq(rfqs.id, rfqQuotes.rfqId)).innerJoin(leads, eq(leads.id, rfqs.leadId)).where(inArray(rfqQuotes.id, quoteIds)) : [],
     quoteIds.length ? db.select({ quoteId: rfqAsks.quoteId, name: rfqItems.name }).from(rfqAsks).innerJoin(rfqItems, eq(rfqItems.id, rfqAsks.rfqItemId)).where(and(inArray(rfqAsks.quoteId, quoteIds), isNull(rfqAsks.answeredAt))).orderBy(asc(rfqItems.name)) : [],
   ]);
+  const wanted = rows.some((r) => !r.poId && !r.quoteId) ? await wantedNames(studioId) : new Map<string, string[]>();
   return rows.flatMap((m): Told[] => {
     const s = sup.find((x) => x.id === m.supplierId), o = pos.find((p) => p.po.id === m.poId), q = quotes.find((x) => x.q.id === m.quoteId);
-    if (!s || (!o && !q)) return [];
+    if (!s) return [];
+    if (!o && !q) {
+      if (!s.token || !["ask", "papers", "list"].includes(m.kind)) return [];
+      const p = (people.get(s.id)!).find((x) => x.id === m.personId) ?? people.get(s.id)![0], about = wanted.get(`${m.kind}:${s.id}`) ?? [];
+      return [{ m, person: p.name, lang: p.lang, path: `/supplier/${s.token}${p.lang === "ar" ? "?l=ar" : ""}`, phone: p.phone, supplier: s.name, job: "", agreed: p.whatsapp, href: `/procurement/suppliers/${s.id}`, words: { studio: studio.name, contact: p.name, number: "", what: p.lang === "ar" ? about.slice(0, 3).join("، ") : listOf(about), day: null, n: Number(m.key.slice(m.key.lastIndexOf(":") + 1)), url: `${base}/supplier/${s.token}${p.lang === "ar" ? "?l=ar" : ""}` } }];
+    }
     const n = Number(m.key.slice(m.key.lastIndexOf(":") + 1));
     const names = q ? asked.filter((a) => a.quoteId === q.q.id).map((a) => a.name) : [];
     const all = people.get(s.id)!, p = all.find((x) => x.id === m.personId) ?? all[0];
@@ -352,7 +361,7 @@ export async function takeNews(n: WaNews) {
       const [added] = await tx.insert(supplierReplies).values({ studioId, supplierId: by.supplierId, personId: by.id, poId: hit?.m.poId ?? null, quoteId: hit?.m.quoteId ?? null, text: r.text, waId: r.id }).onConflictDoNothing().returning({ id: supplierReplies.id });
       if (added) await notify(tx, studioId, [await pick(tx, studioId, DOES.buy)], null, { title: `${by.name ? `${by.name}, ` : ""}${by.supplier} answered`, detail: r.text.replace(/\s+/g, " ").slice(0, 160), href: "/procurement/desk#answers" });
       // Sure of the subject only when they answered that very message, wrote its number, or there is no other.
-      const about = new Set(sent.filter((x) => x.m.state === "sent" && x.m.supplierId === by.supplierId).map((x) => x.m.poId ?? x.m.quoteId));
+      const about = new Set(sent.filter((x) => x.m.state === "sent" && x.m.supplierId === by.supplierId).map((x) => aboutOf(x.m)));
       const sure = !!hit && ((!!r.to && hit.m.waId === r.to) || (!!hit.number && r.text.toUpperCase().includes(hit.number.toUpperCase())) || about.size === 1);
       return added && { ...added, sure, poId: hit?.m.poId ?? null, quoteId: hit?.m.quoteId ?? null };
     });
@@ -460,11 +469,12 @@ export async function desk(studioId: string, base: string, speaks: Tongue = ENGL
   return {
     orders: track.sort((a, b) => rank[a.safety] - rank[b.safety] || (a.due ?? "9").localeCompare(b.due ?? "9")),
     toSend: told.filter((x) => x.m.way === "write" && x.m.state !== "sent"), toCall: told.filter((x) => x.m.way === "call" && x.m.state !== "sent"),
-    waiting: waiting.filter((x) => !waiting.some((y) => y !== x && (y.m.poId ?? y.m.quoteId) === (x.m.poId ?? x.m.quoteId) && y.m.sentAt! > x.m.sentAt!) && !told.some((y) => y.m.state !== "sent" && (y.m.poId ?? y.m.quoteId) === (x.m.poId ?? x.m.quoteId))),
+    waiting: waiting.filter((x) => !waiting.some((y) => y !== x && aboutOf(y.m) === aboutOf(x.m) && y.m.sentAt! > x.m.sentAt!) && !told.some((y) => y.m.state !== "sent" && aboutOf(y.m) === aboutOf(x.m))),
     replies: replies.map((x) => ({ ...x, read: readReply(x.r.text, D), prices: x.rfqId ? { of: lines.filter((l) => l.rfqId === x.rfqId).length, ...readPrices(x.r.text, lines.filter((l) => l.rfqId === x.rfqId), D) } : null, matters: open.filter((m) => m.supplierId === x.r.supplierId) })),
     gaps: gapsOf(items, scored, D, speaks), on: r.supply.on, sends: r.supply_send.on, connected: whatsappReady(studioId), agreed: scored.filter((s) => people.get(s.id)?.some((p) => p.whatsapp) && s.status === "active").length, suppliers: scored.filter((s) => s.status === "active").length,
   };
 }
+const aboutOf = (m: Row) => m.poId ?? m.quoteId ?? `${m.kind}:${m.supplierId}`;
 export type Desk = Awaited<ReturnType<typeof desk>>;
 
 export async function supplyAll() {

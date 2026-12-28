@@ -28,6 +28,8 @@ import { Tag } from "../../leads/badges";
 import { LinePic, Picture } from "../../catalogue/picture";
 import { Section, linkClass } from "../../procurement/parts";
 import { QuoteTag, QuoteTrack } from "../parts";
+import { BeforeItGoes } from "./check";
+import { quoteCheck } from "@/lib/library-service";
 import { QuoteEditor } from "./editor";
 import { Talk } from "./talk";
 
@@ -53,8 +55,8 @@ function DraftCard({ draft, raw, speaks }: { speaks: Tongue; draft: NonNullable<
   );
 }
 
-export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
-  const ctx = await requireStudio();
+export default async function QuotePage({ params, searchParams }: PageProps<"/quotes/[id]">) {
+  const ctx = await requireStudio(), { swap } = await searchParams;
   const data = await getQuote(ctx, (await params).id);
   if (!data) notFound();
   const { quote: q, lead, client, lines, totals, versions } = data;
@@ -72,6 +74,8 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
     asks ? suggest(ctx.studio.id, lines.flatMap((l) => (l.productId ? [{ productId: l.productId, room: l.room ?? "", quantity: l.quantity }] : [])), false, 8, level) : [],
     lines.length === 0 && EDITABLE.includes(q.status) ? suggestRooms(ctx.studio.id, segment, level, lead.areaSqft ? lead.areaSqft * 0.0929 : null) : [],
   ]);
+  // Before the client says yes, everything on it has to be real: to be had, at that price, within the budget.
+  const check = (price || sells) && lines.length > 0 && [...EDITABLE, "review", "ready", "sent"].includes(q.status) ? await quoteCheck(q, lines, totals.netFils, lead.budgetMaxAed ? lead.budgetMaxAed * 100 : null, costs) : null;
   const phone = waNumber(client.phone);
   const message = encodeURIComponent(q.lang === "ar" ? `مرحباً ${client.name}، إليكم عرض السعر ${q.number} من ${ctx.studio.name}: ` : `Hello ${client.name}, here is your proposal ${q.number} from ${ctx.studio.name}: `);
 
@@ -141,6 +145,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
       {q.status === "declined" && <div className="mb-6"><Alert kind="error">{t("Declined by {who}", { who: q.decidedBy ?? "" })}{q.reason && <>: <bdi>{t(q.reason)}</bdi></>}</Alert></div>}
       {q.status === "superseded" && <div className="mb-6"><Alert kind="error">{t("A newer version replaced this one.")}</Alert></div>}
 
+      {check && <BeforeItGoes id={q.id} check={check} editing={editing} speaks={speaks} />}
       {editing && q.draft && <DraftCard draft={q.draft} raw={q.status === "requested"} speaks={speaks} />}
       {editing && lead.scope !== "design_only" && (
         <Link href={`/quotes/${q.id}/list`} className="lift mb-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-3 rounded-2xl border border-black/5 bg-white p-6 shadow-card">
@@ -162,7 +167,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
       )}
       {editing ? (
         <QuoteEditor
-          key={q.draft?.at ?? "own"}
+          key={`${q.draft?.at ?? "own"}${typeof swap === "string" ? swap : ""}`}
           id={q.id}
           seen={q.updatedAt.toISOString()}
           vatPct={q.vatPct}

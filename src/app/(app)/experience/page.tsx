@@ -93,7 +93,7 @@ export default async function ExperiencePage({ searchParams }: PageProps<"/exper
                     <span className="block p-4">
                       <span className="block font-medium leading-snug"><bdi>{p.name}</bdi></span>
                       <span className="mt-1 line-clamp-2 text-sm text-neutral-600" dir="auto">{p.description}</span>
-                      <span className="mt-3 flex flex-wrap items-center justify-between gap-1 text-sm"><span className="font-semibold tabular-nums">{moneyShort(p.priceFils)}{p.unit !== "pcs" && <span className="font-normal text-neutral-600"> {t("per {unit}", { unit: unit(p.unit) })}</span>}</span>{p.inStock && <Tag>{t("In stock")}</Tag>}</span>
+                      <span className="mt-3 flex flex-wrap items-center justify-between gap-1 text-sm"><span className="font-semibold tabular-nums">{moneyShort(p.priceFils)}{p.unit !== "pcs" && <span className="font-normal text-neutral-600"> {t("per {unit}", { unit: unit(p.unit) })}</span>}</span>{p.inStock ? <Tag>{t("In stock")}</Tag> : p.days ? <Tag tone="outline">{t("{n} days to order", { n: p.days })}</Tag> : null}</span>
                     </span>
                   </Link>
                 </li>

@@ -6,7 +6,7 @@ import { isDemo } from "./demo-account";
 import { sniffType } from "./files";
 import type { Said } from "./levels";
 import type { Availability, MaterialInput } from "./materials";
-import { isId } from "./procurement";
+import { isId, today } from "./procurement";
 import { fail, need, newToken, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { roomFor } from "./storage";
@@ -159,13 +159,13 @@ export async function byToken(token: string) {
     .where(eq(suppliers.token, token));
   return row && row.supplier.status !== "blocked" ? row : null;
 }
-const opened = async (token: string) => (await byToken(token)) ?? fail("This page is closed. Ask the studio for a new link.");
+export const opened = async (token: string) => (await byToken(token)) ?? fail("This page is closed. Ask the studio for a new link.");
 export const markSeen = (supplierId: string) => db.update(suppliers).set({ seenAt: new Date() }).where(eq(suppliers.id, supplierId));
 
 export const SUPPLIER_PAGE = 30;
-export type Listed = { id: string; type: "product" | "finish"; name: string; code: string; unit: string; costFils: number; colour: string | null; image: string | null; status: Availability | null; quantity: number | null; days: number | null; at: Date | null; pending: boolean };
+export type Listed = { id: string; type: "product" | "finish"; name: string; code: string; unit: string; costFils: number; colour: string | null; image: string | null; /** Only what they gave themselves. */ offerFils?: number | null; offerUntil?: string | null; priceUntil?: string | null; status: Availability | null; quantity: number | null; days: number | null; at: Date | null; pending: boolean };
 const listed = {
-  product: (p: typeof products.$inferSelect): Listed => ({ id: p.id, type: "product", name: p.name, code: p.code, unit: p.unit, costFils: p.costFils, colour: null, image: p.imageUrl, status: p.supplierStatus, quantity: p.supplierQty, days: p.supplierDays, at: p.confirmedAt, pending: p.pending }),
+  product: (p: typeof products.$inferSelect): Listed => ({ id: p.id, type: "product", name: p.name, code: p.code, unit: p.unit, costFils: p.costFils, colour: null, image: p.imageUrl, status: p.supplierStatus, quantity: p.supplierQty, days: p.supplierDays, at: p.confirmedAt, pending: p.pending, offerFils: p.offerFils, offerUntil: p.offerUntil, priceUntil: p.priceUntil }),
   finish: (m: typeof materials.$inferSelect): Listed => ({ id: m.id, type: "finish", name: m.name, code: m.code, unit: "sqm", costFils: m.costFils, colour: m.colour, image: m.photo, status: m.confirmedAt ? m.status : null, quantity: m.supplierQty, days: m.leadDays, at: m.confirmedAt, pending: m.pending }),
 };
 /** What the supplier sees: their questions, and one page of their own list. */
@@ -174,7 +174,7 @@ export async function supplierPage(supplierId: string, f: { q: string; type: "pr
   const offset = (Math.max(1, Math.min(2_000, f.page)) - 1) * SUPPLIER_PAGE;
   const [questions, rows, [p], [m]] = await Promise.all([
     db
-      .select({ productId: supplierQuestions.productId, materialId: supplierQuestions.materialId, quantity: sql<number>`sum(${supplierQuestions.quantity})::float8`, since: sql<string>`min(${supplierQuestions.createdAt})` })
+      .select({ productId: supplierQuestions.productId, materialId: supplierQuestions.materialId, quantity: sql<number>`sum(${supplierQuestions.quantity})::float8`, since: sql<string>`min(${supplierQuestions.createdAt})`, hold: sql<string | null>`max(${supplierQuestions.holdUntil})` })
       .from(supplierQuestions)
       .where(and(eq(supplierQuestions.supplierId, supplierId), isNull(supplierQuestions.answeredAt)))
       .groupBy(supplierQuestions.productId, supplierQuestions.materialId)
@@ -192,12 +192,12 @@ export async function supplierPage(supplierId: string, f: { q: string; type: "pr
   ]);
   const item = new Map([...askedP.map(listed.product), ...askedM.map(listed.finish)].map((x) => [x.id, x]));
   return {
-    questions: questions.flatMap((q) => { const x = item.get((q.productId ?? q.materialId)!); return x ? [{ item: x, quantity: q.quantity, since: new Date(q.since) }] : []; }),
+    questions: questions.flatMap((q) => { const x = item.get((q.productId ?? q.materialId)!); return x ? [{ item: x, quantity: q.quantity, since: new Date(q.since), hold: q.hold }] : []; }),
     rows: rows.slice(0, SUPPLIER_PAGE), more: rows.length > SUPPLIER_PAGE, counts: { product: p.n, finish: m.n },
   };
 }
 
-export type Answer = { status: Availability; quantity: number | null; days: number | null; /** Their price now, before VAT. */ priceFils?: number | null };
+export type Answer = { status: Availability; quantity: number | null; days: number | null; /** Their price now, before VAT. */ priceFils?: number | null; /** They promise the price until the day that was asked. */ holds?: boolean };
 /** The supplier says what they have. Everyone who asked hears it, and open rooms show it within seconds. */
 export async function confirmStock(token: string, key: ItemKey, a: Answer) {
   const { supplier } = await opened(token);
@@ -215,6 +215,10 @@ export async function confirmStock(token: string, key: ItemKey, a: Answer) {
     const before = await tx.select({ id: materials.id, status: materials.status, name: materials.name }).from(materials).where(and(eq(materials.studioId, supplier.studioId), mine.m, eq(materials.code, asked.code))).for("update");
     if (before.length) await tx.update(materials).set({ status: a.status, supplierQty: quantity, leadDays: days, confirmedAt: now, updatedAt: now }).where(inArray(materials.id, before.map((x) => x.id)));
     if (a.priceFils) await newPrice(tx, supplier, asked.code, a.priceFils);
+    if (a.holds && p.length) {
+      const [{ until }] = await tx.select({ until: sql<string | null>`max(${supplierQuestions.holdUntil})` }).from(supplierQuestions).where(and(eq(supplierQuestions.supplierId, supplier.id), isNull(supplierQuestions.answeredAt), inArray(supplierQuestions.productId, p.map((x) => x.id))));
+      if (until) await tx.update(products).set({ priceUntil: sql`greatest(${products.priceUntil}, ${until}::date)`, supplierPriceFils: sql`coalesce(${products.supplierPriceFils}, ${products.costFils})` }).where(inArray(products.id, p.map((x) => x.id)));
+    }
     await pourFor(tx, supplier.id, [asked.code]);
     await tx.update(suppliers).set({ answeredAt: now }).where(eq(suppliers.id, supplier.id));
     const ids = [...p, ...before].map((x) => x.id);
@@ -252,12 +256,15 @@ export async function propose(token: string, list: { products?: NewProduct[]; fi
     // The same code again is their new price and stock, for their own goods only.
     const again = [...ps, ...ms].filter((x) => x.costFils > 0);
     const [ownP, ownM] = again.length ? await Promise.all([
-      tx.select({ code: products.code, cost: products.supplierPriceFils }).from(products).where(and(eq(products.studioId, supplier.studioId), eq(products.supplierId, supplier.id), eq(products.pending, false), inArray(products.code, again.map((x) => x.code)))),
+      tx.select({ code: products.code, cost: products.supplierPriceFils, until: products.priceUntil }).from(products).where(and(eq(products.studioId, supplier.studioId), eq(products.supplierId, supplier.id), eq(products.pending, false), inArray(products.code, again.map((x) => x.code)))),
       tx.select({ code: materials.code, cost: materials.supplierPriceFils }).from(materials).where(and(eq(materials.studioId, supplier.studioId), eq(materials.supplierId, supplier.id), eq(materials.pending, false), inArray(materials.code, again.map((x) => x.code)))),
     ]) : [[], []];
     const known = new Map([...ownP, ...ownM].map((x) => [x.code, x.cost]));
     const changed = again.filter((x) => known.has(x.code));
-    for (const x of changed) if (known.get(x.code) !== x.costFils) await newPrice(tx, supplier, x.code, x.costFils);
+    // A price they agreed to keep stays, whatever a new list says.
+    const D = today(), kept = new Set(changed.flatMap((x) => (ownP.some((o) => o.code === x.code && o.until && o.until >= D && o.cost != null && x.costFils > o.cost) ? [x.code] : [])));
+    const held = kept.size ? { held: kept.size } : {};
+    for (const x of changed) if (known.get(x.code) !== x.costFils && !kept.has(x.code)) await newPrice(tx, supplier, x.code, x.costFils);
     for (const x of changed) if (x.stock) {
       const s = { supplierQty: says(x.stock).quantity, confirmedAt: now };
       await tx.update(products).set({ ...s, supplierStatus: x.stock.status, supplierDays: says(x.stock).days }).where(and(eq(products.studioId, supplier.studioId), eq(products.supplierId, supplier.id), eq(products.code, x.code)));
@@ -268,7 +275,7 @@ export async function propose(token: string, list: { products?: NewProduct[]; fi
       await tx.update(products).set({ confirmedAt: now }).where(at);
       await pourFor(tx, supplier.id, changed.map((x) => x.code));
       await tx.update(suppliers).set({ answeredAt: now }).where(eq(suppliers.id, supplier.id));
-      if (!added) return { added: 0, updated: changed.length, known: ps.length + ms.length - changed.length };
+      if (!added) return { added: 0, updated: changed.length, known: ps.length + ms.length - changed.length, ...held };
     }
     if (!added) fail(ps.length + ms.length === 1 ? "This code is already on the studio's list" : "All of these codes are already on the studio's list");
     await pourFor(tx, supplier.id, [...ps, ...ms].map((x) => x.code));
@@ -276,7 +283,7 @@ export async function propose(token: string, list: { products?: NewProduct[]; fi
     await tx.update(suppliers).set({ answeredAt: now }).where(eq(suppliers.id, supplier.id));
     const people = await membersWith(tx, supplier.studioId, ["owner", "estimator"]);
     await notify(tx, supplier.studioId, people.map((x) => x.id), null, { title: `${supplier.name} added ${added === 1 ? "a product" : `${added.toLocaleString("en-US")} products`}`, detail: "Look at them and set your price", href: `/procurement/suppliers/${supplier.id}#new` });
-    return { added, updated: changed.length, known: ps.length + ms.length - added - changed.length };
+    return { added, updated: changed.length, known: ps.length + ms.length - added - changed.length, ...held };
   });
 }
 /** Products of the same kind are drawn alike. */

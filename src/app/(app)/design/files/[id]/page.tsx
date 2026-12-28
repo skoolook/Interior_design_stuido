@@ -29,7 +29,7 @@ export default async function FilePage({ params }: PageProps<"/design/files/[id]
     <div {...around}>
       <Link href={back} className="text-sm text-neutral-600 hover:text-neutral-900">{to} {t(f.leadId ? "Approvals and files" : "Product")}</Link>
       <div className="mt-3">
-        <PageHeader title={f.name} description={list([t(DESIGN_KIND_LABEL[f.kind]), t("Revision {n}", { n: f.revision }), fileSize(f.size), f.by ?? t("someone who left"), ago(f.createdAt)])} />
+        <PageHeader title={f.name} description={list([t(DESIGN_KIND_LABEL[f.kind]), t("Revision {n}", { n: f.revision }), fileSize(f.size), f.by ?? t(f.supplierId ? "the supplier" : "someone who left"), ago(f.createdAt)])} />
       </div>
       {opensIn3d(f.name) ? (
         <ModelView src={raw} type={extension(f.name)} name={f.name} />

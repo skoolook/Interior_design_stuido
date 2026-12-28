@@ -71,7 +71,7 @@ export async function addDesignFile(_: FormState, fd: FormData): Promise<FormSta
   return save("File added", async (actor) => {
     const productId = maybeId.parse(fd.get("productId"));
     const target = productId ? { productId } : { leadId: id.parse(fd.get("leadId")), approvalId: maybeId.parse(fd.get("approvalId")) };
-    return svc.addDesignFile(actor, target, { kind: z.enum(DESIGN_KINDS).parse(fd.get("kind")), name: cleanFileName(file.name), data: Buffer.from(await file.arrayBuffer()) });
+    return svc.addDesignFile(actor, target, { kind: z.enum(DESIGN_KINDS).parse(fd.get("kind")), name: cleanFileName(file.name), data: Buffer.from(await file.arrayBuffer()), expiresOn: formDay("last day").parse(fd.get("expiresOn")) });
   });
 }
 export async function deleteDesignFile(_: FormState, fd: FormData): Promise<FormState> {

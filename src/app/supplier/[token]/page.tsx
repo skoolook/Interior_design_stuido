@@ -3,16 +3,19 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ARABIC } from "@/lib/arabic";
-import { moneyShort } from "@/lib/procurement";
+import { moneyShort, today } from "@/lib/procurement";
 import type { Tongue } from "@/lib/say";
 import { getSession } from "@/lib/session";
 import { supplierTongue } from "@/lib/supplier-tongue";
 import { byToken, categoryNames, markSeen, supplierPage, type Listed } from "@/lib/supplier-link";
 import { feedPreview } from "@/lib/feed-service";
+import { papersFrom } from "@/lib/library-service";
+import type { Paper } from "@/lib/papers";
+import { DESIGN_KIND_LABEL } from "@/lib/approvals";
 import { KeepFresh } from "@/components/keep-fresh";
 import { LanguageButton, SayIn } from "@/components/say";
 import { Button, Card, Input, cx, StudioMark } from "@/components/ui";
-import { AddForm, ListForm, StockForm } from "./stock-form";
+import { AddForm, ListForm, OfferForm, PaperForm, StillRight, StockForm } from "./stock-form";
 
 export const metadata: Metadata = { title: "Your products", robots: { index: false, follow: false } };
 
@@ -38,11 +41,11 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
   const [{ token }, find] = await Promise.all([params, searchParams]);
   const row = await byToken(token);
   if (!row) notFound();
-  const { supplier, studio } = row, speaks = await supplierTongue(find.l, supplier.lang), { t, ago, qty, around, lang } = speaks;
+  const { supplier, studio } = row, speaks = await supplierTongue(find.l, supplier.lang), { t, ago, qty, day, around, lang } = speaks, D = today();
   if (!(await getSession()).userId) await markSeen(supplier.id);
   const q = typeof find.q === "string" ? find.q.trim().slice(0, 100) : "";
   const page = Math.max(1, Number(find.page) || 1);
-  const [feed, first, categories] = await Promise.all([feedPreview(token), supplierPage(supplier.id, { q, page, type: find.show === "finish" ? "finish" : "product" }), categoryNames(studio.id)]);
+  const [papers, feed, first, categories] = await Promise.all([papersFrom(supplier.id), feedPreview(token), supplierPage(supplier.id, { q, page, type: find.show === "finish" ? "finish" : "product" }), categoryNames(studio.id)]);
   // A fabric house has no furniture, so it starts on its fabrics.
   const type = find.show === "finish" || (!find.show && !first.counts.product && first.counts.finish) ? "finish" : "product";
   const list = type === "finish" && find.show !== "finish" ? await supplierPage(supplier.id, { q, page, type }) : first;
@@ -61,12 +64,32 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
         <h2 id="asked" className="mb-3 text-xl font-semibold tracking-tight">{t("Do you have these?")}</h2>
         {list.questions.length === 0 ? <Card><p className="text-neutral-600">{t("No questions right now. New ones show here by themselves.")}</p></Card> : (
           <ul className="space-y-3">
-            {list.questions.map(({ item, quantity, since }) => (
-              <li key={item.id}><Card className="space-y-4 p-5"><Item i={item}><p className="mt-1 text-sm"><strong>{t("They need {n}", { n: qty(quantity, item.unit) })}</strong>, {t("asked {when}", { when: ago(since) })}</p></Item><StockForm token={token} item={{ ...item, quantity: null, days: null, status: null }} /></Card></li>
+            {list.questions.map(({ item, quantity, since, hold }) => (
+              <li key={item.id}><Card className="space-y-4 p-5"><Item i={item}><p className="mt-1 text-sm"><strong>{t("They need {n}", { n: qty(quantity, item.unit) })}</strong>, {t("asked {when}", { when: ago(since) })}</p></Item><StockForm token={token} hold={hold && item.type === "product" ? day(hold) : null} item={{ ...item, quantity: null, days: null, status: null }} /></Card></li>
             ))}
           </ul>
         )}
       </section>
+
+      {papers.asked.length > 0 && (
+        <section aria-labelledby="papers" className="mb-10">
+          <h2 id="papers" className="mb-1 text-xl font-semibold tracking-tight">{t("Papers for approval")}</h2>
+          <p className="mb-3 max-w-xl text-neutral-600">{t("Consultants and authorities ask for these before your product can be used. Send each one once and it stays with the product for every job.")}</p>
+          <ul className="space-y-3">
+            {papers.asked.map((a) => <li key={a.productId + a.kind}><Card className="space-y-4 p-5"><p><strong>{t(DESIGN_KIND_LABEL[a.kind])}</strong><span className="block text-sm text-neutral-600"><bdi>{a.name}</bdi> · <bdi>{a.code}</bdi></span></p><PaperForm token={token} item={a.productId} kind={a.kind as Paper} /></Card></li>)}
+          </ul>
+        </section>
+      )}
+
+      {list.counts.product + list.counts.finish > 0 && (
+        <section aria-labelledby="right" className="mb-10">
+          <Card className="space-y-4 p-6">
+            <div><h2 id="right" className="text-xl font-semibold tracking-tight">{t("Is your list still right?")}</h2>
+            <p className="mt-1 max-w-xl text-neutral-600">{supplier.answeredAt ? t("You last answered {when}.", { when: ago(supplier.answeredAt) }) : t("You haven't confirmed it yet.")} {t("One tap says that you still sell all of it at these prices. Change single products in the list below. What you marked as not available stays that way.")}</p></div>
+            <StillRight token={token} />
+          </Card>
+        </section>
+      )}
 
       <section aria-labelledby="add" className="mb-10">
         <h2 id="add" className="mb-3 text-xl font-semibold tracking-tight">{t("Add your products")}</h2>
@@ -89,7 +112,12 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
                 <li key={i.id} className="p-4">
                   <details>
                     <summary className="flex cursor-pointer flex-wrap items-center justify-between gap-3"><Item i={i} /><span className="ms-auto text-sm text-neutral-600">{state(i, speaks)}</span></summary>
-                    <div className="mt-4"><StockForm token={token} item={i} /></div>
+                    <div className="mt-4 space-y-5">
+                      <StockForm token={token} item={i} />
+                      {i.priceUntil && i.priceUntil >= D && <p className="text-sm font-medium">{t("You keep this price until {day}.", { day: day(i.priceUntil) })}</p>}
+                      {i.type === "product" && !i.pending && <details className="border-t border-neutral-200 pt-4 text-sm"><summary className="font-medium">{t("Make an offer")}</summary><div className="mt-3"><OfferForm token={token} item={i.id} running={i.offerFils && i.offerUntil && i.offerUntil >= D ? t("{sum} until {day}", { sum: moneyShort(i.offerFils), day: day(i.offerUntil) }) : null} /></div></details>}
+                      {i.type === "product" && <details className="border-t border-neutral-200 pt-4 text-sm"><summary className="font-medium">{t("Data sheets and certificates")} ({papers.sent.filter((x) => x.productId === i.id).length})</summary><div className="mt-3 space-y-3">{papers.sent.filter((x) => x.productId === i.id).map((x, n) => <p key={n}>{t(DESIGN_KIND_LABEL[x.kind])}: <bdi>{x.name}</bdi>{x.expiresOn && `, ${t("valid until {day}", { day: day(x.expiresOn) })}`}</p>)}<PaperForm token={token} item={i.id} /></div></details>}
+                    </div>
                   </details>
                 </li>
               ))}

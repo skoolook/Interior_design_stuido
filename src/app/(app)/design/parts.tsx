@@ -19,14 +19,14 @@ export function ApprovalBar({ health }: { health: ReturnType<typeof approvalHeal
 }
 
 /** The newest revision of each file; older ones fold away. */
-export function FileList({ files, speaks: { t, ago, list } = ENGLISH }: { files: DesignFile[]; speaks?: Tongue }) {
+export function FileList({ files, speaks: { t, ago, list, day } = ENGLISH }: { files: DesignFile[]; speaks?: Tongue }) {
   const groups = [...Map.groupBy(files, (f) => f.name.toLowerCase()).values()].map((g) => [...g].sort((a, b) => b.revision - a.revision));
   const row = (f: DesignFile, old = false) => (
     <Link href={`/design/files/${f.id}`} className={cx("press flex items-center gap-4 px-5 py-3 hover:bg-neutral-50", old && "ps-20")}>
       {!old && <span aria-hidden className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-neutral-100 text-[11px] font-semibold uppercase text-neutral-700">{opensIn3d(f.name) ? "3D" : extension(f.name).slice(0, 4) || t("File")}</span>}
       <span className="min-w-0 flex-1">
         <span className="block truncate font-medium">{old ? t("Revision {n}", { n: f.revision }) : <bdi>{f.name}</bdi>}</span>
-        <span className="block text-xs text-neutral-600">{list([!old && t(DESIGN_KIND_LABEL[f.kind]), fileSize(f.size), f.by ?? t("someone who left"), ago(f.createdAt)])}</span>
+        <span className="block text-xs text-neutral-600">{list([!old && t(DESIGN_KIND_LABEL[f.kind]), fileSize(f.size), f.by ?? t(f.supplierId ? "the supplier" : "someone who left"), ago(f.createdAt), f.expiresOn && t("valid until {day}", { day: day(f.expiresOn) })])}</span>
       </span>
       {!old && f.revision > 1 && <Tag tone="outline">{t("Rev {n}", { n: f.revision })}</Tag>}
     </Link>

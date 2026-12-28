@@ -4,7 +4,7 @@ import { db } from "@/db";
 import { listingPrices, listings, materials, memberships, poLines, products, purchaseOrders, procurementItems, shopFeeds, shops, studios, suppliers, type Shop } from "@/db/schema";
 import { codeFrom } from "./catalogue";
 import { isCustom } from "./made-to-order";
-import { money } from "./procurement";
+import { dayText, money, today } from "./procurement";
 import { byToken } from "./supplier-link";
 import { fail, need, type Actor, type Tx } from "./procurement-service";
 import { membersWith, notify } from "./studio-service";
@@ -91,8 +91,11 @@ export async function pourFor(tx: Tx, supplierId: string, codes: string[]) {
 /** The supplier's price now. The studio's cost follows at once, and its buyers hear of a real change. */
 export async function newPrice(tx: Tx, supplier: { id: string; studioId: string; name: string }, code: string, fils: number) {
   const now = new Date(), set = { supplierPriceFils: fils, costFils: fils, updatedAt: now };
-  const p = await tx.select({ id: products.id, name: products.name, was: products.costFils }).from(products).where(and(eq(products.studioId, supplier.studioId), eq(products.supplierId, supplier.id), eq(products.code, code)));
+  const p = await tx.select({ id: products.id, name: products.name, was: products.costFils, kept: products.supplierPriceFils, until: products.priceUntil }).from(products).where(and(eq(products.studioId, supplier.studioId), eq(products.supplierId, supplier.id), eq(products.code, code)));
   const m = await tx.select({ id: materials.id, name: materials.name, was: materials.costFils }).from(materials).where(and(eq(materials.studioId, supplier.studioId), eq(materials.supplierId, supplier.id), eq(materials.code, code)));
+  // They gave their word on it, and a quotation to a client stands on that.
+  const held = p.find((x) => x.until && x.until >= today() && x.kept != null && fils > x.kept);
+  if (held) fail(`You agreed to keep ${money(held.kept!)} for ${held.name} until ${dayText(held.until)}. You can lower it, not raise it.`);
   // A slipped comma would reach every quotation and the shop at once.
   const before = p[0] ?? m[0];
   if (before?.was && (fils < before.was * 0.4 || fils > before.was * 2.5)) fail(`Check the price of ${before.name}: it was ${money(before.was)}, and now it says ${money(fils)}`);

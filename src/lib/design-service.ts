@@ -1,7 +1,7 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, ne, notInArray, or, sql, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { approvals, clients, designFiles, leads, products, quotationLines, quotations, users } from "@/db/schema";
+import { approvals, clients, designFiles, paperAsks, leads, products, quotationLines, quotations, users } from "@/db/schema";
 import { ownLeads } from "./lead-data";
 import {
   APPROVAL_LABEL, DESIGN_KIND_LABEL, MAX_DESIGN_BYTES, NEEDS_FIRE_CERT, approvalHealth, isDesignFile, usualApprovals, type ApprovalStatus, type DesignKind, type Doc, type Place, type Stage,
@@ -139,7 +139,7 @@ export async function deleteApproval(actor: Actor, id: string) {
 
 // Files -----------------------------------------------------------------------------
 
-export async function addDesignFile(actor: Actor, target: { leadId: string; approvalId?: string | null } | { productId: string }, input: { kind: DesignKind; name: string; data: Buffer }) {
+export async function addDesignFile(actor: Actor, target: { leadId: string; approvalId?: string | null } | { productId: string }, input: { kind: DesignKind; name: string; data: Buffer; expiresOn?: string | null }) {
   const { kind, name, data } = input;
   if (data.length === 0) fail("Choose a file");
   if (data.length > MAX_DESIGN_BYTES) fail("Files can be up to 25 MB");
@@ -166,26 +166,29 @@ export async function addDesignFile(actor: Actor, target: { leadId: string; appr
     await roomFor(tx, actor.studioId, data.length);
     const [row] = await tx
       .insert(designFiles)
-      .values({ ...("leadId" in target ? { leadId: target.leadId } : { productId: target.productId }), studioId: actor.studioId, approvalId, kind, name, revision: last + 1, contentType: shown ?? "application/octet-stream", size: data.length, data, uploadedById: actor.userId })
+      .values({ ...("leadId" in target ? { leadId: target.leadId } : { productId: target.productId }), studioId: actor.studioId, approvalId, kind, name, revision: last + 1, contentType: shown ?? "application/octet-stream", size: data.length, data, uploadedById: actor.userId, expiresOn: input.expiresOn ?? null })
       .returning({ id: designFiles.id });
+    // Nobody needs to send what is here already.
+    if ("productId" in target) await tx.delete(paperAsks).where(and(eq(paperAsks.productId, target.productId), eq(paperAsks.kind, kind)));
     if ("leadId" in target) await log(tx, actor.studioId, target.leadId, actor.userId, `Added ${kind === "model" ? "3D model" : DESIGN_KIND_LABEL[kind].toLowerCase()} "${name}"${last ? `, revision ${last + 1}` : ""}`);
     return row.id;
   });
 }
 
-const FILE = { id: designFiles.id, leadId: designFiles.leadId, productId: designFiles.productId, approvalId: designFiles.approvalId, kind: designFiles.kind, name: designFiles.name, revision: designFiles.revision, contentType: designFiles.contentType, size: designFiles.size, createdAt: designFiles.createdAt, uploadedById: designFiles.uploadedById, by: users.name };
+const FILE = { id: designFiles.id, leadId: designFiles.leadId, productId: designFiles.productId, approvalId: designFiles.approvalId, kind: designFiles.kind, name: designFiles.name, revision: designFiles.revision, contentType: designFiles.contentType, size: designFiles.size, expiresOn: designFiles.expiresOn, supplierId: designFiles.supplierId, createdAt: designFiles.createdAt, uploadedById: designFiles.uploadedById, by: users.name };
 const filesWhere = (where: ReturnType<typeof eq>) => db.select(FILE).from(designFiles).leftJoin(users, eq(users.id, designFiles.uploadedById)).where(where).orderBy(desc(designFiles.createdAt)).limit(MAX_FILES);
 export async function jobFiles(actor: Actor, leadId: string) {
   return (await designJob(actor, leadId)) ? filesWhere(eq(designFiles.leadId, leadId)) : [];
 }
 export type DesignFile = Awaited<ReturnType<typeof filesWhere>>[number];
-export const productFiles = (studioId: string, productId: string) => filesWhere(and(eq(designFiles.productId, productId), eq(designFiles.studioId, studioId))!);
+/** What a supplier sent has their name on it, so only people who may know the suppliers see it. */
+export const productFiles = (studioId: string, productId: string, all = true) => filesWhere(and(eq(designFiles.productId, productId), eq(designFiles.studioId, studioId), all ? undefined : isNull(designFiles.supplierId))!);
 
 /** One file, if this person may see the job or product it belongs to. */
 export async function getDesignFile(actor: Actor, id: string) {
   if (!isId(id) || actor.role === "partner") return null;
   const [row] = await db.select(FILE).from(designFiles).leftJoin(users, eq(users.id, designFiles.uploadedById)).where(and(eq(designFiles.id, id), eq(designFiles.studioId, actor.studioId)));
-  if (!row || (row.leadId ? !(await designJob(actor, row.leadId)) : !can(actor.role, "view_catalogue"))) return null;
+  if (!row || (row.leadId ? !(await designJob(actor, row.leadId)) : !can(actor.role, row.supplierId ? "view_procurement" : "view_catalogue"))) return null;
   return row;
 }
 export const fileData = async (id: string) => (await db.select({ data: designFiles.data }).from(designFiles).where(eq(designFiles.id, id)))[0]?.data ?? null;

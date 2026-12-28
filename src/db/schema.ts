@@ -722,7 +722,7 @@ export const poLines = pgTable(
   ],
 );
 
-export type SupplyKind = "price" | "better" | "confirm" | "advance" | "halfway" | "ready" | "driver" | "tomorrow" | "late" | "pickup" | "place" | "own";
+export type SupplyKind = "price" | "better" | "confirm" | "advance" | "halfway" | "ready" | "driver" | "tomorrow" | "late" | "pickup" | "place" | "own" | "ask" | "papers" | "list";
 /**
  * What has to be said to a supplier, in the order it comes up. The key keeps one from being said twice.
  * Fitwise writes it; a person sends it with one tap, or it goes by itself where WhatsApp is connected.
@@ -835,6 +835,8 @@ export const receiptLines = pgTable(
     accepted: qty("accepted").notNull().default(0),
     rejected: qty("rejected").notNull().default(0),
     rejectReason: text("reject_reason"),
+    /** The code read off the box. */
+    code: text("code"),
     /** What came in place of the material the client approved. It is set aside until someone decides. */
     instead: text("instead"),
     outcome: text("outcome").$type<InsteadOutcome>(),
@@ -1003,6 +1005,11 @@ export const products = pgTable(
     confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
     /** The price they typed themselves. An estimate or an old order never stands here. */
     supplierPriceFils: fils("supplier_price_fils"),
+    /** They promised not to charge more than that price until this day. */
+    priceUntil: day("price_until"),
+    /** A special price they put forward themselves, and the last day of it. */
+    offerFils: fils("offer_fils"),
+    offerUntil: day("offer_until"),
     /** Taken from the marketplace. Its stock and cost follow the shop. */
     listingId: uuid("listing_id").references((): AnyPgColumn => listings.id, { onDelete: "set null" }),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1598,6 +1605,8 @@ export const supplierQuestions = pgTable(
     productId: uuid("product_id").references(() => products.id, { onDelete: "cascade" }),
     materialId: uuid("material_id").references(() => materials.id, { onDelete: "cascade" }),
     quantity: qty("quantity").notNull(),
+    /** Please keep the price until this day. */
+    holdUntil: day("hold_until"),
     askedById: uuid("asked_by_id").references(() => users.id, { onDelete: "set null" }),
     /** Where the person who asked goes when the answer comes. */
     href: text("href").notNull(),
@@ -1845,6 +1854,10 @@ export const designFiles = pgTable(
     size: integer("size").notNull(),
     data: bytea("data").notNull(),
     uploadedById: uuid("uploaded_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Sent in by the supplier of the product. */
+    supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
+    /** The last day a certificate is valid. */
+    expiresOn: day("expires_on"),
     createdAt: createdAt(),
   },
   (t) => [
@@ -1856,6 +1869,53 @@ export const designFiles = pgTable(
   ],
 );
 export type Approval = typeof approvals.$inferSelect;
+
+/** A paper that was asked of the supplier of a product. It goes when the paper comes. */
+export const paperAsks = pgTable("paper_asks", {
+  studioId: studioRef(),
+  productId: uuid("product_id").notNull().references(() => products.id, { onDelete: "cascade" }),
+  kind: text("kind").$type<DesignKind>().notNull(),
+  askedById: uuid("asked_by_id").references(() => users.id, { onDelete: "set null" }),
+  createdAt: createdAt(),
+}, (t) => [primaryKey({ columns: [t.productId, t.kind] }), index("paper_asks_studio").on(t.studioId)]);
+
+export type SubmittalStatus = "draft" | "sent" | "approved" | "noted" | "resubmit" | "rejected";
+/** A material sent to the consultant, the developer or the authority for approval before it is bought. */
+export const submittals = pgTable(
+  "submittals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: uuid("lead_id").notNull().references(() => leads.id, { onDelete: "cascade" }),
+    itemId: uuid("item_id").references(() => procurementItems.id, { onDelete: "set null" }),
+    productId: uuid("product_id").references(() => products.id, { onDelete: "set null" }),
+    number: integer("number").notNull(),
+    revision: integer("revision").notNull().default(0),
+    name: text("name").notNull(),
+    spec: text("spec"),
+    maker: text("maker"),
+    /** Where it goes: the rooms or the floor. */
+    place: text("place"),
+    sentTo: text("sent_to"),
+    /** Clause of the specification or line of the bill of quantities. */
+    reference: text("reference"),
+    /** How it differs from what was specified. Null = it doesn't. */
+    differs: text("differs"),
+    sample: boolean("sample").notNull().default(false),
+    status: text("status").$type<SubmittalStatus>().notNull().default("draft"),
+    sentOn: day("sent_on"),
+    answeredOn: day("answered_on"),
+    answer: text("answer"),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("submittals_number").on(t.leadId, t.number), index("submittals_studio").on(t.studioId, t.status), index("submittals_product").on(t.productId),
+    uniqueIndex("submittals_item").on(t.itemId),
+    check("submittals_status", sql`${t.status} in ('draft', 'sent', 'approved', 'noted', 'resubmit', 'rejected')`),
+  ],
+);
 
 // ---------------------------------------------------------------------------
 // Marketplace: shops, their products, and orders from anyone
