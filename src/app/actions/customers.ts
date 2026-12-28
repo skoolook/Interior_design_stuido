@@ -126,7 +126,7 @@ export async function savePlan(_: FormState, fd: FormData): Promise<FormState> {
       return [{ day, how: hows[n] in HOW ? (hows[n] as How) : "call", say: say.slice(0, 300), ...(MESSAGE_KEYS.includes(messages[n] as MessageKey) && { message: messages[n] as MessageKey }) }];
     });
     await svc.savePlan(actor, kind, steps);
-    return `The plan for ${segmentInfo(kind).label.toLowerCase()} is saved`;
+    return "The plan is saved";
   });
 }
 export async function saveAnswers(_: FormState, fd: FormData): Promise<FormState> {

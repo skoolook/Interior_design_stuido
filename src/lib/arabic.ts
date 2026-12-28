@@ -1027,4 +1027,6 @@ export const ARABIC: Record<string, string> = {
   // Leads
   "Bring in up to 5,000 people at a time": "أضف حتى 5,000 شخص في المرة الواحدة", "A plan can have 8 steps": "يمكن أن تتضمن الخطة حتى 8 خطوات", "Invite a salesperson first": "ادعُ موظف مبيعات أولاً", "That is a lot of campaigns. Change an old one instead.": "عدد الحملات كبير. غيّر حملة قديمة بدلاً من ذلك.", "You have 1,000 partners already": "لديك 1,000 شريك بالفعل",
   "Check the percentage": "راجع النسبة", "Check the amount": "راجع المبلغ",
+  // Leads
+  "The plan is saved": "تم حفظ الخطة",
 };
