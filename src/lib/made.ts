@@ -341,6 +341,9 @@ export const MADE: Record<string, string> = {
 /** What Fitwise writes down as people work, for the daily report. Kept apart, so a task somebody typed never sounds like one of these. */
 export const DONE: Record<string, string> = {
   // What a supplier reads on their own pages
+  "Up to {n} products can wait for the studio at a time": "يمكن أن ينتظر حتى {n} منتج في المرة الواحدة", "Check the price of {a}: it was {money}, and now it says {money2}": "راجع سعر {a}: كان {money} وأصبح الآن {money2}",
+  "New for the studio: {n}": "الجديد للمكتب: {n}", "Prices updated: {n}": "الأسعار المحدّثة: {n}", "On their list already: {n}": "موجود في قائمتهم: {n}", "Rows skipped: {n}": "الصفوف المتروكة: {n}",
+  "Row {n}: vendor, code or name is missing": "الصف {n}: المورد أو الرمز أو الاسم ناقص", "Row {n}: {a} isn't an amount": "الصف {n}: {a} ليس مبلغاً", "Row {n}: {a} isn't a size in mm": "الصف {n}: {a} ليس مقاساً بالمليمتر", "Row {n}: {sums}": "الصف {n}: {sums}", "{a} isn't an amount": "{a} ليس مبلغاً", "{a} isn't a size in mm": "{a} ليس مقاساً بالمليمتر", "{a} isn't a number I can use": "{a} ليس رقماً يمكن قراءته",
   "Paid on {day}": "دُفعت في {day}", "Accepted, to be paid by {day}": "مقبولة، وتُدفع قبل نهاية {day}",
   "Your new price for {a} is higher than {money}": "سعرك الجديد لـ {a} أعلى من {money}", "Change your quote below instead": "عدّل عرضك أدناه بدلاً من ذلك",
   // The history of a lead

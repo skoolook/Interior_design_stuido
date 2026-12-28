@@ -24,7 +24,7 @@ it("gives each question its own answer", () => {
     invoices: ["Which invoices should I send?"], opened: ["Who opened my quotations?"], expiring: ["Which quotations expire this week?"], follow: ["Which quotation should I follow up?"], price: ["What do I have to price?", "Which drafts are ready?"],
     deals: ["Show me the biggest deals"], best_client: ["Which client is most valuable?", "Who is our best client?"], best_seller: ["Who is my best salesperson?"], calls: ["Which clients should I call?", "Which leads went cold?"],
     visits: ["What are today's site visits?"], finish: ["Which projects finish this month?", "Is anything late on site?"], blocked: ["Is anything blocking the site?"], snags: ["Which snags are open?"],
-    orders_late: ["Which orders are late?"], arrivals: ["What arrives tomorrow?"], unanswered: ["Which suppliers haven't answered?"], best_supplier: ["Which supplier is the best?"], low: ["Which materials are low in stock?"],
+    orders_late: ["Which orders are late?"], arrivals: ["What arrives tomorrow?"], unanswered: ["Which suppliers haven't answered?"], low: ["Which materials are low in stock?"],
     approvals: ["Which drawings are waiting for approval?"], surveys: ["Which surveys are ready for design?"], design: ["What should I design first?"], did: ["What happened yesterday?"], auto: ["What did Fitwise do by itself?"], commission: ["What is my commission?"], leave: ["Who is on leave?"],
   };
   for (const [what, qs] of Object.entries(list)) for (const q of qs) assert.equal(read(q), `fact ${what}`, q);

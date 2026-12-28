@@ -9,7 +9,7 @@ const who: Who = { me: "me", sells: true, clock: "10:00", people: [{ id: "me", n
 const none: Seen = { today: D, unpaid: [], jobs: [], orders: [], quotes: [], leads: [], ready: null };
 
 it("offers only what it can answer", () => {
-  for (const n of Object.values(NEXTS)) { const i = understand(n.ask, D, who); assert.notEqual(i.do, "none", n.ask); assert.ok(["show", "fact", "track", "offer", "chase", "shift"].includes(i.do), `${n.ask} is ${i.do}`); }
+  for (const n of Object.values(NEXTS)) { const i = understand(n.ask, D, who); assert.notEqual(i.do, "none", n.ask); assert.ok(["show", "fact", "track", "offer", "chase", "shift", "vendors"].includes(i.do), `${n.ask} is ${i.do}`); }
   const all = { team: true, money: true, buys: true, sells: true }, few = { team: false, money: false, buys: false, sells: false };
   assert.deepEqual(nextAfter({ do: "show", what: "company" }, all).map((n) => n.ask), ["Get the team on track", "Who is off track?", "Who hasn't paid?"]);
   assert.deepEqual(nextAfter({ do: "show", what: "company" }, few), []);

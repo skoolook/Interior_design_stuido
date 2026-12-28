@@ -20,7 +20,7 @@ const RULES: [Fact, RegExp][] = [
   ["cash", /\b(cash ?flow|(cash|money|payments?)\b.*\b(come|comes|coming|expected?|expect|receive|due|arriv\w+)\b|\b(expect|collect|receive)\b.*\b(cash|money|payments?)\b|enough (cash|money))\b/],
   ["over", /\b(over|above|exceed\w*|beyond) (the |its |their )?budgets?\b|\b(jobs?|projects?)\b.*\b(los(e|es|ing) money|lose|unprofitable|in the red|below (the )?minimum|least profit\w*)\b/],
   ["profit", /\b(what|how (much|big|high|good)|show|tell)\b.*\b(profits?|margins?)\b(?!.*\b(increase|improve|grow|raise|boost|more)\b)/],
-  ["best_supplier", new RegExp(String.raw`\b(best|worst|top|most reliable|reliable|good|cheapest) ${SUPPLIER}\b|\b${SUPPLIER}\b.*\b(best|worst|most reliable|reliable|rating|score|on time)\b`)],
+  ["best_supplier", new RegExp(String.raw`\b(best|cheapest) ${SUPPLIER}\b`)],
   ["unanswered", new RegExp(String.raw`\b${SUPPLIER}\b.*\b(not |n't |yet to |still )?(answer|reply|replied|respond|quot)\w*|\b(price requests?|rfqs?)\b.*\b(open|waiting|unanswered|answer\w*)\b`)],
   ["orders_late", new RegExp(String.raw`\b(late|delayed|overdue|behind)\b.*\b${PO}\b|\b${PO}\b.*\b(late|delayed|overdue|behind)\b`)],
   ["arrivals", new RegExp(String.raw`\b(what|which|anything|when)\b.*\b(arriv\w+|being delivered|gets? delivered|will be delivered|deliver(y|ies)\b.*\b(tomorrow|week|expect))\b`)],

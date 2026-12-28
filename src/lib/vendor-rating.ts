@@ -99,6 +99,9 @@ export function rate(f: VendorFacts, weights: Weights = USUAL): Rating {
   };
 }
 
+/** The last score that wasn't today's, with the day it was kept. `past` is the oldest first. */
+export const moves = (past: { day: string; points: number }[], now: number | null) => (now == null ? null : (past.findLast((p) => p.points !== now) ?? null));
+
 const ORDER: Tier[] = ["preferred", "approved", "new", "watch", "avoid", "stopped"];
 export const byRating = (a: { rating: Rating; name: string }, b: { rating: Rating; name: string }) => ORDER.indexOf(a.rating.tier) - ORDER.indexOf(b.rating.tier) || (b.rating.points ?? 0) - (a.rating.points ?? 0) || a.name.localeCompare(b.name);
 /** Their place among everyone who supplies the same trade. */

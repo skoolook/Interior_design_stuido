@@ -11,9 +11,10 @@ import { STAGES } from "./leads";
 import { spaceFrom, type SpaceKind } from "./planner";
 import { readLead, readTask } from "./read-text";
 
+import { spoken, vendorAsk, type VendorAsk, type VendorName } from "./ask-vendor";
 import { understandBuying, type BuyIntent, type Buys } from "./ask-buy";
 
-export type Who = { /** For those who buy: what is open with suppliers. */ buys?: Buys | null; leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean; /** The time now, "14:05". */ clock?: string };
+export type Who = { /** For those who buy: what is open with suppliers. */ buys?: Buys | null; /** Every supplier, for those who see costs. */ vendors?: VendorName[]; leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean; /** The time now, "14:05". */ clock?: string };
 export const SHOWS = ["brief", "waiting", "yes", "today", "teams", "trips", "buy", "late", "unpaid", "quotes", "new", "month", "jobs", "company", "people", "grow", "lost", "week", "reports"] as const;
 export type Show = (typeof SHOWS)[number];
 /** The kinds of ready work someone can ask for by name. The key starts of the ideas each one means. */
@@ -55,6 +56,8 @@ export type Intent =
   /** A name that isn't among the clients this person sees. */
   | { do: "stranger"; name: string }
   | { do: "which"; leads: On[] }
+  /** How good suppliers are, one or many. */
+  | { do: "vendors"; ask: VendorAsk }
   | BuyIntent | { do: "award"; rfqs: string[]; supplierId: string | null; totalFils: number }
   | { do: "none" };
 
@@ -118,8 +121,16 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   if (who.sells && text.length > 20 && (read.phone || read.email) && (read.projectType || read.budgetMaxAed || read.areaSqft || read.channel)) return { do: "lead" };
   if (who.sells && /^(add|new|create)( a| new)* lead\b/.test(t)) return { do: "lead" };
 
+  // "Is Omar Trading reliable" is about the supplier, "how is Omar doing" about the colleague.
+  const firms = (who.vendors ?? []).filter((v) => !who.people.some((p) => plain(p.name).split(" ")[0] === spoken(v.name) && !has(t, plain(v.name))));
+  const vendors = chosen ? null : vendorAsk(text, firms), one = vendors && "one" in vendors;
+  // "Compare them for the marble" is about their quotes for it.
+  if (vendors && one && !/\bcompare\b.*\bfor\b/.test(t)) return { do: "vendors", ask: vendors };
+
   const buying = !chosen && who.buys ? understandBuying(text, now, who.buys, who.clock, who.people.filter((p) => p.id !== who.me).flatMap((p) => [p.name, p.name.split(" ")[0]])) : null;
-  if (buying) return buying;
+  // "Who is the best supplier?" is about their record. Quotes are meant once an item or an offer is named.
+  if (buying && !(buying.do === "compare" && vendors && !one && !/\b(quotes?|offers?|prices?|for|cheapest)\b/.test(t))) return buying;
+  if (vendors && (one || !findLeads(text, who.leads).length)) return { do: "vendors", ask: vendors };
 
   const named = chosen ? who.leads.filter((l) => l.id === chosen) : findLeads(text, who.leads);
   // "Call them tomorrow" means the one just talked about.
@@ -276,7 +287,7 @@ export const CHIPS: Partial<Record<Role, string[]>> = {
   sales_coordinator: ["Brief me", "New leads", "Open quotations", "What is late?"],
   designer: ["Brief me", "What's next?", "Jobs", "Order samples tomorrow"],
   estimator: ["Brief me", "Draft my prices", "Open quotations", "What's next?"],
-  buyer: ["Brief me", "What can you do for me?", "What should I order?", "Check deliveries every Monday"],
+  buyer: ["Brief me", "What can you do for me?", "What should I order?", "Who are my preferred vendors?", "Check deliveries every Monday"],
   project_manager: ["Brief me", "What should I order?", "Jobs", "What is late?", "Site meeting every Sunday"],
   surveyor: ["Brief me", "What's next?", "Jobs"],
   accountant: ["Brief me", "Who hasn't paid?", "Make the invoices", "Send the VAT papers every month"],

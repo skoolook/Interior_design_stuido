@@ -3,7 +3,7 @@ import { spanText } from "./time-off";
 import { askOff } from "./time-off-service";
 import { and, desc, eq, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
-import { activities, clients, leads } from "@/db/schema";
+import { activities, clients, leads, suppliers } from "@/db/schema";
 import { KINDS, stageName, understand, type Intent, type Kind, type Show, type Who } from "./ask";
 import type { StudioContext } from "./auth";
 import { afterCall, dayOf } from "./day";
@@ -31,6 +31,7 @@ import { createTask } from "./studio-service";
 import { briefText, clockOf, momentOf, spokenTime } from "./assistant";
 import { briefOf, chaseNow, shiftToday, waitingFor } from "./assistant-service";
 import { buyDo, buyReply, buysOf, type BuyPlan } from "./ask-buy-service";
+import { vendorReply } from "./ask-vendor-service";
 import { nextAfter, type Next } from "./next";
 import { mayOf, noticedBy } from "./noticed-service";
 import { sellers } from "./team-data";
@@ -45,12 +46,13 @@ const CAN = "I can tell you who is off track, how to earn more, and give out the
 const on = (day: string) => (day === today() ? "today" : dayText(day));
 
 export async function whoIs(ctx: StudioContext): Promise<Who> {
-  const [rows, people, buys] = await Promise.all([
+  const [rows, people, buys, names] = await Promise.all([
     db.select({ id: leads.id, client: clients.name, title: leads.title, stage: leads.stage }).from(leads).innerJoin(clients, eq(clients.id, leads.clientId)).where(and(visibleLeads(ctx), ne(leads.stage, "lost"))).orderBy(desc(leads.updatedAt)).limit(2000),
     team(ctx.studio.id),
     can(ctx.role, "manage_procurement") ? buysOf(ctx.studio.id) : null,
+    can(ctx.role, "view_costs") ? db.select({ id: suppliers.id, name: suppliers.name }).from(suppliers).where(eq(suppliers.studioId, ctx.studio.id)).limit(3000) : [],
   ]);
-  return { buys, leads: rows, people: people.filter((p) => p.role !== "partner").map((p) => ({ id: p.id, name: p.name.replace(/ \(sample\)$/, "") })), me: ctx.user.id, sells: SALES_DESK.includes(ctx.role), clock: clockOf(new Date()) };
+  return { buys, vendors: names, leads: rows, people: people.filter((p) => p.role !== "partner").map((p) => ({ id: p.id, name: p.name.replace(/ \(sample\)$/, "") })), me: ctx.user.id, sells: SALES_DESK.includes(ctx.role), clock: clockOf(new Date()) };
 }
 
 export async function answer(ctx: StudioContext, text: string, chosen?: string, near?: string): Promise<Reply> {
@@ -101,6 +103,7 @@ async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply
     case "offer": return offers(ctx, i.kind, i.about, text);
     case "show": return show(ctx, i.what);
     case "fact": return fact(ctx, i.what, i.lead, i.item);
+    case "vendors": return vendorReply(ctx, i.ask);
     case "stranger": return { say: `I don't know a client of yours called “${i.name.replace(/(^|\s)\p{L}/gu, (c) => c.toUpperCase())}”.`, detail: "Check the name, or ask who looks after them." };
     case "ideas": return can(ctx.role, "view_catalogue")
       ? { say: `Ideas for ${/^[aeiou]/.test(i.space) ? "an" : "a"} ${spaceInfo(i.space).label.toLowerCase()}`, detail: "Give me the size and I draw a layout you can walk through in 3D. The ready sets show one part at a time, with prices.", rows: [{ title: "Draw a layout", detail: "From the size and the rooms you need", href: `/experience/plan?for=${i.space}` }, { title: "Ready sets", detail: "Reception, cabins, seating and more", href: `/experience/sets?for=${i.space}` }] }

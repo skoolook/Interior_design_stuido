@@ -27,9 +27,10 @@ import type { FormState } from "./auth";
  */
 const tokenOf = (fd: FormData) => z.string().min(20).max(100).parse(fd.get("token"));
 
+/** The page says which language it is in, because the link decides that and not only the phone. */
+const saidIn = (fd: FormData) => (text: string) => readMore(fd.get("l") === "ar" ? tongueOf("ar", ARABIC) : ENGLISH, text);
 async function run(ok: string, path: string, fd: FormData, work: (token: string) => Promise<void>): Promise<FormState> {
-  // The page says which language it is in, because the link decides that and not only the phone.
-  const said = (text: string) => readMore(fd.get("l") === "ar" ? tongueOf("ar", ARABIC) : ENGLISH, text);
+  const said = saidIn(fd);
   try {
     const token = tokenOf(fd);
     await work(token);
@@ -108,7 +109,7 @@ export async function sendBill(_: FormState, fd: FormData): Promise<FormState> {
       vatFils: formAmount("VAT").parse(fd.get("vatFils")) ?? 0,
     }, { name: cleanFileName(file.name), data: Buffer.from(await file.arrayBuffer()) });
   });
-  return r && "ok" in r ? { ok: done } : r;
+  return r && "ok" in r ? { ok: saidIn(fd)(done) } : r;
 }
 
 export async function reportProgress(_: FormState, fd: FormData): Promise<FormState> {
@@ -160,8 +161,8 @@ export async function addMyProduct(_: FormState, fd: FormData): Promise<FormStat
 /** A whole price list as a CSV file. */
 export async function sendMyList(_: FormState, fd: FormData): Promise<FormState> {
   const file = fd.get("file");
-  if (!(file instanceof File) || !file.size) return { error: "Choose a file" };
-  if (file.size > 2_000_000) return { error: "Files can be up to 2 MB. Send the list in parts." };
+  if (!(file instanceof File) || !file.size) return { error: saidIn(fd)("Choose a file") };
+  if (file.size > 2_000_000) return { error: saidIn(fd)("Files can be up to 2 MB. Send the list in parts.") };
   let done = "";
   const r = await run("", "/supplier", fd, async (token) => {
     const text = await file.text();
@@ -172,7 +173,7 @@ export async function sendMyList(_: FormState, fd: FormData): Promise<FormState>
     if (!(finishes ?? products)!.items.length) svc.fail(errors.slice(0, 3).join(". ") || "The file is empty");
     // Only their price is known, whichever column it was in.
     const res = await propose(token, { finishes: finishes?.items, products: products?.items.map((x) => ({ ...x, costFils: x.costFils || x.priceFils })) });
-    done = `${res.added.toLocaleString("en-US")} sent to the studio.${res.known ? ` ${res.known} are on their list already.` : ""}${errors.length ? ` ${errors.length} rows skipped: ${errors.slice(0, 3).join(". ")}` : ""}`;
+    done = [`New for the studio: ${res.added.toLocaleString("en-US")}`, res.updated && `Prices updated: ${res.updated.toLocaleString("en-US")}`, res.known && `On their list already: ${res.known.toLocaleString("en-US")}`, errors.length && `Rows skipped: ${errors.length.toLocaleString("en-US")}`, ...errors.slice(0, 3)].filter(Boolean).join(". ");
   });
-  return r && "ok" in r ? { ok: done } : r;
+  return r && "ok" in r ? { ok: saidIn(fd)(done) } : r;
 }

@@ -37,7 +37,8 @@ const lines = (s: string) => s.split(/\n+/).map((l) => l.replace(/^- ?/, "").tri
 export function aloud(r: Reply, all = false): string {
   const most = all ? 12 : 5, long = all ? 2_400 : 1_100;
   const idea = r.ideas?.[0];
-  const rows = (r.rows ?? []).slice(0, most).map((x) => end([x.title, x.detail].filter(Boolean).join(", ")));
+  // A reason that is a sentence of its own is read as one.
+  const rows = (r.rows ?? []).slice(0, most).map((x) => end([x.title, x.detail].filter(Boolean).join(/\.$/.test(x.detail) ? ". " : ", ")));
   const more = (r.rows?.length ?? 0) - most;
   const parts = [
     r.text && end(lines(r.text)), end(r.say), r.detail && end(lines(r.detail)), ...rows, more > 0 && (all ? `And ${more} more on your screen.` : `And ${more} more. Say “tell me more” to hear them.`),

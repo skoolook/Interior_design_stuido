@@ -25,6 +25,9 @@ const N = {
   jobs: { say: "Shall I go through the jobs on site?", ask: "Jobs" },
   today: { say: "Shall I go through your list?", ask: "What's next?" },
   bills: { say: "Shall I tell you what we owe suppliers?", ask: "What do we owe suppliers?" },
+  careful: { say: "Shall I tell you which suppliers to be careful with?", ask: "Which suppliers should I avoid?" },
+  moved: { say: "Do you want to know whose score changed?", ask: "Which supplier scores changed?" },
+  preferred: { say: "Shall I tell you which suppliers are preferred?", ask: "Who are my preferred suppliers?" },
   month: { say: "Do you want this month's sales?", ask: "This month" },
 } satisfies Record<string, Next>;
 export const NEXTS: Record<string, Next> = N;
@@ -35,6 +38,7 @@ const AFTER: Partial<Record<string, (keyof typeof N)[]>> = {
   today: ["yes", "late", "shift"], late: ["ordersLate", "track", "yes", "today"], unpaid: ["invoices", "bills"], quotes: ["follow", "month"], new: ["calls", "follow"], month: ["follow", "calls", "people"],
   jobs: ["late", "buy", "ordersLate"], waiting: ["chase"], buy: ["ordersLate", "yes"], trips: ["ordersLate", "buy"], yes: ["late", "today"],
   bills: ["unpaid", "invoices"], invoices: ["invoices", "unpaid"], cash: ["unpaid", "invoices", "bills"], profit: ["grow", "bills"], over: ["grow", "buy"], opened: ["follow", "calls"], follow: ["calls", "month"], expiring: ["follow"], deals: ["follow", "calls"], calls: ["follow", "today"],
+  vendor: ["careful", "preferred"], vendors_best: ["careful", "moved"], vendors_preferred: ["careful", "moved"], vendors_careful: ["preferred", "ordersLate"], vendors_moved: ["careful", "preferred"], vendors_new: ["preferred", "careful"],
   blocked: ["ordersLate", "buy"], snags: ["jobs", "late"], orders_late: ["buy", "late"], arrivals: ["ordersLate", "buy"], best_seller: ["people", "grow"], unanswered: ["buy", "ordersLate"], saved: ["buy"], approvals: ["jobs", "late"],
 };
 const FOR: Partial<Record<keyof typeof N, (m: May) => boolean>> = {
@@ -42,7 +46,7 @@ const FOR: Partial<Record<keyof typeof N, (m: May) => boolean>> = {
 };
 /** Up to three things worth hearing next, never the one that was just asked, and only what this person may see. */
 export function nextAfter(i: Intent, may: May): Next[] {
-  const what: string | undefined = i.do === "show" ? i.what : i.do === "fact" ? (i.what satisfies Fact) : i.do === "review" ? "people" : undefined;
+  const what: string | undefined = i.do === "show" ? i.what : i.do === "fact" ? (i.what satisfies Fact) : i.do === "review" ? "people" : i.do === "vendors" ? ("one" in i.ask ? "vendor" : `vendors_${i.ask.list}`) : undefined;
   return (AFTER[what ?? ""] ?? []).filter((k) => FOR[k]?.(may) ?? true).slice(0, 3).map((k) => N[k]);
 }
 
