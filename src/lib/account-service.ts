@@ -28,6 +28,13 @@ export function checkPassword(next: string, email: string) {
   if (WEAK.test(next) || next.toLowerCase() === email || next.toLowerCase() === email.split("@")[0]) fail("This password is too easy to guess. Choose another one.");
 }
 
+/** Tells people about a sign-in from a browser they never used, in case it wasn't them. */
+export async function newBrowser(u: Pick<typeof users.$inferSelect, "id" | "email">) {
+  if (isDemo(u.email)) return;
+  const [m] = await db.select({ studioId: memberships.studioId }).from(memberships).where(eq(memberships.userId, u.id)).limit(1);
+  if (m) await notify(db, m.studioId, [u.id], null, { title: "Someone signed in to your account from a new browser", detail: "If it wasn't you, change your password now. That ends every other sign-in.", href: "/account" });
+}
+
 /** The account, once the person has shown that they know its password. Wrong tries count like wrong sign-ins. */
 async function prove(userId: string, password: string) {
   const [u] = await db.select().from(users).where(eq(users.id, userId));

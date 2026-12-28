@@ -8,6 +8,7 @@ export async function GET(request: Request) {
 }
 /** Suppliers' answers, and whether messages arrived. */
 export async function POST(request: Request) {
+  if (Number(request.headers.get("content-length") ?? 0) > 1_000_000) return new Response(null, { status: 413 });
   const raw = await request.text();
   if (raw.length > 1_000_000 || !signedRight(raw, request.headers.get("x-hub-signature-256"))) return new Response(null, { status: 403 });
   let body: unknown;

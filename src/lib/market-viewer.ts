@@ -6,10 +6,12 @@ import { DEMO_EMAIL, isDemo } from "./demo-account";
 import { readBasket, writeBasket, type BasketItem } from "./marketplace";
 import { hasRealShops, shopOf, type Operator, type Side } from "./marketplace-service";
 import { getSession } from "./session";
+import { forPeople } from "./reading";
 
 /** Who is looking, and whether they see real shops or sample ones. */
 export const viewer = cache(async () => {
   const user = await getCurrentUser();
+  if (!user) await forPeople();
   const demo = !!user && isDemo(user.email);
   const side: Side = { sample: demo || !(await hasRealShops()), demo };
   const [shop, studios, { studioId }] = await Promise.all([user ? shopOf(user.id) : null, user ? getUserStudios(user.id) : [], getSession()]);

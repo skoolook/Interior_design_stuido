@@ -365,6 +365,13 @@
       "when": 1798445907065,
       "tag": "0051_store",
       "breakpoints": true
+    },
+    {
+      "idx": 52,
+      "version": "7",
+      "when": 1798446801035,
+      "tag": "0052_protection",
+      "breakpoints": true
     }
   ]
 }

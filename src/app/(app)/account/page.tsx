@@ -5,7 +5,7 @@ import { users } from "@/db/schema";
 import { endOthers, newPassword, saveMe, twoStepOff } from "@/app/actions/account";
 import { ActionForm } from "@/components/action-form";
 import { Alert, Card, Field, Input, PageHeader } from "@/components/ui";
-import { requireStudio } from "@/lib/auth";
+import { studioOf } from "@/lib/auth";
 import { DEMO_LIMIT, isDemo } from "@/lib/demo-account";
 import { RecoveryCode } from "./code";
 import { TwoStep } from "./two-step";
@@ -13,8 +13,8 @@ import { TwoStep } from "./two-step";
 export const metadata: Metadata = { title: "My account" };
 
 export default async function AccountPage({ searchParams }: PageProps<"/account">) {
-  const { user } = await requireStudio();
-  const { back } = await searchParams;
+  const { user } = await studioOf();
+  const { back, two } = await searchParams;
   const [me] = await db.select({ phone: users.phone, code: users.recoveryHash, twoStep: users.twoStepAt }).from(users).where(eq(users.id, user.id));
   const demo = isDemo(user.email);
   return (
@@ -22,6 +22,7 @@ export default async function AccountPage({ searchParams }: PageProps<"/account"
       <PageHeader title="My account" description="Your name, your password, and your way back in." />
       <div className="max-w-xl">
       {back && <div className="mb-6"><Alert kind="ok">You are back in. The code you used no longer works, so make a new one below.</Alert></div>}
+      {two && !me.twoStep && <p role="status" className="mb-6 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-950">Your studio asks everyone who approves, sees money or manages people to use two-step sign-in. Switch it on below, and you can go on.</p>}
       {demo && <p className="mb-6 rounded-xl bg-neutral-200/70 px-4 py-3 text-sm">{DEMO_LIMIT}</p>}
       <Card>
         <h2 className="font-semibold">About me</h2>

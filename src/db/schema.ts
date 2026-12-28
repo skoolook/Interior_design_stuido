@@ -221,6 +221,8 @@ export const studioSettings = pgTable("studio_settings", {
   giveOut: boolean("give_out").notNull().default(false),
   /** Everyone is asked for a weekly report on Friday morning. */
   weeklyReports: boolean("weekly_reports").notNull().default(false),
+  /** Whoever approves, sees money or manages people has to use two-step sign-in. */
+  needTwoStep: boolean("need_two_step").notNull().default(false),
   /** Questions that Fitwise can't answer by itself go to Claude, a service outside of it. */
   useClaude: boolean("use_claude").notNull().default(false),
 });

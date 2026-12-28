@@ -1,5 +1,7 @@
 "use server";
 
+import { checkPassword } from "@/lib/account-service";
+import { SLOW_DOWN, tooMany } from "@/lib/throttle";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
@@ -138,6 +140,8 @@ export async function startShop(_: FormState, fd: FormData): Promise<FormState> 
     if (!user) {
       const mail = email.parse(fd.get("loginEmail"));
       const password = z.string({ error: "Choose a password" }).min(8, "Password must be at least 8 characters").parse(fd.get("password"));
+      checkPassword(password, mail);
+      if (await tooMany("signup", 20)) fail(SLOW_DOWN);
       const [known] = await db.select({ id: users.id }).from(users).where(eq(users.email, mail));
       if (known) fail("There is an account with this email already. Sign in first, then open your shop.");
       const [made] = await db.insert(users).values({ name: input.contactName, email: mail, passwordHash: await bcrypt.hash(password, 12) }).returning({ id: users.id });

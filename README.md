@@ -302,6 +302,13 @@ Owners and sales managers get a **Profit** tab: forecast margin per job against 
 - **Counting:** a short list each week. The fifth that is worth most comes round monthly, the rest quarterly. A difference of AED 500 or more is told to a manager.
 - **In order:** things without a cost, supplier or level, with an odd unit or written down twice are listed, and what has only one right answer is fixed with one tap.
 
+### Protection
+
+- **Signing in:** ten wrong passwords in 15 minutes stop further tries for an address. A browser that person used before has its own count, so a stranger's guesses don't lock them out (`throttle.ts`). Sixty wrong tries from one place stop that place. A sign-in from a new browser is told to the person. Passwords that are easy to guess are refused everywhere.
+- **Two-step sign-in:** the owner can ask it of everyone who approves, sees money or manages people (Settings, Protection). They can't open anything but My account until it is on.
+- **Copying:** `robots.txt` allows search engines the front page and the marketplace, and nothing to robots that collect pages. The open pages and the demo stop after 400 pages in 15 minutes from one place (`crowd.ts`). Places come from the `X-Real-IP` header that the hosting sets; without it nothing is counted.
+- **Pages:** scripts, pictures and connections only from this site, and other sites can't open Fitwise in a frame or keep a hold on its window.
+
 ### Controls
 
 | Rule | Where it is set |

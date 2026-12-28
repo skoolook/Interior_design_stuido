@@ -1,7 +1,7 @@
 import { brandStyle } from "@/lib/brand";
 import Link from "next/link";
 import { logout, selectStudio } from "@/app/actions/auth";
-import { requireStudio } from "@/lib/auth";
+import { studioOf } from "@/lib/auth";
 import { CHIPS } from "@/lib/ask";
 import { isDemo } from "@/lib/demo-account";
 import { SALES_DESK, SELLING_ROLES } from "@/lib/leads";
@@ -19,7 +19,7 @@ import { Search } from "./search";
 import { ViewAs } from "./view-as";
 
 export default async function AppLayout({ children }: LayoutProps<"/">) {
-  const { user, studio, role, studios } = await requireStudio();
+  const { user, studio, role, studios } = await studioOf();
   const { lang, t } = await tongue();
 
   const sells = SALES_DESK.includes(role);

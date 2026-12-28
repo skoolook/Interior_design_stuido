@@ -1,6 +1,11 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { requirePermission } from "@/lib/auth";
+import { asc, eq } from "drizzle-orm";
+import { saveTwoStepRule } from "@/app/actions/settings";
+import { db } from "@/db";
+import { memberships, users } from "@/db/schema";
+import { KEYS, requirePermission } from "@/lib/auth";
+import { can } from "@/lib/roles";
 import { getStudioSettings } from "@/lib/lead-data";
 import { claudeSwitch } from "@/app/actions/day";
 import { ActionForm } from "@/components/action-form";
@@ -14,7 +19,11 @@ export const metadata: Metadata = { title: "Studio settings" };
 
 export default async function SettingsPage() {
   const { studio, user } = await requirePermission("manage_settings");
-  const [settings, claude] = await Promise.all([getStudioSettings(studio.id), claudeState(studio.id, user.email)]);
+  const [settings, claude, team] = await Promise.all([
+    getStudioSettings(studio.id), claudeState(studio.id, user.email),
+    db.select({ name: users.name, role: memberships.role, twoStep: users.twoStepAt }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(eq(memberships.studioId, studio.id)).orderBy(asc(users.name)),
+  ]);
+  const open = team.filter((m) => !m.twoStep && KEYS.some((k) => can(m.role, k)));
   return (
     <>
       <PageHeader title="Studio settings" description="Your brand, your rules for money, and your data." />
@@ -34,6 +43,11 @@ export default async function SettingsPage() {
         <p className="text-sm text-neutral-600">{claude.ready ? (claude.on ? `On. Today: ${plural(claude.calls, "request")}, about $${claude.usd.toFixed(2)} of at most $${claude.capUsd.toFixed(2)}.` : "Connected, but off for your studio.") : "Not connected yet. Whoever runs this site has to add an Anthropic key."}</p>
         <p className="mb-4 mt-2 text-sm text-neutral-600">With Claude, your assistant answers questions in any words, explains and writes for you. The question, and the facts about your studio and clients that it needs, are sent to Anthropic, an outside company that can keep them for 30 days or longer. Nobody gets answers that their role can&apos;t see, and nothing happens without a yes.</p>
         <ActionForm key={String(claude.on)} action={claudeSwitch} buttons={claude.on ? [...(claude.ready ? [{ label: "Check the connection", intent: "check", variant: "secondary" } as const] : []), { label: "Turn off", intent: "off", variant: "ghost" }] : [{ label: "Turn on", intent: "on" }]} />
+      </Card>
+      <Card className="mt-6 max-w-xl" id="protection">
+        <h2 className="mb-1 font-semibold">Protection</h2>
+        <p className="mb-2 text-sm text-neutral-600">{open.length ? `Without two-step sign-in, a stolen password is enough to get in as ${open.slice(0, 4).map((k) => k.name).join(", ")}${open.length > 4 ? ` and ${open.length - 4} more` : ""}. They approve, see money or manage people.` : "Everyone who approves, sees money or manages people uses two-step sign-in."}</p>
+        <ActionForm key={String(settings.needTwoStep)} action={saveTwoStepRule} buttons={settings.needTwoStep ? [{ label: "Let everyone decide", intent: "off", variant: "secondary" }] : [{ label: "Ask it of all of them", intent: "on" }]}>{null}</ActionForm>
       </Card>
       <Card className="mt-6 max-w-xl">
         <h2 className="mb-4 font-semibold">Sales</h2>

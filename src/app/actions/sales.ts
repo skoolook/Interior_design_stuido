@@ -11,6 +11,7 @@ import { PROJECT_TYPE_LABEL } from "@/lib/leads";
 import { LANGS, type Lang } from "@/lib/messages";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
+import { SLOW_DOWN, tooMany } from "@/lib/throttle";
 import type { FormState } from "./auth";
 
 /** Actions for the enquiry page, site visits and ready messages. Those a client uses need only their private link. */
@@ -56,6 +57,8 @@ export async function sendEnquiry(_: FormState, fd: FormData): Promise<FormState
   if (fd.get("website")) return { ok: "Thank you" };
   let next = "";
   const r = await attempt("Thank you", async () => {
+    // An exhibition stand sends many from one address, a robot sends more.
+    if (await tooMany("enquiry", 60)) throw new ProcurementError(SLOW_DOWN);
     const { name, phone, email, ...d } = enquiry.parse(Object.fromEntries(fd));
     const what = PROJECT_TYPE_LABEL[d.projectType].toLowerCase();
     const ad = (await svc.enquiryStudio(String(fd.get("token"))))?.campaign;

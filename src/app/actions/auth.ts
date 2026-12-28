@@ -4,19 +4,25 @@ import bcrypt from "bcryptjs";
 import { redirect } from "next/navigation";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { BAD_CODE, spendCode } from "@/lib/account-service";
+import { BAD_CODE, checkPassword, newBrowser, spendCode } from "@/lib/account-service";
 import { isDemo } from "@/lib/demo-account";
 import { db } from "@/db";
 import { invitations, memberships, studios, users } from "@/db/schema";
 import { getCurrentUser, isPlatformAdminEmail, switchStudio } from "@/lib/auth";
 import { forgetDevice } from "@/lib/assistant-service";
 import { clearSession, getSession, setSession } from "@/lib/session";
-import { clearFailures, isThrottled, recordFailure } from "@/lib/throttle";
+import { MAX_FAILURES, SLOW_DOWN, clearFailures, isKnown, isThrottled, placeOf, recordFailure, rememberBrowser, tooMany } from "@/lib/throttle";
+import { ProcurementError } from "@/lib/procurement-service";
 
 export type FormState = { error?: string; ok?: string } | undefined;
 
 const email = z.string().trim().toLowerCase().email("Enter a valid email address");
 const password = z.string().min(8, "Password must be at least 8 characters");
+
+/** What is wrong with a new password, or nothing. */
+function badPassword(next: string, mail: string) {
+  try { checkPassword(next, mail); return null; } catch (e) { if (e instanceof ProcurementError) return e.message; throw e; }
+}
 
 const signupSchema = z.object({
   name: z.string().trim().min(2, "Enter your name"),
@@ -37,6 +43,9 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
   if (!studioName || studioName.length < 2) return { error: "Enter your studio's name" };
 
   if (isDemo(parsed.data.email)) return { error: "This address belongs to the demo. Use your own email address." };
+  const bad = badPassword(parsed.data.password, parsed.data.email);
+  if (bad) return { error: bad };
+  if (await tooMany("signup", 20)) return { error: SLOW_DOWN };
   const [existing] = await db.select({ id: users.id }).from(users).where(eq(users.email, parsed.data.email));
   if (existing) return { error: "An account with this email already exists. Sign in instead." };
 
@@ -60,6 +69,7 @@ export async function signup(_: FormState, formData: FormData): Promise<FormStat
   });
 
   await setSession({ userId, studioId });
+  await rememberBrowser(parsed.data.email);
   redirect("/dashboard");
 }
 
@@ -72,14 +82,20 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
   const parsed = loginSchema.safeParse(Object.fromEntries(formData));
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
-  if (await isThrottled(parsed.data.email))
-    return { error: "Too many failed attempts. Wait 15 minutes and try again." };
+  // A browser they used before has its own count, so a stranger's guesses don't lock them out.
+  const known = await isKnown(parsed.data.email), key = known ? `known:${parsed.data.email}` : parsed.data.email, place = known ? null : await placeOf("login");
+  if (await isThrottled(key)) return { error: "Too many failed attempts. Wait 15 minutes and try again." };
+  // One password tried on many accounts.
+  if (place && (await isThrottled(place, 60))) return { error: SLOW_DOWN };
+  // Counted before the password is looked at, so a hundred tries at the same moment count as a hundred.
+  await recordFailure(key);
+  if (await isThrottled(key, MAX_FAILURES + 1)) return { error: "Too many failed attempts. Wait 15 minutes and try again." };
 
   const [user] = await db.select().from(users).where(eq(users.email, parsed.data.email));
   // Compare against a dummy hash when there is no account, so timing doesn't reveal which emails exist.
   const valid = await bcrypt.compare(parsed.data.password, user?.passwordHash ?? DUMMY_HASH);
   if (!user || !valid) {
-    await recordFailure(parsed.data.email);
+    await recordFailure(place);
     return { error: "Email or password is incorrect" };
   }
   // Asked for only after the right password. Wrong codes count as wrong sign-ins.
@@ -87,17 +103,19 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
     const code = formData.get("code");
     if (typeof code !== "string" || !code.trim()) return { step: "code" };
     if (!(await spendCode(user, code))) {
-      await recordFailure(parsed.data.email);
+      await recordFailure(place);
       return { step: "code", error: BAD_CODE };
     }
   }
-  await clearFailures(parsed.data.email);
+  await clearFailures(key);
+  if (!known) await newBrowser(user);
 
   if (!user.isPlatformAdmin && isPlatformAdminEmail(user.email)) {
     await db.update(users).set({ isPlatformAdmin: true }).where(eq(users.id, user.id));
   }
 
   await setSession({ userId: user.id });
+  await rememberBrowser(user.email);
   const next = formData.get("next");
   redirect(typeof next === "string" && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/dashboard");
 }
@@ -159,6 +177,8 @@ export async function acceptInvite(_: FormState, formData: FormData): Promise<Fo
     if (name.length < 2) return { error: "Enter your name" };
     const pw = password.safeParse(parsed.data.password ?? "");
     if (!pw.success) return { error: pw.error.issues[0].message };
+    const bad = badPassword(pw.data, invite.email);
+    if (bad) return { error: bad };
     const [user] = await db
       .insert(users)
       .values({
@@ -183,5 +203,6 @@ export async function acceptInvite(_: FormState, formData: FormData): Promise<Fo
   });
 
   await setSession({ userId, studioId: invite.studioId });
+  await rememberBrowser(invite.email);
   redirect(invite.role === "partner" ? "/referrals" : "/dashboard");
 }

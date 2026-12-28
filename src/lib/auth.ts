@@ -1,10 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { memberships, studios, users, type Role } from "@/db/schema";
+import { memberships, studioSettings, studios, users, type Role } from "@/db/schema";
 import { coversFor } from "./cover";
+import { isDemo } from "./demo-account";
+import { forPeople } from "./reading";
 import { can, type Permission } from "./roles";
 import { getSession, setSession } from "./session";
 
@@ -68,7 +70,18 @@ export type StudioContext = {
  * reach a studio they are not a member of.
  */
 export const requireStudio = cache(async (): Promise<StudioContext> => {
+  const ctx = await studioOf();
+  if (KEYS.some((p) => can(ctx.role, p)) && (await owesTwoStep(ctx))) redirect("/account?two=1");
+  return ctx;
+});
+/** What a stolen password must not open where the studio asks for two-step sign-in. */
+export const KEYS = ["approve_spend", "manage_money", "manage_team", "manage_settings"] as const;
+const owesTwoStep = async (ctx: StudioContext) =>
+  !!(await db.select({ id: users.id }).from(users).innerJoin(studioSettings, eq(studioSettings.studioId, ctx.studio.id)).where(and(eq(users.id, ctx.user.id), isNull(users.twoStepAt), studioSettings.needTwoStep)))[0];
+/** Only for the frame around a page and for My account, where two-step sign-in is switched on. */
+export const studioOf = cache(async (): Promise<StudioContext> => {
   const user = await requireUser();
+  if (isDemo(user.email)) await forPeople();
   const all = await getUserStudios(user.id);
   if (all.length === 0) redirect("/no-studio");
 

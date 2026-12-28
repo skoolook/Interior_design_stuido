@@ -7,7 +7,7 @@ import { redirect } from "next/navigation";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { photos, studioSettings, studios } from "@/db/schema";
+import { photos, studioSettings, studios, users } from "@/db/schema";
 import { hashKey } from "@/lib/accounts-data";
 import { requirePermission, switchStudio } from "@/lib/auth";
 import { deleteStudio } from "@/lib/backup-service";
@@ -110,6 +110,18 @@ export async function saveProcurementSettings(_: FormState, formData: FormData):
     .onConflictDoUpdate({ target: studioSettings.studioId, set: parsed.data });
   revalidatePath("/", "layout");
   return { ok: "Saved" };
+}
+
+/** Two-step sign-in for everyone who approves, sees money or manages people. */
+export async function saveTwoStepRule(_: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requirePermission("manage_settings");
+  if (isDemo(ctx.user.email)) return { error: DEMO_LIMIT };
+  const needTwoStep = formData.get("intent") === "on";
+  const [me] = await db.select({ on: users.twoStepAt }).from(users).where(eq(users.id, ctx.user.id));
+  if (needTwoStep && !me.on) return { error: "Switch it on for yourself first, under My account" };
+  await db.insert(studioSettings).values({ studioId: ctx.studio.id, needTwoStep }).onConflictDoUpdate({ target: studioSettings.studioId, set: { needTwoStep } });
+  revalidatePath("/", "layout");
+  return { ok: needTwoStep ? "On. They are asked the next time they open a page." : "Off. Everyone decides for themselves." };
 }
 
 export async function removeStudio(_: FormState, formData: FormData): Promise<FormState> {
