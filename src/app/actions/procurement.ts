@@ -15,6 +15,7 @@ import * as bargain from "@/lib/bargain-service";
 import { readable } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { moves } from "@/lib/move-service";
+import { followUp } from "@/lib/supply-service";
 import * as svc from "@/lib/procurement-service";
 import { checkIn, sendBack } from "@/lib/instead-service";
 import { askAboutGoods } from "@/lib/question-service";
@@ -35,6 +36,7 @@ async function run<T>(work: (actor: svc.Actor) => Promise<T>): Promise<{ value: 
     const value = await work(actor);
     // Orders, dates and receipts decide which truck goes where and what the gate has to know.
     await moves(actor.studioId).catch((e) => console.error("Planning deliveries failed:", e instanceof Error ? e.message : e));
+    await followUp(actor.studioId).catch((e) => console.error("Following up on orders failed:", e instanceof Error ? e.message : e));
     revalidatePath("/procurement", "layout");
     revalidatePath("/accounts", "layout");
     return { value };
@@ -71,6 +73,8 @@ const supplierSchema = z.object({
   paymentTerms: formText,
   advancePct: formInt("Advance", 0, 100).transform((v) => v ?? 0),
   notes: formText,
+  lang: z.preprocess((v) => (v === "ar" ? "ar" : "en"), z.enum(["en", "ar"])),
+  whatsapp: z.preprocess((v) => v === "on", z.boolean()),
 });
 
 export async function saveSupplier(_: FormState, fd: FormData): Promise<FormState> {
@@ -200,7 +204,8 @@ export async function askSuppliers(_: FormState, fd: FormData): Promise<FormStat
       const [quoteId, itemId] = String(v).split(":");
       return { quoteId: id.parse(quoteId), itemId: id.parse(itemId), targetFils: formAmount("The price").parse(fd.get(`want:${v}`)) ?? 0 };
     });
-    return bargain.askSuppliers(actor, id.parse(fd.get("id")), wanted);
+    const terms = fd.getAll("terms").map((v) => { const [quoteId, days] = String(v).split(":"); return { quoteId: id.parse(quoteId), days: Number(days) }; });
+    return bargain.askSuppliers(actor, id.parse(fd.get("id")), wanted, terms);
   });
   return "error" in r ? r : { ok: "Asked. They see it on their link: send it to them below." };
 }

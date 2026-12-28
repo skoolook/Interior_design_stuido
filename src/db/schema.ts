@@ -453,6 +453,10 @@ export const suppliers = pgTable(
     seenAt: timestamp("seen_at", { withTimezone: true }),
     /** The last time they added or confirmed something. */
     answeredAt: timestamp("answered_at", { withTimezone: true }),
+    /** The language Fitwise writes to them in. */
+    lang: text("lang").$type<"en" | "ar">().notNull().default("en"),
+    /** They agreed to get WhatsApp messages that Fitwise sends by itself. */
+    whatsapp: boolean("whatsapp").notNull().default(false),
     createdAt: createdAt(),
   },
   (t) => [
@@ -571,6 +575,10 @@ export const rfqQuotes = pgTable(
     validUntil: day("valid_until"),
     paymentTerms: text("payment_terms"),
     note: text("note"),
+    /** Days to pay that the studio asked for, and what they said. */
+    termsDays: integer("terms_days"),
+    termsAskedAt: timestamp("terms_asked_at", { withTimezone: true }),
+    termsYes: boolean("terms_yes"),
   },
   (t) => [uniqueIndex("rfq_quotes_unique").on(t.rfqId, t.supplierId), index("rfq_quotes_supplier").on(t.supplierId)],
 );
@@ -682,6 +690,54 @@ export const poLines = pgTable(
     check("po_lines_qty", sql`${t.quantity} > 0`),
     check("po_lines_rate", sql`${t.rateFils} >= 0`),
   ],
+);
+
+export type SupplyKind = "price" | "better" | "confirm" | "advance" | "halfway" | "ready" | "driver" | "tomorrow" | "late";
+/**
+ * What has to be said to a supplier, in the order it comes up. The key keeps one from being said twice.
+ * Fitwise writes it; a person sends it with one tap, or it goes by itself where WhatsApp is connected.
+ */
+export const supplierMessages = pgTable(
+  "supplier_messages",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+    poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    quoteId: uuid("quote_id").references(() => rfqQuotes.id, { onDelete: "cascade" }),
+    key: text("key").notNull(),
+    kind: text("kind").$type<SupplyKind>().notNull(),
+    /** A message to send, or a call to make once messages go unanswered. */
+    way: text("way").$type<"write" | "call">().notNull(),
+    state: text("state").$type<"ready" | "sending" | "sent" | "failed" | "done">().notNull().default("ready"),
+    /** Sent by Fitwise itself. */
+    auto: boolean("auto").notNull().default(false),
+    sentAt: timestamp("sent_at", { withTimezone: true }),
+    sentById: uuid("sent_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** WhatsApp's own number for it. */
+    waId: text("wa_id"),
+    readAt: timestamp("read_at", { withTimezone: true }),
+    /** What came of a call, or why it couldn't be sent. */
+    note: text("note"),
+    createdAt: createdAt(),
+  },
+  (t) => [uniqueIndex("supplier_messages_key").on(t.studioId, t.key), index("supplier_messages_supplier").on(t.supplierId, t.createdAt), index("supplier_messages_wa").on(t.waId), index("supplier_messages_po").on(t.poId)],
+);
+/** What suppliers write back on WhatsApp. A person says what it means before anything changes. */
+export const supplierReplies = pgTable(
+  "supplier_replies",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    supplierId: uuid("supplier_id").notNull().references(() => suppliers.id, { onDelete: "cascade" }),
+    poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
+    quoteId: uuid("quote_id").references(() => rfqQuotes.id, { onDelete: "cascade" }),
+    text: text("text").notNull(),
+    waId: text("wa_id").unique(),
+    doneAt: timestamp("done_at", { withTimezone: true }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("supplier_replies_open").on(t.studioId, t.createdAt)],
 );
 
 /** What happens to goods that aren't what the client approved: sent back, the client is asked, or the client took them. */

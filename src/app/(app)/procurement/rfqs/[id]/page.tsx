@@ -75,7 +75,7 @@ export default async function RfqPage({ params }: PageProps<"/procurement/rfqs/[
           </ul>
         </section>
       )}
-      {canAsk && asks.length > 0 && <Section title="Ask for a better price"><AskForm key={asks.map((a) => `${a.quoteId}${a.itemId}${a.rateFils}`).join()} rfqId={rfq.id} rows={asks} /></Section>}
+      {canAsk && asks.length + found.terms.length > 0 && <Section title={asks.length ? "Ask for a better price" : "Ask for more time to pay"}><AskForm key={asks.map((a) => `${a.quoteId}${a.itemId}${a.rateFils}`).join() + found.terms.length} rfqId={rfq.id} rows={asks} terms={found.terms} /></Section>}
 
       <Section title="Suppliers" aside={open && <span className="text-sm text-neutral-500">Send each supplier their own link</span>}>
         <ul className="divide-y divide-neutral-100">
@@ -90,6 +90,7 @@ export default async function RfqPage({ params }: PageProps<"/procurement/rfqs/[
                 {(() => { const g = gradeOf(scored.find((s) => s.id === q.supplierId)?.score.overall ?? null, prices.get(q.supplierId)?.above ?? null); return g && <span className="ml-2 text-xs text-neutral-600">Rating {g.letter}: {g.says.toLowerCase()}</span>; })()}
                 {q.note && <p className="mt-1 text-neutral-600">{q.note}</p>}
                 {q.paymentTerms && <p className="mt-1 text-xs text-neutral-500">Terms: {q.paymentTerms}</p>}
+                {q.termsAskedAt && <p className="mt-1 text-xs text-neutral-600">{q.termsYes == null ? `Asked for ${q.termsDays} days to pay, no answer yet` : q.termsYes ? `Gave you ${q.termsDays} days to pay` : `Wouldn't give ${q.termsDays} days to pay`}</p>}
               </div>
               {open && manage && (
                 <div className="flex flex-wrap items-center gap-3">

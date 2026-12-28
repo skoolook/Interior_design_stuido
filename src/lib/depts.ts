@@ -26,7 +26,7 @@ export const deptOf = (role: Role | undefined | null): DeptKey | null => DEPT_KE
 
 /** What an automation's task is about, so it counts there whoever has it on their list. */
 const ABOUT: [RegExp, DeptKey][] = [
-  [/^(buy|trip|move):/, "buying"], [/^pass:/, "site"], [/^stage:[^:]+:survey/, "site"], [/^stage:[^:]+:design/, "design"], [/^(report|snag|permit):/, "site"], [/^credit:/, "accounts"], [/^late:/, "accounts"],
+  [/^(buy|supply|trip|move):/, "buying"], [/^pass:/, "site"], [/^stage:[^:]+:survey/, "site"], [/^stage:[^:]+:design/, "design"], [/^(report|snag|permit):/, "site"], [/^credit:/, "accounts"], [/^late:/, "accounts"],
   [/^(stage|plan|chase|quiet|visit|confirm|decides|opened|answer|done|unhappy):/, "sales"],
 ];
 export const deptOfTask = (autoKey: string | null, role: Role | undefined | null) => ABOUT.find(([re]) => autoKey && re.test(autoKey))?.[1] ?? deptOf(role);

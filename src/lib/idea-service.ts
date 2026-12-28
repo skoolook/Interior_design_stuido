@@ -143,7 +143,7 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
       const { advice, asks } = a;
       if (r.dueOn >= D && asks.length && a.couldSaveFils && !a.asked.length) {
         const first = asks[0], item = a.items.find((i) => i.id === first.itemId)!;
-        out.push({ key: `idea:bargain:${r.id}:${asks.map((x) => x.targetFils).join("+")}`, say: `Ask for better prices on ${r.title}, to save up to ${moneyShort(a.couldSaveFils)}`, why: `${plural(asks.length, "price")} above what you paid before, your budget or another quote. For example ${item.name}: ${money(first.rateFils)} from ${name(first.quoteId)}, ask ${money(first.targetFils)}. Then send each supplier their link.`, yes: "Ask them", href, must: false, auto: "buying", run: (x) => askSuppliers(x, r.id, asks) });
+        out.push({ key: `idea:bargain:${r.id}:${asks.map((x) => x.targetFils).join("+")}`, say: `Ask for better prices on ${r.title}, to save up to ${moneyShort(a.couldSaveFils)}`, why: `${plural(asks.length, "price")} above what you paid before, your budget or another quote. For example ${item.name}: ${money(first.rateFils)} from ${name(first.quoteId)}, ask ${money(first.targetFils)}.${a.terms.length ? ` Also asks ${listOf(a.terms.map((x) => x.supplier))} for more time to pay.` : ""} Then send each supplier their link.`, yes: "Ask them", href, must: false, auto: "buying", run: (x) => askSuppliers(x, r.id, asks, a.terms) });
         continue;
       }
       // Still talking: give them until the deadline, or three days.

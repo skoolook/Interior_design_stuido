@@ -7,8 +7,9 @@ import { memberships, poLines, procurementProjects, purchaseOrders, studios, sup
 import { supplierSaysWho } from "@/app/actions/moves";
 import { pickupOf } from "@/lib/move-service";
 import { passForOrder } from "@/lib/pass-service";
+import { asksIfComing } from "@/lib/supply-service";
 import { TRUCKS } from "@/lib/logistics";
-import { acknowledgeOrder, reportProgress, sendBill } from "@/app/actions/supplier-portal";
+import { acknowledgeOrder, reportProgress, sayItComes, sendBill } from "@/app/actions/supplier-portal";
 import { PROGRESS_LABEL, PROGRESS_STEPS, dayText, lineTotal, money, qtyText, today } from "@/lib/procurement";
 import { can } from "@/lib/roles";
 import { billsFor } from "@/lib/bill-service";
@@ -49,6 +50,7 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
   const now = today();
   const live = !!po.sentAt && (po.status === "sent" || po.status === "acknowledged");
   const [trip, pass] = live ? await Promise.all([supplier.collect ? pickupOf(po.id) : null, supplier.collect ? null : passForOrder(po.id)]) : [null, null];
+  const coming = await asksIfComing(po);
   const bills = po.sentAt && po.status !== "cancelled" ? await billsFor(po) : null;
   const party = "text-sm text-neutral-600 [&>strong]:block [&>strong]:text-neutral-900";
 
@@ -148,6 +150,13 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
         </Card>
       )}
 
+      {coming && !coming.said && (
+        <Card className="mt-6 print:hidden">
+          <h2 className="font-semibold">{supplier.collect ? `Is it ready to collect on ${dayText(coming.due)}?` : `Is it coming on ${dayText(coming.due)}?`}</h2>
+          <p className="mb-4 mt-1 text-sm text-neutral-600">People and a truck are planned around it. If the day changes, give us the new one below.</p>
+          <ActionForm action={sayItComes} hidden={{ token }} buttons={[{ label: "Yes, that day is right" }]} />
+        </Card>
+      )}
       {po.status === "sent" && (
         <Card className="mt-6 print:hidden">
           <h2 className="mb-4 font-semibold">Confirm this order</h2>

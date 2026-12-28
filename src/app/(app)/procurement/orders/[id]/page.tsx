@@ -29,6 +29,9 @@ import { pickupOf, seesMoves } from "@/lib/move-service";
 import { fileKindEnum } from "@/db/schema";
 import { Tag } from "../../../leads/badges";
 import { Empty, EventLog, PoTag, Section, Table, buttonLink, num, td } from "../../parts";
+import { risksOf, safetyOf, stepsOf } from "@/lib/supply";
+import { openFacts } from "@/lib/supply-service";
+import { Risks, SafetyTag, Track } from "../../desk/track";
 import { AllCame } from "./all-came";
 import { SameCheck } from "./same-check";
 import { DraftForm } from "./draft-form";
@@ -50,9 +53,10 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
   const now = today();
   const speaks = await tongue(), { t, day, qty, list, ago, around, still, back } = speaks;
   const truck = LIVE.includes(po.status) ? await pickupOf(po.id) : null;
-  const comma = speaks.lang === "ar" ? "،" : ",";
   const live = LIVE.includes(po.status);
   const complete = lines.every((l) => l.due <= 0);
+  const track = manage && !complete && (po.status === "approved" || live) ? (await openFacts(studioId, po.id))[0] : null;
+  const comma = speaks.lang === "ar" ? "،" : ",";
   const due = po.promisedOn ?? po.expectedOn;
   const late = live && !complete && due && due < now;
   const slipped = live && !complete && po.promisedOn && po.expectedOn && po.promisedOn > po.expectedOn;
@@ -145,6 +149,12 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
             )}
           </div>
         </Section></div>
+      )}
+
+      {track && (
+        <Section title={t("On its way")} aside={<SafetyTag safety={safetyOf(risksOf(track, now))} t={t} />}>
+          <div className="p-5"><Track steps={stepsOf(track, now)} speaks={speaks} /><Risks risks={risksOf(track, now, speaks)} /><p className="mt-4 text-sm"><Link className="link" href="/procurement/desk">{t("What to say to the supplier")}</Link></p></div>
+        </Section>
       )}
 
       {manage && (po.status === "approved" || live) && (

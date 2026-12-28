@@ -351,6 +351,7 @@ html, body { overflow-x: clip; }
     --color-amber-50: #2e2610;
     --color-amber-100: #43360f;
     --color-amber-200: #5c4a12;
+    --color-amber-800: #ffd976;
     --color-amber-900: #ffd976;
     --color-amber-950: #ffe6a3;
   }

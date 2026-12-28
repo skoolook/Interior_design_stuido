@@ -43,13 +43,15 @@ import {
   rooms as roomsTable,
   studios,
   supplierInvoices,
+  supplierMessages,
   suppliers as suppliersTable,
   users,
   type LeadStage,
   type ProjectType,
   type Role, studioSettings, tasks } from "@/db/schema";
 import { scoreLead, type Channel } from "./leads";
-import { addDays, today, type ImportedItem } from "./procurement";
+import { addDays, dayText, today, type ImportedItem } from "./procurement";
+import { addReply, followUp } from "./supply-service";
 import { saveAlly, saveProgramme } from "./ally-service";
 import { saveHandover, setCloseOn, setCommission } from "./lifecycle-service";
 import { DEMO_EMAIL, demoOn, UNFINISHED } from "./demo-account";
@@ -246,7 +248,8 @@ async function seed(ownerId: string, again?: string) {
     // More of what was bought above, at today's higher prices: worth a word with the suppliers.
     await svc.addItems(pm, villa, [item("Porcelain tile 60x60", "stone_tile", 180, "sqm", 95, 45, "Bedrooms"), item("Marble slab", "stone_tile", 26, "sqm", 850, 55, "Bathrooms")]);
     const later = async (room: string) => (await db.select({ id: procurementItems.id }).from(procurementItems).where(and(eq(procurementItems.leadId, villa), eq(procurementItems.room, room), eq(procurementItems.trade, "stone_tile"))))[0].id;
-    await request("Bedroom tiles and bath marble", [await later("Bedrooms"), await later("Bathrooms")], [[tiles, [96, 895]], [stone, [99, 880]], [suppliers["Sample Joinery"], [104, 930]]]);
+    const bedrooms = await request("Bedroom tiles and bath marble", [await later("Bedrooms"), await later("Bathrooms")], [[tiles, [96, 895]], [stone, [99, 880]], [suppliers["Sample Joinery"], [104, 930]]]);
+    await db.update(rfqQuotes).set({ paymentTerms: "Cash on delivery" }).where(and(eq(rfqQuotes.rfqId, bedrooms.rfqId), eq(rfqQuotes.supplierId, suppliers["Sample Joinery"])));
 
     const orderFor = async (supplierId: string) =>
       (await db.select().from(purchaseOrders).where(and(eq(purchaseOrders.leadId, villa), eq(purchaseOrders.supplierId, supplierId))))[0];
@@ -319,11 +322,31 @@ async function seed(ownerId: string, again?: string) {
     await addExpense(owner, { ...spent, leadId: null, kind: "food", what: "Lunch with the owner of Cove Café", spentOn: addDays(today(), -4), grossFils: 31_000, ownPocket: false });
     // The orders and deliveries above took two weeks, not one busy minute. Their order stays.
     await db.execute(sql`update procurement_events e set created_at = e.created_at - make_interval(days => (13 * (o.n - 1) / o.total)::int) from (select id, row_number() over (order by created_at desc, id) n, count(*) over () total from procurement_events where studio_id = ${studio.id}) o where o.id = e.id`);
+    await seedDesk(pm, suppliers);
     return studio.id;
   } catch (err) {
     // It stays marked as unfinished, and the next try empties it first.
     throw new Error("The demo studio could not be filled", { cause: err });
   }
+}
+
+/** What the supplier desk said in the last days: one supplier stays quiet, another has answered. */
+async function seedDesk(pm: svc.Actor, suppliers: Record<string, string>) {
+  await db.update(suppliersTable).set({ lang: "ar" }).where(eq(suppliersTable.id, suppliers["Sample Lighting"]));
+  await db.update(suppliersTable).set({ whatsapp: true }).where(inArray(suppliersTable.id, [suppliers["Sample Tiles Co"], suppliers["Sample Woodworks"]]));
+  await followUp(pm.studioId);
+  const asked = await db.select().from(supplierMessages).where(and(eq(supplierMessages.studioId, pm.studioId), eq(supplierMessages.state, "ready"), eq(supplierMessages.way, "write"), eq(supplierMessages.kind, "ready")));
+  const past = (days: number) => ({ state: "sent" as const, sentById: pm.userId, sentAt: new Date(Date.now() - days * 86_400_000) });
+  const quiet = asked.find((m) => m.supplierId === suppliers["Sample Woodworks"]), answered = asked.find((m) => m.supplierId === suppliers["Sample Joinery"]);
+  if (quiet) {
+    await db.update(supplierMessages).set(past(2)).where(eq(supplierMessages.id, quiet.id));
+    await db.insert(supplierMessages).values({ ...quiet, id: undefined, key: quiet.key.replace(/0$/, "1"), ...past(1) });
+  }
+  if (answered) {
+    await db.update(supplierMessages).set(past(0)).where(eq(supplierMessages.id, answered.id));
+    await addReply(pm, answered.id, `Yes, everything is ready and packed. We deliver on ${dayText(addDays(today(), 3))} in the morning.`);
+  }
+  await followUp(pm.studioId);
 }
 
 /** Orders to fetch, boards for the workshop, one truck, and a job behind the gate of a free zone. */

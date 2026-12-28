@@ -23,6 +23,10 @@ export function SupplierForm({ supplier: s }: { supplier?: Supplier }) {
         <Field label="Email"><Input name="email" type="email" defaultValue={s?.email ?? ""} /></Field>
         <Field label="Country"><Input name="country" defaultValue={s?.country ?? "UAE"} /></Field>
       </div>
+      <div className="grid items-start gap-4 sm:grid-cols-2">
+        <Field label="Write to them in"><Select name="lang" defaultValue={s?.lang ?? "en"}><option value="en">English</option><option value="ar">Arabic</option></Select></Field>
+        <label className="flex cursor-pointer items-start gap-3 text-sm sm:pt-8"><input type="checkbox" name="whatsapp" defaultChecked={s?.whatsapp} className="mt-0.5 h-4 w-4 accent-neutral-900" /><span>They agreed to get WhatsApp messages about prices and orders that Fitwise sends by itself</span></label>
+      </div>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field label="Address" hint="With the area, such as Al Quoz or Mussafah. Trips are planned from it."><Input name="address" defaultValue={s?.address ?? ""} /></Field>
         <Field label="How goods come"><Select name="collect" defaultValue={s?.collect ? "yes" : "no"}><option value="no">They deliver</option><option value="yes">We collect</option></Select></Field>

@@ -280,6 +280,16 @@ Delivery notes, photos, quotes and invoices can be attached to an order (PDF, JP
 
 Owners and sales managers get a **Profit** tab: forecast margin per job against the studio's minimum, order lines priced above what was paid in the last year, and items that several jobs could buy together. The forecast needs each job's labour and other costs, entered under "Site and budget details". The overview lists work that has waited too long and who has to act. The rules and time limits are in `src/lib/profit.ts`.
 
+### The supplier desk
+
+`/procurement/desk` follows every order, whatever the trade, from the approval to the goods on site.
+
+- **Steps and risks** (`supply.ts`, no database): each order shows its steps, the day each one is due, and everything that could stop it: no date, not confirmed, advance unpaid, no driver or gate pass, a date after the site needs it, a supplier who stays quiet. `gapsOf` finds what is missing before there is an order.
+- **What to say** (`supply-words.ts`): one message a day for each subject, in the supplier's language. The first, a reminder, then a call with the question written out and a task for the buyer. Suppliers answer on their own page. A reply that is pasted or comes in is read for a day and a state, and a person agrees before the order changes.
+- **Time to pay** is asked for together with a better price, and marketplace prices count as a reference for what to ask.
+- **Sending by itself** (`whatsapp.ts`): off until the owner switches it on, the supplier has agreed, and these are set: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_TEMPLATE` (approved by Meta, with four blanks: name, studio, question, link), `WHATSAPP_STUDIO_ID` (the one studio the number belongs to). For answers, point Meta's webhook at `/api/whatsapp` and set `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`. It sends from 8 am to 6 pm, never on a Sunday, at most 100 a day, and never repeats a message that failed. Tested against a stand-in, not a live account.
+- **Not there yet:** calls made by a machine. The desk prepares them, and a person dials.
+
 ### Controls
 
 | Rule | Where it is set |

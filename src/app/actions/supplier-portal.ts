@@ -5,7 +5,8 @@ import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
 import { poProgressEnum, purchaseOrders, rfqQuotes } from "@/db/schema";
-import { answerAsks } from "@/lib/bargain-service";
+import { comesByToken, followUp } from "@/lib/supply-service";
+import { answerAsks, answerTerms } from "@/lib/bargain-service";
 import { sendBill as passBillOn } from "@/lib/bill-service";
 import { MAX_FILE_BYTES, cleanFileName } from "@/lib/files";
 import { codeFrom, readProducts } from "@/lib/catalogue";
@@ -50,6 +51,14 @@ export async function answerBetterPrice(_: FormState, fd: FormData): Promise<For
   });
 }
 
+export async function sayItComes(_: FormState, fd: FormData): Promise<FormState> {
+  return run("Thank you. We expect it on that day.", "/po", fd, comesByToken);
+}
+
+export async function answerPayTerms(_: FormState, fd: FormData): Promise<FormState> {
+  return run("Thank you. The studio has your answer.", "/rfq", fd, (token) => answerTerms(token, fd.get("intent") === "yes"));
+}
+
 export async function declineQuote(_: FormState, fd: FormData): Promise<FormState> {
   return run("Thank you for letting us know.", "/rfq", fd, (token) => svc.submitQuoteByToken(token, null));
 }
@@ -63,10 +72,12 @@ export async function markQuoteViewed(token: string) {
     .where(and(eq(rfqQuotes.token, token), isNull(rfqQuotes.viewedAt)));
 }
 
-/** A new date moves the truck and the gate pass with it. */
+/** A new date moves the truck and the gate pass with it, and changes what is still to be asked. */
 async function replan(token: string) {
   const [po] = await db.select({ studioId: purchaseOrders.studioId }).from(purchaseOrders).where(eq(purchaseOrders.token, token));
-  if (po) await moves(po.studioId).catch((e) => console.error("Planning deliveries failed:", e instanceof Error ? e.message : e));
+  if (!po) return;
+  await moves(po.studioId).catch((e) => console.error("Planning deliveries failed:", e instanceof Error ? e.message : e));
+  await followUp(po.studioId).catch((e) => console.error("Following up on orders failed:", e instanceof Error ? e.message : e));
 }
 
 export async function acknowledgeOrder(_: FormState, fd: FormData): Promise<FormState> {

@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { asc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studios, suppliers } from "@/db/schema";
-import { declineQuote, submitQuote } from "@/app/actions/supplier-portal";
+import { answerPayTerms, declineQuote, submitQuote } from "@/app/actions/supplier-portal";
 import { openAsks } from "@/lib/bargain-service";
 import { dayText, today } from "@/lib/procurement";
 import { ActionForm } from "@/components/action-form";
@@ -55,6 +55,13 @@ export default async function SupplierQuotePage({ params }: PageProps<"/rfq/[tok
       ) : (
         <>
           {quote.status === "quoted" && asked.length > 0 && <BetterPrice token={token} studio={studio.name} rows={asked} />}
+          {quote.status === "quoted" && quote.termsAskedAt && quote.termsYes == null && (
+            <section aria-labelledby="terms" className="mb-6 rounded-3xl border border-black/5 bg-white p-5 shadow-card sm:p-6">
+              <h2 id="terms" className="text-xl font-semibold tracking-tight">Can you give {quote.termsDays} days to pay?</h2>
+              <p className="mt-1 text-neutral-600">{studio.name} asks to pay {quote.termsDays} days from delivery.{quote.paymentTerms && ` Your terms now: ${quote.paymentTerms}.`}</p>
+              <ActionForm action={answerPayTerms} hidden={{ token }} className="mt-4" buttons={[{ label: `Yes, ${quote.termsDays} days`, intent: "yes" }, { label: "Keep my terms", intent: "no", variant: "secondary" }]} />
+            </section>
+          )}
           {quote.status !== "invited" && (
             <div className="mb-4">
               <Alert kind="ok">

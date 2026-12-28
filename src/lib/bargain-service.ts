@@ -1,8 +1,10 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { poLines, purchaseOrders, rfqAsks, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, suppliers } from "@/db/schema";
+import { listings, poLines, purchaseOrders, rfqAsks, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, shops, suppliers } from "@/db/schema";
 import { asksFor, bestAward, type Bid, type BidItem } from "./bargain";
+import { beforeVat } from "./marketplace";
+import { creditDays, termsGoal } from "./supply";
 import { COMMITTED, lineTotal, money, plural, today } from "./procurement";
 import { itemKey } from "./profit";
 import { getRfq, listSuppliers, priceBook } from "./procurement-data";
@@ -18,10 +20,11 @@ export async function analyse(studioId: string, id: string, known?: { full?: Ful
   const full = known?.full ?? (await getRfq(studioId, id));
   if (!full) return null;
   const [book, scored, asked] = await Promise.all([known?.book ?? priceBook(studioId), known?.scored ?? listSuppliers(studioId), asksOf(id)]);
+  const market = await marketPrices(full.items);
   const paid = (b: { rateFils: number; supplier: string; at: Date | null }) => ({ rateFils: b.rateFils, supplier: b.supplier, on: today(b.at ?? new Date()) });
   const items: BidItem[] = full.items.map((i) => {
     const was = book.find((b) => itemKey(b.name, b.unit) === itemKey(i.name, i.unit));
-    return { id: i.id, name: i.name, unit: i.unit, quantity: i.quantity, budgetRateFils: i.budgetRateFils, requiredOn: i.requiredOn, last: was ? paid(was.last) : null, best: was ? paid(was.best) : null };
+    return { id: i.id, name: i.name, unit: i.unit, quantity: i.quantity, budgetRateFils: i.budgetRateFils, requiredOn: i.requiredOn, market: market.get(itemKey(i.name, i.unit)) ?? null, last: was ? paid(was.last) : null, best: was ? paid(was.best) : null };
   });
   const bids: Bid[] = full.quotes.filter((q) => q.status === "quoted").map((q) => ({
     id: q.id, supplier: q.supplier.name, score: scored.find((s) => s.id === q.supplierId)?.score.overall ?? null, validUntil: q.validUntil, deliveryFils: q.deliveryFils, leadTimeDays: q.leadTimeDays,
@@ -31,21 +34,42 @@ export async function analyse(studioId: string, id: string, known?: { full?: Ful
   const waiting = asked.filter((a) => !a.answeredAt);
   // Not offered again: a line still open, asked about often enough, or where they gave what was asked. Coming back for more after a yes is bad manners.
   const { asks, couldSaveFils } = asksFor(items, bids, D, (quoteId, itemId) => { const mine = asked.filter((x) => x.quoteId === quoteId && x.rfqItemId === itemId); return mine.length >= ROUNDS || mine.some((x) => !x.answeredAt || (x.answerFils != null && x.answerFils <= x.targetFils)); });
+  // Time to pay is worth money too. Asked for once, and only when there is a reason to give.
+  const terms = full.quotes.filter((q) => q.status === "quoted" && !q.termsAskedAt).flatMap((q) => {
+    const known = scored.find((s) => s.id === q.supplierId);
+    const goal = termsGoal({ supplier: q.supplier.name, terms: q.paymentTerms ?? q.supplier.paymentTerms, netFils: q.lines.reduce((s, l) => s + lineTotal(items.find((i) => i.id === l.rfqItemId)?.quantity ?? 0, l.rateFils), 0) }, creditDays(known?.paymentTerms), full.quotes.filter((o) => o.id !== q.id && o.status === "quoted").map((o) => ({ supplier: o.supplier.name, terms: o.paymentTerms })));
+    return goal ? [{ quoteId: q.id, supplier: q.supplier.name, ...goal }] : [];
+  });
   const won = asked.reduce((s, a) => s + (a.answerFils != null ? lineTotal(items.find((i) => i.id === a.rfqItemId)?.quantity ?? 0, a.rateFils) - lineTotal(items.find((i) => i.id === a.rfqItemId)?.quantity ?? 0, a.answerFils) : 0), 0);
-  return { full, items, bids, asked, waiting, asks, couldSaveFils, advice: bestAward(items, bids, D), loweredFils: won };
+  return { full, items, bids, asked, waiting, asks, terms, couldSaveFils, advice: bestAward(items, bids, D), loweredFils: won };
+}
+/** The lowest price shops ask for the same thing on the marketplace today. */
+async function marketPrices(items: { name: string; unit: string }[]) {
+  if (!items.length) return new Map<string, number>();
+  const rows = await db.select({ name: listings.name, unit: listings.unit, trn: shops.trn, fils: listings.priceFils }).from(listings).innerJoin(shops, eq(shops.id, listings.shopId)).where(and(eq(listings.status, "live"), eq(shops.status, "live"), eq(shops.sample, false), inArray(sql`lower(${listings.name})`, items.map((i) => i.name.trim().toLowerCase()))));
+  const out = new Map<string, number>();
+  for (const r of rows) { const key = itemKey(r.name, r.unit), fils = beforeVat(r.fils, r.trn); if (fils < (out.get(key) ?? Infinity)) out.set(key, fils); }
+  return out;
 }
 export const asksOf = (rfqId: string) =>
   db.select({ id: rfqAsks.id, quoteId: rfqAsks.quoteId, rfqItemId: rfqAsks.rfqItemId, round: rfqAsks.round, rateFils: rfqAsks.rateFils, targetFils: rfqAsks.targetFils, answerFils: rfqAsks.answerFils, answeredAt: rfqAsks.answeredAt, createdAt: rfqAsks.createdAt })
     .from(rfqAsks).innerJoin(rfqQuotes, eq(rfqQuotes.id, rfqAsks.quoteId)).where(eq(rfqQuotes.rfqId, rfqId)).orderBy(desc(rfqAsks.createdAt));
 
-export async function askSuppliers(actor: Actor, rfqId: string, wanted: { quoteId: string; itemId: string; targetFils: number }[]) {
+export async function askSuppliers(actor: Actor, rfqId: string, wanted: { quoteId: string; itemId: string; targetFils: number }[], terms: { quoteId: string; days: number }[] = []) {
   need(actor, "manage_procurement");
-  if (!wanted.length) fail("Choose at least one price to ask about");
+  if (!wanted.length && !terms.length) fail("Choose at least one price to ask about");
   await db.transaction(async (tx) => {
     const { rfq } = await lockRfq(tx, actor.studioId, rfqId);
     if (rfq.status !== "open") fail("This quote request is closed");
     if (rfq.dueOn < today()) fail("The deadline has passed, so suppliers can't answer. Raise a new request.");
     const lines = await tx.select({ quoteId: rfqQuoteLines.quoteId, itemId: rfqQuoteLines.rfqItemId, rateFils: rfqQuoteLines.rateFils, name: rfqItems.name }).from(rfqQuoteLines).innerJoin(rfqQuotes, eq(rfqQuotes.id, rfqQuoteLines.quoteId)).innerJoin(rfqItems, eq(rfqItems.id, rfqQuoteLines.rfqItemId)).where(and(eq(rfqQuotes.rfqId, rfqId), eq(rfqQuotes.status, "quoted")));
+    for (const x of terms) {
+      if (!Number.isInteger(x.days) || x.days < 1 || x.days > 180) fail("Choose 1 to 180 days");
+      const [q] = await tx.update(rfqQuotes).set({ termsDays: x.days, termsAskedAt: new Date(), termsYes: null }).where(and(eq(rfqQuotes.id, x.quoteId), eq(rfqQuotes.rfqId, rfqId), eq(rfqQuotes.status, "quoted"))).returning({ id: rfqQuotes.id });
+      if (!q) fail("One of these prices has changed. Reload the page.");
+    }
+    if (terms.length) await record(tx, actor, { leadId: rfq.leadId, rfqId }, `Asked ${plural(terms.length, "supplier")} for more time to pay on ${rfq.number}`);
+    if (!wanted.length) return;
     const before = await tx.select().from(rfqAsks).where(inArray(rfqAsks.quoteId, [...new Set(wanted.map((w) => w.quoteId))]));
     const rows = wanted.map((w) => {
       const line = lines.find((l) => l.quoteId === w.quoteId && l.itemId === w.itemId) ?? fail("One of these prices has changed. Reload the page.");
@@ -87,6 +111,21 @@ export async function answerAsks(token: string, input: { all: true } | { rates: 
     await tx.update(rfqQuotes).set({ submittedAt: new Date() }).where(eq(rfqQuotes.id, ref.quoteId));
     await record(tx, { studioId: ref.studioId, name: ref.name }, { leadId: rfq.leadId, rfqId: rfq.id }, lower ? `Lowered ${plural(lower, "price")} on ${rfq.number}` : `Kept their prices on ${rfq.number}`);
     await notify(tx, ref.studioId, [...new Set([rfq.createdById, ...open.map((o) => o.ask.askedById)])], null, { title: lower ? `${ref.name} lowered ${plural(lower, "price")}` : `${ref.name} keeps their prices`, detail: rfq.number, href: `/procurement/rfqs/${rfq.id}` });
+  });
+}
+
+/** Yes to more time to pay goes into their quote, and from there into the order. */
+export async function answerTerms(token: string, yes: boolean) {
+  await db.transaction(async (tx) => {
+    const [ref] = await tx.select({ q: rfqQuotes, name: suppliers.name, studioId: suppliers.studioId }).from(rfqQuotes).innerJoin(suppliers, eq(suppliers.id, rfqQuotes.supplierId)).where(eq(rfqQuotes.token, token));
+    if (!ref) fail("This link is not valid");
+    const { rfq } = await lockRfq(tx, ref.studioId, ref.q.rfqId);
+    if (rfq.status !== "open" || rfq.dueOn < today()) fail("This quote request has closed");
+    if (!ref.q.termsAskedAt || ref.q.termsYes != null) fail("This has been answered already");
+    await tx.update(rfqQuotes).set({ termsYes: yes, ...(yes ? { paymentTerms: `${ref.q.termsDays} days from delivery` } : {}) }).where(eq(rfqQuotes.id, ref.q.id));
+    const said = yes ? `Gives ${ref.q.termsDays} days to pay on ${rfq.number}` : `Keeps their payment terms on ${rfq.number}`;
+    await record(tx, { studioId: ref.studioId, name: ref.name }, { leadId: rfq.leadId, rfqId: rfq.id }, said);
+    await notify(tx, ref.studioId, [rfq.createdById], null, { title: `${ref.name} ${yes ? `gives ${ref.q.termsDays} days to pay` : "keeps their payment terms"}`, detail: rfq.number, href: `/procurement/rfqs/${rfq.id}` });
   });
 }
 

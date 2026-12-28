@@ -232,7 +232,7 @@ export async function restoreBackup(user: { id: string }, path: string): Promise
 }
 
 const UUID_ONLY = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/;
-const TOKENS = ["token", "visit_token", "job_token", "enquiry_token"];
+const TOKENS = ["token", "visit_token", "job_token", "enquiry_token", "wa_id"];
 async function insertRows(tx: Tx, name: string, batch: Record<string, unknown>[], t: { links: Link[]; columns: Set<string> }) {
   const table = sql.identifier(name);
   let rows = batch;

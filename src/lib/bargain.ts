@@ -4,7 +4,7 @@
  */
 import { addDays, dayText, lineTotal, money, type AwardQuote } from "./procurement";
 
-export type BidItem = { id: string; name: string; unit: string; quantity: number; budgetRateFils: number | null; requiredOn: string | null; /** What was paid last time, and the least ever. */ last: Paid | null; best: Paid | null };
+export type BidItem = { id: string; name: string; unit: string; quantity: number; budgetRateFils: number | null; requiredOn: string | null; /** What shops ask for the same thing on the marketplace. */ market?: number | null; /** What was paid last time, and the least ever. */ last: Paid | null; best: Paid | null };
 export type Paid = { rateFils: number; supplier: string; on: string };
 export type Bid = AwardQuote & { supplier: string; score: number | null; deliveryFils: number; leadTimeDays: number | null };
 
@@ -22,6 +22,7 @@ export function targetFor(item: BidItem, bid: Bid, bids: Bid[]): Target | null {
   const refs = [
     item.last && { at: item.last.rateFils, why: `You paid ${money(item.last.rateFils)} to ${item.last.supplier} on ${dayText(item.last.on)}` },
     Number.isFinite(lowest) && { at: lowest, why: `Another supplier asks ${money(lowest)}` },
+    item.market && { at: item.market, why: `Shops on the marketplace ask ${money(item.market)}` },
     item.budgetRateFils && { at: item.budgetRateFils, why: `Your budget is ${money(item.budgetRateFils)}` },
   ].filter((r): r is { at: number; why: string } => !!r && r.at < rate);
   if (!refs.length) return null;
