@@ -15,7 +15,17 @@ import { briefText } from "@/lib/assistant";
 import { planOf } from "@/lib/bring-service";
 import { HANDOVER } from "@/lib/lifecycle";
 import { KIND_SAYS, QUESTION_SAYS } from "@/lib/questions";
-import { LOST_REASONS, PROJECT_TYPE_LABEL, STAGE_LABEL } from "@/lib/leads";
+import { ACTIVITY_LABEL, CHANNEL_LABEL, LOST_REASONS, PROJECT_TYPE_LABEL, SCOPE_LABEL, STAGE_LABEL } from "@/lib/leads";
+import { NAMES as OPTION_NAMES, guessRooms } from "@/lib/design-options";
+import { ALLIES } from "@/lib/allies";
+import { DESIGN_KIND_LABEL } from "@/lib/approvals";
+import { KINDS as KINDS_OF_WORK } from "@/lib/boq";
+import { LEVEL_LABEL, LOOKS } from "@/lib/levels";
+import { MESSAGE_KEYS, messageInfo } from "@/lib/messages";
+import { PHASES } from "@/lib/lifecycle";
+import { PLANS, QUESTIONS } from "@/lib/funnel";
+import { SPACES } from "@/lib/planner";
+import { visitText } from "@/lib/visits";
 import { DONE, MADE, readDone, readMore, readable } from "@/lib/made";
 import { ENGLISH, agoAr, sayWith, tongueOf } from "@/lib/say";
 import { CHANGE_SAYS, CREW, SNAG_SAYS, crewText } from "@/lib/site";
@@ -45,12 +55,13 @@ it("has Arabic for every sentence of the site screens, the tasks and the parts t
   const moving = [`${APP}logistics/layout.tsx`, `${APP}logistics/page.tsx`, ...["passes/page", "passes/[id]/page", "passes/[id]/share-pack", "setup/page", "route-card", "fields"].map((f) => `${APP}logistics/${f}.tsx`), "src/components/share-link.tsx", "src/app/trip/[token]/page.tsx"];
   const office = [`${APP}spending/page.tsx`, `${APP}team/off/page.tsx`, `${APP}team/layout.tsx`, `${APP}team/day/page.tsx`, `${APP}team/day/copy.tsx`, `${APP}team/week/page.tsx`, "src/components/receipt-field.tsx"];
   const boss = [...["panels", "departments", "setup"].map((f) => `${APP}dashboard/${f}.tsx`), ...["page", "tide", "track"].map((f) => `${APP}overview/${f}.tsx`), `${APP}team/target.tsx`, `${APP}team/departments/parts.tsx`, `${APP}team/departments/page.tsx`, `${APP}team/results/page.tsx`, `${APP}team/page.tsx`, `${APP}team/invite-form.tsx`, `${APP}team/new-password.tsx`, `${APP}team/targets/page.tsx`, "src/components/copy-text.tsx", `${APP}leads/badges.tsx`];
-  const files = [...mine, ...boss, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
+  const selling = [...["page", "board", "new/page", "[id]/page", "[id]/lead-forms", "[id]/message-card", "[id]/design/page"].map((f) => `${APP}leads/${f}.tsx`), `${APP}referrals/page.tsx`, ...["lead-form", "segment-card", "standard-picks", "room/design-ideas", "tabs", "option-view"].map((f) => `src/components/${f}.tsx`)];
+  const files = [...mine, ...boss, ...selling, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
-  for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\bt\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
+  for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\b(?:t|say)\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
-  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
+  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics|leads\/\[id\]|components\/(road|segment-card|standard-picks|room)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
 });
 it("has Arabic for what is said back, also when something is wrong", () => {
@@ -59,6 +70,29 @@ it("has Arabic for what is said back, also when something is wrong", () => {
   for (const s of after(read("src/lib/site-service.ts").split("// From the client")[0].split("This link is no longer in use")[0], "fail\\(")) has(s, "site-service.ts");
   for (const s of after(read("src/lib/question-service.ts").split("The studio changed this")[0], "fail\\(")) has(s, "question-service.ts");
   for (const s of after(read("src/components/use-saving.ts"), "(?:NO_SIGNAL|KEPT) =")) has(s, "use-saving.ts");
+});
+it("has Arabic for everything about a lead that is chosen from a list", () => {
+  const guessed = Object.keys(PROJECT_TYPE_LABEL).flatMap((k) => guessRooms(k as keyof typeof PROJECT_TYPE_LABEL, 200).map((r) => r.name));
+  const lead = [...Object.values(SCOPE_LABEL), ...Object.values(CHANNEL_LABEL), ...Object.values(ACTIVITY_LABEL), ...LOST_REASONS, ...Object.values(STAGE_LABEL), ...Object.values(PROJECT_TYPE_LABEL), ...Object.values(LEVEL_LABEL), ...Object.values(LOOKS).map((l) => l.label), ...Object.values(LOOKS).map((l) => l.hint), ...OPTION_NAMES, ...guessed, ...PHASES, ...MESSAGE_KEYS.map((k) => messageInfo(k).label), ...Object.values(ALLIES).map((a) => a.label)];
+  for (const s of Object.values(SEGMENTS)) lead.push(s.label, s.cares, s.ask, ...s.categories);
+  for (const q of Object.values(QUESTIONS).flat()) lead.push(q.ask, ...q.options.filter((o) => /[a-z]/i.test(o)));
+  for (const s of Object.values(SPACES)) for (const y of Object.values(s.styles)) lead.push(y.label, y.hint);
+  lead.push(...after(read("src/lib/lifecycle.ts"), "\\bc\\("), ...after(read("src/lib/leads.ts").split("const parts: ScorePart[]")[1].split("return")[0], "label:"), ...after(read("src/lib/planner.ts").split("export function planArea")[1].split("\n}")[0], "note:"));
+  for (const s of lead) has(s, "a lead");
+  for (const s of after(read("src/lib/options-service.ts").split("export async function chooseOption")[0], "fail\\(")) if (!/^This link/.test(s)) has(s, "options-service.ts");
+  for (const s of after(read("src/app/actions/survey.ts").split("// Design options")[1].split("// The client's side")[0], "(?:return|on \\?|:)")) has(s, "design options");
+  const act = read("src/app/actions/leads.ts").split("const partnerSchema")[0] + read("src/app/actions/leads.ts").split("export async function setSegment")[1];
+  for (const s of [...after(act, "(?:error|ok|message):"), ...after(act, "(?:min|email)\\((?:\\d+, )?")]) has(s, "actions/leads.ts");
+  for (const s of after(read("src/lib/lead-service.ts").split("export async function teamBooks")[1].split("export async function saveVisitHours")[0], "fail\\(")) has(s, "lead-service.ts");
+});
+it("reads the history of a lead in Arabic, and leaves what the client wrote", () => {
+  const ar = tongueOf("ar", ARABIC), plain = (s: string) => readMore(ar, s).replace(/Meadow|Oak|Tiles|Rival|AED|[A-Z]+-\d+/g, "");
+  const said = "New → Qualified|Negotiation → Won · contract AED 5,000|Quoted → Lost · Price too high|Quoted → Lost · Chose a competitor (Rival, AED 5,000)|Quoted → Lost · Other (Rival)|Status updated: Design|Lead created (self-generated)|Lead created (partner referral)|Lead referred by partner|Lead reassigned|Passed to the next salesperson: nobody had called|Passed on: the salesperson left the team|Brought in from Excel. The list had no progress, so the programme starts as planned. Correct it if the site is behind|Came from the call list|Meadow accepted Q-0012 for AED 5,000 before VAT|Meadow accepted Q-0012 for AED 5,000 before VAT, with 2 extras|Meadow declined Q-0012|Sent by Oak|Not sent by a partner|Removed \"Oak\" from the approvals|Removed the file \"Oak\"|Meadow gave 5 of 5 stars|Q-0012 is now AED 5,000 before VAT, down from AED 6,000|Meadow chose the design \"Oak\"|Meadow chose the 3D room \"Oak\"|Started version 2 of Q-0012|Opened the site survey again|Meadow approved change 2, Tiles for AED 500 before VAT|Meadow declined change 2, Tiles, AED 500 less before VAT|Meadow confirmed the handover|Meadow agreed to the final account of AED 500|Handed over by your automation \"Oak\"|Stage: Design|Quiet for 12 days|Fits what you sell|Knows you already|Site visit booked|Opened the quotation this week|Survey finished, 3 rooms measured.|Survey started, 1 room so far.|Moved to Design|3 designs are ready to look at|Made for the 1 room in the finished survey.|Made for the 4 rooms measured so far.".split("|");
+  const at = new Date("2027-01-04T06:00:00Z");
+  said.push(...["booked for", "moved to"].flatMap((x) => [`Site visit ${x} ${visitText(at)}`, `Site visit ${x} ${visitText(at)}, by the client`]), ...Object.values(DESIGN_KIND_LABEL).filter((k) => k !== "3D model").flatMap((k) => [`Added ${k.toLowerCase()} "Oak"`, `Added ${k.toLowerCase()} "Oak", revision 2`]), "Added 3D model \"Oak\"", "Added 3D model \"Oak\", revision 2", ...Object.values(KINDS_OF_WORK).map((k) => `Filled Q-0012 from the list of works for a ${k.toLowerCase()}`));
+  assert.deepEqual(said.filter((s) => /[A-Za-z]/.test(plain(s))).map((s) => `${s} => ${readMore(ar, s)}`), []);
+  assert.match(readMore(ar, `Site visit booked for ${visitText(at)}`), /الاثنين 4 يناير، 10:00/);
+  assert.match(readMore(ar, "Meadow declined Q-0012: too much"), /\u2068too much\u2069/);
 });
 it("has Arabic for trades, states, reasons and steps", () => {
   const steps = planOf("2026-01-01", "2026-06-01", 0).map((s) => s.name);
@@ -268,4 +302,11 @@ it("shows work that is ready for a yes, and the assistant's answers, in Arabic",
   assert.match(readMore(ar, "For Villa. It has to be ordered by 5 Jan 2027 to arrive in time."), /^\u200fلمشروع/);
   assert.deepEqual(swallowed.map((s) => `${s} => ${readMore(ar, s)}`), []);
   assert.deepEqual([...new Set(said)].filter((s) => /[A-Za-z]/.test(bare(readMore(ar, s)))).map((s) => `${s} => ${readMore(ar, s)}`), []);
+});
+
+it("reads the notes of the follow-up plan in Arabic", () => {
+  for (const x of Object.values(PLANS).flat()) {
+    const note = `${x.say}.${x.message ? ` The message "${messageInfo(x.message).label}" is ready on the lead.` : ""}`;
+    assert.doesNotMatch(readable(ar, note), /[A-Za-z]{3}/, note);
+  }
 });

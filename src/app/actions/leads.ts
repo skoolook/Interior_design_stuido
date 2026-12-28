@@ -24,6 +24,8 @@ import { getLeadForUser } from "@/lib/lead-data";
 import { actorOf } from "@/lib/procurement-data";
 import { addLead, giveLead } from "@/lib/lead-service";
 import { CONTACT_ACTIVITIES, SALES_DESK, SELLING_ROLES, STAGE_LABEL, canAssign, canEditLead } from "@/lib/leads";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { SEGMENT_KEYS } from "@/lib/segments";
 import type { FormState } from "./auth";
 
@@ -227,7 +229,7 @@ export async function changeStage(_: FormState, formData: FormData): Promise<For
     }
   });
   revalidatePath("/", "layout");
-  return { ok: `Moved to ${STAGE_LABEL[d.stage]}` };
+  return { ok: readable(await tongue(), `Moved to ${STAGE_LABEL[d.stage]}`) };
 }
 
 export async function assignLead(formData: FormData) {

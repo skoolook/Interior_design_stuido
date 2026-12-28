@@ -3,12 +3,14 @@
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type DragEvent, type ReactNode } from "react";
 import { changeStage } from "@/app/actions/leads";
+import { useSay } from "@/components/say";
 import { NO_SIGNAL, lostSignal } from "@/components/use-saving";
 
 type Move = { id: string; name: string; from: string; to: string };
 
 /** Lets cards be dragged to another step. The cards stay links, and the lead's own page does the same without a mouse. */
 export function Board({ children, labels }: { children: ReactNode; labels: Record<string, string> }) {
+  const say = useSay();
   const router = useRouter();
   const held = useRef<Move | null>(null);
   const [last, setLast] = useState<{ move: Move; error?: string } | null>(null);
@@ -34,7 +36,7 @@ export function Board({ children, labels }: { children: ReactNode; labels: Recor
   return (
     <>
       <div
-        className="flex gap-3 overflow-x-auto px-4 pb-4 md:px-10" tabIndex={0} role="region" aria-label="Pipeline board" aria-busy={pending}
+        className="flex gap-3 overflow-x-auto px-4 pb-4 md:px-10" tabIndex={0} role="region" aria-label={say("Pipeline board")} aria-busy={pending}
         onDragStart={(e) => { const card = (e.target as Element).closest<HTMLElement>("[data-lead]"); if (!card) return; held.current = { id: card.dataset.lead!, name: card.dataset.name!, from: column(e)!.dataset.stage!, to: "" }; e.dataTransfer.effectAllowed = "move"; }}
         onDragOver={(e) => { const c = column(e); if (!held.current || !c) return; e.preventDefault(); light(c); }}
         onDragEnd={() => { held.current = null; light(null); }}
@@ -44,10 +46,10 @@ export function Board({ children, labels }: { children: ReactNode; labels: Recor
       </div>
       <div role="status" className="pointer-events-none fixed inset-x-0 bottom-28 z-20 flex justify-center px-4 md:bottom-8">
         {(pending || last) && (
-          <p className="rise pointer-events-auto flex items-center gap-4 rounded-full bg-neutral-900 py-3 pl-6 pr-4 text-sm font-medium text-white shadow-2xl">
-            {pending ? "Moving…" : last!.error ? last!.error : `${last!.move.name} is now in ${labels[last!.move.to]}`}
-            {!pending && !last!.error && last!.move.from !== "won" && last!.move.from !== "lost" && <button type="button" className="rounded-full border border-neutral-500 px-3 py-1" onClick={() => move({ ...last!.move, from: last!.move.to, to: last!.move.from })}>Undo</button>}
-            {!pending && <button type="button" className="rounded-full px-2 py-1" onClick={() => setLast(null)}>Close</button>}
+          <p className="rise pointer-events-auto flex items-center gap-4 rounded-full bg-neutral-900 py-3 ps-6 pe-4 text-sm font-medium text-white shadow-2xl">
+            {pending ? say("Moving…") : last!.error ? say(last!.error) : say("{who} is now in {stage}", { who: last!.move.name, stage: labels[last!.move.to] })}
+            {!pending && !last!.error && last!.move.from !== "won" && last!.move.from !== "lost" && <button type="button" className="rounded-full border border-neutral-500 px-3 py-1" onClick={() => move({ ...last!.move, from: last!.move.to, to: last!.move.from })}>{say("Undo")}</button>}
+            {!pending && <button type="button" className="rounded-full px-2 py-1" onClick={() => setLast(null)}>{say("Close")}</button>}
           </p>
         )}
       </div>

@@ -1,11 +1,12 @@
 import type { QuotationStatus } from "@/db/schema";
 import { QUOTE_FLOW, QUOTE_STATUS_LABEL } from "@/lib/quotes";
+import { ENGLISH, type Say } from "@/lib/say";
 import { cx } from "@/components/ui";
 import { Tag } from "../leads/badges";
 
-export function QuoteTag({ status }: { status: QuotationStatus }) {
+export function QuoteTag({ status, t = ENGLISH.t }: { status: QuotationStatus; t?: Say }) {
   const tone = ({ requested: "outline", pricing: "outline", review: "amber", ready: "solid", sent: "outline", accepted: "solid", declined: "red", superseded: "quiet" } as const)[status];
-  return <Tag tone={tone}>{QUOTE_STATUS_LABEL[status]}</Tag>;
+  return <Tag tone={tone}>{t(QUOTE_STATUS_LABEL[status])}</Tag>;
 }
 
 /** Where a quotation is on its way to the client, readable at a glance. */

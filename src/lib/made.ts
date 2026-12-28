@@ -51,7 +51,7 @@ export const MADE: Record<string, string> = {
   // Selling
   "Call {a}": "اتصل: {a}", "Call {a} again": "اتصل مرة أخرى: {a}", "WhatsApp {a}": "راسل على واتساب: {a}", "Email {a}": "أرسل بريداً إلى {a}", "Waiting {sum}": "ينتظر منذ {sum}", "just now": "لحظات", "{n} min": "{n} دقيقة", "{n} h": "{n} ساعة", "{n} d": "{n} يوم", "up to {money}": "حتى {money}",
   "Give {a} a salesperson": "حدد موظف مبيعات للعميل {a}", "Nobody owns this lead yet": "لا أحد مسؤول عن هذا العميل بعد", "{a} is still waiting for a call": "{a} ما زال ينتظر اتصالاً", "For {n} min.": "منذ {n} دقيقة.", "For {n} h.": "منذ {n} ساعة.", "For {n} d.": "منذ {n} يوم.", "For just now.": "منذ الآن.", "For {day}.": "منذ {day}.", "Add the photo of the receipt afterwards": "أضف صورة الإيصال لاحقاً", "For the office, paid by you today": "للمكتب، ودفعتها أنت اليوم", "Call or pass it on": "اتصل أو حوّله إلى زميل",
-  "Book the site visit with {a}": "حدد موعد زيارة الموقع مع {a}", "Site visit with {a}, {time}": "زيارة الموقع مع {a}، الساعة {time}", "Confirm tomorrow's visit with {a}": "أكّد زيارة الغد مع {a}", "The message is ready on the lead.": "الرسالة جاهزة في صفحة العميل.", "Ask {a} how their project went": "اسأل {a} كيف سار مشروعهم", "They said no last time.": "رفضوا في المرة السابقة.", "Things change.": "قد تتغير الأمور.",
+  "Book the site visit with {a}": "حدد موعد زيارة الموقع مع {a}", "Site visit with {a}, {time}": "زيارة الموقع مع {a}، الساعة {time}", "Confirm tomorrow's visit with {a}": "أكّد زيارة الغد مع {a}", "The message is ready on the lead.": "الرسالة جاهزة في صفحة العميل.", "The message \"{sum}\" is ready on the lead.": "الرسالة {sum} جاهزة في صفحة العميل.", "Ask {a} how their project went": "اسأل {a} كيف سار مشروعهم", "They said no last time.": "رفضوا في المرة السابقة.", "Things change.": "قد تتغير الأمور.",
   "Follow up on {no}": "متابعة {no}", "Follow up on {no} again": "متابعة {no} مرة أخرى", "Call {a}: they just opened {b}": "اتصل: {a}، فتح للتو {b}", "Answer {a} on {no}": "رد على {a} بخصوص {no}", "Answer the offer of {a} on {no}": "رد على عرض {a} بخصوص {no}", "Ask {a} for a review and a referral": "اطلب من {a} تقييماً وترشيحاً",
   "Call {a}: they gave {n} of 5 stars": "اتصل: {a}، أعطى {n} من 5 نجوم", "Decision day: call {a}": "يوم القرار، اتصل: {a}", "Get in touch with {a}": "تواصل مع {a}", "Nothing has happened for {n} days.": "لا جديد منذ أيام عددها {n}.", "Ask {a} to approve change {n}": "اطلب من {a} اعتماد التغيير رقم {n}", "The work shouldn't start before the answer.": "لا يبدأ العمل قبل الرد.",
   "Ask {a} how they are settling in": "اسأل {a} عن انطباعهم بعد الانتقال", "Half a year on: call {a}": "بعد نصف سنة، اتصل: {a}", "Nearly a year: look at everything with {a}": "قرابة سنة: راجع كل شيء مع {a}",
@@ -218,6 +218,18 @@ export const MADE: Record<string, string> = {
   "You can't remove this person": "لا يمكنك إزالة هذا الشخص", "A studio needs an owner": "تحتاج الشركة إلى مالك", "{a} has left the team": "غادر {a} الفريق", "{n} open thing was handed to colleagues": "أعمال مفتوحة سُلّمت إلى الزملاء: {n}",
   "{n} open things were handed to colleagues": "أعمال مفتوحة سُلّمت إلى الزملاء: {n}", "Nothing was open": "لم يكن هناك عمل مفتوح", "Person not found": "الشخص غير موجود", "Send this link to them only. It works once, for 24 hours.": "أرسل هذا الرابط إليه وحده. يعمل مرة واحدة خلال 24 ساعة.",
   "Switched off. They sign in with their password alone until they set it up again.": "تم الإيقاف. يكون الدخول بكلمة المرور وحدها حتى إعداد التحقق من جديد.", "This is switched off in the shared demo. Create your own studio to use it.": "هذا متوقف في العرض التجريبي المشترك. أنشئ شركتك لاستخدامه.",
+  // Leads
+  "{n} designs are ready to look at": "التصاميم الجاهزة للمراجعة: {n}", "Made for the {n} room(s) in the finished survey.": "أُعدت حسب القياسات المكتملة، عدد الغرف: {n}.", "Made for the {n} room(s) measured so far.": "أُعدت حسب ما تم قياسه حتى الآن، عدد الغرف: {n}.",
+  "Stage: {sum}": "المرحلة: {sum}",
+  "Quiet for {n} days": "بلا تواصل منذ أيام عددها {n}",
+  "Fits what you sell": "يناسب ما تبيعونه",
+  "Knows you already": "يعرفكم من قبل",
+  "Site visit booked": "تم حجز زيارة الموقع",
+  "Opened the quotation this week": "فتح عرض السعر هذا الأسبوع",
+  "Survey finished, {n} room(s) measured.": "اكتمل رفع القياسات، الغرف المقاسة: {n}.",
+  "Survey started, {n} room(s) so far.": "بدأ رفع القياسات، الغرف حتى الآن: {n}.",
+  "Moved to {sum}": "انتقل إلى مرحلة: {sum}",
+  "Keep it under {n} characters": "اكتب أقل من {n} حرف",
   // Said back when planning trips and passes
   "{a} isn't ready before {day}": "{a} غير جاهز قبل {day}",
   "This is too much for a {sum}": "الحمولة أكبر من سعة: {sum}",
@@ -232,6 +244,49 @@ export const MADE: Record<string, string> = {
 
 /** What Fitwise writes down as people work, for the daily report. Kept apart, so a task somebody typed never sounds like one of these. */
 export const DONE: Record<string, string> = {
+  // The history of a lead
+  "{sum} ({a}, {money})": "{sum} ({a}، {money})",
+  "{sum} ({b})": "{sum} ({b})",
+  "Status updated: {sum}": "تحديث الحالة: {sum}",
+  "Lead created ({sum})": "أُضيف العميل ({sum})",
+  "Passed to the next salesperson: nobody had called": "حُوّل إلى المندوب التالي: لم يتصل به أحد",
+  "Passed on: the salesperson left the team": "حُوّل لأن المندوب غادر الفريق",
+  "The list had no progress, so the programme starts as planned.": "لم تتضمن القائمة نسبة إنجاز، لذا يبدأ البرنامج كما هو مخطط.",
+  "Correct it if the site is behind": "صحّحه إذا كان الموقع متأخراً",
+  "Came from the call list": "جاء من قائمة الاتصال",
+  "Lead referred by partner": "عميل أحاله شريك",
+  "Site visit booked for {visit}": "حجز زيارة الموقع: {visit}",
+  "Site visit booked for {visit}, by the client": "حجز العميل زيارة الموقع: {visit}",
+  "Site visit moved to {visit}": "نقل زيارة الموقع إلى {visit}",
+  "Site visit moved to {visit}, by the client": "نقل العميل زيارة الموقع إلى {visit}",
+  "{a} accepted {no} for {money} before VAT": "وافق {a} على {no} بمبلغ {money} قبل الضريبة",
+  "{a} accepted {no} for {money} before VAT, with {n} extra(s)": "وافق {a} على {no} بمبلغ {money} قبل الضريبة، مع إضافات عددها {n}",
+  "{a} declined {no}": "رفض {a} العرض {no}",
+  "{a} declined {no}: {b}": "رفض {a} العرض {no}: {b}",
+  "Sent by {a}": "أرسله {a}",
+  "Not sent by a partner": "لم يرسله شريك",
+  "Filled {no} from the list of works for a {sum}": "ملأ {no} من قائمة الأعمال: {sum}",
+  "Removed \"{a}\" from the approvals": "حذف {a} من الموافقات",
+  "Added {sum} \"{a}\"": "أضاف {sum}: {a}",
+  "Added {sum} \"{a}\", revision {n}": "أضاف {sum}: {a}، المراجعة {n}",
+  "Removed the file \"{a}\"": "حذف الملف {a}",
+  "{a} gave {n} of 5 stars": "أعطى {a} {n} من 5 نجوم",
+  "{a} gave {n} of 5 stars: {b}": "أعطى {a} {n} من 5 نجوم: {b}",
+  "{no} is now {money} before VAT, down from {a}": "أصبح {no} بمبلغ {money} قبل الضريبة بدلاً من {a}",
+  "{a} chose the design \"{sum}\"": "اختار {a} التصميم {sum}",
+  "{a} chose the design \"{sum}\": {b}": "اختار {a} التصميم {sum}: {b}",
+  "{a} about the designs: {b}": "كتب {a} عن التصاميم: {b}",
+  "{a} chose the 3D room \"{b}\"": "اختار {a} الغرفة ثلاثية الأبعاد {b}",
+  "Started version {n} of {no}": "بدأ النسخة {n} من {no}",
+  "Opened the site survey again": "أعاد فتح معاينة الموقع",
+  "{a} approved change {n}, {b} for {money} before VAT": "وافق {a} على التغيير رقم {n}، {b} بمبلغ {money} قبل الضريبة",
+  "{a} approved change {n}, {b}, {money} less before VAT": "وافق {a} على التغيير رقم {n}، {b}، بتخفيض {money} قبل الضريبة",
+  "{a} declined change {n}, {b} for {money} before VAT": "رفض {a} التغيير رقم {n}، {b} بمبلغ {money} قبل الضريبة",
+  "{a} declined change {n}, {b}, {money} less before VAT": "رفض {a} التغيير رقم {n}، {b}، بتخفيض {money} قبل الضريبة",
+  "{a} confirmed the handover": "أكد {a} استلام المشروع",
+  "{a} agreed to the final account of {money}": "وافق {a} على الحساب الختامي بمبلغ {money}",
+  "{a} doesn't agree with the final account: {b}": "لم يوافق {a} على الحساب الختامي: {b}",
+  "Handed over by your automation \"{a}\"": "سلّمته القاعدة التلقائية: {a}",
   "Automatic check": "فحص تلقائي", "Brought in from Excel": "أُدخل من ملف إكسل", "Changed the billing details of the client": "عدّل بيانات فوترة العميل", "Confirmed the handover": "أكد التسليم",
   "Planned the client's payments": "خطط دفعات العميل", "Removed a site photo": "حذف صورة من الموقع", "Set up the site programme": "أعد برنامج الموقع", "\"{sum}\" is finished": "اكتمل: {sum}",
   "\"{sum}\" is {n}% done": "{sum}: أُنجز {n}%", "Held up: {a}": "سبب التأخير: {a}", "Approved change {n}: {a}": "وافق على التغيير رقم {n}: {a}", "Declined change {n}: {a}": "رفض التغيير رقم {n}: {a}",
@@ -287,7 +342,8 @@ export const DONE: Record<string, string> = {
 };
 
 const DAY = "\\d{1,2} [A-Z][a-z]{2,8} \\d{4}";
-const KIND: Record<string, string> = { names: ".+", tasks: ".+", day: DAY, day2: DAY, mon: "(?:January|February|March|April|May|June|July|August|September|October|November|December) \\d{4}", time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m²|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
+const WEEK = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+const KIND: Record<string, string> = { visit: "(?:Sun|Mon|Tues|Wednes|Thurs|Fri|Satur)day,? \\d{1,2} [A-Z][a-z]+, \\d{1,2}(?::\\d\\d)? ?[ap]m", names: ".+", tasks: ".+", day: DAY, day2: DAY, mon: "(?:January|February|March|April|May|June|July|August|September|October|November|December) \\d{4}", time: "\\d{1,2}(?::\\d\\d)? ?[ap]m", n: "[\\d,]+", m: "[\\d,]+", q: "[\\d,.]+(?: (?:sqm|sq ft|lm|ltr|units?|points?|doors?|panels?|tins?|views?|visits?|hours?|months?|pcs?|sheets?|sets?|rolls?|box(?:es)?|kg|litres?|bags?|days?|lots?|items?|cum|m3|m²|m)\\b)?", clock: "\\d\\d:\\d\\d", money: "AED [\\d,.]+", no: "[A-Z]{1,5}-[\\w-]+", sums: ".+", why: ".+", iso: "\\d{4}-\\d\\d-\\d\\d", b: ".+" };
 const plainOf = (s: string) => s.replace(/\{\w+\}|\(s\)/g, "");
 /** Those that say more come first, so "Call Sara again" isn't a person called "Sara again". */
 const rulesOf = (words: Record<string, string>) => Object.keys(words).sort((a, b) => plainOf(b).length - plainOf(a).length).map((en) => ({
@@ -303,6 +359,10 @@ const isoOf = (d: string) => { const [n, m, y] = d.split(" "); return `${y}-${St
 export const clock24 = (t: string) => { const [, h, m, x] = /(\d+)(?::(\d\d))? ?([ap])m/i.exec(t)!; return `${String((Number(h) % 12) + (x.toLowerCase() === "p" ? 12 : 0)).padStart(2, "0")}:${m ?? "00"}`; };
 
 const quantity = (v: string) => { const [, n, unit] = /^([\d,.]+) ?(.*)$/.exec(v)!; return [n, unit && unitIn(ARABIC, unit)].filter(Boolean).join(" "); };
+const AR_WEEK = ["الأحد", "الاثنين", "الثلاثاء", "الأربعاء", "الخميس", "الجمعة", "السبت"];
+const AR_MONTH = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { month: "long", timeZone: "UTC" });
+/** "Monday 5 January, 10:00 am" */
+const visitOf = (v: string) => { const [, w, d, m, at] = /^(\w+),? (\d+) (\w+), (.*)$/.exec(v)!; return `${AR_WEEK[WEEK.indexOf(w)]} ${d} ${AR_MONTH.format(new Date(Date.UTC(2027, MONTHS.indexOf(m.slice(0, 3).toLowerCase()), 1)))}، ${clock24(at)}`; };
 /** "Omar, Priya and 2 more" */
 const namesOf = (v: string) => { const [, who, more] = /^(.*?)(?: and (\d+) more)?$/.exec(v)!; return who.split(/, | and /).map((x) => alone(x === "you" ? "أنت" : x)).join("، ") + (more ? ` وآخرون (${alone(more)})` : ""); };
 function one(tongue: Tongue, text: string, rules: Rule[] = RULES): string | null {
@@ -314,7 +374,7 @@ function one(tongue: Tongue, text: string, rules: Rule[] = RULES): string | null
     if (!got) continue;
     const put = Object.fromEntries(names.map((k, n) => {
       const v = got[n + 1];
-      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "iso" ? alone(tongue.day(v)) : k === "mon" ? alone(MONTH.format(new Date(isoOf(`1 ${v}`)))) : k === "q" ? alone(quantity(v)) : k === "time" ? alone(clock24(v)) : k === "sum" || k === "sum2" ? (part(v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => part(x) ?? alone(x)).join("، ") : k === "names" ? namesOf(v) : k === "tasks" ? v.split(/(?<=\S)\. (?=\S)/).map((x) => part(x) ?? alone(x)).join(". ") : k === "why" ? v.split("; ").map((x) => part(x) ?? alone(x)).join("؛ ") : alone(v)];
+      return [k, k === "day" || k === "day2" ? alone(tongue.day(isoOf(v))) : k === "iso" ? alone(tongue.day(v)) : k === "mon" ? alone(MONTH.format(new Date(isoOf(`1 ${v}`)))) : k === "q" ? alone(quantity(v)) : k === "time" ? alone(clock24(v)) : k === "visit" ? alone(visitOf(v)) : k === "sum" || k === "sum2" ? (part(v) ?? alone(v[0].toUpperCase() + v.slice(1))) : k === "sums" ? v.split(", ").map((x) => part(x) ?? alone(x)).join("، ") : k === "names" ? namesOf(v) : k === "tasks" ? v.split(/(?<=\S)\. (?=\S)/).map((x) => part(x) ?? alone(x)).join(". ") : k === "why" ? v.split("; ").map((x) => part(x) ?? alone(x)).join("؛ ") : alone(v)];
     }));
     // A percent sign stays with its number.
     return says.replace(/\{(\w+)\}(%?)/g, (_, k: string, pct: string) => (pct ? put[k].replace(/\u2069$/, "%\u2069") : put[k]));

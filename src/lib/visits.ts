@@ -35,4 +35,6 @@ const DAY = format({ weekday: "long", day: "numeric", month: "long" });
 export const timeText = (at: Date) => TIME.format(at).toLowerCase();
 export const visitText = (at: Date) => `${DAY.format(at)}, ${timeText(at)}`;
 const AR = new Intl.DateTimeFormat("ar-AE", { weekday: "long", day: "numeric", month: "long", hour: "numeric", minute: "2-digit", timeZone: "Asia/Dubai" });
+const SHORT = { en: new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", timeZone: "Asia/Dubai" }), ar: new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { day: "numeric", month: "short", timeZone: "Asia/Dubai" }) };
+export const visitDay = (at: Date, lang: "en" | "ar") => SHORT[lang].format(at);
 export const visitTextAr = (at: Date) => AR.format(at);
