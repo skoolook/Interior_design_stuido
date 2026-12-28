@@ -37,6 +37,8 @@ export function tongueOf(lang: Lang, words: Dictionary | null) {
     t: sayWith(words),
     day: (d: string | null | undefined) => (lang === "ar" && d ? AR_DAY.format(new Date(`${d}T00:00:00Z`)) : dayText(d)),
     longDay: (d: string) => (lang === "ar" ? LONG_AR : LONG_EN).format(new Date(`${d}T00:00:00Z`)),
+    /** A month, from "2026-12". */
+    month: (m: string) => new Date(`${m.slice(0, 7)}-15T00:00:00Z`).toLocaleDateString(lang === "ar" ? "ar-AE-u-nu-latn-ca-gregory" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" }),
     /** Short facts in one line, each kept whole. */
     list: (parts: unknown[]) => parts.filter(Boolean).map((p) => (lang === "ar" ? alone(String(p)) : String(p))).join(" · "),
     /** An hour, such as "16:00". */

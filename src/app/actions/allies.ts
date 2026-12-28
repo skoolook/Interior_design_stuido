@@ -2,6 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { ALLY_STATUS, isKind } from "@/lib/allies";
 import * as svc from "@/lib/ally-service";
 import { requireStudio } from "@/lib/auth";
@@ -20,14 +22,14 @@ const number = (fd: FormData, key: string, label: string, max: number) => {
   return Number(v || 0);
 };
 async function save(work: (actor: Actor) => Promise<string>): Promise<FormState> {
-  const actor = actorOf(await requireStudio());
+  const actor = actorOf(await requireStudio()), speaks = await tongue();
   try {
-    const ok = await work(actor);
+    const ok = readable(speaks, await work(actor));
     revalidatePath("/", "layout");
     return { ok };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof ProcurementError) return { error: readable(speaks, e.message) };
+    if (e instanceof z.ZodError) return { error: readable(speaks, e.issues[0].message) };
     throw e;
   }
 }
