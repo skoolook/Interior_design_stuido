@@ -5,6 +5,7 @@
  */
 import { western } from "./digits";
 
+import type { Say } from "./say";
 export type Point = "size" | "thickness" | "material" | "finish" | "colour" | "fire" | "wet" | "slip" | "ip" | "power" | "light" | "code";
 export const POINT_LABEL: Record<Point, string> = { size: "Size", thickness: "Thickness", material: "Material", finish: "Finish", colour: "Colour", fire: "Fire rating", wet: "For wet rooms", slip: "Slip rating", ip: "Protection from water", power: "Power", light: "Light colour", code: "Code" };
 type Said = Partial<Record<Point, string[]>>;
@@ -79,7 +80,12 @@ export function checkOffer(asked: string, offered: string | null | undefined): C
   }
   return out;
 }
-export const differsText = (d: Differs[]) => d.map((x) => `${POINT_LABEL[x.point].toLowerCase()} ${x.offered} instead of ${x.asked}`).join(", ");
+/** "walnut or oak": each word on its own. */
+const each = (s: string, say: Say) => s.split(" or ").map((w) => say(w)).join(say(" or "));
+/** In another language with `say`. English is what gets stored. */
+export const differsText = (d: Differs[], say?: Say) => d.map((x) => say
+  ? say("{point}: {offered} instead of {asked}", { point: say(POINT_LABEL[x.point]), offered: each(x.offered, say), asked: each(x.asked, say) })
+  : `${POINT_LABEL[x.point].toLowerCase()} ${x.offered} instead of ${x.asked}`).join(", ");
 /** The lines of each quote where something else is offered than was asked for. */
 export function otherOffers(items: { id: string; name: string; spec: string | null }[], lines: { rfqItemId: string; note: string | null }[]): Record<string, Differs[]> {
   return Object.fromEntries(lines.flatMap((l) => {

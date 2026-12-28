@@ -89,7 +89,7 @@ export async function saveSupplier(_: FormState, fd: FormData): Promise<FormStat
   );
   if ("error" in r) return r;
   if (!existing) redirect(`/procurement/suppliers/${r.value}`);
-  return { ok: "Supplier saved" };
+  return { ok: readMore(await tongue(), "Supplier saved") };
 }
 
 export async function openPages(): Promise<FormState> {
@@ -117,7 +117,7 @@ export async function supplierLinkAction(_: FormState, fd: FormData): Promise<Fo
     const n = await link.review(actor, supplierId, ids, intent === "accept", formInt("The addition", 0, 500).parse(fd.get("markup")) ?? 0);
     return intent === "accept" ? `${n} added to the catalogue` : `${n} turned down`;
   });
-  return "error" in r ? r : { ok: r.value };
+  return "error" in r ? r : { ok: readMore(await tongue(), r.value) };
 }
 
 // Project and schedule ------------------------------------------------------
@@ -225,7 +225,7 @@ export async function askSuppliers(_: FormState, fd: FormData): Promise<FormStat
     const terms = fd.getAll("terms").map((v) => { const [quoteId, days] = String(v).split(":"); return { quoteId: id.parse(quoteId), days: Number(days) }; });
     return bargain.askSuppliers(actor, id.parse(fd.get("id")), wanted, terms);
   });
-  return "error" in r ? r : { ok: "Asked. They see it on their link: send it to them below." };
+  return "error" in r ? r : { ok: readMore(await tongue(), "Asked. They see it on their link: send it to them below.") };
 }
 
 export async function awardRfq(_: FormState, fd: FormData): Promise<FormState> {

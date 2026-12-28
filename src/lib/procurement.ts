@@ -2,6 +2,7 @@
  * Procurement rules with no database or framework in them, so they can be
  * unit-tested and shared by server and client code.
  */
+import type { Say } from "./say";
 import { differsText, type Differs } from "./spec-check";
 import type { PoProgress, PoStatus, Trade } from "@/db/schema";
 
@@ -242,16 +243,16 @@ export function lowestRates(quotes: AwardQuote[]) {
 }
 
 /** Why this award needs a written justification. Empty means it doesn't. */
-export function awardFlags(picks: Record<string, string>, quotes: AwardQuote[], minQuotes: number, todayDay: string) {
+export function awardFlags(picks: Record<string, string>, quotes: AwardQuote[], minQuotes: number, todayDay: string, /** For the screen. What is stored stays in English. */ say?: Say) {
   const flags: string[] = [];
   if (quotes.length < minQuotes)
-    flags.push(`only ${quotes.length} of the ${minQuotes} quotes your studio asks for came in`);
+    flags.push(say?.("only {n} of the {m} quotes your studio asks for came in", { n: quotes.length, m: minQuotes }) ?? `only ${quotes.length} of the ${minQuotes} quotes your studio asks for came in`);
   const low = lowestRates(quotes);
   const chosen = Object.entries(picks).map(([item, quoteId]) => ({ item, quote: quotes.find((q) => q.id === quoteId) }));
-  if (chosen.some(({ item, quote }) => quote && quote.rates[item] > low[item])) flags.push("a higher rate was chosen");
-  if (chosen.some(({ quote }) => quote?.validUntil && quote.validUntil < todayDay)) flags.push("a chosen quote has expired");
+  if (chosen.some(({ item, quote }) => quote && quote.rates[item] > low[item])) flags.push(say?.("a higher rate was chosen") ?? "a higher rate was chosen");
+  if (chosen.some(({ quote }) => quote?.validUntil && quote.validUntil < todayDay)) flags.push(say?.("a chosen quote has expired") ?? "a chosen quote has expired");
   const odd = chosen.flatMap(({ item, quote }) => quote?.other?.[item] ?? []);
-  if (odd.length) flags.push(`something else is offered than was asked for: ${differsText(odd.slice(0, 3))}`);
+  if (odd.length) flags.push(say?.("something else is offered than was asked for: {what}", { what: differsText(odd.slice(0, 3), say) }) ?? `something else is offered than was asked for: ${differsText(odd.slice(0, 3))}`);
   return flags;
 }
 

@@ -5,7 +5,7 @@ import { z } from "zod";
 import { tradeEnum } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
 import { formDay, formText } from "@/lib/form-values";
-import { readable } from "@/lib/made";
+import { readMore } from "@/lib/made";
 import { moves } from "@/lib/move-service";
 import { PROGRESS_STEPS } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
@@ -26,8 +26,8 @@ async function save(ok: string, work: (a: Actor) => Promise<unknown>, moved = fa
     revalidatePath("/procurement", "layout");
     return { ok: speaks.t(ok) };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: readable(speaks, e.message) };
-    if (e instanceof z.ZodError) return { error: readable(speaks, e.issues[0].message) };
+    if (e instanceof ProcurementError) return { error: readMore(speaks, e.message) };
+    if (e instanceof z.ZodError) return { error: readMore(speaks, e.issues[0].message) };
     throw e;
   }
 }

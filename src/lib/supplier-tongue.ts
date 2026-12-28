@@ -13,3 +13,5 @@ export async function supplierTongue(asked: unknown, usual: Lang) {
   const lang = [chosen, asked, usual].find((l) => l === "ar" || l === "en");
   return lang === "ar" ? tongueOf("ar", ARABIC) : ENGLISH;
 }
+/** The language a message to a supplier goes out in, whatever the sender reads. */
+export const writesIn = (lang: Lang) => (lang === "ar" ? tongueOf("ar", ARABIC) : ENGLISH);
