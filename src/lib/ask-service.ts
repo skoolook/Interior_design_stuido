@@ -31,13 +31,15 @@ import { createTask } from "./studio-service";
 import { briefText, clockOf, momentOf, spokenTime } from "./assistant";
 import { briefOf, chaseNow, shiftToday, waitingFor } from "./assistant-service";
 import { buyDo, buyReply, buysOf, type BuyPlan } from "./ask-buy-service";
+import { nextAfter, type Next } from "./next";
+import { mayOf, noticedBy } from "./noticed-service";
 import { sellers } from "./team-data";
 import { kindOf } from "./expenses";
 import { addExpense } from "./expense-service";
 
 export type AnswerRow = { title: string; detail: string; href: string; hot?: boolean; /** Percent, drawn as a bar. */ part?: number };
 /** What the box says back. `plan` is only a proposal: nothing has happened yet. */
-export type Reply = { say: string; /** Claude's own words, above what a button would do. */ text?: string; by?: "claude"; /** What to ask again once a name is chosen, if it isn't what was typed. */ again?: string; detail?: string; plan?: Intent; yes?: string; choices?: { leadId: string; name: string }[]; rows?: AnswerRow[]; go?: { href: string; label: string }; /** Work that is ready. Each one waits for its own yes. */ ideas?: IdeaCard[]; /** What "them" means next. */ near?: string };
+export type Reply = { say: string; /** Claude's own words, above what a button would do. */ text?: string; by?: "claude"; /** What it offers next. Said aloud it is a question, on screen a button. */ next?: Next[]; /** What to ask again once a name is chosen, if it isn't what was typed. */ again?: string; detail?: string; plan?: Intent; yes?: string; choices?: { leadId: string; name: string }[]; rows?: AnswerRow[]; go?: { href: string; label: string }; /** Work that is ready. Each one waits for its own yes. */ ideas?: IdeaCard[]; /** What "them" means next. */ near?: string };
 
 const CAN = "I can tell you who is off track, how to earn more, and give out the work that puts it right. I draft prices and design options, prepare orders and invoices for your yes, put things on your list, remember what comes back, log a call, move a lead, add a lead from a message, and tell you what is late, unpaid or next.";
 const on = (day: string) => (day === today() ? "today" : dayText(day));
@@ -54,7 +56,8 @@ export async function whoIs(ctx: StudioContext): Promise<Who> {
 export async function answer(ctx: StudioContext, text: string, chosen?: string, near?: string): Promise<Reply> {
   if (ctx.role === "partner") fail("Your role can't do that");
   const i = understand(text, today(), await whoIs(ctx), chosen, near);
-  const r = await reply(ctx, i, text);
+  const got = await reply(ctx, i, text), next = got.next ?? nextAfter(i, mayOf(ctx));
+  const r = next.length ? { ...got, next } : got;
   return "lead" in i && i.lead ? { ...r, near: i.lead.leadId } : r;
 }
 
@@ -153,9 +156,15 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
   if (what === "yes") return offers(ctx, "any", null);
   const { role } = ctx;
   if (what === "brief") {
-    const b = await briefOf(ctx);
+    const day = await dayOf(ctx);
+    const seen = await noticedBy(ctx, day);
+    const b = await briefOf(ctx, { tasks: day.tasks, ready: 0 });
     const [say, ...rest] = briefText(b);
-    return { say, detail: rest.join(" ") || undefined };
+    const next = [...new Map(seen.flatMap((x) => (x.next ? [[x.next.ask, x.next] as const] : []))).values()].slice(0, 5);
+    return {
+      say, detail: rest.join(" ") || undefined,
+      rows: seen.slice(0, 6).map((x) => ({ title: x.say, detail: x.why, href: x.href, hot: x.hot })), ...(next.length && { next }),
+    };
   }
   if (what === "waiting") {
     const w = await waitingFor(actorOf(ctx));
@@ -165,7 +174,8 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
     if (!SALES_DESK.includes(role)) return { say: "Sales results are with your sales team." };
     const people = (await sellers(ctx.studio.id, can(role, "manage_team") || role === "sales_coordinator" ? undefined : ctx.user.id)).filter((p) => p.wonAed || p.targetAed);
     const won = people.reduce((s, p) => s + p.wonAed, 0);
-    return { say: `${aed(won)} won this month`, rows: people.map((p) => ({ title: p.name, detail: p.targetAed ? `${aed(p.wonAed)} of ${aed(p.targetAed)}` : aed(p.wonAed), href: "/team/results", part: p.targetAed ? Math.round((p.wonAed / p.targetAed) * 100) : undefined })) };
+    const target = people.reduce((s, p) => s + (p.targetAed ?? 0), 0), [y, m, d] = today().split("-").map(Number), left = new Date(Date.UTC(y, m, 0)).getUTCDate() - d + 1;
+    return { say: `${aed(won)} won this month`, detail: target > won ? `${aed(target - won)} to go in ${plural(left, "day")}, about ${aed(Math.ceil((target - won) / left))} a day.` : target ? "The target is reached." : undefined, rows: people.map((p) => ({ title: p.name, detail: p.targetAed ? `${aed(p.wonAed)} of ${aed(p.targetAed)}` : aed(p.wonAed), href: "/team/results", part: p.targetAed ? Math.round((p.wonAed / p.targetAed) * 100) : undefined })) };
   }
   if (what === "buy") {
     if (!can(role, "manage_procurement")) return { say: "Buying is with your procurement team." };
@@ -218,25 +228,32 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
   }
   const day = await dayOf(ctx);
   const jobs = day.jobs.filter((j) => !j.over);
-  if (what === "today") return { say: day.tasks.length ? `${plural(day.tasks.length, "thing")} for you today` : "Nothing waits for you.", rows: day.tasks.slice(0, 5).map((t) => ({ title: t.title, detail: t.detail, href: t.href, hot: t.late })), ...(day.tasks.length > 1 ? { go: { href: "/focus", label: "One by one" } } : {}) };
+  if (what === "today") {
+    const late = day.tasks.filter((t) => t.late).length, [soon] = day.later;
+    return { say: day.tasks.length ? `${plural(day.tasks.length, "thing")} for you today` : "Nothing waits for you.", detail: [late && `${late} of them ${late === 1 ? "is" : "are"} late, so start there.`, soon?.dueOn && `After today: ${soon.title}, on ${dayText(soon.dueOn)}.`].filter(Boolean).join(" ") || undefined, rows: day.tasks.slice(0, 8).map((t) => ({ title: t.title, detail: t.detail, href: t.href, hot: t.late })), ...(day.tasks.length > 1 ? { go: { href: "/focus", label: "One by one" } } : {}) };
+  }
   if (what === "late") {
     const rows = [...day.tasks.filter((t) => t.late).map((t) => ({ title: t.title, detail: t.detail, href: t.href, hot: true })), ...jobs.filter((j) => j.health?.state === "late" || j.health?.state === "risk").map((j) => ({ title: j.title, detail: `${j.health!.progress}% done, ${j.health!.planned}% planned`, href: `/projects/${j.id}`, hot: true, part: j.health!.progress }))];
-    return { say: rows.length ? `${plural(rows.length, "thing")} late` : "Nothing is late.", rows: rows.slice(0, 8) };
+    const worst = jobs.filter((j) => j.health && j.health.planned > j.health.progress).sort((a, b) => b.health!.planned - b.health!.progress - (a.health!.planned - a.health!.progress))[0];
+    return { say: rows.length ? `${plural(rows.length, "thing")} late` : "Nothing is late.", detail: worst ? `${worst.title} is furthest behind: ${worst.health!.progress}% done, ${worst.health!.planned}% planned.${worst.health!.blocked[0] ? ` Held up: ${worst.health!.blocked[0].blocker}.` : ""}` : undefined, rows: rows.slice(0, 8) };
   }
   if (what === "unpaid") {
     if (!day.collect) return { say: "Client payments are with your accountant." };
     const rows = day.collect.rows.filter((p) => p.invoiceNo);
-    return { say: rows.length ? `${moneyShort(rows.reduce((s, p) => s + p.grossFils, 0))} to come from clients` : "Every invoice is paid.", rows: rows.slice(0, 8).map((p) => ({ title: p.client, detail: `${moneyShort(p.grossFils)}, ${p.dueOn < day.now ? "was due" : "due"} ${dayText(p.dueOn)}`, href: `/projects/${p.leadId}#payments`, hot: p.dueOn < day.now })) };
+    const over = rows.filter((p) => p.dueOn < day.now), [old] = [...over].sort((a, b) => a.dueOn.localeCompare(b.dueOn));
+    return { say: rows.length ? `${moneyShort(rows.reduce((s, p) => s + p.grossFils, 0))} to come from clients` : "Every invoice is paid.", detail: old ? `${moneyShort(over.reduce((s, p) => s + p.grossFils, 0))} of it is late. ${old.client} has waited longest, since ${dayText(old.dueOn)}. Call them first.` : rows.length ? "None of it is late." : undefined, rows: rows.slice(0, 8).map((p) => ({ title: p.client, detail: `${moneyShort(p.grossFils)}, ${p.dueOn < day.now ? "was due" : "due"} ${dayText(p.dueOn)}`, href: `/projects/${p.leadId}#payments`, hot: p.dueOn < day.now })) };
   }
   if (what === "quotes") {
     const rows = day.quotes.filter((q) => ["requested", "pricing", "review", "ready", "sent"].includes(q.status));
-    return { say: rows.length ? `${plural(rows.length, "quotation")} open` : "No quotation is open.", rows: rows.slice(0, 8).map((q) => ({ title: `${q.number}, ${q.client}`, detail: QUOTE_STATUS_LABEL[q.status], href: `/quotes/${q.id}` })) };
+    const out = rows.filter((q) => q.status === "sent" && q.sentAt).sort((a, b) => a.sentAt!.getTime() - b.sentAt!.getTime());
+    return { say: rows.length ? `${plural(rows.length, "quotation")} open` : "No quotation is open.", detail: out[0] ? `${moneyShort(out.reduce((s, q) => s + q.totals.netFils, 0))} is with clients. ${out[0].client} has had theirs longest, since ${dayText(today(out[0].sentAt!))}.` : undefined, rows: rows.slice(0, 8).map((q) => ({ title: `${q.number}, ${q.client}`, detail: QUOTE_STATUS_LABEL[q.status], href: `/quotes/${q.id}` })) };
   }
   if (what === "new") {
     const rows = day.open.filter((l) => l.stage === "new" && !l.firstContactAt);
-    return { say: rows.length ? `${plural(rows.length, "new lead")} to call` : "Every new lead has been called.", rows: rows.slice(0, 8).map((l) => ({ title: l.clientName, detail: `Came ${timeAgo(l.createdAt)}`, href: `/leads/${l.id}`, hot: true })) };
+    return { say: rows.length ? `${plural(rows.length, "new lead")} to call` : "Every new lead has been called.", detail: rows.length > 1 ? `Start with ${rows[0].clientName}. Whoever calls first has the best chance.` : undefined, rows: rows.slice(0, 8).map((l) => ({ title: l.clientName, detail: `Came ${timeAgo(l.createdAt)}`, href: `/leads/${l.id}`, hot: true })) };
   }
-  return { say: jobs.length ? `${plural(jobs.length, "job")} running` : "No job is running.", rows: jobs.slice(0, 8).map((j) => ({ title: j.title, detail: j.health ? `${j.health.progress}% done` : "No site programme yet", href: `/projects/${j.id}`, part: j.health?.progress })) };
+  const slow = jobs.filter((j) => j.health?.state === "late" || j.health?.state === "risk"), held = jobs.find((j) => j.health?.blocked[0]);
+  return { say: jobs.length ? `${plural(jobs.length, "job")} running` : "No job is running.", detail: jobs.length ? `${slow.length ? `${plural(slow.length, "job")} behind the programme.` : "Every job is on programme."}${held ? ` Held up: ${held.health!.blocked[0].blocker}.` : ""}` : undefined, rows: jobs.slice(0, 8).map((j) => ({ title: j.title, detail: j.health ? `${j.health.progress}% done` : "No site programme yet", href: `/projects/${j.id}`, part: j.health?.progress })) };
 }
 
 /** What was paid before, for those who may see it. */

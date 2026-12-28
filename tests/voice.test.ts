@@ -26,8 +26,8 @@ it("reads an answer out, with the question last", () => {
   assert.doesNotMatch(money, /Other|Shall I/);
   assert.match(aloud({ say: "x", ideas: [{ ...card, must: false, say: "Make it" }] }), /Shall I do it\?$/);
   assert.match(aloud({ say: "Which one?", choices: [{ leadId: "1", name: "Atlas" }, { leadId: "2", name: "Cove" }] }), /Atlas, or Cove\?$/);
-  assert.match(aloud({ say: "Late", rows: Array.from({ length: 5 }, (_, n) => ({ title: `Job ${n}`, detail: "", href: "/" })) }), /And 2 more on your screen\.$/);
-  assert.ok(aloud({ say: "Long. ".repeat(300) }).length < 720);
+  assert.match(aloud({ say: "Late", rows: Array.from({ length: 7 }, (_, n) => ({ title: `Job ${n}`, detail: "", href: "/" })) }), /And 2 more\. Say “?tell me more”? to hear them\.$/);
+  assert.ok(aloud({ say: "Long. ".repeat(300) }).length < 1_150);
 });
 it("knows which one was meant, or asks again", () => {
   const from = [{ name: "Atlas Offices" }, { name: "Atlas Villa" }, { name: "Cove Café" }];
@@ -44,4 +44,12 @@ it("stops however someone says it, and never by accident", () => {
 
 it("reads money out as words", () => {
   assert.equal(spoken("AED 1,425,000 of AED 2,000,000 won, AED 1.4m open, AED 90k late."), "1,425,000 dirhams of 2,000,000 dirhams won, 1.4 million dirhams open, 90 thousand dirhams late.");
+});
+
+it("tells the whole of it when asked for more, and always offers a step", () => {
+  for (const t of ["Tell me more", "more details please", "Go on", "in detail", "explain it", "give me everything", "the rest"]) assert.equal(verdict(t), "more", t);
+  for (const t of ["more tiles for Palm Villa", "explain why Noor said no", "the rest of the tiles tomorrow"]) assert.equal(verdict(t), null, t);
+  const r = { say: "9 things late", rows: Array.from({ length: 9 }, (_, n) => ({ title: `Job ${n}`, detail: "held up", href: "/" })), next: [{ say: "Shall I go on?", ask: "What is late?" }] };
+  assert.match(aloud(r), /Job 4, held up\. And 4 more\. .* Shall I go on\?$/); assert.match(aloud(r, true), /Job 8, held up\. Shall I go on\?$/);
+  assert.match(aloud({ ...r, detail: "Long one. ".repeat(300) }), /on your screen\. Shall I go on\?$/);
 });

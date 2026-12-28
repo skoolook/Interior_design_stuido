@@ -70,10 +70,11 @@ export function useVoice() {
     setState("speaking");
     setWords(text);
     voice.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    u.lang = tongue === "ar" ? "ar-SA" : "en-GB"; u.rate = tongue ? 1 : 1.04;
+    // Some browsers go silent in the middle of a long text, so it is handed over sentence by sentence.
+    const bits = (text.match(/[^.!?؟]+[.!?؟]+(?=\s|$)\s*|.+$/g) ?? [text]).reduce<string[]>((a, x) => { if (a.length && a[a.length - 1].length + x.length < 160) a[a.length - 1] += x; else a.push(x); return a; }, []);
+    const all = bits.map((x) => { const u = new SpeechSynthesisUtterance(x.trim()); u.lang = tongue === "ar" ? "ar-SA" : "en-GB"; u.rate = tongue ? 1 : 1.04; return u; }), u = all[all.length - 1];
     const theirs = tongue && voice.getVoices().find((v) => v.lang.toLowerCase().startsWith(tongue));
-    if (theirs) u.voice = theirs;
+    if (theirs) for (const x of all) x.voice = theirs;
     // Some phones never say that they have finished.
     const late = setTimeout(() => finish(), 3000 + text.length * 95);
     // On a computer, "stop" is heard while it still talks. On a phone the microphone would cut the voice off, so there it is a tap.
@@ -96,8 +97,8 @@ export function useVoice() {
       guard.onend = go; setTimeout(go, 400); guard.abort(); guard = null;
     };
     hush.current = finish;
-    u.onend = finish; u.onerror = finish;
-    voice.speak(u);
+    u.onend = finish;
+    for (const x of all) { x.onerror = finish; voice.speak(x); }
   }), [stop]);
 
   /** Called from the tap itself: phones only let a page speak after one. */

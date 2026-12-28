@@ -292,6 +292,10 @@ Owners and sales managers get a **Profit** tab: forecast margin per job against 
 - **Sending by itself** (`whatsapp.ts`): off until the owner switches it on, the supplier has agreed, and these are set: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_TEMPLATE` (approved by Meta, with four blanks: name, studio, question, link), `WHATSAPP_STUDIO_ID` (the one studio the number belongs to). For answers, point Meta's webhook at `/api/whatsapp` and set `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`. It sends from 8 am to 6 pm, never on a Sunday, at most 100 a day, and never repeats a message that failed. Tested against a stand-in, not a live account.
 - **Not there yet:** calls made by a machine. The desk prepares them, and a person dials.
 
+**In one sentence.** Whoever buys can type or say it: "Compare the quotes for tiles", "Award the tiles to Marina Stone", "Pick up PO-0012 on Thursday at 9", "Move the pickup to Sunday", "Send Marina Stone the location", "Ask Marina Stone if they can deliver on Sunday" (`ask-buy.ts`, `ask-buy-service.ts`). Everything is shown first and done after a yes. An award is refused if a price changed in between. A pickup books the truck, puts the time on the driver's page and tells the supplier; if their date moves, the time goes and has to be agreed again.
+
+**Offered against asked** (`spec-check.ts`). Size, thickness, material, finish, slip and fire class and the like are read from the requirement and from the supplier's remark. Something else doesn't count as the cheaper offer while another supplier has what was asked for, and choosing it needs a reason. It only compares what is written down.
+
 ### The store
 
 `/procurement/stock` looks after what is on the studio's own shelves (`stock.ts`, `stock-service.ts`, `units.ts`).
@@ -444,3 +448,7 @@ On Railway, the `web` service runs `npm run db:migrate` as its pre-deploy comman
 - **Ready messages** (`src/lib/messages.ts`): English and Arabic. The lead shows the one that fits its moment. The app opens WhatsApp or email with the text filled in; a person sends it.
 - **Chance of winning** (`winChance` in `src/lib/leads.ts`): a rule of thumb that lists its reasons.
 - **UAE figures** (`src/lib/uae.ts`): price ranges and usual unit sizes collected from published prices in December 2026. They are for checking, not for quoting. Update `CHECKED` whenever they are reviewed.
+
+## What the assistant brings up
+
+`next.ts` and `noticed-service.ts`. The first talk of a day opens with what stands out in everything the person may see: overdue payments, jobs behind, orders at risk, leads nobody called, quotations without an answer, each with its reason and one step. After every answer it offers what helps next; "yes" does it, "no" brings the next one, "tell me more" reads all of it, and silence once makes it bring up something else. It does this with rules, so it also works without Claude. Free questions beyond them need the Claude key (see above).

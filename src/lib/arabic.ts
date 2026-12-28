@@ -701,4 +701,6 @@ export const ARABIC: Record<string, string> = {
   "Agree the pickup": "الاتفاق على موعد الاستلام", "Choose a day in the next two months": "اختر يوماً خلال الشهرين القادمين", "Choose a time": "اختر الوقت", "It has been collected already": "تم استلامه بالفعل", "Pickup agreed for {day} at {time}": "تم الاتفاق على الاستلام في {day} الساعة {time}",
   "Send the place": "إرسال الموقع", "Set the pickup time": "تحديد وقت الاستلام", "The order has no delivery address. Write it on the job first.": "لا يوجد عنوان تسليم في الطلب. اكتبه في المشروع أولاً.", "There is no open order or request with them": "لا يوجد طلب مفتوح معهم", "There is nothing left to collect": "لم يبق شيء للاستلام",
   "They get a message with the time, the truck and the place.": "تصلهم رسالة بالوقت والشاحنة والمكان.", "Write a message": "اكتب رسالة", "Your question": "سؤالك", "Arranged. The message to them is on the supplier desk.": "تم الترتيب. الرسالة إليهم في مكتب الموردين.",
+  // Leads
+  "What next?": "ما التالي؟",
 };

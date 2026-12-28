@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, useTransition } from "react";
 import { ask, doPlan, sayYes, undoTask, type Did } from "@/app/actions/day";
 import type { Reply } from "@/lib/ask-service";
+import type { Next } from "@/lib/next";
 import { IdeaArt } from "@/components/idea-art";
 import { useArabic, useSay } from "@/components/say";
 import { cx } from "@/components/ui";
@@ -12,6 +13,10 @@ import { NO_SIGNAL, lostSignal } from "@/components/use-saving";
 import { NoMic, useVoice, type VoiceState } from "@/components/use-voice";
 import { aloud, chosen as pick, heard, spoken, verdict } from "@/lib/voice";
 
+/** Said once a day on this device: whoever comes back in an hour wants to talk, not to hear it all again. */
+function briefed(set?: string): string | null {
+  try { if (set) localStorage.setItem("fitwise-briefed", set); return localStorage.getItem("fitwise-briefed"); } catch { return set ?? null; }
+}
 function ByClaude() { const t = useSay(); return <p className="mt-3 text-xs text-neutral-600">{t("Written by Claude, an AI. Check what matters before you rely on it.")}</p>; }
 /** One box for everything. It says what it is going to do, and does it only after a yes. */
 export function Ask({ chips, panel = false, near, hello, children }: { chips: string[]; /** The first page: the assistant greets, in the middle of it. */ hello?: { date: string; title: string; lines: string[]; ring: React.ReactNode; start?: string };  children?: React.ReactNode; /** In the window that opens on every other page. */ panel?: boolean; /** The lead on screen. */ near?: string }) {
@@ -47,13 +52,15 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
     const back = did?.ok ?? did?.error ?? reply?.say;
     if (panel && back) setSaid((x) => [...x.slice(-7), { you: asked, back }]);
   };
-  const send = (words: string, chosen?: string) => {
+  const send = (words: string, chosen?: string, shown = words) => {
     if (!words.trim()) return;
+    // "Tell me more" goes on where the last answer stopped.
+    if (!chosen && reply?.next?.[0] && verdict(words) === "more") return send(reply.next[0].ask);
     // Typed faster than the answer came: it goes as soon as the last one is done.
     if (pending) { waiting.current = true; return; }
     remember();
     setDid(null);
-    setAsked(words);
+    setAsked(shown);
     guard(async () => {
       const r = kept(words, await ask(words, chosen, about ?? near, past.current));
       setReply(r);
@@ -93,21 +100,45 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
   const converse = async (greet?: string) => {
     voice.start();
     setReply(null); setDid(null); setText("");
-    let now: Reply | null = null, talkingAbout = about ?? near, before = "", quiet = 0;
+    /** Things worth hearing that nobody asked about yet. */
+    let ahead: Next[] = [];
+    let now: Reply | null = null, told: Reply | null = null, talkingAbout = about ?? near, before = "", quiet = 0;
     const show = (r: Reply | null) => { now = r; setReply(r); };
     const tell = async (x: Did) => { setDid(x); await voice.say(x.ok ?? x.error ?? ""); };
     try {
-      if (greet) await voice.say(greet);
+      // The first talk of a day starts with what it noticed. Tapping it, or "stop", cuts that short.
+      const day = new Date().toDateString();
+      if (greet || briefed() !== day) {
+        voice.think();
+        const b = await ask("Brief me", undefined, undefined, []);
+        briefed(day);
+        if (!voice.on()) return;
+        kept("Brief me", b); setAsked("Brief me"); show(b);
+        ahead = b.next?.slice(1) ?? [];
+        await voice.say(`${greet ?? "Before you start."} ${aloud(b)}${b.next?.length ? "" : " What shall we do first?"}`);
+      }
       while (voice.on()) {
         const raw = await voice.listen();
         if (!voice.on()) break;
-        if (!raw) { if (++quiet > 1) break; continue; }
+        if (!raw) {
+          if (++quiet > 1) break;
+          // Silence: it brings up the next thing by itself, once.
+          const n = ahead.shift();
+          if (n) { show({ say: n.say, next: [n] }); await voice.say(`Something else. ${n.say}`); }
+          continue;
+        }
         quiet = 0;
         voice.think();
         const v = verdict(raw);
         const r = now as Reply | null;
         if (v === "stop") break;
-        if (v === "no") { show(null); setDid(null); await voice.say("Fine. What else?"); continue; }
+        if (v === "no" || (v === "next" && !r?.ideas?.length)) {
+          const n = ahead.shift();
+          show(n ? { say: n.say, next: [n] } : null); setDid(null);
+          await voice.say(n ? `Fine. ${n.say}` : "Fine. What else?");
+          continue;
+        }
+        if (v === "more" && r && (r.rows?.length || r.detail || r.ideas?.length) && told !== r) { told = r; await voice.say(aloud(r, true)); continue; }
         const idea = r?.ideas?.[0];
         if (r && idea && (v === "yes" || v === "next")) {
           // Money and approvals are never settled by something that may have been misheard.
@@ -120,16 +151,18 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
           continue;
         }
         if (r?.plan && v === "yes") { const x = await doPlan(r.plan); show(null); await tell(x); continue; }
-        if (r?.go && v === "yes") { voice.stop(); router.push(r.go.href); break; }
-        if (v) { await voice.say("There is nothing to answer yet. Tell me what you need."); continue; }
+        const on = !r?.choices && !r?.plan && (v === "yes" || v === "more") ? r?.next?.[0] : undefined;
+        if (r?.go && v === "yes" && !on) { voice.stop(); router.push(r.go.href); break; }
+        if (v && !on) { await voice.say("There is nothing to answer yet. Tell me what you need."); continue; }
         const one = r?.choices && pick(raw, r.choices);
-        const words = one ? r.again ?? before : heard(raw);
+        const words = on ? on.ask : one ? r.again ?? before : heard(raw);
         if (!words) continue;
         before = words;
         setDid(null); setAsked(words);
         const a = kept(words, await ask(words, one ? one.leadId : undefined, talkingAbout, past.current));
         if (!voice.on()) break;
         show(a);
+        if (a.next) ahead = [...a.next.slice(1), ...ahead].filter((x, n, all) => x.ask !== words && x.ask !== a.next![0].ask && all.findIndex((y) => y.ask === x.ask) === n).slice(0, 5);
         if (a.near) { talkingAbout = a.near; setAbout(a.near); }
         await voice.say(aloud(a));
       }
@@ -145,7 +178,7 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
     if (voice.state === "speaking" && voice.able) return voice.interrupt();
     if (voice.state !== "off") return voice.stop();
     const greet = arabic ? `${hello!.title}. ${hello!.lines.join(" ")}`.replace(/[\u200f\u2066-\u2069]/g, "") : `${hello!.title}. ${spoken(hello!.lines.join(" "))}`;
-    if (voice.able) { void converse(`${greet} What shall we do first?`); return; }
+    if (voice.able) { void converse(`${hello!.title}.`); return; }
     if (!("speechSynthesis" in window)) { box.current?.focus(); return; }
     voice.start();
     void voice.say(greet, arabic ? "ar" : undefined).then(voice.stop);
@@ -200,6 +233,7 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
                 {reply.plan && <button type="button" onClick={() => { setReply(null); box.current?.focus(); }} className={cx(small, "text-neutral-700 hover:bg-neutral-100")}>{t("No")}</button>}
               </div>
             )}
+            {reply.next && !reply.choices && <ul aria-label={t("What next?")} className="mt-5 flex flex-wrap gap-2 border-t border-neutral-100 pt-4">{reply.next.slice(0, 3).map((n) => <li key={n.ask}><button type="button" disabled={pending} onClick={() => send(n.ask, undefined, arabic ? n.say : n.ask)} className="press rounded-full border border-neutral-300 px-4 py-2 text-start text-sm hover:bg-neutral-50"><bdi>{arabic ? n.say : n.ask}</bdi></button></li>)}</ul>}
             {reply.by && !reply.text && <ByClaude />}
           </div>
         )}

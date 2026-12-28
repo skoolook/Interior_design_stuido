@@ -11,7 +11,7 @@ export const heard = (text: string) =>
 /** How long to wait for more, in thousandths of a second. A short answer is complete at once; one that ends on "to" isn't. */
 export const pauseAfter = (text: string) => (verdict(text) ? 500 : /\b(to|the|a|an|and|or|for|of|with|that|my|on|at|in|about|is|by|um|uh)$/i.test(text.trim()) ? 2_200 : 1_000);
 
-export type Verdict = "yes" | "no" | "next" | "stop" | null;
+export type Verdict = "yes" | "no" | "next" | "more" | "stop" | null;
 /** Only a short, plain answer counts. "Yes, but on Thursday" is not a yes. */
 export function verdict(text: string): Verdict {
   const t = text.toLowerCase().replace(/[’']/g, "'").replace(/[^a-z' ]+/g, " ").replace(/\s+/g, " ").trim();
@@ -21,6 +21,7 @@ export function verdict(text: string): Verdict {
   if (/^(stop|stop (it|listening|talking)|(that's|that is) (all|it|everything)( for now)?|(good ?)?bye( bye)?|nothing( else)?|(no )?(thanks|thank you)( that's all| bye)?|i'm done|close|quiet)$/.test(t)) return "stop";
   if (/^(no|nope|nah|no no|cancel|cancel (it|that)|not now|don't|do not|don't do (it|that)|leave it|wrong|never mind)$/.test(t)) return "no";
   if (/^(next|next one|skip|skip (it|this|that)|the next one)$/.test(t)) return "next";
+  if (/^((tell|give|show) me )?(some )?(more|more (detail|details|info|information|about (it|that|this)))$|^(go on|continue|carry on|keep going|read (it )?all|all of (it|them)|the rest|(in )?detail(s|ed)?|explain( (it|that|more|in detail))?|elaborate)$/.test(bare) || /^((tell|give|show) me )(everything|all|(in )?details?)$/.test(t)) return "more";
   if (/^(yes|yeah|yep|yup|sure|okay|ok|correct|right|do it|go ahead|please do|confirm|send it|yes (please|yes|do it|go ahead|send it|sure|correct)|(ok|okay|sure) (do it|go ahead))$/.test(t)) return "yes";
   return null;
 }
@@ -30,22 +31,26 @@ export const spoken = (t: string) =>
     .replace(/[“”"]/g, "").replace(/ [·|] /g, ", ").replace(/([.!?])[.\s]*$/, "$1").trim();
 const end = (t: string) => (/[.!?]$/.test(t) ? t : `${t}.`);
 
-/** An answer as it is read out: short, and with the question at the end. */
 /** A list is read as sentences. */
 const lines = (s: string) => s.split(/\n+/).map((l) => l.replace(/^- ?/, "").trim()).filter(Boolean).map((l) => (/[.!?:؟]$/.test(l) ? l : `${l}.`)).join(" ");
-export function aloud(r: Reply): string {
+/** An answer as it is read out: the point, the reason, what is behind it, and a question at the end. `all` after "tell me more". */
+export function aloud(r: Reply, all = false): string {
+  const most = all ? 12 : 5, long = all ? 2_400 : 1_100;
   const idea = r.ideas?.[0];
-  const rows = (r.rows ?? []).slice(0, 3).map((x) => end([x.title, x.detail].filter(Boolean).join(", ")));
-  const more = (r.rows?.length ?? 0) - 3;
+  const rows = (r.rows ?? []).slice(0, most).map((x) => end([x.title, x.detail].filter(Boolean).join(", ")));
+  const more = (r.rows?.length ?? 0) - most;
   const parts = [
-    r.text && end(lines(r.text)), end(r.say), r.detail && end(lines(r.detail)), ...rows, more > 0 && `And ${more} more on your screen.`,
+    r.text && end(lines(r.text)), end(r.say), r.detail && end(lines(r.detail)), ...rows, more > 0 && (all ? `And ${more} more on your screen.` : `And ${more} more. Say “tell me more” to hear them.`),
+    all && idea?.why && end(idea.why),
     idea && `${r.ideas!.length > 1 ? "First: " : ""}${end(idea.say)}`,
     r.choices ? `${r.choices.map((c) => c.name).join(", or ")}?`
       : idea ? (idea.must ? "This one needs your finger: press the button on your screen, or say next." : "Shall I do it?")
-      : r.plan ? (/\?$/.test(r.detail ?? "") ? null : "Shall I do it?") : r.go ? "Shall I open it?" : null,
+      : r.plan ? (/\?$/.test(r.detail ?? "") ? null : "Shall I do it?") : r.next?.[0] ? r.next[0].say : r.go ? "Shall I open it?" : null,
   ];
   const text = parts.filter((x): x is string => !!x).map(spoken).join(" ");
-  return text.length > 700 ? `${text.slice(0, text.lastIndexOf(". ", 640) + 1)} The rest is on your screen.` : text;
+  const ask = parts.at(-1);
+  // Cut at the end of a sentence, and the question still comes last.
+  return text.length > long ? `${text.slice(0, text.lastIndexOf(". ", long - 100) + 1)} The rest is on your screen.${ask ? ` ${spoken(ask)}` : ""}` : text;
 }
 
 /** Which of the offered names was said: the only one that shares a word with it. */
