@@ -56,7 +56,7 @@ export function AwardForm({
 
   const table = (
     <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("Quote comparison")}>
-      <table className="w-full text-start text-sm">
+      <table className="w-full text-start text-sm [&_th]:text-start">
         <thead>
           <tr className="border-b border-neutral-200">
             <th scope="col" className="min-w-48 px-4 py-3 font-medium text-neutral-500">{t("Item")}</th>

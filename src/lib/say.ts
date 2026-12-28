@@ -45,6 +45,8 @@ export function tongueOf(lang: Lang, words: Dictionary | null) {
     ago: (d: Date) => (lang === "ar" ? agoAr(d) : timeAgo(d)),
     /** A quantity with its unit. A unit somebody made up stays as typed. */
     qty: (n: number, unit?: string) => (lang === "ar" ? [qtyText(n), unit && unitIn(words, unit)].filter(Boolean).join(" ") : qtyText(n, unit)),
+    /** A unit on its own. */
+    unit: (u: string) => unitIn(words, u),
     /** For the element around the page. */
     around: lang === "ar" ? ({ lang: "ar", dir: "rtl" } as const) : {},
     /** For a part inside it that is still in English. */

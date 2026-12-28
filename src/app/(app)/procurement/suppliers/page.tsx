@@ -56,7 +56,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
         ) : (
           <Table
             label={t("Suppliers")}
-            head={[t("Supplier"), t("Supplies"), ...["Score", "Delivery", "Quality", "Price", "Bills", "Answers", "Ordered"].map((label) => ({ label: t(label === "Ordered" ? "Bought so far" : label), right: true as const }))]}
+            head={[t("Supplier"), t("Supplies"), ...["Score", "On time", "Quality", "Prices", "Bills", "Answers", "Bought so far"].map((label) => ({ label: t(label), right: true as const }))]}
           >
             {rows.map((s) => (
               <tr key={s.id}>

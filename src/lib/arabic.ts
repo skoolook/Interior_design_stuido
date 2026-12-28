@@ -949,4 +949,6 @@ export const ARABIC: Record<string, string> = {
   "leather": "جلد", "fabric": "قماش", "velvet": "مخمل", "matt": "مطفي", "gloss": "لامع",
   "satin": "ساتان", "polished": "مصقول", "honed": "هوند", "textured": "محبب", "brushed": "مصقول بالفرشاة",
   "silk": "حريري",
+  // Leads
+  "Prices": "الأسعار",
 };

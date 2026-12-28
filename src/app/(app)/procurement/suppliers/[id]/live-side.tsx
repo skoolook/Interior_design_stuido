@@ -11,7 +11,7 @@ import { Section } from "../../parts";
 type Props = { s: { id: string; name: string; token: string | null; seenAt: Date | null; lang: "en" | "ar" }; side: Awaited<ReturnType<typeof supplierSide>>; edit: boolean; speaks: Tongue };
 /** The page this supplier keeps up to date, what they sell, and what they added. */
 export function LiveSide({ s, side, edit, speaks }: Props) {
-  const { t, ago, lang, qty } = speaks, message = `${writesIn(s.lang).t("Please confirm your stock and add your products here:")} `;
+  const { t, ago, unit, qty } = speaks, message = `${writesIn(s.lang).t("Please confirm your stock and add your products here:")} `;
   return (
     <>
       {(side.fresh.length > 0 || s.token) && (
@@ -26,7 +26,7 @@ export function LiveSide({ s, side, edit, speaks }: Props) {
                     {/* eslint-disable-next-line @next/next/no-img-element -- a small stored photo */}
                     {x.image ? <img src={x.image} alt="" className="h-10 w-10 rounded-lg object-cover" /> : <span aria-hidden className="h-10 w-10 shrink-0 rounded-lg border border-black/10 bg-neutral-100" style={x.colour ? { background: x.colour } : undefined} />}
                     <span className="min-w-0 flex-1"><span className="block font-medium" dir="auto">{x.name}</span><span className="block truncate text-sm text-neutral-600" dir="auto">{x.code}, {x.detail}</span></span>
-                    <span className="text-sm tabular-nums">{t("{price} per {unit}", { price: moneyShort(x.costFils), unit: x.unit === "pcs" ? t("piece") : lang === "ar" ? t(x.unit) : x.unit })}</span>
+                    <span className="text-sm tabular-nums">{t("{price} per {unit}", { price: moneyShort(x.costFils), unit: x.unit === "pcs" ? t("piece") : unit(x.unit) })}</span>
                   </label></li>
                 ))}
               </ul>

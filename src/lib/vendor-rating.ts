@@ -5,9 +5,9 @@
 import { plural } from "./procurement";
 
 export const CRITERIA = {
-  delivery: { label: "Delivery", what: "Orders that came in full, by the date you ordered for", usual: 30 },
+  delivery: { label: "On time", what: "Orders that came in full, by the date you ordered for", usual: 30 },
   quality: { label: "Quality", what: "Goods accepted, out of everything delivered", usual: 20 },
-  price: { label: "Price", what: "How close their quotes are to the lowest one", usual: 20 },
+  price: { label: "Prices", what: "How close their quotes are to the lowest one", usual: 20 },
   bills: { label: "Bills", what: "Bills that match the order and what arrived", usual: 10 },
   answers: { label: "Answers", what: "Quote requests they answer, and how fast", usual: 10 },
   terms: { label: "Payment terms", what: "Days to pay, and how little they want in advance", usual: 5 },

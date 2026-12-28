@@ -14,7 +14,7 @@ const TONE: Record<Tier, "solid" | "outline" | "amber" | "red" | "quiet"> = { pr
 export const TierTag = ({ tier, t }: { tier: Tier; t: Tongue["t"] }) => <Tag tone={TONE[tier]}>{t(TIER[tier].label)}</Tag>;
 
 function Bar({ score }: { score: number | null }) {
-  return <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-neutral-200">{score != null && <span className={cx("block h-full rounded-full", score < 50 ? "bg-red-600" : score < 65 ? "bg-amber-500" : "bg-brand-600")} style={{ width: `${Math.max(3, score)}%` }} />}</span>;
+  return <span aria-hidden className="mt-1.5 block h-1.5 overflow-hidden rounded-full bg-neutral-200">{score != null && <span className={cx("block h-full rounded-full", score < 50 ? "bg-red-600" : score < 65 ? "bg-amber-500" : "bg-neutral-900")} style={{ width: `${Math.max(3, score)}%` }} />}</span>;
 }
 
 /** Why a supplier stands where they stand, and what would change it. */

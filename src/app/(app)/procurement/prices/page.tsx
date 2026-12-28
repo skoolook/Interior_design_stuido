@@ -11,7 +11,7 @@ export const metadata: Metadata = { title: "Price book" };
 
 export default async function PricesPage({ searchParams }: PageProps<"/procurement/prices">) {
   const { studioId } = await procurementContext("view_costs");
-  const speaks = await tongue(), { t, around, lang } = speaks;
+  const speaks = await tongue(), { t, around, unit } = speaks;
   const params = await searchParams;
   const q = typeof params.q === "string" ? params.q.trim() : "";
   const all = await priceBook(studioId);
@@ -38,7 +38,7 @@ export default async function PricesPage({ searchParams }: PageProps<"/procureme
                   <td className={`${td} font-medium`}><bdi>{r.name}</bdi></td>
                   <td className={td}>{t(TRADE_LABEL[r.trade])}</td>
                   <td className={num}>
-                    {money(r.last.rateFils)} / {lang === "ar" ? t(r.unit) : r.unit}{" "}
+                    {money(r.last.rateFils)} / {unit(r.unit)}{" "}
                     {change !== 0 && <Tag tone={change > 0 ? "red" : "solid"}><bdi dir="ltr">{change > 0 ? "+" : ""}{change}%</bdi></Tag>}
                   </td>
                   <td className={td}><bdi>{r.last.supplier}</bdi></td>
