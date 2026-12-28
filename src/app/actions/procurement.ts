@@ -333,6 +333,7 @@ export async function recordReceipt(_: FormState, fd: FormData): Promise<FormSta
       note: formText.parse(fd.get("note")),
       lines,
       photos: await photosOf(fd),
+      inStore: fd.get("place") === "store",
     }, Object.keys(same).filter((k) => same[k]), sentOf(fd));
   });
 }

@@ -818,9 +818,13 @@ export const receipts = pgTable(
     deliveryNoteNo: text("delivery_note_no"),
     note: text("note"),
     receivedById: uuid("received_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** It went to the studio's own store and waits there for its job. It isn't free stock. */
+    inStore: boolean("in_store").notNull().default(false),
+    /** The day it went on to site. */
+    sentOn: day("sent_on"),
     createdAt: createdAt(),
   },
-  (t) => [uniqueIndex("receipts_studio_number").on(t.studioId, t.number), index("receipts_po").on(t.poId)],
+  (t) => [uniqueIndex("receipts_studio_number").on(t.studioId, t.number), index("receipts_po").on(t.poId), index("receipts_held").on(t.studioId).where(sql`${t.inStore} and ${t.sentOn} is null`)],
 );
 
 export const receiptLines = pgTable(

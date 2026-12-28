@@ -1001,6 +1001,8 @@ export type ReceiptInput = {
   note: string | null;
   lines: Record<string, { accepted: number; rejected: number; rejectReason: string | null; /** It is not what the client approved: this came. All of it is set aside. */ instead?: string | null; /** The code read off the box. */ code?: string | null }>;
   photos?: Buffer[];
+  /** It came to the studio's own store, not to site. */
+  inStore?: boolean;
 };
 
 /** The supplier's own codes of what is on an order. Only where the product in the library is theirs: another's code says nothing. */
@@ -1053,6 +1055,8 @@ export async function recordReceipt(actor: Actor, poId: string, input: ReceiptIn
         deliveryNoteNo: input.deliveryNoteNo,
         note: input.note,
         receivedById: actor.userId,
+        // Only goods that were kept can wait in the store.
+        inStore: !!input.inStore && rows.some((r) => r.accepted > 0),
       })
       .returning({ id: receipts.id });
     await tx.insert(receiptLines).values(
@@ -1077,7 +1081,7 @@ export async function recordReceipt(actor: Actor, poId: string, input: ReceiptIn
       tx,
       actor,
       { leadId: po.leadId, poId },
-      `${number}: received ${complete ? "everything outstanding" : "a part delivery"} on ${po.number}` +
+      `${number}: received ${complete ? "everything outstanding" : "a part delivery"} on ${po.number}${input.inStore ? ", into the store" : ""}` +
         (rejected.length
           ? `. Rejected ${rejected.map((r) => `${qtyText(r.rejected, r.line.unit)} ${r.line.name} (${r.rejectReason}${r.instead ? `, ${r.instead} came` : ""})`).join(", ")}`
           : ""),

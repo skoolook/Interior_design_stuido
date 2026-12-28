@@ -27,6 +27,7 @@ import { receipts,
 } from "@/db/schema";
 import { addDays, today } from "@/lib/procurement";
 import * as svc from "@/lib/procurement-service";
+import * as store from "@/lib/stock-service";
 
 const D = today();
 const tag = `test-${Date.now()}`;
@@ -457,5 +458,30 @@ describe("two people at once", () => {
       .where(and(eq(purchaseOrders.studioId, A.studio.id)));
     const numbers = pos.map((p) => Number(p.number.slice(3))).sort((x, y) => x - y);
     assert.deepEqual(numbers, numbers.map((_, i) => i + 1));
+  });
+});
+
+describe("goods that wait in the store", () => {
+  it("keeps them for their job until they go to site", async () => {
+    const pm = A.actors.project_manager, guard = A.actors.surveyor;
+    const s = await svc.saveSupplier(pm, null, supplier("Store Co"));
+    await svc.addItems(pm, A.lead.id, [item("Kept item", 10, 10)]);
+    const row = (await itemsOf(A.lead.id)).find((i) => i.name === "Kept item")!;
+    const poId = await svc.createDirectPo(pm, A.lead.id, s, [row.id]);
+    if (!(await svc.submitPo(pm, poId))) await svc.decidePo(A.actors.owner, poId, true, null);
+    await svc.markPoSent(pm, poId);
+    const [line] = await linesOf(poId);
+    await svc.recordReceipt(guard, poId, { ...receive(line.id, 6), inStore: true });
+    await svc.recordReceipt(guard, poId, receive(line.id, 3));
+    // Nothing was kept, so nothing waits.
+    await svc.recordReceipt(guard, poId, { ...receive(line.id, 0, 1), inStore: true });
+    const held = await store.heldGoods(A.studio.id);
+    assert.deepEqual(held.map((h) => [h.poId, h.lines.map((l) => [l.name, l.n])]), [[poId, [["Kept item", 6]]]]);
+    assert.deepEqual(await store.heldGoods(B.studio.id), []);
+    await assert.rejects(store.sendHeld(B.actors.owner, held[0].id), /isn't in the store/);
+    await assert.rejects(store.sendHeld({ ...pm, role: "accountant" }, held[0].id), /role/);
+    const tries = await Promise.allSettled([1, 2].map(() => store.sendHeld(guard, held[0].id)));
+    assert.equal(tries.filter((t) => t.status === "fulfilled").length, 1, "it leaves once");
+    assert.deepEqual(await store.heldGoods(A.studio.id), []);
   });
 });

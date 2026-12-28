@@ -25,6 +25,7 @@ import { PhotosField } from "@/components/photos-field";
 import { ShareLink } from "@/components/share-link";
 import { Alert, Card, Field, Input, PageHeader, Select, Textarea, cx } from "@/components/ui";
 import { arrangePickup } from "@/app/actions/moves";
+import { sendHeld } from "@/app/actions/stock";
 import { TRUCKS } from "@/lib/logistics";
 import { pickupOf, seesMoves } from "@/lib/move-service";
 import { fileKindEnum } from "@/db/schema";
@@ -246,6 +247,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={t("Delivered on")}><Input name="receivedOn" type="date" max={now} defaultValue={now} required /></Field>
                 <Field label={t("Delivery note no.")}><Input name="deliveryNoteNo" /></Field>
+                <Field label={t("Where is it now?")}><Select name="place" defaultValue="site"><option value="site">{t("On site")}</option><option value="store">{t("In our store, for this job")}</option></Select></Field>
               </div>
               <AllCame due={Object.fromEntries(lines.filter((l) => l.due > 0).map((l) => [l.id, l.due]))} />
               <ul className="divide-y divide-neutral-200 rounded-xl border border-neutral-200">
@@ -297,6 +299,8 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                   })}
                 </ul>
                 {r.note && <p className="mt-1"><bdi>{r.note}</bdi></p>}
+                {r.inStore && r.sentOn && <p className="mt-1 text-neutral-600">{t("Went from the store to site on {day}", { day: day(r.sentOn) })}</p>}
+                {r.inStore && !r.sentOn && <div className="mt-2 flex flex-wrap items-center gap-3"><Tag tone="amber">{t("Waiting in the store")}</Tag>{receive && <ActionForm action={sendHeld} hidden={{ id: r.id }} buttons={[{ label: "It went to site", variant: "secondary" }]}>{null}</ActionForm>}</div>}
               </li>
             ))}
           </ul>

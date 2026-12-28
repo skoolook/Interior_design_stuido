@@ -1,13 +1,13 @@
 import "server-only";
 import { and, asc, eq, gt, inArray, isNotNull, isNull, like, notInArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { leads, procurementItems, procurementProjects, products, stockMoves, studios, suppliers, tasks } from "@/db/schema";
+import { leads, poLines, procurementItems, procurementProjects, products, purchaseOrders, receiptLines, receipts, stockMoves, studios, suppliers, tasks } from "@/db/schema";
 import { make, managersOf, pick, rulesOf } from "./automation-service";
 import { DOES } from "./automations";
 import { ASK_AHEAD } from "./buy-plan";
 import { UNFINISHED } from "./demo-account";
 import { addDays, moneyShort, orderBy, plural, qtyText, roundQty, today } from "./procurement";
-import { itemsProgress } from "./procurement-data";
+import { isId, itemsProgress } from "./procurement-data";
 import { fail, itemProgress, linkItems, lockProject, need, record, type Actor, type Tx } from "./procurement-service";
 import { orderQuantity } from "./procurement";
 import { faultsOf, isLow, levelFor, orderFor, shareOut, toCount, type Shelf } from "./stock";
@@ -189,4 +189,26 @@ export async function joinTwins(actor: Actor, keepId: string, dropId: string) {
 export async function askedFor(actor: Actor, ids: string[]) {
   need(actor, "manage_procurement");
   await db.update(products).set({ askedOn: today() }).where(and(eq(products.studioId, actor.studioId), inArray(products.id, ids)));
+}
+
+// Goods of a job that wait in the store ---------------------------------------------------------------------------
+
+/** What came for a job and hasn't gone to site yet, the longest waiting first. */
+export async function heldGoods(studioId: string) {
+  const rows = await db.select({ id: receipts.id, number: receipts.number, on: receipts.receivedOn, poId: receipts.poId, po: purchaseOrders.number, leadId: purchaseOrders.leadId, job: leads.title, name: poLines.name, unit: poLines.unit, n: receiptLines.accepted })
+    .from(receipts).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).innerJoin(leads, eq(leads.id, purchaseOrders.leadId)).innerJoin(receiptLines, eq(receiptLines.receiptId, receipts.id)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId))
+    .where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(receiptLines.accepted, 0))).orderBy(asc(receipts.receivedOn), asc(receipts.createdAt), asc(poLines.name)).limit(500);
+  const out = new Map<string, Omit<(typeof rows)[number], "name" | "unit" | "n"> & { lines: { name: string; unit: string; n: number }[] }>();
+  for (const { name, unit, n, ...r } of rows) (out.get(r.id) ?? out.set(r.id, { ...r, lines: [] }).get(r.id)!).lines.push({ name, unit, n });
+  return [...out.values()];
+}
+/** It left the store for its job. */
+export async function sendHeld(actor: Actor, receiptId: string) {
+  need(actor, "receive_goods");
+  await db.transaction(async (tx) => {
+    const [r] = isId(receiptId) ? await tx.update(receipts).set({ sentOn: today() }).where(and(eq(receipts.id, receiptId), eq(receipts.studioId, actor.studioId), receipts.inStore, isNull(receipts.sentOn))).returning() : [];
+    if (!r) fail("This isn't in the store any more. Reload the page.");
+    const [po] = await tx.select({ leadId: purchaseOrders.leadId, number: purchaseOrders.number }).from(purchaseOrders).where(eq(purchaseOrders.id, r.poId));
+    await record(tx, actor, { leadId: po.leadId, poId: r.poId }, `${r.number}: went from the store to site, ${po.number}`);
+  });
 }

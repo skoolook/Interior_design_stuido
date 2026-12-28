@@ -428,6 +428,13 @@
       "when": 1798484764863,
       "tag": "0060_material_as_sent",
       "breakpoints": true
+    },
+    {
+      "idx": 61,
+      "version": "7",
+      "when": 1798485307471,
+      "tag": "0061_goods_in_store",
+      "breakpoints": true
     }
   ]
 }

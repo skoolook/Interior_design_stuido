@@ -1,10 +1,10 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { joinTwins, saveCount, takeForJob, tidy } from "@/app/actions/stock";
-import { moneyShort } from "@/lib/procurement";
+import { joinTwins, saveCount, sendHeld, takeForJob, tidy } from "@/app/actions/stock";
+import { addDays, moneyShort, today } from "@/lib/procurement";
 import { procurementContext } from "@/lib/procurement-data";
 import { FAULTS, type Fault } from "@/lib/stock";
-import { runStore, storeDesk } from "@/lib/stock-service";
+import { heldGoods, runStore, storeDesk } from "@/lib/stock-service";
 import { tongue } from "@/lib/tongue";
 import { ActionForm } from "@/components/action-form";
 import { Input, PageHeader } from "@/components/ui";
@@ -19,7 +19,7 @@ export default async function StorePage() {
   const { studioId } = await procurementContext("manage_procurement");
   const speaks = await tongue(), { t, day, qty, ago, around } = speaks;
   await runStore(studioId);
-  const d = await storeDesk(studioId);
+  const [d, held] = await Promise.all([storeDesk(studioId), heldGoods(studioId)]);
   const card = "rounded-3xl border border-black/5 bg-white p-5 shadow-card";
   return (
     <div {...around}>
@@ -31,6 +31,23 @@ export default async function StorePage() {
         <Stat label={t("Written down properly")} value={`${d.ready}%`} hint={d.ready < 100 ? t("The rest is listed below") : undefined} />
       </div>
       {!d.kinds && <div className="mb-6"><Section title={t("Start here")}><p className="p-5 text-sm">{t("Open a product in the catalogue and write down what came in. From then on it is looked after here.")} <Link className={linkClass} href="/catalogue">{t("Catalogue")}</Link></p></Section></div>}
+
+      {held.length > 0 && (
+        <section className="mb-8">
+          <h2 className="mb-1 text-xl font-semibold tracking-tight">{t("Waiting for their job")}</h2>
+          <p className="mb-3 text-sm text-neutral-600">{t("Bought for a job and kept here until the site can take them. They aren't free stock.")}</p>
+          <ul className="grid items-start gap-4 lg:grid-cols-2">
+            {held.slice(0, 40).map((h) => (
+              <li key={h.id} className={card}>
+                <div className="flex items-start justify-between gap-2"><h3 className="font-semibold"><Link className={linkClass} href={`/procurement/projects/${h.leadId}`}><bdi>{h.job}</bdi></Link></h3>{h.on < addDays(today(), -14) && <Tag tone="amber">{t("More than two weeks")}</Tag>}</div>
+                <p className="text-sm text-neutral-600"><Link className={linkClass} href={`/procurement/orders/${h.poId}`}><bdi>{h.po}</bdi></Link>{t(", ")}{t("came on {day}", { day: day(h.on) })}</p>
+                <ul className="mt-3 space-y-1 text-sm">{h.lines.map((l, n) => <li key={n} className="flex justify-between gap-3"><bdi>{l.name}</bdi><span className="shrink-0 text-neutral-600">{qty(l.n, l.unit)}</span></li>)}</ul>
+                <ActionForm action={sendHeld} hidden={{ id: h.id }} className="mt-3" buttons={[{ label: "It went to site" }]}>{null}</ActionForm>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       {d.offers.length > 0 && (
         <section className="mb-8">

@@ -277,7 +277,7 @@ async function seed(ownerId: string, again?: string) {
     // Delivered in full, billed exactly and paid: what a clean bill looks like.
     const [marbleLine] = await db.select().from(poLines).where(eq(poLines.poId, marble.id));
     await svc.recordReceipt(site, marble.id, {
-      receivedOn: D, deliveryNoteNo: "DN-310", note: null, lines: { [marbleLine.id]: { accepted: 40, rejected: 0, rejectReason: null } },
+      receivedOn: D, deliveryNoteNo: "DN-310", note: null, inStore: true, lines: { [marbleLine.id]: { accepted: 40, rejected: 0, rejectReason: null } },
     });
     await svc.addInvoice(pm, marble.id, { invoiceNo: "SW-884", invoicedOn: D, dueOn: addDays(D, 14), netFils: marble.netFils, vatFils: Math.round(marble.netFils * 0.05) });
     const [clean] = await db.select().from(supplierInvoices).where(eq(supplierInvoices.poId, marble.id));
