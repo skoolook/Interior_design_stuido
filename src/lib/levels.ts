@@ -1,4 +1,5 @@
 /** Price levels, ready looks and fitting a room to a budget. Runs in the browser, so every tap answers at once. */
+import type { Say } from "./say";
 import { keepInside, swapMaterial, usedMaterials, type Item, type Price, type PriceLine, type RoomData } from "./cabinet";
 import { FITS, distance, needsCore, type Mat, type MaterialKind, type Mats, type Pattern, type Surface } from "./materials";
 import { SHAPES } from "./shapes";
@@ -6,6 +7,8 @@ import { SHAPES } from "./shapes";
 export const LEVELS = ["budget", "mid", "premium"] as const;
 export type Level = (typeof LEVELS)[number];
 export const LEVEL_LABEL: Record<Level, string> = { budget: "Budget", mid: "Mid-range", premium: "Premium" };
+/** "Budget" the price level isn't the same word in Arabic as the budget of a job. */
+export const levelIn = (t: Say, l: Level) => { const own = t("Budget level"); return l === "budget" && own !== "Budget level" ? own : t(LEVEL_LABEL[l]); };
 
 /** What a finish costs a room, so different kinds can be compared. */
 const weight = (m: Mat, surface: Surface) => {

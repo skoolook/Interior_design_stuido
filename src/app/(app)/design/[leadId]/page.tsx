@@ -33,7 +33,7 @@ export default async function DesignPage({ params }: PageProps<"/design/[leadId]
   const health = approvalHealth(rows, now);
   const missing = certs.filter((c) => !c.fileId).length;
 
-  const speaks = await tongue(), { t, around, day, ago, list, back } = speaks;
+  const speaks = await tongue(), { t, around, day, ago, list: inLine, back } = speaks;
   const start = (label: string) => (
     <ActionForm action={startApprovals} hidden={{ leadId: job.id }} buttons={[{ label }]}>
       <Field label={t("Where is the job?")}><Select name="place" defaultValue="dubai">{Object.entries(PLACES).map(([k, p]) => <option key={k} value={k}>{t(p.label)}</option>)}</Select></Field>
@@ -79,7 +79,7 @@ export default async function DesignPage({ params }: PageProps<"/design/[leadId]
       <div className="mb-6 mt-5 flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="text-3xl font-semibold tracking-tight md:text-4xl"><bdi>{job.title}</bdi></h1>
-          <p className="mt-2 text-neutral-600">{list([job.client, job.building, job.community])}</p>
+          <p className="mt-2 text-neutral-600">{inLine([job.client, job.building, job.community])}</p>
         </div>
         <div className="flex flex-wrap gap-4 text-sm">
           {ctx.role !== "surveyor" && <Link className={linkClass} href={`/leads/${job.id}`}>{t("Lead")}</Link>}
@@ -123,7 +123,7 @@ export default async function DesignPage({ params }: PageProps<"/design/[leadId]
                       <ApprovalTag t={t} status={a.status} expired={expired} />
                     </div>
                     <p className="mt-1 text-neutral-600">
-                      {list([a.docs.length > 0 && a.status !== "approved" && t("{n} of {m} papers ready", { n: ready, m: a.docs.length }), a.reference && t("Ref. {a}", { a: a.reference }), a.status === "submitted" && a.submittedOn && t("with them since {day}", { day: day(a.submittedOn) }), a.status === "approved" && a.approvedOn && t("approved {day}", { day: day(a.approvedOn) }), a.expiresOn && t(expired ? "ran out {day}" : "runs out {day}", { day: day(a.expiresOn) }), a.assignee])}
+                      {inLine([a.docs.length > 0 && a.status !== "approved" && t("{n} of {m} papers ready", { n: ready, m: a.docs.length }), a.reference && t("Ref. {a}", { a: a.reference }), a.status === "submitted" && a.submittedOn && t("with them since {day}", { day: day(a.submittedOn) }), a.status === "approved" && a.approvedOn && t("approved {day}", { day: day(a.approvedOn) }), a.expiresOn && t(expired ? "ran out {day}" : "runs out {day}", { day: day(a.expiresOn) }), a.assignee])}
                     </p>
                     {attached.length > 0 && <p className="mt-2 flex flex-wrap gap-x-4 gap-y-1">{attached.map((f) => <Link key={f.id} href={`/design/files/${f.id}`} className={linkClass}><bdi>{f.name}</bdi>{f.revision > 1 && ` · ${t("Rev {n}", { n: f.revision })}`}</Link>)}</p>}
                     <details className="mt-2"><summary className="text-neutral-700">{t(edit ? "Update" : "Papers")}</summary><div className="mt-4">{inside}</div></details>
@@ -147,7 +147,7 @@ export default async function DesignPage({ params }: PageProps<"/design/[leadId]
           <ul className="divide-y divide-neutral-100 px-5 py-2 text-sm">
             {certs.map((c) => (
               <li key={c.id} className="flex items-center justify-between gap-4 py-3">
-                <span className="min-w-0"><Link href={`/catalogue/${c.id}`} className="font-medium hover:underline"><bdi>{c.name}</bdi></Link><span className="block text-xs text-neutral-600">{t(c.category)}</span></span>
+                <span className="min-w-0"><Link href={`/catalogue/${c.id}`} className="font-medium hover:underline"><bdi>{c.name}</bdi></Link><span className="block text-xs text-neutral-600">{t(c.category ?? "")}</span></span>
                 {c.fileId ? <Link href={`/design/files/${c.fileId}`} className={linkClass}>{t("On file")}</Link> : <Tag tone="amber">{t("Missing")}</Tag>}
               </li>
             ))}

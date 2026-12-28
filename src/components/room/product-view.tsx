@@ -4,8 +4,9 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type { RoomData } from "@/lib/cabinet";
 import { newItem, upliftOf, withFinish } from "@/lib/cabinet";
 import { moneyShort } from "@/lib/procurement";
-import { KIND_LABEL, availabilityText, type Mat } from "@/lib/materials";
+import { KIND_LABEL, availabilityIn, type Mat } from "@/lib/materials";
 import { extrasOf, SHAPES, type Extra } from "@/lib/shapes";
+import { useSay } from "@/components/say";
 import { cx } from "@/components/ui";
 import type { RoomEngine } from "./engine";
 import { swatch } from "./swatch";
@@ -18,6 +19,7 @@ type Chosen = { finish: Mat | null; extras: Partial<Record<Extra, Mat | null>> }
 const IN_ROOM = "in-room";
 const PLACE: Record<Extra | "main", string> = { main: "Fabric or finish", cushion: "Cushions", second: "Accents", legs: "Legs" };
 export function ProductView({ p, finishes, legs = [], fallback, priceFils }: { p: P; finishes: Mat[]; legs?: Mat[]; fallback: ReactNode; priceFils?: number }) {
+  const t = useSay();
   const [chosen, setChosen] = useState<Chosen>({ finish: null, extras: {} });
   const [place, setPlace] = useState<Extra | "main">("main");
   const [q, setQ] = useState("");
@@ -63,20 +65,20 @@ export function ProductView({ p, finishes, legs = [], fallback, priceFils }: { p
   return (
     <div>
       <div className="relative h-72 overflow-hidden rounded-3xl bg-linear-to-b from-neutral-200/70 to-neutral-300/60 sm:h-[30rem]">
-        <canvas ref={canvas} role="img" aria-label={`${p.name} in 3D${finish ? `, ${finish.name}` : ""}. Drag to turn.`} className="block h-full w-full touch-pan-y" />
+        <canvas ref={canvas} role="img" aria-label={t("{a} in 3D. Drag to turn.", { a: finish ? `${p.name}, ${finish.name}` : p.name })} className="block h-full w-full touch-pan-y" />
         {!ready && <div className="absolute inset-0">{fallback}</div>}
-        {ready && <button type="button" aria-pressed={evening} onClick={() => setEvening(!evening)} className={cx("press absolute bottom-3 left-3 rounded-full px-3 py-1.5 text-sm font-medium shadow-card", evening ? "bg-neutral-900 text-white" : "bg-white/90")}>Evening</button>}
+        {ready && <button type="button" aria-pressed={evening} onClick={() => setEvening(!evening)} className={cx("press absolute bottom-3 start-3 rounded-full px-3 py-1.5 text-sm font-medium shadow-card", evening ? "bg-neutral-900 text-white" : "bg-white/90")}>{t("Evening")}</button>}
       </div>
       {finishes.length > 0 && (
         <div className="mt-4">
-          {places.length > 1 && <div role="group" aria-label="Part" className="mb-3 flex flex-wrap gap-1.5 text-sm">{places.map((k) => <button key={k} type="button" aria-pressed={k === place} onClick={() => setPlace(k)} className={cx("press rounded-full px-3.5 py-1.5 font-medium", k === place ? "bg-neutral-900 text-white" : "bg-neutral-200 hover:bg-neutral-300")}>{PLACE[k]}</button>)}</div>}
-          <p className="mb-2 text-sm" aria-live="polite"><strong>{now ? now.name : `${list.length} to choose from`}</strong> <span className="text-neutral-600">{now ? `${KIND_LABEL[now.kind]}, ${availabilityText(now).toLowerCase()}` : "Tap one to try it"}</span></p>
-          {list.length > 24 && <input type="search" aria-label="Search finishes" placeholder="Search by name or colour" value={q} onChange={(e) => setQ(e.target.value)} className="mb-3 w-full max-w-xs rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-sm" />}
+          {places.length > 1 && <div role="group" aria-label={t("Part")} className="mb-3 flex flex-wrap gap-1.5 text-sm">{places.map((k) => <button key={k} type="button" aria-pressed={k === place} onClick={() => setPlace(k)} className={cx("press rounded-full px-3.5 py-1.5 font-medium", k === place ? "bg-neutral-900 text-white" : "bg-neutral-200 hover:bg-neutral-300")}>{t(PLACE[k])}</button>)}</div>}
+          <p className="mb-2 text-sm" aria-live="polite"><strong>{now ? <bdi>{now.name}</bdi> : t("{n} to choose from", { n: list.length })}</strong> <span className="text-neutral-600">{now ? `${t(KIND_LABEL[now.kind])} · ${availabilityIn(t, now)}` : t("Tap one to try it")}</span></p>
+          {list.length > 24 && <input type="search" aria-label={t("Search finishes")} placeholder={t("Search by name or colour")} value={q} onChange={(e) => setQ(e.target.value)} className="mb-3 w-full max-w-xs rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-sm" />}
           <div className="flex flex-wrap gap-2">
             {found.slice(0, 80).map((m) => <button key={m.id} type="button" aria-pressed={m.id === now?.id} aria-label={m.name} title={m.name} onClick={() => setFinish(m.id === now?.id ? null : m)} className={cx("press h-10 w-10 rounded-full border border-black/10", m.id === now?.id && "ring-2 ring-neutral-900 ring-offset-2 ring-offset-white")} style={swatch(m)} />)}
           </div>
-          {found.length > 80 && <p className="mt-2 text-xs text-neutral-600">Showing 80 of {found.length}. Search to see the rest.</p>}
-          {priceFils != null && up > 0 && <p className="mt-3 text-sm">With these choices: <strong className="tabular-nums">{moneyShort(withFinish(priceFils, up))}</strong></p>}
+          {found.length > 80 && <p className="mt-2 text-xs text-neutral-600">{t("Showing 80 of {n}. Search to see the rest.", { n: found.length })}</p>}
+          {priceFils != null && up > 0 && <p className="mt-3 text-sm">{t("With these choices:")} <strong className="tabular-nums">{moneyShort(withFinish(priceFils, up))}</strong></p>}
           {/* These belong to the "Put it in a room" form beside this picture. */}
           <input type="hidden" form={IN_ROOM} name="finish" value={finish?.id ?? ""} />
           {(["cushion", "second", "legs"] as const).map((k) => <input key={k} type="hidden" form={IN_ROOM} name={k} value={chosen.extras[k]?.id ?? ""} />)}

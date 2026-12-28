@@ -15,6 +15,9 @@ export const sayWith = (words: Dictionary | null): Say => (english, put) => {
   return put ? text.replace(/\{(\w+)\}(%?)/g, (_, k: string, pct: string) => (words ? alone(`${put[k] ?? ""}${pct}`) : `${put[k] ?? ""}${pct}`)) : text;
 };
 
+/** A name the app gave, such as "Meeting room 2". One that somebody typed stays as it is. */
+export const named = (t: Say, name: string) => { const [, base, n] = /^(.*?)( \d+)?$/.exec(name)!; return t(name) !== name ? t(name) : t(base) !== base ? `${t(base)}${n ?? ""}` : name; };
+
 const AR_DAY = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 
 /** With the day of the week, such as "Sunday 27 December". */
@@ -57,4 +60,6 @@ export function tongueOf(lang: Lang, words: Dictionary | null) {
   };
 }
 export type Tongue = ReturnType<typeof tongueOf>;
+/** Inside a sentence: small letters in English, the translation in Arabic. */
+export const lowIn = ({ lang, t }: Tongue, s: string) => (lang === "ar" ? t(s) : s.toLowerCase());
 export const ENGLISH = tongueOf("en", null);

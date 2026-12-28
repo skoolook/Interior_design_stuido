@@ -10,7 +10,7 @@ import { talkOf } from "@/lib/negotiation-service";
 import { EDITABLE, byRoom, offFor, worstMargin } from "@/lib/quotes";
 import { suggestRisk } from "@/lib/survey";
 import { surveyOf } from "@/lib/survey-service";
-import { LEVEL_LABEL } from "@/lib/levels";
+import { LEVEL_LABEL, levelIn } from "@/lib/levels";
 import { can } from "@/lib/roles";
 import { levelFor, segmentInfo, segmentOf } from "@/lib/segments";
 import { suggest, suggestRooms } from "@/lib/room-service";
@@ -207,7 +207,7 @@ export default async function QuotePage({ params }: PageProps<"/quotes/[id]">) {
       <Talk id={q.id} rows={talk.map((m) => ({ ...m, margin: costs && m.offerFils ? marginAt(m.offerFils) : null }))} open={q.status === "sent"} writes={sells || price} manager={can(ctx.role, "approve_spend")} minPct={ctx.studio.minMarginPct} nowFils={totals.netFils} speaks={speaks} />
       {asks && ideas.length > 0 && (
         <div className="mt-6"><Section title={t("Goes well with this")}>
-          <p className="px-5 pt-4 text-sm text-neutral-600">{speaks.lang === "ar" ? t("{kind}, price level first: {level}. One tap asks the estimator to add them.", { kind: t(segmentInfo(segment).label), level: t(LEVEL_LABEL[level]) }) : <>{segmentInfo(segment).label}, {LEVEL_LABEL[level].toLowerCase()} prices first. One tap asks {data.estimator ?? "the estimator"} to add them.</>}</p>
+          <p className="px-5 pt-4 text-sm text-neutral-600">{speaks.lang === "ar" ? t("{kind}, price level first: {level}. One tap asks the estimator to add them.", { kind: t(segmentInfo(segment).label), level: levelIn(t, level) }) : <>{segmentInfo(segment).label}, {LEVEL_LABEL[level].toLowerCase()} prices first. One tap asks {data.estimator ?? "the estimator"} to add them.</>}</p>
           <ul className="grid gap-3 p-5 sm:grid-cols-2 lg:grid-cols-4">
             {ideas.map((s) => {
               const p = s.picks[0];

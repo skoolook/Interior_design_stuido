@@ -23,7 +23,19 @@ import { ALLIES } from "@/lib/allies";
 import { APPROVAL_LABEL, DESIGN_KIND_LABEL, NEEDS_FIRE_CERT, PLACES as PERMITS, STAGE_TITLE, usualApprovals } from "@/lib/approvals";
 import { KIND_LABEL, PATTERN_LABEL } from "@/lib/materials";
 import { KINDS as KINDS_OF_WORK } from "@/lib/boq";
-import { LEVEL_LABEL, LOOKS } from "@/lib/levels";
+import { LEVELS, LEVEL_LABEL, LOOKS } from "@/lib/levels";
+import { UNIT_LABEL, WALL_LABEL } from "@/lib/cabinet";
+import { DEPARTMENTS, OWN } from "@/lib/departments";
+import { SCENES } from "@/lib/library";
+import { SERVICES } from "@/lib/library-services";
+import { MAKE_LABEL, WAY } from "@/lib/made-to-order";
+import { MARKET_SEEN } from "@/lib/market";
+import { PART_LABEL } from "@/lib/parts";
+import { DIVIDERS, ROOMS, SPACES as KINDS_OF_SPACE } from "@/lib/planner";
+import { PARTS, SET_KEYS, setInfo } from "@/lib/sets";
+import { SAFETY, SHAPES } from "@/lib/shapes";
+import { STARTERS } from "@/lib/space";
+import { UAE_UNITS } from "@/lib/uae";
 import { MESSAGE_KEYS, messageInfo } from "@/lib/messages";
 import { PHASES } from "@/lib/lifecycle";
 import { AUTHORITIES, AUTHORITY_KEYS, FACT_KEYS, KINDS as PLACES, KIND_KEYS, fact, linesFor } from "@/lib/boq";
@@ -69,9 +81,12 @@ it("has Arabic for every sentence of the site screens, the tasks and the parts t
   const quoting = ["page", "parts", "[id]/page", "[id]/talk", "[id]/editor", "[id]/list/page", "[id]/list/list"].map((f) => `${APP}quotes/${f}.tsx`);
   const counting = ["layout", "page", "bank/page", "bank/reader", "audit/page", "rewards/page", "e-invoicing/page", "export/page"].map((f) => `${APP}accounts/${f}.tsx`);
   const papers = ["reports/page", "reports/files", "reports/bring", "partners/page", "partners/partner-form", "design/page", "design/parts", "design/upload", "design/[leadId]/page", "design/files/[id]/page", "materials/page", "materials/prices/page", "photo-form", "tasks/helpers/page", "search", "view-as"].map((f) => `${APP}${f}.tsx`);
-  const files = [...papers, "src/components/room/model-view.tsx", ...mine, ...quoting, ...counting, ...boss, ...selling, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}procurement/item-fields.tsx`, `${APP}procurement/profit/page.tsx`, ...["automations/layout", "automations/page", "automations/switch", "automations/enquiries/page", "automations/messages/page", "automations/own/page", "automations/own/builder", "automations/own/buttons", "board/page", "messages/page", "settings/page", "settings/settings-form", "settings/brand-field", "settings/backup/page", "settings/backup/restore-form", "account/page", "account/code", "account/two-step"].map((f) => `${APP}${f}.tsx`), ...["layout", "page", "import-form", "calls/page", "campaigns/page", "forecast/page", "funnel/page", "partners/page", "plans/page", "reviews/page"].map((f) => `${APP}customers/${f}.tsx`), ...["rfqs/[id]/page", "rfqs/[id]/award-form", "rfqs/[id]/ask-form", "quotes/[id]/page", "invoices/page", "prices/page", "suppliers/page", "suppliers/rating", "suppliers/supplier-form", "suppliers/new/page", "suppliers/[id]/page", "suppliers/[id]/people", "suppliers/[id]/live-side"].map((f) => `${APP}procurement/${f}.tsx`), `${APP}procurement/items/[id]/page.tsx`, `${APP}procurement/orders/[id]/draft-form.tsx`, `${APP}projects/page.tsx`, `${APP}projects/[id]/page.tsx`, `${APP}projects/payments.tsx`, `${APP}projects/[id]/safety/page.tsx`, `${APP}projects/[id]/time/page.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
+  // Buttons of these screens are listed as { label: "…" }.
+  const showing = [...["catalogue/page", "catalogue/[id]/page", "catalogue/fields", "catalogue/importer", "experience/page", "experience/plan/page", "experience/plan/planner", "experience/plan/measure-plan", "experience/products/[id]/page", "experience/rooms/[id]/page", "experience/sets/page", "experience/sets/[key]/page", "experience/sets/[key]/builder", "experience/sets/space/page", "experience/sets/space/builder", "experience/services/page"].map((f) => `${APP}${f}.tsx`),
+    ...["studio", "looks", "parts", "plan", "product-view", "room-view", "workshop"].map((f) => `src/components/room/${f}.tsx`), "src/components/stepper.tsx", "src/app/room/[token]/client-room.tsx"];
+  const files = [...showing, ...papers, "src/components/room/model-view.tsx", ...mine, ...quoting, ...counting, ...boss, ...selling, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}procurement/item-fields.tsx`, `${APP}procurement/profit/page.tsx`, ...["automations/layout", "automations/page", "automations/switch", "automations/enquiries/page", "automations/messages/page", "automations/own/page", "automations/own/builder", "automations/own/buttons", "board/page", "messages/page", "settings/page", "settings/settings-form", "settings/brand-field", "settings/backup/page", "settings/backup/restore-form", "account/page", "account/code", "account/two-step"].map((f) => `${APP}${f}.tsx`), ...["layout", "page", "import-form", "calls/page", "campaigns/page", "forecast/page", "funnel/page", "partners/page", "plans/page", "reviews/page"].map((f) => `${APP}customers/${f}.tsx`), ...["rfqs/[id]/page", "rfqs/[id]/award-form", "rfqs/[id]/ask-form", "quotes/[id]/page", "invoices/page", "prices/page", "suppliers/page", "suppliers/rating", "suppliers/supplier-form", "suppliers/new/page", "suppliers/[id]/page", "suppliers/[id]/people", "suppliers/[id]/live-side"].map((f) => `${APP}procurement/${f}.tsx`), `${APP}procurement/items/[id]/page.tsx`, `${APP}procurement/orders/[id]/draft-form.tsx`, `${APP}projects/page.tsx`, `${APP}projects/[id]/page.tsx`, `${APP}projects/payments.tsx`, `${APP}projects/[id]/safety/page.tsx`, `${APP}projects/[id]/time/page.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
-  for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\b(?:t|say)\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
+  for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\b(?:t|say)\([^("<]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
   for (const f of files.filter((x) => /site\/page|projects\/|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics|leads\/\[id\]|quotes|accounts|procurement\/(desk|stock)|components\/(road|segment-card|standard-picks|room)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
@@ -126,6 +141,33 @@ it("has Arabic for permits, papers, materials and market prices", () => {
   for (const s of after(read("src/lib/bring.ts"), "skip\\(")) has(s, "bring.ts");
   for (const s of after(read("src/lib/report-service.ts").split("const REPORTS")[1].split("reportsFor")[0], "\\b(?:name|hint):")) has(s, "report-service.ts");
   for (const s of after(read(`${APP}layout.tsx`), "label:")) has(s, "the pages that search finds");
+});
+it("has Arabic for everything a room, a set and a plan can be", () => {
+  const said: string[] = [...PARTS, ...Object.values(DIVIDERS), ...Object.values(MAKE_LABEL), ...Object.values(WAY).flat(), ...Object.values(LEVEL_LABEL), ...LEVELS.map((l) => `As the ${LEVEL_LABEL[l].toLowerCase()} choice`), MARKET_SEEN, ...Object.keys(DEPARTMENTS), OWN, ...Object.values(DEPARTMENTS).flat(), ...SERVICES.map(([c]) => c)];
+  for (const s of Object.values(KINDS_OF_SPACE)) said.push(s.label, s.main, ...Object.values(s.styles).flatMap((x) => [x.label, x.hint]));
+  for (const r of Object.values(ROOMS)) said.push(r.label, r.many);
+  for (const s of Object.values(SHAPES)) said.push(s.label);
+  for (const s of Object.values(SAFETY)) said.push(s.label);
+  for (const s of Object.values(SCENES)) said.push(s.label, s.hint);
+  for (const s of Object.values(LOOKS)) said.push(s.label, s.hint);
+  for (const s of Object.values(STARTERS)) said.push(s.ask);
+  for (const s of Object.values(SEGMENTS)) said.push(s.label, s.cares, s.ask);
+  for (const u of UAE_UNITS) said.push(u.name);
+  for (const k of SET_KEYS) { const s = setInfo(k); said.push(s.label, s.hint, ...Object.values(s.types).flatMap((x) => [x.label, x.hint]), ...Object.values(s.asks).map((x) => x.label)); }
+  said.push(...Object.values(UNIT_LABEL), ...Object.values(WALL_LABEL), ...Object.values(PART_LABEL), "In stock", "Not available", "To order", "{a} runs {n} mm past the end of the wall", "{a} is taller than the room", "{a} and {b} are in the same place");
+  said.push(...after(read("src/lib/market.ts"), "what:"));
+  const code = (f: string) => read(`src/components/room/${f}.tsx`);
+  said.push(...after(code("studio"), "(?:label|extra|none)="), ...after(code("studio"), "\\[\"[a-z]+\", "), ...after(code("studio"), "(?:text|error):").filter(Boolean), ...after(code("studio"), "none=").flat(), ...after(code("parts"), "none=")
+    , ...after(code("looks").split("const STATE")[1].split("}")[0], ":"), ...after(code("looks"), "error:"), ...after(code("workshop"), "\\[\"[a-z]+\", "), ...after(code("workshop").split("const RATE_LABEL")[1].split("};")[0], ":"), ...["Hinges", "Drawer runners, pairs", "Handles", "Legs", "Hanging rails", "Shelf pins"], ...after(code("product-view").split("const PLACE")[1].split("}")[0], ":"), ...after(code("room-view"), "\\[\"[a-z]+\", "));
+  for (const m of code("studio").matchAll(/(?:cushion|second|legs): \["([^"]+)"/g)) said.push(m[1]);
+  for (const m of read("src/lib/cabinet.ts").matchAll(/name: "([A-Z][^"]+)"/g)) said.push(m[1]);
+  said.push(...after(read(`${APP}catalogue/importer.tsx`), "(?:failed:|SheetError\\()"), ...after(read("src/lib/space.ts"), "\\bwhy:(?: rows.length \\?)?"), "Add a set to start");
+  for (const [f, words] of [["experience/plan/planner", "\\[\"(?:[a-z]|none|square|round)\", "], ["experience/products/[id]/page", "\\[(?=\"[A-Z])"]] as const) said.push(...after(read(`${APP}${f}.tsx`), words));
+  for (const f of ["reports/files", "catalogue/page", "catalogue/[id]/page", "experience/page", "experience/plan/planner", "experience/products/[id]/page", "experience/rooms/[id]/page", "experience/services/page", "experience/sets/[key]/builder", "experience/sets/space/builder"]) said.push(...after(read(`${APP}${f}.tsx`), "\\blabel:(?: \\w+\\.\\w+ \\? \"[^\"]+\" :)?"));
+  said.push("Budget level", "On the left", "In the middle", "On the right", "All spaces", "Used in one room", "Used in {n} rooms", "As it comes", "Same as the rest", "No doors", "Needs {n}", "{n} m²", "Kept with the job", "Making them", ...["soft", "metal", "wood"].flatMap((_, n) => ["Use on all upholstery in the room", "Use on all metal in the room", "Use on all wood in the room"][n]));
+  for (const f of ["actions/studio", "actions/rooms"]) said.push(...after(read(`src/app/${f}.ts`), "(?:sayMany|refine|uuid)\\((?:[^\")]*, )?"), ...after(read(`src/app/${f}.ts`), "ProcurementError\\("));
+  for (const f of ["studio-service", "bargain-service", "supplier-link"]) said.push(...after(read(`src/lib/${f}.ts`), "fail\\("));
+  for (const s of new Set(said)) has(s, "a list");
 });
 it("has Arabic for trades, states, reasons and steps", () => {
   const steps = planOf("2026-01-01", "2026-06-01", 0).map((s) => s.name);

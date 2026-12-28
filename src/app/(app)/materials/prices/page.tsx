@@ -4,7 +4,7 @@ import { and, eq, gt, ilike, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { products } from "@/db/schema";
 import { requirePermission } from "@/lib/auth";
-import { LEVELS, LEVEL_LABEL } from "@/lib/levels";
+import { LEVELS, levelIn } from "@/lib/levels";
 import { can } from "@/lib/roles";
 import { segmentInfo, type Segment } from "@/lib/segments";
 import { CHECKED, FIT_OUT, MARKET_RATES, type MarketRate } from "@/lib/uae";
@@ -34,7 +34,7 @@ export default async function MarketPricesPage() {
       <div className="mt-3"><PageHeader title={t("UAE market prices")} description={t("What shops and contractors in the UAE published up to {mon}. Wide ranges to check a rate or a budget against, not prices to sell at.", { mon: t(CHECKED) })} /></div>
       <Section title={t("A full fit-out, AED per square foot")}>
         <div className="overflow-x-auto"><table className="w-full min-w-[34rem] text-sm">
-          <thead><tr className="border-b border-neutral-200 text-start text-neutral-600"><th className="px-5 py-3 text-start font-medium">{t("Space")}</th>{LEVELS.map((l) => <th key={l} className="px-5 py-3 text-end font-medium">{t(LEVEL_LABEL[l])}</th>)}</tr></thead>
+          <thead><tr className="border-b border-neutral-200 text-start text-neutral-600"><th className="px-5 py-3 text-start font-medium">{t("Space")}</th>{LEVELS.map((l) => <th key={l} className="px-5 py-3 text-end font-medium">{levelIn(t, l)}</th>)}</tr></thead>
           <tbody>{SHOWN.map(([s, label]) => <tr key={s} className="border-b border-neutral-100 last:border-0"><th scope="row" className="px-5 py-3 text-start font-medium">{t(label)}</th>{LEVELS.map((l) => <td key={l} className="px-5 py-3 text-end tabular-nums">{t("{a} to {b}", { a: n(FIT_OUT[s]![l][0]), b: n(FIT_OUT[s]![l][1]) })}</td>)}</tr>)}</tbody>
         </table></div>
       </Section>

@@ -42,6 +42,11 @@
   background-position: right 0.75rem center;
   background-repeat: no-repeat;
   background-size: 1rem;
+  &:dir(rtl) {
+    padding-right: 0.875rem;
+    padding-left: 2.25rem;
+    background-position: left 0.75rem center;
+  }
 }
 
 /* Search and the phone menu float in over a soft backdrop. */

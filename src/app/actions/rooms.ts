@@ -117,10 +117,12 @@ export async function placeSpace(_: FormState, fd: FormData): Promise<FormState>
 /** Saved while people work, so it doesn't refresh the page. */
 export async function saveRoom(roomId: string, seen: string, input: { name: string; data: RoomData; rates?: MakingRates }) {
   const actor = actorOf(await requireStudio());
+  let over = false;
   const r = await caught(() =>
-    svc.saveRoom(actor, id.parse(roomId), String(seen), { name: text("a name", 120).parse(input.name), data: roomSchema.parse(input.data), ...(input.rates && { rates: ratesSchema.parse(input.rates) }) }),
+    svc.saveRoom(actor, id.parse(roomId), String(seen), { name: text("a name", 120).parse(input.name), data: roomSchema.parse(input.data), ...(input.rates && { rates: ratesSchema.parse(input.rates) }) }).catch((e: unknown) => { over = e instanceof ProcurementError && /else changed|chosen/.test(e.message); throw e; }),
   );
-  return "error" in r ? r : { seen: r.value };
+  // `over`: trying again is no use. The reason itself can be in Arabic.
+  return "error" in r ? { error: r.error, over } : { seen: r.value };
 }
 export async function roomAction(_: FormState, fd: FormData): Promise<FormState> {
   const roomId = id.parse(fd.get("id"));

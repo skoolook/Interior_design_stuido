@@ -25,6 +25,9 @@ export type MaterialInput = Omit<Mat, "id" | "left">;
 
 export const availabilityText = (m: Pick<Mat, "status" | "leadDays">) =>
   m.status === "available" ? "In stock" : m.status === "unavailable" ? "Not available" : m.leadDays ? `${m.leadDays} days to order` : "To order";
+/** The same in the reader's language. */
+export const availabilityIn = (t: (s: string, put?: Record<string, number>) => string, m: Pick<Mat, "status" | "leadDays">) =>
+  m.status === "order" && m.leadDays ? t("{n} days to order", { n: m.leadDays }) : t(availabilityText(m));
 export const soldBySheet = (m: Pick<Mat, "kind">) => m.kind === "board" || m.kind === "laminate" || m.kind === "veneer";
 /** Laminate and veneer are thin: they are pressed onto both faces of a board. */
 export const needsCore = (m: Pick<Mat, "kind">) => m.kind === "laminate" || m.kind === "veneer";

@@ -5,7 +5,7 @@ import { activities, clients, habitsOff, leads, memberships, ownRules, repeats, 
 import { make, managersOf } from "./automation-service";
 import { after, everyText, findHabits, type Habit, type Reached } from "./habits";
 import { SELLING_ROLES, STAGES } from "./leads";
-import { sentence, sentenceIn } from "./own-rules";
+import { sentenceIn } from "./own-rules";
 import { today } from "./procurement";
 import { fail, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";

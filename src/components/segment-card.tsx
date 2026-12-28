@@ -2,7 +2,7 @@ import Link from "next/link";
 import { setSegment } from "@/app/actions/leads";
 import { saveAnswers } from "@/app/actions/customers";
 import { questionsFor } from "@/lib/funnel";
-import { LEVEL_LABEL, type Level } from "@/lib/levels";
+import { LEVEL_LABEL, levelIn, type Level } from "@/lib/levels";
 import { SEGMENTS, SEGMENT_KEYS, segmentInfo, type Segment } from "@/lib/segments";
 import { ENGLISH, type Tongue } from "@/lib/say";
 import { ActionForm } from "@/components/action-form";
@@ -14,7 +14,7 @@ export function SegmentCard({ leadId, segment, chosen, level, editable, tongue =
   return (
     <Card className="p-5 text-sm">
       <h2 className="font-semibold">{t(s.label)}</h2>
-      <p className="text-neutral-600">{t(chosen ? "Chosen by your team" : "Our guess from the project and budget")}. {t("Usually buys {level}.", { level: lang === "ar" ? t(LEVEL_LABEL[level]) : LEVEL_LABEL[level].toLowerCase() })}</p>
+      <p className="text-neutral-600">{t(chosen ? "Chosen by your team" : "Our guess from the project and budget")}. {t("Usually buys {level}.", { level: lang === "ar" ? levelIn(t, level) : LEVEL_LABEL[level].toLowerCase() })}</p>
       <dl className="mt-3 space-y-2 [&_dt]:text-neutral-600"><div><dt>{t("Cares about")}</dt><dd>{t(s.cares)}</dd></div><div><dt>{t("Ask them")}</dt><dd>{t(s.ask)}</dd></div></dl>
       <p className="mt-3"><Link href={`/experience?for=${segment}`} className="font-medium underline underline-offset-4">{t("What to show them")}</Link></p>
       {editable && (

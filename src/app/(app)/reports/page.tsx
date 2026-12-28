@@ -59,7 +59,7 @@ async function Decide({ ctx }: { ctx: StudioContext }) {
             {all.slice(0, 6).map((d) => (
               <li key={d.key}>
                 <Link href={d.href} className="flex items-start justify-between gap-4 p-5 text-sm hover:bg-neutral-50">
-                  <span className="min-w-0"><span className="block break-words text-base font-medium"><bdi>{readMore(speaks, d.say)}</bdi></span><span className="block break-words text-neutral-700"><bdi>{readMore(speaks, d.why)}</bdi></span>{(d.who || d.days) && <span className="block text-neutral-600">{[d.who, d.days && t(d.days === 1 ? "waiting one day" : "waiting {n} days", { n: d.days })].filter(Boolean).join(lang === "ar" ? "، " : ", ")}</span>}</span>
+                  <span className="min-w-0"><span className="block break-words text-base font-medium"><bdi>{readMore(speaks, d.say)}</bdi></span><span className="block break-words text-neutral-700"><bdi>{readMore(speaks, d.why)}</bdi></span>{(d.who || d.days) && <span className="block text-neutral-600">{d.who && <bdi>{d.who}</bdi>}{d.who && d.days ? (lang === "ar" ? "، " : ", ") : ""}{d.days ? t(d.days === 1 ? "waiting one day" : "waiting {n} days", { n: d.days }) : ""}</span>}</span>
                   {d.worthFils != null && <span className="shrink-0 text-end font-semibold tabular-nums" title={money(d.worthFils)}>{moneyShort(d.worthFils)}</span>}
                 </Link>
               </li>

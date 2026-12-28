@@ -2,6 +2,7 @@ import { footprint, outline, roomArea, type Item, type RoomData, type Zone } fro
 import type { Mats } from "@/lib/materials";
 import { WET, openings, swingOf } from "@/lib/openings";
 import { SAFETY } from "@/lib/shapes";
+import { ENGLISH, named, type Say } from "@/lib/say";
 import { cx } from "@/components/ui";
 import { FLAT, onPlan, symbol } from "./symbols";
 
@@ -25,12 +26,12 @@ const metres = (v: number) => (v / 1_000).toFixed(1);
  * The name and size of a room on free floor. In a full room it says less, then
  * gets smaller, before it would cover a chair or a door.
  */
-function label(z: Zone, stands: Box[], size: number) {
+function label(z: Zone, name: string, stands: Box[], size: number) {
   const area = `${((z.w * z.d) / 1e6).toFixed(1)} m²`;
   const near = stands.filter((b) => b.x1 > z.x && b.x0 < z.x + z.w && b.y1 > z.z && b.y0 < z.z + z.d);
-  const says = z.kind === "main" ? [[z.name]] : [[z.name, `${metres(z.w)} × ${metres(z.d)} m`, area], [z.name, area], [z.name]];
-  const tiny = Math.min(size * 0.5, (z.w - 120) / (z.name.length * 0.6 + 0.4));
-  let best = { x: z.x + z.w / 2, y: z.z + z.d / 2, w: z.w - 120, h: tiny * 1.62, font: tiny, words: [z.name] };
+  const says = z.kind === "main" ? [[name]] : [[name, `${metres(z.w)} × ${metres(z.d)} m`, area], [name, area], [name]];
+  const tiny = Math.min(size * 0.5, (z.w - 120) / (name.length * 0.6 + 0.4));
+  let best = { x: z.x + z.w / 2, y: z.z + z.d / 2, w: z.w - 120, h: tiny * 1.62, font: tiny, words: [name] };
   let least = Infinity;
   for (const scale of [0.78, 0.62, 0.5, 0.42]) for (const words of says) {
     const font = size * scale;
@@ -67,7 +68,7 @@ const INK = "#2b2623";
  * dark ink on light paper. `small` leaves the sizes out, `safety` fades the
  * furniture and marks the fire equipment, `onZone` makes the rooms tappable.
  */
-export function Plan({ data, mats, className, small, safety, onZone, zone }: { data: RoomData; mats: Mats; className?: string; small?: boolean; safety?: boolean; onZone?: (z: Zone) => void; zone?: string | null }) {
+export function Plan({ data, mats, className, small, safety, onZone, zone, t = ENGLISH.t }: { /** Leave it out for English. */ t?: Say; data: RoomData; mats: Mats; className?: string; small?: boolean; safety?: boolean; onZone?: (z: Zone) => void; zone?: string | null }) {
   const { w, d } = data.room;
   const thin = Math.max(w, d) / (small ? 260 : 900);
   const { size, wall, edge, below } = paper(data, small);
@@ -84,7 +85,7 @@ export function Plan({ data, mats, className, small, safety, onZone, zone }: { d
   const step = w > 12_000 ? 5_000 : w > 5_000 ? 2_000 : 1_000;
   const id = `pl-${w}-${d}-${data.items.length}${small ? "s" : ""}${safety ? "f" : ""}`;
   return (
-    <svg viewBox={`${-edge} ${-edge} ${w + edge * 2} ${d + edge + below}`} className={cx("drawing w-full", small ? "rounded-xl" : "rounded-2xl", className)} role={small ? undefined : onZone ? "group" : "img"} aria-hidden={small} aria-label={small ? undefined : `${safety ? "Fire safety plan" : "Floor plan"}, ${w} by ${d} mm`} style={{ color: INK }}>
+    <svg viewBox={`${-edge} ${-edge} ${w + edge * 2} ${d + edge + below}`} className={cx("drawing w-full", small ? "rounded-xl" : "rounded-2xl", className)} role={small ? undefined : onZone ? "group" : "img"} aria-hidden={small} aria-label={small ? undefined : t(safety ? "Fire safety plan, {n} by {m} mm" : "Floor plan, {n} by {m} mm", { n: w, m: d })} style={{ color: INK, direction: "ltr" }}>
       <defs>
         <pattern id={`${id}-t`} width={600} height={600} patternUnits="userSpaceOnUse"><path d="M600 0H0V600" fill="none" stroke="#c9d3d6" strokeWidth={thin * 0.8} /></pattern>
         <pattern id={`${id}-b`} width={1_800} height={360} patternUnits="userSpaceOnUse"><path d="M0 0H1800M0 180H1800M300 0V180M1200 180V360" fill="none" stroke="#e2d3ba" strokeWidth={thin * 0.8} /></pattern>
@@ -133,22 +134,22 @@ export function Plan({ data, mats, className, small, safety, onZone, zone }: { d
         <g>
           <Dim x1={0} y1={-size * 1.9} x2={w} y2={-size * 1.9} text={String(w)} size={size * 0.8} />
           <Dim x1={-size * 1.9} y1={d} x2={-size * 1.9} y2={0} text={String(d)} size={size * 0.8} />
-          {entry && <g><path d={`M${entry.x - size * 0.4} ${d + wall + size * 0.95}L${entry.x} ${d + wall + size * 0.25}L${entry.x + size * 0.4} ${d + wall + size * 0.95}Z`} fill="#ab4727" /><text x={entry.x} y={d + wall + size * 1.75} fontSize={size * 0.72} fontWeight={600} textAnchor="middle" fill="currentColor">Entrance</text></g>}
+          {entry && <g><path d={`M${entry.x - size * 0.4} ${d + wall + size * 0.95}L${entry.x} ${d + wall + size * 0.25}L${entry.x + size * 0.4} ${d + wall + size * 0.95}Z`} fill="#ab4727" /><text x={entry.x} y={d + wall + size * 1.75} fontSize={size * 0.72} fontWeight={600} textAnchor="middle" fill="currentColor">{t("Entrance")}</text></g>}
           <g transform={`translate(0 ${d + size * 2.9})`} fontSize={size * 0.62} fill="currentColor">
             <rect width={step / 2} height={size * 0.18} /><rect x={step / 2} width={step / 2} height={size * 0.18} fill="#fff" stroke="currentColor" strokeWidth={thin} />
             <text x={step + size * 0.35} dy={size * 0.3}>{step / 1_000} m</text>
-            <text x={w} dy={size * 0.3} textAnchor="end">{((roomArea(data.room))).toFixed(0)} m² inside the walls</text>
+            <text x={w} dy={size * 0.3} textAnchor="end">{t("{n} m² inside the walls", { n: roomArea(data.room).toFixed(0) })}</text>
           </g>
         </g>
       )}
       {!small && !safety && (data.zones ?? []).map((z) => {
         // The open floor is what the other rooms leave.
-        const l = label(z, stands.filter((b) => !("zone" in b) || (z.kind === "main" && b.zone !== z.name)), size);
+        const l = label(z, named(t, z.name), stands.filter((b) => !("zone" in b) || (z.kind === "main" && b.zone !== z.name)), size);
         return (
           <g key={z.name} fontSize={l.font} textAnchor="middle" fill="currentColor">
             {onZone && z.kind !== "main" && <rect x={z.x} y={z.z} width={z.w} height={z.d} fill="transparent" className="cursor-pointer" onClick={() => onZone(z)} />}
             <g pointerEvents="none"><rect x={l.x - l.w / 2} y={l.y - l.h / 2} width={l.w} height={l.h} rx={l.font * 0.3} fill="#fffdf9" fillOpacity={0.94} />
-              {l.words.map((t, n) => <text key={n} x={l.x} y={l.y - l.h / 2 + l.font * (1.05 + n * 1.12)} fontWeight={n ? 400 : 650} fontSize={n ? l.font * 0.86 : l.font}>{t}</text>)}</g>
+              {l.words.map((says, n) => <text key={n} x={l.x} y={l.y - l.h / 2 + l.font * (1.05 + n * 1.12)} fontWeight={n ? 400 : 650} fontSize={n ? l.font * 0.86 : l.font}>{says}</text>)}</g>
           </g>
         );
       })}
@@ -163,26 +164,26 @@ export function Plan({ data, mats, className, small, safety, onZone, zone }: { d
 }
 
 /** A first layout to hand to the fire consultant. */
-export function SafetyPlan({ data, mats }: { data: RoomData; mats: Mats }) {
+export function SafetyPlan({ data, mats, t = ENGLISH.t }: { t?: Say; data: RoomData; mats: Mats }) {
   const counts = Object.entries(SAFETY).map(([shape, s]) => ({ ...s, shape, n: data.items.filter((i) => i.shape === shape).length }));
   const none = counts.every((c) => c.n === 0);
   return (
     <div className="grid gap-8 lg:grid-cols-[1fr_16rem]">
       <figure className="min-w-0">
-        <figcaption className="mb-2 font-semibold">Fire safety plan</figcaption>
-        <Plan data={data} mats={mats} safety className="max-h-[34rem]" />
+        <figcaption className="mb-2 font-semibold">{t("Fire safety plan")}</figcaption>
+        <Plan t={t} data={data} mats={mats} safety className="max-h-[34rem]" />
       </figure>
       <div className="space-y-4">
-        {none && <p>Nothing placed yet. Add extinguishers, detectors, sprinklers and exit signs from the <strong>Fire safety</strong> category.</p>}
+        {none && <p>{t("Nothing placed yet. Add extinguishers, detectors, sprinklers and exit signs from the category “Fire safety”.")}</p>}
         <ul className="divide-y divide-neutral-100">
           {counts.map((c) => (
             <li key={c.shape} className={cx("flex items-center gap-3 py-2", c.n === 0 && "text-neutral-600")}>
               <span aria-hidden className="grid h-7 w-7 shrink-0 place-items-center rounded-full text-xs font-bold text-white" style={{ background: ["EX", "EL"].includes(c.mark) ? "#1f6b3d" : "#a3231b" }}>{c.mark}</span>
-              <span className="flex-1">{c.label}</span><span className="tabular-nums">{c.n || "None"}</span>
+              <span className="flex-1">{t(c.label)}</span><span className="tabular-nums">{c.n || t("None")}</span>
             </li>
           ))}
         </ul>
-        <p className="text-neutral-600">A first layout for your fire consultant. It doesn&apos;t check the fire code, and only a licensed company can submit it.</p>
+        <p className="text-neutral-600">{t("A first layout for your fire consultant. It doesn't check the fire code, and only a licensed company can submit it.")}</p>
       </div>
     </div>
   );

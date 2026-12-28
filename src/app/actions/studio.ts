@@ -52,6 +52,8 @@ async function save(ok: string | ((v: unknown) => string), work: (actor: Actor) 
   const r = await run(work);
   return "error" in r ? r : { ok: typeof ok === "string" ? ok : ok(r.value) };
 }
+/** How many were done, in the reader's language. */
+const sayMany = async (sentence: string) => { const { t } = await tongue(); return (n: unknown) => t(sentence, { n: Number(n).toLocaleString("en-US") }); };
 
 // Quotations ----------------------------------------------------------------
 
@@ -276,17 +278,22 @@ export async function saveProduct(_: FormState, fd: FormData): Promise<FormState
 /** One batch of a file. The browser splits large files and calls this for each part. */
 /** What was bought from suppliers and isn't in the catalogue yet. */
 export async function addBought(_: FormState, fd: FormData): Promise<FormState> {
-  return save((n) => `${Number(n).toLocaleString("en-US")} products added, with the price you paid last`, (a) => learnBought(a, formInt("Your addition", 0, 500).parse(fd.get("markup")) ?? 40));
+  return save(await sayMany("{n} products added, with the price you paid last"), (a) => learnBought(a, formInt("Your addition", 0, 500).parse(fd.get("markup")) ?? 40));
 }
-export async function importProducts(text: string): Promise<{ added: number; errors: string[] } | { error: string }> {
+export async function importProducts(text: string): Promise<{ added: number; /** The row in this part of the file, and what is wrong with it. */ errors: { row: number; why: string }[] } | { error: string }> {
   const r = await run(async (actor) => {
     const { items, errors } = readProducts(z.string().max(5_000_000).parse(text));
     return { added: await svc.importProducts(actor, items), errors: errors.slice(0, 20) };
   });
-  return "error" in r ? r : r.value;
+  if ("error" in r) return r;
+  const speaks = await tongue();
+  return { added: r.value.added, errors: r.value.errors.map((e) => {
+    const [, row, why] = /^Row (\d+): ([^]*)$/.exec(e)!;
+    return { row: Number(row), why: why.split(/, (?=(?:name is missing|there is no cost|(?:cost|price|width|depth|height|reorder level) ").*)/).map((w) => readable(speaks, w)).join(speaks.lang === "ar" ? "، " : ", ") };
+  }) };
 }
 export async function addStarter(): Promise<FormState> {
-  return save((n) => `Added ${Number(n).toLocaleString("en-US")} products and services, and the finishes for 3D rooms. Replace the sample rates with your own.`, async (actor) => {
+  return save(await sayMany("Added {n} products and services, and the finishes for 3D rooms. Replace the sample rates with your own."), async (actor) => {
     await importLibraryMaterials(actor, libraryMaterials());
     return svc.importLibrary(actor, libraryProducts(35));
   });

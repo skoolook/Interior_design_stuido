@@ -10,6 +10,10 @@ import { ARABIC } from "./arabic";
 import { alone, unitIn, type Tongue } from "./say";
 
 export const MADE: Record<string, string> = {
+  "cost \"{a}\" isn't an amount": "التكلفة «{a}» ليست مبلغاً", "price \"{a}\" isn't an amount": "السعر «{a}» ليس مبلغاً", "width \"{a}\" isn't a size in mm": "العرض «{a}» ليس مقاساً بالمليمتر",
+  "depth \"{a}\" isn't a size in mm": "العمق «{a}» ليس مقاساً بالمليمتر", "height \"{a}\" isn't a size in mm": "الارتفاع «{a}» ليس مقاساً بالمليمتر", "reorder level \"{a}\" isn't a number": "حد إعادة الطلب «{a}» ليس رقماً",
+  "name is missing": "الاسم ناقص", "there is no cost or price": "لا توجد تكلفة ولا سعر", "Code {a} is already used": "الرمز {a} مستخدم بالفعل",
+  "Only {q} in stock": "المتوفر في المخزون {q} فقط",
   // Tasks for the site and the project team
   "Measure {a}": "قياس {a}", "Write the site report for {a}": "كتابة تقرير الموقع: {a}", "The last one is from {day}.": "آخر تقرير بتاريخ {day}.", "There is none yet.": "لا يوجد تقرير بعد.",
   "Fix snag {n}: {a}": "إصلاح الملاحظة رقم {n}: {a}", "{a}. It was due on {day}.": "{a}. كان الموعد {day}.",

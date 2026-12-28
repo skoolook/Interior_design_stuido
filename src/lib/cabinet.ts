@@ -328,13 +328,14 @@ type Box = ReturnType<typeof footprint>;
 const overlap = (a: Box, b: Box) => (["x", "y", "z"] as const).every((k) => a[k][0] < b[k][1] - 0.5 && b[k][0] < a[k][1] - 0.5);
 
 /** Things a carpenter would send the drawing back for. */
-export function problems(d: RoomData): { unitId: string; text: string }[] {
-  const out: { unitId: string; text: string }[] = [];
+/** `says` has blanks that `put` fills, so it can be said in another language. */
+export function problems(d: RoomData): { unitId: string; says: string; put: Record<string, string | number> }[] {
+  const out: ReturnType<typeof problems> = [];
   d.units.forEach((u, n) => {
     const end = u.x + u.w - wallLength(u.wall, d.room);
-    if (end > 0) out.push({ unitId: u.id, text: `${u.label} runs ${Math.ceil(end)} mm past the end of the wall` });
-    if (place(u, d.room).y + u.h > d.room.h) out.push({ unitId: u.id, text: `${u.label} is taller than the room` });
-    for (const o of d.units.slice(n + 1)) if (overlap(footprint(u, d.room), footprint(o, d.room))) out.push({ unitId: o.id, text: `${o.label} and ${u.label} are in the same place` });
+    if (end > 0) out.push({ unitId: u.id, says: "{a} runs {n} mm past the end of the wall", put: { a: u.label, n: Math.ceil(end) } });
+    if (place(u, d.room).y + u.h > d.room.h) out.push({ unitId: u.id, says: "{a} is taller than the room", put: { a: u.label } });
+    for (const o of d.units.slice(n + 1)) if (overlap(footprint(u, d.room), footprint(o, d.room))) out.push({ unitId: o.id, says: "{a} and {b} are in the same place", put: { a: o.label, b: u.label } });
   });
   return out;
 }
