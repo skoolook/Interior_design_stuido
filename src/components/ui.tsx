@@ -75,7 +75,7 @@ export function Alert({ kind, children }: { kind: "error" | "ok"; children: Reac
 export function PageHeader({ title, description, actions }: { title: string; description?: string; actions?: ReactNode }) {
   return (
     <SceneHeader>
-      <h1 className="text-balance text-[2.6rem] font-medium leading-[1.02] tracking-[-0.04em] md:text-6xl">{title}</h1>
+      <h1 className="text-balance text-[2.6rem] font-medium leading-[1.02] tracking-[-0.04em] md:text-6xl"><bdi>{title}</bdi></h1>
       {description && <p className="mt-3 max-w-2xl text-pretty md:text-lg">{description}</p>}
       {actions && <div className="mt-6 flex flex-wrap items-center gap-3">{actions}</div>}
     </SceneHeader>

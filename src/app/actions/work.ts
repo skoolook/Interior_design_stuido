@@ -64,7 +64,7 @@ export async function saveDepartment(_: FormState, fd: FormData): Promise<FormSt
   });
   if (!state?.ok) return state;
   if (moved || did) revalidatePath("/", "layout");
-  return { ok: ["Saved.", moved && `${moved} open ${moved === 1 ? "thing" : "things"} handed over.`, did && `Fitwise did ${did} ${did === 1 ? "step" : "steps"} just now.`].filter(Boolean).join(" ") };
+  return { ok: readable(await tongue(), ["Saved.", moved && `${moved} open ${moved === 1 ? "thing" : "things"} handed over.`, did && `Fitwise did ${did} ${did === 1 ? "step" : "steps"} just now.`].filter(Boolean).join(" ")) };
 }
 
 /** Every department at once: Fitwise does the routine steps, or waits for a yes again. */
@@ -75,9 +75,9 @@ export async function runAll(_: FormState, fd: FormData): Promise<FormState> {
     await setAutoAll(actor, on);
     if (on) did = await autopilot(actor.studioId);
   });
-  if (!state?.ok || !on) return state?.ok ? { ok: "Off. The routine steps wait for a yes again." } : state;
+  if (!state?.ok || !on) return state?.ok ? { ok: readable(await tongue(), "Off. The routine steps wait for a yes again.") } : state;
   if (did) revalidatePath("/", "layout");
-  return { ok: did ? `On. Fitwise did ${did} ${did === 1 ? "step" : "steps"} just now.` : "On. It looks every ten minutes." };
+  return { ok: readable(await tongue(), did ? `On. Fitwise did ${did} ${did === 1 ? "step" : "steps"} just now.` : "On. It looks every ten minutes.") };
 }
 
 export async function saveTarget(_: FormState, fd: FormData): Promise<FormState> {

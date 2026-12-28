@@ -159,7 +159,7 @@ function Goods({ way, h, speaks }: { way: "Load" | "Unload"; speaks: Tongue; h: 
   const { t, qty, lang } = speaks;
   return (
     <div className="mt-2 rounded-2xl bg-neutral-50 px-4 py-2.5">
-      <p><span className="font-medium">{t(way)}:</span> {h.poId ? <Link className={linkClass} href={`/procurement/orders/${h.poId}`}>{h.title}</Link> : <bdi>{readable(speaks, h.title)}</bdi>}</p>
+      <p><span className="font-medium">{t(way)}:</span> {h.poId ? <Link className={linkClass} href={`/procurement/orders/${h.poId}`}><bdi>{h.title}</bdi></Link> : <bdi>{readable(speaks, h.title)}</bdi>}</p>
       <p className="text-neutral-600">{h.items.map((i, n) => <span key={n}>{n > 0 && (lang === "ar" ? "، " : ", ")}{qty(i.quantity, i.unit)} <bdi>{i.name}</bdi></span>)}</p>
       {h.what === "own" && !h.pickedAt && way === "Load" && <ActionForm action={removeHaul} hidden={{ id: h.id }} buttons={[{ label: "Remove", variant: "ghost", confirm: t("Remove {what}?", { what: h.title }) }]} className="mt-1" />}
     </div>

@@ -202,6 +202,11 @@ export const MADE: Record<string, string> = {
   "Say another one.": "اكتب وقتاً آخر.", "{a} has it.": "وصلت إلى {a}.", "Your team can see it.": "يمكن لفريقك رؤيتها.", "Asked.": "تم الطلب.",
   "You hear as soon as it is decided.": "ستعرف فور اتخاذ القرار.", "Noted.": "تم التسجيل.", "Add the receipt on Spending.": "أضف الإيصال في صفحة المصروفات.", "It comes back {sum}.": "ستعود {sum}.",
   "Sent to {a}.": "أُرسلت إلى {a}.", "Sent to everyone.": "أُرسلت إلى الجميع.", "Written down.": "تم تدوينها.", "Fine.": "حسناً.",
+  // Departments and targets
+  "Money, and anything a client sees, still waits for a yes": "أما المال وكل ما يراه العميل فينتظر الموافقة", "Off": "متوقف", "On": "مفعّل", "The routine steps wait for a yes again": "عادت الخطوات المعتادة إلى انتظار الموافقة",
+  "It looks every ten minutes": "تتم المراجعة كل عشر دقائق", "Fitwise did {n} step(s) just now": "خطوات نُفّذت الآن: {n}", "{n} open thing(s) handed over": "أعمال مفتوحة تم تسليمها: {n}", "Department not found": "القسم غير موجود",
+  "Sales can't be closed: every lead needs someone who sells": "لا يمكن إغلاق المبيعات: كل عميل يحتاج إلى من يتابعه", "Nobody else in your team may do this work": "لا أحد غيرهم في فريقك يمكنه القيام بهذا العمل", "This person's role doesn't allow this work. Choose someone else.": "دور هذا الشخص لا يسمح بهذا العمل. اختر شخصاً آخر.", "Enter an amount in AED": "أدخل مبلغاً بالدرهم",
+  "Enter whole dirhams": "أدخل مبلغاً بالدراهم الصحيحة", "Enter an amount above 0": "أدخل مبلغاً أكبر من صفر", "That is too much": "هذا مبلغ كبير جداً", "Only people who sell have a target": "الهدف لمن يعمل في المبيعات فقط",
   // Said back when planning trips and passes
   "{a} isn't ready before {day}": "{a} غير جاهز قبل {day}",
   "This is too much for a {sum}": "الحمولة أكبر من سعة: {sum}",
@@ -310,12 +315,13 @@ export function readable(tongue: Tongue, text: string | null | undefined): strin
 export function readable(tongue: Tongue, text: string | null | undefined) {
   return read(tongue, text, RULES);
 }
+const cap = (s: string) => s.slice(0, 1).toUpperCase() + s.slice(1);
 /** The same where a problem with a bill, a stage or a step can stand in it. */
 export function readMore(tongue: Tongue, text: string) {
   const said = read(tongue, text, DONE_RULES) ?? text, at = text.indexOf(": ");
   if (said !== text || at < 0 || tongue.lang === "en") return said;
   // "INV 2207: Billed AED 500 ahead of goods accepted on site": whatever it is about, what comes after is known.
-  const after = one(tongue, text.slice(at + 2), DONE_RULES);
+  const rest = text.slice(at + 2), after = (Object.hasOwn(ARABIC, cap(rest)) ? ARABIC[cap(rest)] : null) ?? one(tongue, rest, DONE_RULES);
   return after ? `\u200f${alone(text.slice(0, at))}: ${after}` : text;
 }
 /** The same for a line of the daily report. A reason or a note at the end is read on its own. */
