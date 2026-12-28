@@ -23,8 +23,9 @@ import {
 } from "@/db/schema";
 import { isTheirs, SALES_DESK } from "./leads";
 import type { Level } from "./levels";
-import { addDays, money, moneyShort, qtyText, roundQty, today } from "./procurement";
-import { fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
+import { addDays, money, moneyShort, orderQuantity, qtyText, roundQty, today } from "./procurement";
+import { sameUnit, unitOf } from "./units";
+import { fail, itemProgress, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 import { defaultPlan } from "./execution";
 import * as auto from "./automation-service";
 import { awayOn, coverOf, present } from "./cover";
@@ -406,7 +407,7 @@ export async function answerQuote(token: string, answer: { accept: boolean; name
     if (toBuy.length)
       await tx.insert(procurementItems).values(
         toBuy.map((l) => ({
-          leadId: lead.id, studioId, name: l.name, spec: l.spec, trade: l.trade, room: l.room, unit: l.unit, quantity: l.quantity,
+          leadId: lead.id, studioId, productId: l.productId, name: l.name, spec: l.spec, trade: l.trade, room: l.room, unit: l.unit, quantity: l.quantity,
           wastagePct: 0, budgetRateFils: l.costFils, requiredOn: null, leadTimeDays: null,
         })),
       );
@@ -566,7 +567,7 @@ export async function saveProduct(actor: Actor, id: string | null, input: Produc
       .from(products)
       .where(and(eq(products.studioId, actor.studioId), eq(products.code, input.code), id ? ne(products.id, id) : undefined));
     if (clash) fail(`Code ${input.code} is already used`);
-    const values = { ...input, updatedAt: new Date() };
+    const values = { ...input, unit: unitOf(input.unit), updatedAt: new Date() };
     const [row] = id
       ? await tx.update(products).set({ ...values, standard: sql`case when ${products.category} is not distinct from ${input.category} and ${input.showcase ?? true} and ${input.active ?? true} then ${products.standard} end` }).where(and(eq(products.id, id), eq(products.studioId, actor.studioId))).returning({ id: products.id })
       : await tx.insert(products).values({ ...values, studioId: actor.studioId }).returning({ id: products.id });
@@ -586,7 +587,7 @@ export async function importProducts(actor: Actor, rows: ProductInput[]) {
   const from = (c: string) => sql.raw(`excluded.${c}`);
   await db
     .insert(products)
-    .values(unique.map((r) => ({ ...r, studioId: actor.studioId })))
+    .values(unique.map((r) => ({ ...r, unit: unitOf(r.unit), studioId: actor.studioId })))
     .onConflictDoUpdate({
       target: [products.studioId, products.code],
       set: {
@@ -646,6 +647,14 @@ export async function onHand(tx: Tx | typeof db, productIds: string[]) {
   return out;
 }
 
+/** The one thing on the job's schedule that this is, when it fits in whole. Then it isn't bought as well. */
+async function itemFor(tx: Tx, leadId: string, p: { id: string; unit: string }, change: number) {
+  const items = (await tx.select().from(procurementItems).where(and(eq(procurementItems.leadId, leadId), eq(procurementItems.productId, p.id)))).filter((i) => sameUnit(i.unit, p.unit));
+  const progress = await itemProgress(tx, items.map((i) => i.id));
+  const fit = items.filter((i) => { const g = progress.get(i.id)!; return change < 0 ? roundQty(orderQuantity(i) - g.ordered) >= -change : g.stock >= change; });
+  return fit.length === 1 ? fit[0].id : null;
+}
+
 export type StockInput = { kind: "in" | "out" | "count"; quantity: number; leadId: string | null; note: string | null };
 
 export async function moveStock(actor: Actor, productId: string, input: StockInput) {
@@ -657,15 +666,18 @@ export async function moveStock(actor: Actor, productId: string, input: StockInp
     const have = (await onHand(tx, [productId])).get(productId)!;
     const change = input.kind === "in" ? input.quantity : input.kind === "out" ? -input.quantity : roundQty(input.quantity - have);
     if (input.kind !== "count" && input.quantity <= 0) fail("Enter a quantity above 0");
+    if (input.kind === "count" || (input.kind === "in" && !input.leadId)) await tx.update(products).set(input.kind === "count" ? { countedAt: new Date() } : { askedOn: null }).where(eq(products.id, productId));
     if (change === 0) return have;
     if (roundQty(have + change) < 0) fail(`Only ${qtyText(have, p.unit)} in stock`);
+    let itemId: string | null = null;
     if (input.leadId) {
       const [lead] = await tx.select({ id: leads.id }).from(leads).where(and(eq(leads.id, input.leadId), eq(leads.studioId, actor.studioId), eq(leads.stage, "won")));
       if (!lead) fail("Choose a won job");
       await record(tx, actor, { leadId: input.leadId }, `${change < 0 ? "Took" : "Returned"} ${qtyText(Math.abs(change), p.unit)} ${p.name} ${change < 0 ? "from" : "to"} stock`);
+      itemId = await itemFor(tx, input.leadId, p, change);
     }
     await tx.insert(stockMoves).values({
-      studioId: actor.studioId, productId, quantity: change, leadId: input.leadId, userId: actor.userId,
+      studioId: actor.studioId, productId, quantity: change, leadId: input.leadId, itemId, costFils: p.costFils, userId: actor.userId,
       note: input.note ?? (input.kind === "count" ? `Counted ${qtyText(input.quantity, p.unit)}` : null),
     });
     // The first movement makes it a stocked product.

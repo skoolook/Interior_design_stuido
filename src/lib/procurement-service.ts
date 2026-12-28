@@ -1,6 +1,7 @@
 import "server-only";
+import { nameKey, sameUnit, unitOf } from "./units";
 import { randomBytes } from "node:crypto";
-import { and, asc, count, eq, gt, inArray, isNull, ne, sql, desc } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNull, ne, or, sql, desc } from "drizzle-orm";
 import { db } from "@/db";
 import { first, type Sent } from "./once";
 import {
@@ -12,6 +13,8 @@ import {
   procurementEvents,
   procurementItems,
   procurementProjects,
+  products,
+  stockMoves,
   purchaseOrders,
   receiptLines,
   receipts,
@@ -98,7 +101,7 @@ export async function nextNumber(tx: Tx, studioId: string, kind: "rfq" | "po" | 
 }
 
 /** Locks the project row, which serialises ordering and budget checks on a job. */
-async function lockProject(tx: Tx, studioId: string, leadId: string) {
+export async function lockProject(tx: Tx, studioId: string, leadId: string) {
   const [project] = await tx
     .select()
     .from(procurementProjects)
@@ -148,7 +151,7 @@ export async function acceptedByLine(tx: Tx | typeof db, poIds: string[]) {
  * arrived, which frees the balance to be bought elsewhere.
  */
 export async function itemProgress(tx: Tx | typeof db, itemIds: string[]) {
-  const out = new Map(itemIds.map((id) => [id, { ordered: 0, committed: 0, placed: 0, delivered: 0 }]));
+  const out = new Map(itemIds.map((id) => [id, { ordered: 0, committed: 0, placed: 0, delivered: 0, stock: 0 }]));
   if (itemIds.length === 0) return out;
   const lines = await tx
     .select({
@@ -171,6 +174,13 @@ export async function itemProgress(tx: Tx | typeof db, itemIds: string[]) {
     if (l.status === "closed" || LIVE.includes(l.status)) p.placed = roundQty(p.placed + counted);
     p.delivered = roundQty(p.delivered + got);
   }
+  // From the studio's own store: nothing left to buy or to wait for.
+  const taken = await tx.select({ itemId: stockMoves.itemId, n: sql<string>`-sum(${stockMoves.quantity})` }).from(stockMoves).where(inArray(stockMoves.itemId, itemIds)).groupBy(stockMoves.itemId);
+  for (const s of taken) {
+    const p = out.get(s.itemId!)!, n = Math.max(0, roundQty(Number(s.n)));
+    p.stock = n;
+    for (const k of ["ordered", "committed", "placed", "delivered"] as const) p[k] = roundQty(p[k] + n);
+  }
   return out;
 }
 
@@ -182,7 +192,9 @@ export async function committedNet(tx: Tx | typeof db, leadId: string, exceptPoI
     .where(and(eq(purchaseOrders.leadId, leadId), inArray(purchaseOrders.status, COMMITTED)));
   const closed = pos.filter((p) => p.status === "closed").map((p) => p.id);
   const received = await acceptedValue(tx, closed);
-  let total = 0;
+  // What came from the store was paid for once, and this job used it.
+  const [own] = await tx.select({ n: sql<string | null>`-sum(${stockMoves.quantity} * ${stockMoves.costFils})` }).from(stockMoves).where(eq(stockMoves.leadId, leadId));
+  let total = Math.max(0, Math.round(Number(own.n ?? 0)));
   for (const p of pos) {
     if (p.id === exceptPoId) continue;
     if (p.status !== "closed") total += p.netFils;
@@ -279,6 +291,21 @@ export async function saveProject(actor: Actor, leadId: string, input: ProjectIn
 
 export type ItemInput = ImportedItem & { wastagePct: number };
 
+/** Finds the catalogue product each thing on the schedule is. Only when exactly one has that name and unit. */
+export async function linkItems(tx: Tx, studioId: string, leadId?: string) {
+  const open = await tx.select({ id: procurementItems.id, name: procurementItems.name, unit: procurementItems.unit }).from(procurementItems).where(and(eq(procurementItems.studioId, studioId), isNull(procurementItems.productId), leadId ? eq(procurementItems.leadId, leadId) : undefined));
+  if (!open.length) return 0;
+  const words = [...new Set(open.flatMap((i) => [i.name.trim().toLowerCase(), nameKey(i.name)]))];
+  const key = sql`regexp_replace(regexp_replace(lower(${products.name}), '([0-9])\\s*[x×*]\\s*(?=[0-9])', '\\1x', 'g'), '[^[:alnum:].]+', ' ', 'g')`;
+  const found = await tx.select({ id: products.id, name: products.name, unit: products.unit, stocked: sql<boolean>`${products.reorderAt} is not null` }).from(products).where(and(eq(products.studioId, studioId), products.active, eq(products.labour, false), or(inArray(sql`lower(${products.name})`, words), inArray(sql`trim(${key})`, words))));
+  let n = 0;
+  for (const i of open) {
+    const fit = found.filter((p) => nameKey(p.name) === nameKey(i.name) && sameUnit(p.unit, i.unit)), kept = fit.filter((p) => p.stocked), one = fit.length === 1 ? fit[0] : kept.length === 1 ? kept[0] : null;
+    if (one) { await tx.update(procurementItems).set({ productId: one.id }).where(eq(procurementItems.id, i.id)); n++; }
+  }
+  return n;
+}
+
 export async function addItems(actor: Actor, leadId: string, items: ItemInput[]) {
   need(actor, "manage_procurement");
   if (items.length === 0) fail("Add at least one item");
@@ -286,7 +313,8 @@ export async function addItems(actor: Actor, leadId: string, items: ItemInput[])
     await lockProject(tx, actor.studioId, leadId);
     await tx
       .insert(procurementItems)
-      .values(items.map((i) => ({ ...i, leadId, studioId: actor.studioId, createdById: actor.userId })));
+      .values(items.map((i) => ({ ...i, unit: unitOf(i.unit), leadId, studioId: actor.studioId, createdById: actor.userId })));
+    await linkItems(tx, actor.studioId, leadId);
     await record(
       tx,
       actor,
@@ -312,10 +340,12 @@ export async function updateItem(actor: Actor, itemId: string, input: ItemInput)
   return db.transaction(async (tx) => {
     const item = await itemForChange(tx, actor, itemId);
     const { ordered } = (await itemProgress(tx, [itemId])).get(itemId)!;
+    input = { ...input, unit: sameUnit(input.unit, item.unit) ? item.unit : unitOf(input.unit) };
     if (ordered > 0 && input.unit !== item.unit) fail("The unit can't change once the item is on an order");
     if (orderQuantity(input) < ordered)
-      fail(`${qtyText(ordered, item.unit)} is already on order, so the quantity can't go below that`);
-    await tx.update(procurementItems).set(input).where(eq(procurementItems.id, itemId));
+      fail(`${qtyText(ordered, item.unit)} is already on order or from your store, so the quantity can't go below that`);
+    await tx.update(procurementItems).set({ ...input, ...(input.name !== item.name || input.unit !== item.unit ? { productId: null } : {}) }).where(eq(procurementItems.id, itemId));
+    if (input.name !== item.name || input.unit !== item.unit) await linkItems(tx, actor.studioId, item.leadId);
     const change =
       item.quantity !== input.quantity || item.wastagePct !== input.wastagePct
         ? `: quantity ${qtyText(orderQuantity(item), item.unit)} → ${qtyText(orderQuantity(input), input.unit)}`
@@ -331,6 +361,7 @@ export async function deleteItem(actor: Actor, itemId: string) {
     const item = await itemForChange(tx, actor, itemId);
     const [onRfq] = await tx.select({ id: rfqItems.id }).from(rfqItems).where(eq(rfqItems.itemId, itemId)).limit(1);
     const [onPo] = await tx.select({ id: poLines.id }).from(poLines).where(eq(poLines.itemId, itemId)).limit(1);
+    if ((await itemProgress(tx, [itemId])).get(itemId)!.stock > 0) fail("Put back what came from your store first");
     if (onRfq || onPo) fail("This item is on a quote request or order, so it has to stay on the schedule");
     await tx.delete(procurementItems).where(eq(procurementItems.id, itemId));
     await record(tx, actor, { leadId: item.leadId }, `Removed ${item.name} from the schedule`);

@@ -104,7 +104,7 @@ export function Schedule({
                 <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.needed, r.unit)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.placed)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.delivered)}</td>
-                <td className="whitespace-nowrap px-4 py-3 align-top"><Tag tone={STAGE_TONE[r.stage]}>{t(ITEM_STAGE_LABEL[r.stage])}</Tag></td>
+                <td className="whitespace-nowrap px-4 py-3 align-top"><Tag tone={STAGE_TONE[r.stage]}>{t(ITEM_STAGE_LABEL[r.stage])}</Tag>{r.stock > 0 && <p className="mt-1 text-xs text-neutral-600">{t("{n} from your store", { n: qty(r.stock, r.unit) })}</p>}</td>
                 <td className="whitespace-nowrap px-4 py-3 align-top">
                   {r.unplaced > 0 ? day(r.orderByDay) : "—"}{" "}
                   {r.urgency === "late" && <Tag tone="red">{t("Late")}</Tag>}

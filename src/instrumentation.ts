@@ -4,6 +4,7 @@ export async function register() {
   const { sweepAll } = await import("./lib/automation-service");
   const { movesAll } = await import("./lib/move-service");
   const { supplyAll } = await import("./lib/supply-service");
+  const { storeAll } = await import("./lib/stock-service");
   const { autopilotAll } = await import("./lib/autopilot");
   const { renewDemo } = await import("./lib/demo");
   const { assist } = await import("./lib/assistant-service");
@@ -13,6 +14,8 @@ export async function register() {
     busy = true;
     sweepAll()
       .then(movesAll)
+      // The store first, so that nothing on the shelf is asked for.
+      .then(storeAll)
       .then(autopilotAll)
       .then(supplyAll)
       .then(() => renewDemo())

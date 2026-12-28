@@ -499,6 +499,8 @@ export const procurementItems = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     studioId: studioRef(),
     leadId: projectRef(),
+    /** The catalogue product it is. Then the store is looked at before anything is bought. */
+    productId: uuid("product_id").references((): AnyPgColumn => products.id, { onDelete: "set null" }),
     room: text("room"),
     trade: tradeEnum("trade").notNull().default("other"),
     name: text("name").notNull(),
@@ -513,6 +515,7 @@ export const procurementItems = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index("procurement_items_product").on(t.productId),
     index("procurement_items_lead").on(t.leadId),
     check("procurement_items_qty", sql`${t.quantity} > 0`),
     check("procurement_items_wastage", sql`${t.wastagePct} between 0 and 100`),
@@ -949,6 +952,9 @@ export const products = pgTable(
     supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
     /** Warn when stock falls to this. Null means the product isn't kept in stock. */
     reorderAt: qty("reorder_at"),
+    /** The shelf was counted, and the supplier was asked for more. */
+    countedAt: timestamp("counted_at", { withTimezone: true }),
+    askedOn: day("asked_on"),
     /** The studio's own grouping, such as "Reception tables". */
     category: text("category"),
     /** Told to customers in the experience centre. */
@@ -998,11 +1004,15 @@ export const stockMoves = pgTable(
     /** Positive in, negative out. */
     quantity: qty("quantity").notNull(),
     leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
+    /** Taken for this thing on a job's schedule, so it isn't bought as well. */
+    itemId: uuid("item_id").references(() => procurementItems.id, { onDelete: "set null" }),
+    /** What one cost at that moment, for the job's own costs. */
+    costFils: fils("cost_fils"),
     note: text("note"),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("stock_moves_product").on(t.productId), index("stock_moves_studio").on(t.studioId, t.createdAt), index("stock_moves_lead").on(t.leadId)],
+  (t) => [index("stock_moves_product").on(t.productId), index("stock_moves_studio").on(t.studioId, t.createdAt), index("stock_moves_lead").on(t.leadId), index("stock_moves_item").on(t.itemId)],
 );
 
 // ---------------------------------------------------------------------------

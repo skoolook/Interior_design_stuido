@@ -579,10 +579,15 @@ async function seedFlow(owner: svc.Actor, sales: svc.Actor, pm: svc.Actor, site:
     await flow.moveStock(estimator, find(code).id, { kind: "in", quantity, leadId: null, note: "Opening stock" });
   }
   // A believable warehouse: a third of the finishes and one in twelve products are on the shelf.
-  const shelf = sql`studio_id = ${studioId} and reorder_at is null and not labour and (abs(hashtext(code)) % 12 = 0 or (abs(hashtext(code)) % 3 = 0 and code in (select code from materials where studio_id = ${studioId})))`;
+  const shelf = sql`studio_id = ${studioId} and reorder_at is null and not labour and cost_fils <= 60000 and (abs(hashtext(code)) % 12 = 0 or (abs(hashtext(code)) % 3 = 0 and code in (select code from materials where studio_id = ${studioId})))`;
   await db.execute(sql`with s as (update products set reorder_at = case when unit = 'pcs' then 2 else 40 end where ${shelf} returning id, code, unit)
     insert into stock_moves (studio_id, product_id, quantity, user_id, note) select ${studioId}, id, case when unit = 'pcs' then 3 + abs(hashtext(code)) % 14 else 60 + abs(hashtext(code)) % 240 end, ${estimator.userId}, 'Opening stock' from s`);
+  // Each thing on the shelf has somebody who sells it, except for a few. Some were last counted long ago.
+  await db.execute(sql`update products p set supplier_id = (select s.id from suppliers s where s.studio_id = p.studio_id and s.status = 'active' and p.trade = any(s.trades) order by s.name collate "C" limit 1) where p.studio_id = ${studioId} and p.supplier_id is null and p.reorder_at is not null and abs(hashtext(p.code)) % 40 > 0`);
+  await db.execute(sql`update stock_moves m set created_at = m.created_at - interval '95 days' from products p where p.id = m.product_id and m.studio_id = ${studioId} and m.note = 'Opening stock' and p.code in ('TIL-6060', 'HRD-HNG', 'HRD-HDL', 'PNT-EMU')`);
   await flow.moveStock(pm, find("LGT-DWN").id, { kind: "out", quantity: 6, leadId: villa, note: null });
+  // Two things the villa needs that are on the shelf: all of the hinges, and only a part of the paint.
+  await svc.addItems(pm, villa, ([["HRD-HNG", 24, 12], ["PNT-EMU", 140, 16]] as const).map(([code, quantity, needIn]) => { const p = find(code); return { name: p.name, trade: p.trade, quantity, unit: p.unit, room: null, spec: null, budgetRateFils: p.costFils, requiredOn: addDays(today(), needIn), leadTimeDays: null, wastagePct: 0 }; }));
 
   const line = (code: string, room: string, quantity: number, extra: Partial<flow.QuoteLineInput> = {}): flow.QuoteLineInput => {
     const { id, name, spec, trade, labour, unit, costFils, priceFils } = find(code);

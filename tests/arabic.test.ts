@@ -1,5 +1,6 @@
 /** The staff screens in Arabic: nothing on them may be left without its words. */
 import assert from "node:assert/strict";
+import { FAULTS } from "@/lib/stock";
 import { readFileSync } from "node:fs";
 import { it } from "node:test";
 import { SAFETY_LABEL, STEP_LABEL } from "@/lib/supply";
@@ -59,7 +60,7 @@ const after = (code: string, before: string) => [...code.matchAll(new RegExp(`${
 it("has Arabic for every sentence of the site screens, the tasks and the parts they use", () => {
   const mine = ["page", "ask", "assistant", "ideas", "today", "rooms", "doors", "skyline", "shelf", "pulse", "hear", "move-rest", "habit-card"].map((f) => `${APP}dashboard/${f}.tsx`);
   const survey = ["page", "photo-slot", "site-answers"].map((f) => `${APP}survey/[leadId]/${f}.tsx`);
-  const buying = ["layout", "page", "parts", "orders/page", "orders/[id]/page", "orders/[id]/all-came", "orders/[id]/same-check", "orders/[id]/file-form", "projects/[id]/page", "projects/[id]/schedule", "desk/page", "desk/track", "desk/say-card"].map((f) => `${APP}procurement/${f}.tsx`);
+  const buying = ["layout", "page", "parts", "orders/page", "orders/[id]/page", "orders/[id]/all-came", "orders/[id]/same-check", "orders/[id]/file-form", "projects/[id]/page", "projects/[id]/schedule", "desk/page", "desk/track", "desk/say-card", "stock/page", "stock/ask-card"].map((f) => `${APP}procurement/${f}.tsx`);
   const moving = [`${APP}logistics/layout.tsx`, `${APP}logistics/page.tsx`, ...["passes/page", "passes/[id]/page", "passes/[id]/share-pack", "setup/page", "route-card", "fields"].map((f) => `${APP}logistics/${f}.tsx`), "src/components/share-link.tsx", "src/app/trip/[token]/page.tsx"];
   const office = [`${APP}spending/page.tsx`, `${APP}team/off/page.tsx`, `${APP}team/layout.tsx`, `${APP}team/day/page.tsx`, `${APP}team/day/copy.tsx`, `${APP}team/week/page.tsx`, "src/components/receipt-field.tsx"];
   const boss = [...["panels", "departments", "setup"].map((f) => `${APP}dashboard/${f}.tsx`), ...["page", "tide", "track"].map((f) => `${APP}overview/${f}.tsx`), `${APP}team/target.tsx`, `${APP}team/departments/parts.tsx`, `${APP}team/departments/page.tsx`, `${APP}team/results/page.tsx`, `${APP}team/page.tsx`, `${APP}team/invite-form.tsx`, `${APP}team/new-password.tsx`, `${APP}team/targets/page.tsx`, "src/components/copy-text.tsx", `${APP}leads/badges.tsx`];
@@ -71,7 +72,7 @@ it("has Arabic for every sentence of the site screens, the tasks and the parts t
   for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\b(?:t|say)\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
-  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics|leads\/\[id\]|quotes|accounts|procurement\/desk|components\/(road|segment-card|standard-picks|room)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
+  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics|leads\/\[id\]|quotes|accounts|procurement\/(desk|stock)|components\/(road|segment-card|standard-picks|room)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
 });
 it("has Arabic for what is said back, also when something is wrong", () => {
@@ -110,6 +111,11 @@ it("has Arabic for everything the supplier desk says", () => {
   const said = ["Done", "Next", "Late", "Later", ...Object.values(STEP_LABEL), ...Object.values(SAFETY_LABEL), ...after(rules, "\\bt\\("), ...[...rules.matchAll(/, (?:o\.advanceBilled \? )?"([A-Z][^"]+\.)"/g)].map((m) => m[1]), ...after(rules, "\\? \"[^\"]+\" :"), ...[...rules.matchAll(/add\("\w+", \w+, \w+, "([^"]+)", "([^"]+)", "([^"]+)"/g)].flatMap((m) => m.slice(1, 4)), ...after(page, "\\w:"), ...after(desk, "fail\\(").filter((s) => !/^This (link|order can)/.test(s)), ...after(desk, "note:"), ...after(read("src/lib/whatsapp.ts"), "why:"), ...after(read("src/app/actions/supply.ts"), "save\\("), ...after(read("src/app/actions/supply.ts"), "[?:]").filter((s) => /^[A-Z]/.test(s))];
   assert.ok(said.length > 90, `found only ${said.length}`);
   for (const s of said) if (/^[A-Z{]/.test(s)) has(s, "the supplier desk");
+});
+it("has Arabic for everything the store says", () => {
+  const said = [...Object.values(FAULTS).flatMap((f) => [f.says, f.why]), ...after(read("src/lib/stock-service.ts"), "fail\\("), ...[...read("src/app/actions/stock.ts").matchAll(/\["([^"]+)"/g)].map((m) => m[1])];
+  assert.ok(said.length > 25, `found only ${said.length}`);
+  for (const s of said) has(s, "the store");
 });
 it("has Arabic for trades, states, reasons and steps", () => {
   const steps = planOf("2026-01-01", "2026-06-01", 0).map((s) => s.name);

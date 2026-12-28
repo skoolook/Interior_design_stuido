@@ -292,6 +292,16 @@ Owners and sales managers get a **Profit** tab: forecast margin per job against 
 - **Sending by itself** (`whatsapp.ts`): off until the owner switches it on, the supplier has agreed, and these are set: `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `WHATSAPP_TEMPLATE` (approved by Meta, with four blanks: name, studio, question, link), `WHATSAPP_STUDIO_ID` (the one studio the number belongs to). For answers, point Meta's webhook at `/api/whatsapp` and set `WHATSAPP_APP_SECRET` and `WHATSAPP_VERIFY_TOKEN`. It sends from 8 am to 6 pm, never on a Sunday, at most 100 a day, and never repeats a message that failed. Tested against a stand-in, not a live account.
 - **Not there yet:** calls made by a machine. The desk prepares them, and a person dials.
 
+### The store
+
+`/procurement/stock` looks after what is on the studio's own shelves (`stock.ts`, `stock-service.ts`, `units.ts`).
+
+- **One name, one unit:** "m2", "Sq.m" and "sqm" are stored as one unit, and "Tile 60 x 60" and "tile 60x60" are recognised as one thing. Each thing on a job's schedule is linked to the catalogue product it is, when exactly one fits.
+- **The store first:** what a job needs soon is kept for it when all of it is on the shelf, so nobody asks suppliers for it. A part is only offered to a person, because another batch can look different. Its cost counts on the job.
+- **Running low:** the reorder level comes from 90 days of use and the supplier's delivery time. The message to each supplier is ready to send. There is no purchase order for the store itself yet: orders belong to jobs.
+- **Counting:** a short list each week. The fifth that is worth most comes round monthly, the rest quarterly. A difference of AED 500 or more is told to a manager.
+- **In order:** things without a cost, supplier or level, with an odd unit or written down twice are listed, and what has only one right answer is fixed with one tap.
+
 ### Controls
 
 | Rule | Where it is set |

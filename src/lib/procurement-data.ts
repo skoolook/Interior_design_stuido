@@ -211,7 +211,7 @@ export async function getFile(studioId: string, id: string, kinds: FileKind[]) {
 // Schedule
 // ---------------------------------------------------------------------------
 
-async function withProgress(items: ProcurementItem[]) {
+export async function itemsProgress(items: ProcurementItem[]) {
   const ids = items.map((i) => i.id);
   const [progress, quoting] = await Promise.all([
     itemProgress(db, ids),
@@ -226,7 +226,7 @@ async function withProgress(items: ProcurementItem[]) {
   const inOpenRfq = new Set(quoting.map((q) => q.itemId));
   const now = today();
   return items.map((i) => {
-    const { ordered, committed, placed, delivered } = progress.get(i.id)!;
+    const { ordered, committed, placed, delivered, stock } = progress.get(i.id)!;
     const needed = orderQuantity(i);
     const toOrder = Math.max(0, roundQty(needed - ordered));
     // Still urgent while an order sits in draft or waits for approval.
@@ -239,6 +239,7 @@ async function withProgress(items: ProcurementItem[]) {
       committed,
       placed,
       delivered,
+      stock,
       toOrder,
       unplaced,
       orderByDay,
@@ -247,7 +248,7 @@ async function withProgress(items: ProcurementItem[]) {
     };
   });
 }
-export type ScheduleRow = Awaited<ReturnType<typeof withProgress>>[number];
+export type ScheduleRow = Awaited<ReturnType<typeof itemsProgress>>[number];
 
 export async function getProject(studioId: string, leadId: string) {
   if (!isId(leadId)) return null;
@@ -272,7 +273,7 @@ export async function getProject(studioId: string, leadId: string) {
 }
 
 export async function getSchedule(leadId: string) {
-  return withProgress(
+  return itemsProgress(
     await db
       .select()
       .from(procurementItems)
@@ -285,7 +286,7 @@ export async function getSchedule(leadId: string) {
 export async function runningSchedule(studioId: string) {
   const rows = await db.select({ item: procurementItems, job: leads.title }).from(procurementItems).innerJoin(leads, eq(leads.id, procurementItems.leadId)).where(and(eq(procurementItems.studioId, studioId), eq(leads.stage, "won"), isNull(leads.handedOverAt))).orderBy(asc(leads.title), asc(procurementItems.trade), asc(procurementItems.name));
   const jobs = new Map(rows.map((r) => [r.item.id, r.job]));
-  return (await withProgress(rows.map((r) => r.item))).map((r) => ({ ...r, job: jobs.get(r.id)! }));
+  return (await itemsProgress(rows.map((r) => r.item))).map((r) => ({ ...r, job: jobs.get(r.id)! }));
 }
 
 export async function getItem(studioId: string, id: string) {
@@ -294,7 +295,7 @@ export async function getItem(studioId: string, id: string) {
     .select()
     .from(procurementItems)
     .where(and(eq(procurementItems.id, id), eq(procurementItems.studioId, studioId)));
-  return (await withProgress(rows))[0] ?? null;
+  return (await itemsProgress(rows))[0] ?? null;
 }
 
 /** Budget, committed, delivered and paid, all before VAT except paid. */
@@ -379,7 +380,7 @@ export async function getOverview(studioId: string) {
     listInvoices(studioId),
     listRfqs(studioId, { open: true }),
   ]);
-  const items = await withProgress(rawItems);
+  const items = await itemsProgress(rawItems);
   const started = projects.filter((p) => p.started);
   const spend = await Promise.all(started.map((p) => committedNet(db, p.leadId)));
   const committed = new Map(started.map((p, i) => [p.leadId, spend[i]]));
@@ -390,7 +391,7 @@ export async function getOverview(studioId: string) {
 export async function toRequest(studioId: string, scored?: Awaited<ReturnType<typeof listSuppliers>>) {
   const rows = await db.select({ item: procurementItems, title: leads.title }).from(procurementItems).innerJoin(leads, eq(leads.id, procurementItems.leadId)).innerJoin(procurementProjects, eq(procurementProjects.leadId, leads.id)).where(and(eq(procurementItems.studioId, studioId), eq(leads.stage, "won"), isNull(leads.handedOverAt)));
   if (!rows.length) return [];
-  const [items, all] = await Promise.all([withProgress(rows.map((r) => r.item)), scored ?? listSuppliers(studioId)]);
+  const [items, all] = await Promise.all([itemsProgress(rows.map((r) => r.item)), scored ?? listSuppliers(studioId)]);
   return requestsFor(items, all, today()).map((r) => ({ ...r, job: rows.find((x) => x.item.leadId === r.leadId)!.title }));
 }
 
