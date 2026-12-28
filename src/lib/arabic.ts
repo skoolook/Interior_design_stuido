@@ -1524,4 +1524,6 @@ export const ARABIC: Record<string, string> = {
   "Open a page for each": "افتح صفحة لكل منهم",
   // Leads
   "{what}: asked": "{what}: مطلوبة", "{what}: missing": "{what}: ناقصة", "{what}: here": "{what}: موجودة",
+  // Leads
+  "All, available or not": "الكل، المتوفر وغير المتوفر", "Available now": "متوفر الآن", "Ask the supplier first": "يلزم سؤال المورّد أولاً",
 };

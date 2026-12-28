@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import type { Level } from "@/lib/levels";
+import { wordText } from "../../catalogue/word";
 import { goesInQuote, pickProducts, saveQuote, type ProductHit } from "@/app/actions/studio";
 import type { Trade } from "@/db/schema";
 import { TRADES, TRADE_LABEL, lineTotal, money, moneyShort } from "@/lib/procurement";
@@ -251,7 +252,7 @@ function Picker({ onPick }: { onPick: (p: ProductHit) => void }) {
             <LinePic p={linePicture(p, p)} className="h-11 w-11" />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-medium"><bdi>{p.name}</bdi></span>
-              <span className={cx("block truncate text-xs", n === at ? "text-neutral-300" : "text-neutral-600")}>{p.code}{p.onHand != null && say(", {q} in stock", { q: qty(p.onHand, p.unit) })}</span>
+              <span className={cx("block truncate text-xs", n === at ? "text-neutral-300" : "text-neutral-600")}>{p.code}{p.onHand != null && say(", {q} in stock", { q: qty(p.onHand, p.unit) })}{p.word && !(p.word === "shelf" && p.onHand != null) && <>{say(", ")}<span className={cx(p.word === "gone" && "font-semibold")}>{wordText(p.word, p.days, say)}</span></>}</span>
             </span>
             <span className="shrink-0 tabular-nums">{moneyShort(p.priceFils)}/{say(p.unit)}</span>
           </li>

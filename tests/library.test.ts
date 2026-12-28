@@ -2,11 +2,12 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { and, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, designFiles, leads, memberships, notifications, paperAsks, products, quotationLines, quotations, studioSettings, studios, supplierMessages, supplierQuestions, suppliers, users } from "@/db/schema";
+import { clients, designFiles, leads, memberships, notifications, paperAsks, products, quotationLines, quotations, stockMoves, studioSettings, studios, supplierMessages, supplierQuestions, suppliers, users } from "@/db/schema";
 import * as lib from "@/lib/library-service";
 import { addDays, today } from "@/lib/procurement";
 import type { Actor } from "@/lib/procurement-service";
 import { browseProducts, standards } from "@/lib/room-service";
+import { HAVE, findProducts } from "@/lib/studio-data";
 import * as link from "@/lib/supplier-link";
 import { followUp } from "@/lib/supply-service";
 
@@ -67,6 +68,26 @@ it("confirms a whole list with one tap, without making up numbers", async () => 
   assert.ok(!(await standards(a.id, ["Task chairs"]))[0].picks.some((x) => x.p.id === gone.id));
   assert.ok(!JSON.stringify(shown).includes("List House"));
   await db.delete(products).where(eq(products.supplierId, s.id));
+});
+
+it("finds products by price and by whether they can be had, as the word on them says", async () => {
+  const s = await supplier(b, "Word House"), now = new Date(), old = new Date(now.getTime() - 20 * 86_400_000);
+  const make = (code: string, x: Partial<typeof products.$inferInsert>) => product(b, { code, name: `Wordy ${code}`, supplierId: s.id, ...x });
+  await Promise.all([
+    make("W1", { supplierStatus: "available", confirmedAt: now, priceFils: 30_000 }), make("W2", { supplierStatus: "available", supplierQty: 0, confirmedAt: now }), make("W3", { supplierStatus: "available", supplierQty: 4, confirmedAt: now, priceFils: 90_000 }),
+    make("W4", { supplierStatus: "available", confirmedAt: old }), make("W5", { supplierStatus: "order", supplierDays: 9, confirmedAt: now }), make("W6", { supplierStatus: "unavailable", confirmedAt: now }), make("W7", {}), make("W8", { labour: true }),
+  ]);
+  const shelf = await make("W9", { supplierStatus: "unavailable", confirmedAt: now, reorderAt: 1 });
+  await db.insert(stockMoves).values({ studioId: b.id, productId: shelf.id, quantity: 3, note: "Counted" });
+  const all = (await findProducts(b.id, { q: "wordy" })).rows;
+  assert.equal(all.length, 9);
+  for (const have of Object.keys(HAVE) as (keyof typeof HAVE)[]) {
+    const found = (await findProducts(b.id, { q: "wordy", have })).rows.map((r) => r.code);
+    assert.deepEqual(found, all.filter((r) => r.word && (HAVE[have] as readonly string[]).includes(r.word)).map((r) => r.code), have);
+  }
+  assert.deepEqual((await findProducts(b.id, { q: "wordy", have: "now" })).rows.map((r) => r.code), ["W1", "W3", "W9"]);
+  assert.deepEqual((await findProducts(b.id, { q: "wordy", have: "now", byPrice: true, minFils: 40_000 })).rows.map((r) => r.code), ["W9", "W3"]);
+  assert.deepEqual((await findProducts(b.id, { q: "wordy", maxFils: 40_000 })).rows.map((r) => r.code), ["W1"]);
 });
 
 it("checks a quotation, asks the suppliers and holds their price", async () => {

@@ -22,6 +22,7 @@ import * as talk from "@/lib/negotiation-service";
 import { draftQuote } from "@/lib/estimate-service";
 import { AUTHORITY_KEYS, FACT_KEYS, KIND_KEYS, ROWS, fact, type FactKey } from "@/lib/boq";
 import { addBoq } from "@/lib/boq-service";
+import type { Word } from "@/lib/papers";
 import * as svc from "@/lib/studio-service";
 import { importLibraryMaterials, suggest, type Suggestion } from "@/lib/room-service";
 import { SHAPES } from "@/lib/shapes";
@@ -312,12 +313,14 @@ export async function moveStock(_: FormState, fd: FormData): Promise<FormState> 
   );
 }
 
-export type ProductHit = { id: string; name: string; code: string; spec: string | null; trade: Trade; labour: boolean; unit: string; costFils: number; priceFils: number; onHand: number | null; imageUrl: string | null; shape: string | null; widthMm: number | null; depthMm: number | null; heightMm: number | null };
+export type ProductHit = { id: string; name: string; code: string; spec: string | null; trade: Trade; labour: boolean; unit: string; costFils: number; priceFils: number; onHand: number | null; imageUrl: string | null; shape: string | null; widthMm: number | null; depthMm: number | null; heightMm: number | null; word: Word | null; days: number | null };
 export async function pickProducts(query: string): Promise<ProductHit[]> {
   const ctx = await requireStudio();
   if (!can(ctx.role, "price_quotes") || typeof query !== "string") return [];
-  const { rows } = await findProducts(ctx.studio.id, { q: query.slice(0, 100), limit: 12 });
-  return rows.map(({ id, name, code, spec, trade, labour, unit, costFils, priceFils, onHand, imageUrl, shape, widthMm, depthMm, heightMm }) => ({ id, name, code, spec, trade, labour, unit, costFils, priceFils, onHand, imageUrl, shape, widthMm, depthMm, heightMm }));
+  const { rows } = await findProducts(ctx.studio.id, { q: query.slice(0, 100), limit: 40 });
+  // What a supplier no longer has comes last, so it isn't promised by accident.
+  const kept = [...rows.filter((r) => r.word !== "gone"), ...rows.filter((r) => r.word === "gone")].slice(0, 12);
+  return kept.map(({ id, name, code, spec, trade, labour, unit, costFils, priceFils, onHand, imageUrl, shape, widthMm, depthMm, heightMm, word, supplierDays }) => ({ id, name, code, spec, trade, labour, unit, costFils, priceFils, onHand, imageUrl, shape, widthMm, depthMm, heightMm, word, days: supplierDays }));
 }
 
 /** What goes with the lines on screen, for the person pricing them. */

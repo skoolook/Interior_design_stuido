@@ -7,7 +7,7 @@ import { TRADES, TRADE_LABEL, moneyShort } from "@/lib/procurement";
 import { activeSuppliers } from "@/lib/procurement-data";
 import { can } from "@/lib/roles";
 import { categories } from "@/lib/room-service";
-import { PAGE, findProducts, stockSummary } from "@/lib/studio-data";
+import { HAVE, PAGE, findProducts, stockSummary, type Have } from "@/lib/studio-data";
 import { ActionForm } from "@/components/action-form";
 import { boughtNotListed } from "@/lib/feed-service";
 import { Button, Card, Field, Input, PageHeader, Select, cx } from "@/components/ui";
@@ -17,6 +17,7 @@ import { Section, Stat, linkClass } from "../procurement/parts";
 import { ProductFields } from "./fields";
 import { Importer } from "./importer";
 import { Picture } from "./picture";
+import { WordTag } from "./word";
 
 export const metadata: Metadata = { title: "Catalogue" };
 
@@ -27,13 +28,17 @@ export default async function CataloguePage({ searchParams }: PageProps<"/catalo
   const trade = TRADES.find((t) => t === one("trade")) as Trade | undefined;
   const category = one("category");
   const stocked = one("stock") === "1";
+  const aed = (k: string) => Math.min(10_000_000, Math.max(0, Math.round(Number(one(k).replace(/[, ]/g, "")) || 0)));
+  const [min, max] = [aed("min"), aed("max")];
+  const have = (Object.keys(HAVE) as Have[]).find((k) => k === one("have"));
+  const byPrice = one("sort") === "price";
   const page = Math.max(1, Math.min(200, Number(one("page")) || 1));
   const manage = can(role, "manage_catalogue");
   const costs = can(role, "view_costs");
-  const [found, stock, cats, suppliers] = await Promise.all([findProducts(studio.id, { q: one("q"), trade, category, stocked, page }), stockSummary(studio.id), categories(studio.id), manage ? activeSuppliers(studio.id) : []]);
+  const [found, stock, cats, suppliers] = await Promise.all([findProducts(studio.id, { q: one("q"), trade, category, stocked, minFils: min * 100, maxFils: max * 100, have, byPrice, page }), stockSummary(studio.id), categories(studio.id), manage ? activeSuppliers(studio.id) : []]);
   const bought = manage && costs ? (await boughtNotListed(studio.id)).length : 0;
-  const filtered = !!(one("q") || trade || category || stocked);
-  const link = (n: number) => `/catalogue?${new URLSearchParams({ ...(one("q") && { q: one("q") }), ...(trade && { trade }), ...(category && { category }), ...(stocked && { stock: "1" }), page: String(n) })}`;
+  const filtered = !!(one("q") || trade || category || stocked || min || max || have);
+  const link = (n: number) => `/catalogue?${new URLSearchParams({ ...(one("q") && { q: one("q") }), ...(trade && { trade }), ...(category && { category }), ...(stocked && { stock: "1" }), ...(min && { min: String(min) }), ...(max && { max: String(max) }), ...(have && { have }), ...(byPrice && { sort: "price" }), page: String(n) })}`;
   const total = found.total > 10_000 ? "10,000+" : found.total.toLocaleString("en-US");
 
   const speaks = await tongue(), { t, around, qty, unit } = speaks;
@@ -50,6 +55,10 @@ export default async function CataloguePage({ searchParams }: PageProps<"/catalo
         <Input name="q" type="search" defaultValue={one("q")} placeholder={t("Search name, code or brand")} aria-label={t("Search the catalogue")} className="min-w-52 flex-1" />
         <Select name="trade" defaultValue={trade ?? ""} aria-label={t("Trade")} className="w-auto"><option value="">{t("All trades")}</option>{TRADES.map((k) => <option key={k} value={k}>{t(TRADE_LABEL[k])}</option>)}</Select>
         <Select name="category" defaultValue={category} aria-label={t("Category")} className="w-auto max-w-full"><option value="">{t("All categories")}</option>{cats.map((c) => <option key={c.name} value={c.name}>{t(c.name)}</option>)}</Select>
+        <Input name="min" inputMode="numeric" defaultValue={min || ""} placeholder={t("From AED")} aria-label={t("Lowest price in AED")} className="w-28" />
+        <Input name="max" inputMode="numeric" defaultValue={max || ""} placeholder={t("Up to AED")} aria-label={t("Highest price in AED")} className="w-28" />
+        <Select name="have" defaultValue={have ?? ""} aria-label={t("Can it be had?")} className="w-auto"><option value="">{t("All, available or not")}</option><option value="now">{t("Available now")}</option><option value="order">{t("To order")}</option><option value="ask">{t("Ask the supplier first")}</option><option value="gone">{t("Not available")}</option></Select>
+        <Select name="sort" defaultValue={byPrice ? "price" : ""} aria-label={t("Order")} className="w-auto"><option value="">{t("By name")}</option><option value="price">{t("Lowest price first")}</option></Select>
         <label className="flex items-center gap-2 px-2 text-sm"><input type="checkbox" name="stock" value="1" defaultChecked={stocked} />{t("In stock list")}</label>
         <Button>{t("Search")}</Button>
       </form>
@@ -77,6 +86,7 @@ export default async function CataloguePage({ searchParams }: PageProps<"/catalo
                   <span className="mt-0.5 block truncate text-xs text-neutral-600"><bdi>{p.brand ? `${p.brand}, ${p.code}` : p.code}</bdi></span>
                   <span className="mt-2 flex flex-wrap items-baseline justify-between gap-1">
                     <span className="font-semibold tabular-nums">{moneyShort(p.priceFils)}<span className="font-normal text-neutral-600">/{unit(p.unit)}</span></span>
+                    {p.word && p.word !== "ask" && !(p.word === "shelf" && p.onHand != null) && <WordTag word={p.word} days={p.supplierDays} t={t} />}
                     {p.onHand != null && <Tag tone={p.reorderAt! > 0 && p.onHand <= p.reorderAt! ? "red" : "quiet"}>{t("{qty} in stock", { qty: qty(p.onHand) })}</Tag>}
                   </span>
                 </span>

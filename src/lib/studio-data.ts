@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -26,6 +26,7 @@ import { today } from "./procurement";
 import { SCENE_DATA } from "./library";
 import { ownLeads, visibleLeads } from "./lead-data";
 import { isId } from "./procurement-data";
+import { SURE_DAYS, wordOn, type Word } from "./papers";
 import { linePicture, quoteTotals } from "./quotes";
 import { can } from "./roles";
 import { onHand } from "./studio-service";
@@ -105,7 +106,18 @@ export async function getQuote(ctx: StudioContext, id: string) {
 export const PAGE = 48;
 const SEARCH_DEPTH = 3_000;
 
-export async function findProducts(studioId: string, f: { q?: string; trade?: Trade; category?: string; stocked?: boolean; page?: number; limit?: number }) {
+/** The word on one piece, as `wordOn` says it, so the database can look for it. */
+const wordNow = sql<Word>`case
+  when ${products.reorderAt} is not null and (select coalesce(sum(m.quantity), 0) from stock_moves m where m.product_id = products.id) >= 1 then 'shelf'
+  when ${products.supplierStatus} = 'unavailable' then 'gone'
+  when ${products.supplierStatus} is null or ${products.confirmedAt} is null or ${products.confirmedAt} < now() - make_interval(days => ${SURE_DAYS}::int) then 'ask'
+  when ${products.supplierStatus} = 'order' then 'order'
+  when coalesce(${products.supplierQty}, 1) < 1 then 'ask' else 'sure' end`;
+/** What a person can look for: what can be had now, on order, only after asking, or not at all. */
+export const HAVE = { now: ["shelf", "sure"], order: ["order"], ask: ["ask"], gone: ["gone"] } as const satisfies Record<string, readonly Word[]>;
+export type Have = keyof typeof HAVE;
+
+export async function findProducts(studioId: string, f: { q?: string; trade?: Trade; category?: string; stocked?: boolean; minFils?: number; maxFils?: number; have?: Have; byPrice?: boolean; page?: number; limit?: number }) {
   const limit = f.limit ?? PAGE;
   const page = Math.max(1, f.page ?? 1);
   const words = (f.q ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 6);
@@ -115,6 +127,9 @@ export async function findProducts(studioId: string, f: { q?: string; trade?: Tr
     f.trade ? eq(products.trade, f.trade) : undefined,
     f.category ? eq(products.category, f.category) : undefined,
     f.stocked ? sql`${products.reorderAt} is not null` : undefined,
+    f.minFils ? gte(products.priceFils, f.minFils) : undefined,
+    f.maxFils ? lte(products.priceFils, f.maxFils) : undefined,
+    f.have ? and(eq(products.labour, false), inArray(wordNow, [...HAVE[f.have]])) : undefined,
     ...words.map((w): SQL => sql`${products.search} like ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`),
   );
   // Sorting every match of a common word takes seconds in a list of millions, so
@@ -122,14 +137,17 @@ export async function findProducts(studioId: string, f: { q?: string; trade?: Tr
   // array the inner search runs once; with IN the database may repeat it per row.
   const some = db.select({ id: products.id }).from(products).where(where).limit(SEARCH_DEPTH);
   const [rows, counted] = await Promise.all([
-    db.select().from(products).where(words.length ? sql`${products.id} = any(array(${some}))` : where).orderBy(asc(products.name), asc(products.id)).limit(limit + 1).offset((page - 1) * limit),
+    db.select().from(products).where(words.length ? sql`${products.id} = any(array(${some}))` : where).orderBy(...(f.byPrice ? [asc(products.priceFils)] : []), asc(products.name), asc(products.id)).limit(limit + 1).offset((page - 1) * limit),
     // Counting stops early: nobody needs to know it is 1,234,567 rather than "over 10,000".
     f.limit ? null : db.select({ n: sql<string>`count(*)` }).from(db.select({ one: sql`1` }).from(products).where(where).limit(10_001).as("c")),
   ]);
   const shown = rows.slice(0, limit);
   const stock = await onHand(db, shown.filter((p) => p.reorderAt != null).map((p) => p.id));
   return {
-    rows: shown.map((p) => ({ ...p, onHand: p.reorderAt == null ? null : stock.get(p.id)! })),
+    rows: shown.map((p) => {
+      const left = p.reorderAt == null ? null : stock.get(p.id)!;
+      return { ...p, onHand: left, word: p.labour ? null : wordOn({ onShelf: Math.max(0, left ?? 0), needed: 1, status: p.supplierStatus, quantity: p.supplierQty, at: p.confirmedAt }) };
+    }),
     more: rows.length > limit,
     total: counted ? Number(counted[0].n) : 0,
   };
