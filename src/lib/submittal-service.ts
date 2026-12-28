@@ -140,7 +140,7 @@ export async function pack(actor: Actor, id: string) {
   const joinable = use.filter((f) => ["application/pdf", "image/jpeg", "image/png"].includes(f.contentType));
   const kinds = [...new Set([...need, ...joinable.map((f) => f.kind as Paper)])];
   const form = await formPdf({
-    code: codeOf(s), company: studio.name, color: studio.brandColor, address: studio.address, project: job.title, where: [job.building, job.community].filter(Boolean).join(", ") || null, date: dayText(s.sentOn ?? D), sentTo: s.sentTo,
+    code: codeOf(s), company: studio.name, color: studio.brandColor, address: studio.address, project: job.title, where: [job.building, job.community].filter((x) => x && !job.title.includes(x)).join(", ") || null, date: dayText(s.sentOn ?? D), sentTo: s.sentTo,
     name: s.name, spec: s.spec, maker: s.maker, product: p?.code ?? null, place: s.place, reference: s.reference, differs: s.differs, sample: s.sample, by: actor.name,
     papers: PAPERS.filter((k) => kinds.includes(k)).map((k) => ({ label: DESIGN_KIND_LABEL[k], here: joinable.some((f) => f.kind === k) })),
   });

@@ -72,6 +72,7 @@ import { weekOf } from "./today";
 import { setAuto } from "./department-service";
 import * as collect from "./client-money";
 import * as flow from "./studio-service";
+import * as mar from "./submittal-service";
 import { setEnquiryPage } from "./lead-service";
 import type { Crew, CrewKey } from "./site";
 import { addContacts, logCall, saveCampaign, saveTargets, shareOut } from "./contact-service";
@@ -327,11 +328,33 @@ async function seed(ownerId: string, again?: string) {
     await addExpense(owner, { ...spent, leadId: null, kind: "food", what: "Lunch with the owner of Cove Café", spentOn: addDays(today(), -4), grossFils: 31_000, ownPocket: false });
     // The orders and deliveries above took two weeks, not one busy minute. Their order stays.
     await db.execute(sql`update procurement_events e set created_at = e.created_at - make_interval(days => (13 * (o.n - 1) / o.total)::int) from (select id, row_number() over (order by created_at desc, id) n, count(*) over () total from procurement_events where studio_id = ${studio.id}) o where o.id = e.id`);
+    await seedLibrary(pm, studio.id, office);
     await seedDesk(pm, suppliers);
     return studio.id;
   } catch (err) {
     // It stays marked as unfinished, and the next try empties it first.
     throw new Error("The demo studio could not be filled", { cause: err });
+  }
+}
+
+/** What suppliers said about their lists, what they want to sell now, and materials waiting for the consultant. */
+async function seedLibrary(pm: svc.Actor, studioId: string, office: string) {
+  const D = today();
+  for (const [name, days] of [["Sample Tiles Co", 2], ["Sample Joinery", 9], ["Sample Furniture House", 48]] as const) {
+    await db.update(suppliersTable).set({ answeredAt: new Date(Date.now() - days * 86_400_000) }).where(and(eq(suppliersTable.studioId, studioId), eq(suppliersTable.name, name)));
+    await db.execute(sql`update products p set confirmed_at = now() - make_interval(days => ${days}::int), supplier_status = case n % 9 when 0 then 'order' when 5 then case when n > 40 then 'unavailable' else 'available' end else 'available' end, supplier_days = case when n % 9 = 0 then 14 end, price_until = case when n % 4 = 1 and ${days}::int < 30 then ${addDays(D, 24)}::date end
+      from (select x.id, row_number() over (order by x.code collate "C") n from products x join suppliers s on s.id = x.supplier_id where x.studio_id = ${studioId} and s.name = ${name} and x.active and not x.labour) o where o.id = p.id and o.n <= 120 and p.confirmed_at is null`);
+  }
+  const can = await db.select({ id: products.id, cost: products.costFils, category: products.category }).from(products).innerJoin(suppliersTable, eq(suppliersTable.id, products.supplierId)).where(and(eq(products.studioId, studioId), inArray(suppliersTable.name, ["Sample Tiles Co", "Sample Joinery"]), eq(products.supplierStatus, "available"), gt(products.costFils, 20_00))).orderBy(sql`${products.code} collate "C"`);
+  const offers = [...new Map(can.map((p) => [p.category, p])).values()].slice(0, 4);
+  for (const [n, p] of offers.entries()) await db.update(products).set({ offerFils: Math.round((p.cost * (88 - n * 4)) / 10_000) * 100, offerUntil: addDays(D, 12 + n * 5) }).where(eq(products.id, p.id));
+  await mar.startAll(pm, office);
+  const { rows } = await mar.listSubmittals(pm, office);
+  const to = "Sample Consultants";
+  for (const [n, r] of rows.slice(0, 3).entries()) {
+    await mar.sendOne(pm, r.id, to, addDays(D, -4 - n * 4));
+    if (n === 1) await mar.answerOne(pm, r.id, "approved", addDays(D, -3), null);
+    if (n === 2) await mar.answerOne(pm, r.id, "resubmit", addDays(D, -2), "Add the fire certificate and a sample.");
   }
 }
 
@@ -835,7 +858,7 @@ async function empty(studioId: string, ownerId: string) {
   });
 }
 const DEMO_MARKUP = 45;
-const LIBRARY_SAYS = ["name", "brand", "spec", "trade", "labour", "unit", "costFils", "priceFils", "widthMm", "depthMm", "heightMm", "imageUrl", "supplierId", "reorderAt", "category", "description", "shape", "showcase", "standard", "active", "pending", "supplierStatus", "supplierQty", "supplierDays", "confirmedAt", "listingId"] as const;
+const LIBRARY_SAYS = ["name", "brand", "spec", "trade", "labour", "unit", "costFils", "priceFils", "widthMm", "depthMm", "heightMm", "imageUrl", "supplierId", "reorderAt", "category", "description", "shape", "showcase", "standard", "active", "pending", "supplierStatus", "supplierQty", "supplierDays", "confirmedAt", "priceUntil", "offerFils", "offerUntil", "listingId"] as const;
 
 async function build(rebuild: boolean): Promise<string> {
   if (!rebuild) {

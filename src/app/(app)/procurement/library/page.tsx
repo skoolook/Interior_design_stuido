@@ -22,7 +22,7 @@ export default async function LibraryPage() {
     <div {...around}>
       <PageHeader title={t("Living library")} description={t("Suppliers confirm their own lists in turn. What they no longer sell disappears from the experience centre by itself.")} />
       <div className="mb-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
-        <Stat label={t("Confirmed this month")} value={`${share(all.fresh, all.n)}%`} hint={t("{n} of {m} products", { n: all.fresh.toLocaleString("en-US"), m: all.n.toLocaleString("en-US") })} />
+        <Stat label={t("Confirmed this month")} value={`${share(all.fresh, all.n - all.without)}%`} hint={t("{n} of {m} that have a supplier", { n: all.fresh.toLocaleString("en-US"), m: (all.n - all.without).toLocaleString("en-US") })} />
         <Stat label={t("Not available")} value={all.gone.toLocaleString("en-US")} hint={t("Hidden from clients")} />
         <Stat label={t("No supplier set")} value={all.without.toLocaleString("en-US")} hint={t("Nobody can confirm these")} />
         <Stat label={t("Papers asked for")} value={papers.toLocaleString("en-US")} hint={t("Data sheets and certificates")} />

@@ -1518,4 +1518,8 @@ export const ARABIC: Record<string, string> = {
   "certificate of conformity": "شهادة مطابقة", "Warranty letter": "خطاب ضمان", "warranty letter": "خطاب ضمان",
   // Leads
   "mill certificate (mtc)": "شهادة المصنع",
+  // Leads
+  "{n} of {m} that have a supplier": "{n} من {m} لها مورّد",
+  // Leads
+  "Open a page for each": "افتح صفحة لكل منهم",
 };
