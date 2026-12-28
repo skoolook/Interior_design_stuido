@@ -1121,4 +1121,6 @@ export const ARABIC: Record<string, string> = {
   // Leads
   "Site photos": "صور الموقع", "Survey photos": "صور المعاينة", "Design files": "ملفات التصميم", "Order files": "ملفات الأوامر", "Product photos": "صور المنتجات",
   "Gate papers": "أوراق البوابة",
+  // Leads
+  "Each person gets it by themselves, and answers only you.": "تصل إلى كل شخص على حدة ويرد عليك وحدك.",
 };

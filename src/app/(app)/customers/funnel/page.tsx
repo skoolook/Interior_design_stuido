@@ -27,7 +27,7 @@ function Steps({ f, t }: { f: Funnel; t: Tongue["t"] }) {
           <li key={s.stage} className="grid grid-cols-[6.5rem_1fr_5.5rem] items-center gap-3 text-sm">
             <span>{t(STAGE_LABEL[s.stage])}</span>
             <span className="block h-7 rounded-lg bg-neutral-100"><span className={cx("grow-x block h-7 rounded-lg", s.stage === "won" ? "bg-neutral-900" : "bg-neutral-500")} style={{ width: `${f.total ? (s.n / f.total) * 100 : 0}%` }} /></span>
-            <span className="text-end tabular-nums"><span className="font-semibold">{s.n}</span>{n > 0 && <span className={cx("ms-2", worst ? "font-medium text-red-700" : "text-neutral-600")}>{before ? Math.round((s.n / before) * 100) : 0}%</span>}</span>
+            <span className="text-end tabular-nums"><span dir="ltr" className="inline-block"><span className="font-semibold">{s.n}</span>{n > 0 && <span className={cx("ms-2", worst ? "font-medium text-red-700" : "text-neutral-600")}>{before ? Math.round((s.n / before) * 100) : 0}%</span>}</span></span>
           </li>
         );
       })}
@@ -72,20 +72,20 @@ export default async function FunnelPage({ searchParams }: PageProps<"/customers
           {kind && <Card className="p-5 text-sm"><h2 className="font-semibold">{t("How to win them")}</h2><p className="mt-2 text-neutral-600">{t("They care about: {what}.", { what: lang === "ar" ? t(segmentInfo(kind).cares) : segmentInfo(kind).cares.toLowerCase() })}</p><p className="mt-4 font-medium">{t("Ask")}</p><ul className="mt-1 list-disc space-y-1 ps-5">{questionsFor(kind).map((q) => <li key={q.key}>{t(q.ask)}</li>)}</ul><p className="mt-4 font-medium">{t("Then follow up")}</p><ul className="mt-1 space-y-1">{planOf(kind, plans).map((p) => <li key={p.day}><span className="text-neutral-600">{t("Day {n}", { n: p.day })}:</span> <bdi>{t(p.say)}</bdi></li>)}</ul></Card>}
         </div>
       </div>
-      {!kind && kinds.length > 0 && <div className="mb-6"><Section title={t("Kinds of customers, best sellers first")}><Rows t={t} rows={kinds.map(({ k, f }) => ({ name: t(segmentInfo(k).label), href: at({ kind: k }), f }))} /></Section></div>}
+      {!kind && kinds.length > 0 && <div className="mb-6"><Section title={t("Kinds of customers, best sellers first")}><Rows t={t} label={t("Kinds of customers, best sellers first")} rows={kinds.map(({ k, f }) => ({ name: t(segmentInfo(k).label), href: at({ kind: k }), f }))} /></Section></div>}
       <div className="grid gap-6 lg:grid-cols-2">
-        {ways.length > 0 && <Section title={t("Where they came from")}><Rows t={t} rows={ways} short /></Section>}
-        {byAd.length > 0 && <Section title={t("Campaigns")}><Rows t={t} rows={byAd} short /></Section>}
+        {ways.length > 0 && <Section title={t("Where they came from")}><Rows t={t} label={t("Where they came from")} rows={ways} short /></Section>}
+        {byAd.length > 0 && <Section title={t("Campaigns")}><Rows t={t} label={t("Campaigns")} rows={byAd} short /></Section>}
       </div>
     </div>
   );
 }
 
-function Rows({ rows, short, t }: { t: Tongue["t"]; rows: { name: string; href?: string; f: Funnel }[]; short?: boolean }) {
+function Rows({ rows, short, t, label }: { label: string; t: Tongue["t"]; rows: { name: string; href?: string; f: Funnel }[]; short?: boolean }) {
   return (
-    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={t("Results")}>
+    <div className="overflow-x-auto" tabIndex={0} role="region" aria-label={label}>
       <table className="w-full text-sm">
-        <thead><tr className="border-b border-neutral-100 text-start text-xs text-neutral-600 [&_th]:px-5 [&_th]:py-3 [&_th]:font-medium"><th>{t("Name")}</th><th className="text-end">{t("Leads")}</th>{!short && <><th className="text-end">{t("Open")}</th><th className="text-end">{t("Called")}</th></>}<th className="text-end">{t("Won")}</th><th className="text-end">{t("Win rate")}</th>{!short && <><th className="text-end">{t("Usual job")}</th><th className="text-end">{t("Won value")}</th><th>{t("Lost most at")}</th></>}</tr></thead>
+        <thead><tr className="border-b border-neutral-100 text-start text-xs text-neutral-600 [&_th]:px-5 [&_th]:py-3 [&_th]:font-medium"><th>{t("Name")}</th><th className="text-end">{t("Leads")}</th>{!short && <><th className="text-end">{t("Still open")}</th><th className="text-end">{t("Called")}</th></>}<th className="text-end">{t("Won")}</th><th className="text-end">{t("Win rate")}</th>{!short && <><th className="text-end">{t("Usual job")}</th><th className="text-end">{t("Won value")}</th><th>{t("Lost most at")}</th></>}</tr></thead>
         <tbody>{rows.map(({ name, href, f }) => <tr key={name} className="border-b border-neutral-100 last:border-0 [&_td]:px-5 [&_td]:py-3 [&_td]:tabular-nums"><td className="font-medium">{href ? <Link className="hover:underline" href={href}>{name}</Link> : <bdi>{name}</bdi>}</td><td className="text-end">{f.total}</td>{!short && <><td className="text-end">{f.open}</td><td className="text-end">{pct(f.called)}</td></>}<td className="text-end">{f.won}</td><td className="text-end">{pct(f.winRate)}</td>{!short && <><td className="whitespace-nowrap text-end">{f.averageAed ? aed(f.averageAed) : "—"}</td><td className="whitespace-nowrap text-end">{f.wonAed ? aed(f.wonAed) : "—"}</td><td className="whitespace-nowrap">{f.leak ? t(STAGE_LABEL[f.leak.stage]) : "—"}</td></>}</tr>)}</tbody>
       </table>
     </div>

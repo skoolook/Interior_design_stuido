@@ -60,7 +60,7 @@ export default async function CustomersPage({ searchParams }: PageProps<"/custom
                   <Field label={t("Kind of customer")}><Select name="segment" defaultValue=""><option value="">{t("Everyone")}</option>{sums.filter((s) => s.segment && s.free).map((s) => <option key={s.segment} value={s.segment!}>{t(segmentInfo(s.segment!).label)} ({s.free})</option>)}</Select></Field>
                   <Field label={t("How many each")}><Input name="each" type="number" min={1} max={1000} defaultValue={50} /></Field>
                 </div>
-                <fieldset><legend className="mb-2 text-sm font-medium">{t("Who calls")}</legend><div className="flex flex-wrap gap-2">{team.map((m) => <label key={m.id} className="press cursor-pointer rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-medium has-checked:border-neutral-900 has-checked:bg-neutral-900 has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-neutral-500"><input type="checkbox" name="people" value={m.id} className="sr-only" />{m.name}</label>)}</div></fieldset>
+                <fieldset><legend className="mb-2 text-sm font-medium">{t("Who calls")}</legend><div className="flex flex-wrap gap-2">{team.map((m) => <label key={m.id} className="press cursor-pointer rounded-full border border-neutral-300 bg-white px-4 py-2 text-sm font-medium has-checked:border-neutral-900 has-checked:bg-neutral-900 has-checked:text-white has-focus-visible:ring-2 has-focus-visible:ring-neutral-500"><input type="checkbox" name="people" value={m.id} className="sr-only" /><bdi>{m.name}</bdi></label>)}</div></fieldset>
               </ActionForm>
             </Card>
           )}

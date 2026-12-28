@@ -20,12 +20,14 @@ export default async function OwnPage({ searchParams }: PageProps<"/automations/
   const recipe = RECIPES.find((r) => r.key === from);
   const sellers = people.filter((p) => SELLING_ROLES.includes(p.role)).map(({ id, name }) => ({ id, name }));
   const { t, ago, around, lang } = await tongue();
+  // A ready idea opens in the words of whoever reads it. {client} and {job} stay as they are.
+  const idea = recipe ? { ...recipe.rule, name: t(recipe.rule.name), steps: recipe.rule.steps.map((s) => ({ ...s, text: t(s.text) })) } : null;
   const says = (r: Parameters<typeof sentenceIn>[0]) => sentenceIn(r, people, t, lang);
   return (
     <div {...around}>
       <PageHeader title={t("Your own automations")} description={t("Say it once: when this happens, do that. The studio remembers it from then on.")} />
       <Card className="mb-8 scroll-mt-24" id="make">
-        <Builder key={mine?.id ?? recipe?.key ?? "new"} id={mine?.id ?? null} start={mine ?? recipe?.rule ?? null} people={people.map(({ id, name }) => ({ id, name }))} sellers={sellers} />
+        <Builder key={mine?.id ?? recipe?.key ?? "new"} id={mine?.id ?? null} start={mine ?? idea} people={people.map(({ id, name }) => ({ id, name }))} sellers={sellers} />
       </Card>
 
       {saved && <div id="made" className="mb-4 scroll-mt-24"><Alert kind="ok">{t("Saved. It is on from now.")}</Alert></div>}
