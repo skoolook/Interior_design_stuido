@@ -1,7 +1,7 @@
 import "server-only";
 import { and, asc, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { memberships, payLines, payPeople, payRuns, tasks, users } from "@/db/schema";
+import { memberships, payLines, payPeople, payRuns, tasks, timeOff, users } from "@/db/schema";
 import { commission } from "./lifecycle";
 import { make, pick } from "./automation-service";
 import { DOES } from "./automations";
@@ -44,7 +44,7 @@ export async function savePerson(actor: Actor, id: string | null, input: PersonI
       if (!ok) fail("This is no longer there");
     } else await tx.insert(payPeople).values({ ...row, studioId: actor.studioId });
     // A month that isn't approved yet follows at once.
-    for (const run of await tx.select().from(payRuns).where(and(eq(payRuns.studioId, actor.studioId), eq(payRuns.status, "draft")))) await fill(tx, run);
+    await refreshPay(tx, actor.studioId);
   });
 }
 /** Only for someone who was never paid here. Everyone else gets a last day, so their payslips stay. */
@@ -65,16 +65,24 @@ async function fill(tx: Tx, run: typeof payRuns.$inferSelect) {
   const people = (await tx.select().from(payPeople).where(eq(payPeople.studioId, run.studioId)).orderBy(asc(payPeople.name))).filter((p) => daysOf(p, run.month) > 0);
   const have = new Map((await tx.select().from(payLines).where(eq(payLines.runId, run.id))).map((l) => [l.personId, l]));
   const earned = await earnedBy(tx, run.studioId, people, monthBefore(run.month));
+  const off = await tx.select().from(timeOff).where(and(eq(timeOff.studioId, run.studioId), eq(timeOff.unpaid, true), eq(timeOff.status, "approved")));
   for (const p of people) {
     const old = have.get(p.id), monthDays = Number(lastDay(run.month).slice(8));
     const base = { name: p.name, job: p.job, basicFils: p.basicFils, allowanceFils: p.allowanceFils, days: daysOf(p, run.month), monthDays, hoursPerDay: p.hoursPerDay, commissionFils: earned.get(p.id) ?? 0 };
-    const typed = { unpaidHalves: old?.unpaidHalves ?? 0, overtimeMinutes: old?.overtimeMinutes ?? 0, extraFils: old?.extraFils ?? 0, lessFils: old?.lessFils ?? 0 };
+    // Days off without pay fill themselves in, until someone types another number.
+    const offDays = off.filter((o) => o.userId === p.userId).reduce((n, o) => n + daysOf({ joinedOn: o.fromOn > p.joinedOn ? o.fromOn : p.joinedOn, leftOn: p.leftOn && p.leftOn < o.toOn ? p.leftOn : o.toOn }, run.month), 0);
+    const typed = { offDays, unpaidHalves: old && old.unpaidHalves !== old.offDays * 2 ? Math.min(old.unpaidHalves, base.days * 2) : offDays * 2, overtimeMinutes: old?.overtimeMinutes ?? 0, extraFils: old?.extraFils ?? 0, lessFils: old?.lessFils ?? 0 };
     const line = { ...base, ...typed, netFils: payOf({ ...base, ...typed }).netFils };
     if (old) await tx.update(payLines).set(line).where(eq(payLines.id, old.id));
     else await tx.insert(payLines).values({ ...line, studioId: run.studioId, runId: run.id, personId: p.id });
   }
   const gone = [...have.values()].filter((l) => !people.some((p) => p.id === l.personId)).map((l) => l.id);
   if (gone.length) await tx.delete(payLines).where(inArray(payLines.id, gone));
+}
+/** Someone's time off changed, or their pay: months that aren't approved follow. */
+export async function refreshPay(tx: Tx, studioId: string) {
+  await lock(tx, studioId);
+  for (const run of await tx.select().from(payRuns).where(and(eq(payRuns.studioId, studioId), eq(payRuns.status, "draft")))) await fill(tx, run);
 }
 /** Commission on what clients paid in a month that is over, so it can't grow after the salary went out. */
 async function earnedBy(tx: Tx, studioId: string, people: Person[], month: string) {

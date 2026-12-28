@@ -30,13 +30,13 @@ async function save(work: (actor: Actor) => Promise<string>): Promise<FormState>
 export async function askTimeOff(_: FormState, fd: FormData): Promise<FormState> {
   return save(async (actor) => {
     const userId = someone(fd.get("userId")), fromOn = formDay("first day").parse(fd.get("fromOn")) ?? "";
-    await svc.askOff(actor, { userId, fromOn, toOn: formDay("last day").parse(fd.get("toOn")) ?? fromOn, coverId: someone(fd.get("coverId")) }, sentOf(fd) ?? undefined);
+    await svc.askOff(actor, { userId, fromOn, toOn: formDay("last day").parse(fd.get("toOn")) ?? fromOn, coverId: someone(fd.get("coverId")), unpaid: fd.get("unpaid") === "on" }, sentOf(fd) ?? undefined);
     return actor.role === "owner" || (userId && userId !== actor.userId) ? "Saved. New work goes to others in those days." : "Asked. You hear as soon as it is decided.";
   });
 }
 export async function decideTimeOff(_: FormState, fd: FormData): Promise<FormState> {
   const yes = fd.get("intent") === "yes";
-  return save(async (actor) => (await svc.decideOff(actor, id.parse(fd.get("id")), yes, { coverId: yes ? someone(fd.get("coverId")) : undefined, reply: formText.parse(fd.get("reply")) }), yes ? "Approved. They have been told." : "Not approved. They have been told why."));
+  return save(async (actor) => (await svc.decideOff(actor, id.parse(fd.get("id")), yes, { coverId: yes ? someone(fd.get("coverId")) : undefined, unpaid: yes ? fd.get("unpaid") === "on" : undefined, reply: formText.parse(fd.get("reply")) }), yes ? "Approved. They have been told." : "Not approved. They have been told why."));
 }
 export async function endTimeOff(_: FormState, fd: FormData): Promise<FormState> {
   return save(async (actor) => (await svc.endOff(actor, id.parse(fd.get("id"))), "Taken back"));

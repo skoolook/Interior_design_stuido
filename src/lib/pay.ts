@@ -49,12 +49,13 @@ export function gratuity(p: Stay & { basicFils: number; allowanceFils: number },
 }
 export const hoursText = (minutes: number) => String(Math.round((minutes / 60) * 100) / 100);
 /** What is worth a second look before the owner says yes, compared with the month before. */
-export function payNotes(l: { name: string; netFils: number; days: number; monthDays: number; unpaidHalves: number; overtimeMinutes: number }, before: { netFils: number } | null): string[] {
+export function payNotes(l: { name: string; netFils: number; days: number; monthDays: number; unpaidHalves: number; overtimeMinutes: number; offDays?: number }, before: { netFils: number } | null): string[] {
   const out: string[] = [];
   if (!before) out.push("First salary here");
   else if (before.netFils > 0 && Math.abs(l.netFils - before.netFils) * 10 >= before.netFils) out.push(`${Math.round((Math.abs(l.netFils - before.netFils) / before.netFils) * 100)}% ${l.netFils > before.netFils ? "more" : "less"} than last month`);
   if (l.days < l.monthDays) out.push(`Paid for ${l.days} of ${l.monthDays} days`);
   if (l.unpaidHalves) out.push(`${plural(l.unpaidHalves / 2, "unpaid day")}`);
+  if (l.unpaidHalves !== (l.offDays ?? 0) * 2 && l.offDays) out.push(`${plural(l.offDays, "day")} without pay on the time off list`);
   if (l.overtimeMinutes > 144 * 60 / 3) out.push("Many extra hours");
   return out;
 }

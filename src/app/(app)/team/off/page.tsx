@@ -37,7 +37,7 @@ export default async function TimeOffPage() {
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
         <div className="min-w-0">
           <p className="font-medium">{o.userId === me ? t("You") : <bdi>{o.name}</bdi>}</p>
-          <p className="text-sm text-neutral-600">{facts([spanText(o), t(lengthOf(o) === 1 ? "{n} day" : "{n} days", { n: lengthOf(o) }), o.cover && (o.coverId === me ? t("you stand in") : t("{who} stands in", { who: o.cover }))])}</p>
+          <p className="text-sm text-neutral-600">{facts([spanText(o), t(lengthOf(o) === 1 ? "{n} day" : "{n} days", { n: lengthOf(o) }), o.cover && (o.coverId === me ? t("you stand in") : t("{who} stands in", { who: o.cover })), o.unpaid && (manage || o.userId === me) && t("Without pay")])}</p>
         </div>
         <Tag tone={o.status === "asked" ? "amber" : o.status === "declined" ? "red" : undefined}>{o.status === "asked" ? t("Waiting for a yes") : o.status === "declined" ? t("Not approved") : o.toOn < D ? t("Over") : o.fromOn <= D ? t("Away now") : t("Approved")}</Tag>
       </div>
@@ -47,6 +47,7 @@ export default async function TimeOffPage() {
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <ActionForm action={decideTimeOff} hidden={{ id: o.id }} buttons={[{ label: "Approve", intent: "yes" }]} className="flex flex-wrap items-end gap-3">
             <Field label={t("Who stands in?")}><Select name="coverId" defaultValue={o.coverId ?? ""}><option value="">{t("Nobody")}</option>{covers(o.userId)}</Select></Field>
+            <label className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" name="unpaid" defaultChecked={o.unpaid} /> {t("Without pay")}</label>
           </ActionForm>
           <details>
             <summary className="cursor-pointer gap-3 px-2 py-2 text-sm font-medium">{t("No")}</summary>
@@ -76,6 +77,7 @@ export default async function TimeOffPage() {
             <Field label={t("Last day")}><Input name="toOn" type="date" required defaultValue={addDays(D, 1)} min={addDays(D, -31)} /></Field>
             <Field label={t("Who stands in?")} hint={t("Gets the work due in those days")}><Select name="coverId"><option value="">{manage ? t("Nobody") : t("My manager decides")}</option>{covers(manage ? "" : me)}</Select></Field>
           </div>
+          <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="unpaid" /> {t("Without pay. These days come off the salary by themselves.")}</label>
         </ActionForm>
       </Card>
 

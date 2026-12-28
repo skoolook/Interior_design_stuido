@@ -9,6 +9,7 @@ import { addDays, plural, today } from "./procurement";
 import { fail, need, type Actor } from "./procurement-service";
 import { can } from "./roles";
 import { managersOf } from "./automation-service";
+import { refreshPay } from "./pay-service";
 import { notify } from "./studio-service";
 import { overlaps, spanProblem, spanText, type Span } from "./time-off";
 
@@ -34,7 +35,7 @@ async function coverOk(tx: Tx, studioId: string, coverId: string | null, off: Sp
 }
 
 /** Asks for days off. A manager can also enter them for a colleague who called in, and an owner needs nobody's yes. */
-export async function askOff(actor: Actor, input: Span & { userId?: string | null; coverId: string | null }, sent?: Sent) {
+export async function askOff(actor: Actor, input: Span & { userId?: string | null; coverId: string | null; unpaid?: boolean }, sent?: Sent) {
   if (actor.role === "partner") fail("Your role can't do that");
   const userId = input.userId ?? actor.userId, other = userId !== actor.userId;
   if (other) need(actor, "manage_team");
@@ -51,7 +52,7 @@ export async function askOff(actor: Actor, input: Span & { userId?: string | nul
     if (same) fail(`${other ? `${who.name} has` : "You have"} ${spanText(same)} already`);
     const cover = await coverOk(tx, actor.studioId, input.coverId, { ...span, userId });
     const done = other || actor.role === "owner";
-    const [row] = await tx.insert(timeOff).values({ ...span, studioId: actor.studioId, userId, coverId: cover?.id ?? null, status: done ? "approved" : "asked", decidedById: done ? actor.userId : null }).returning();
+    const [row] = await tx.insert(timeOff).values({ ...span, studioId: actor.studioId, userId, coverId: cover?.id ?? null, unpaid: input.unpaid ?? false, status: done ? "approved" : "asked", decidedById: done ? actor.userId : null }).returning();
     if (done) await settle(tx, actor, row, who.name);
     else await notify(tx, actor.studioId, await managersOf(tx, actor.studioId), actor.userId, { title: `${who.name} asks for time off`, detail: spanText(span), href: `${HREF}#${row.id}` });
     return row.id;
@@ -60,6 +61,7 @@ export async function askOff(actor: Actor, input: Span & { userId?: string | nul
 
 /** Approved: the work due in those days goes to whoever stands in, and everyone concerned knows. */
 async function settle(tx: Tx, actor: Actor, off: typeof timeOff.$inferSelect, name: string) {
+  if (off.unpaid) await refreshPay(tx, off.studioId);
   let moved = 0;
   if (off.coverId && off.toOn >= today()) {
     moved = (await tx.update(tasks).set({ assigneeId: off.coverId })
@@ -70,7 +72,7 @@ async function settle(tx: Tx, actor: Actor, off: typeof timeOff.$inferSelect, na
   await notify(tx, off.studioId, [off.userId], actor.userId, { title: `Your time off is approved: ${spanText(off)}`, detail: off.coverId ? "Your work in those days is covered." : undefined, href: HREF });
 }
 
-export async function decideOff(actor: Actor, id: string, yes: boolean, input: { coverId?: string | null; reply?: string | null } = {}) {
+export async function decideOff(actor: Actor, id: string, yes: boolean, input: { coverId?: string | null; reply?: string | null; unpaid?: boolean } = {}) {
   need(actor, "manage_team");
   await db.transaction(async (tx) => {
     await lock(tx, actor.studioId);
@@ -82,7 +84,7 @@ export async function decideOff(actor: Actor, id: string, yes: boolean, input: {
     const who = await member(tx, actor.studioId, off.userId);
     // Left out keeps whom they asked for themselves.
     const coverId = yes ? ((await coverOk(tx, actor.studioId, input.coverId === undefined ? off.coverId : input.coverId, off))?.id ?? null) : off.coverId;
-    const [row] = await tx.update(timeOff).set({ status: yes ? "approved" : "declined", decidedById: actor.userId, coverId, reply: yes ? null : input.reply!.slice(0, 300) }).where(eq(timeOff.id, id)).returning();
+    const [row] = await tx.update(timeOff).set({ status: yes ? "approved" : "declined", decidedById: actor.userId, coverId, unpaid: input.unpaid ?? off.unpaid, reply: yes ? null : input.reply!.slice(0, 300) }).where(eq(timeOff.id, id)).returning();
     if (yes) await settle(tx, actor, row, who.name);
     else await notify(tx, actor.studioId, [off.userId], actor.userId, { title: `Your time off wasn't approved: ${spanText(off)}`, detail: row.reply!, href: HREF });
   });
@@ -98,6 +100,7 @@ export async function endOff(actor: Actor, id: string) {
     if (off.status === "approved" && off.fromOn < D) await tx.update(timeOff).set({ toOn: addDays(D, -1) }).where(eq(timeOff.id, id));
     else await tx.delete(timeOff).where(eq(timeOff.id, id));
     if (off.status !== "approved") return;
+    if (off.unpaid) await refreshPay(tx, actor.studioId);
     await notify(tx, actor.studioId, [off.userId, off.coverId, ...(await managersOf(tx, actor.studioId))], actor.userId, { title: `Time off taken back: ${spanText(off)}`, detail: "Tasks that moved stay where they are. Check who has them.", href: HREF });
   });
 }

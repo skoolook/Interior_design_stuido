@@ -2534,6 +2534,8 @@ export const payLines = pgTable("pay_lines", {
   monthDays: integer("month_days").notNull(),
   hoursPerDay: integer("hours_per_day").notNull(),
   unpaidHalves: integer("unpaid_halves").notNull().default(0),
+  /** Days without pay that the time off list holds for this month. */
+  offDays: integer("off_days").notNull().default(0),
   overtimeMinutes: integer("overtime_minutes").notNull().default(0),
   commissionFils: fils("commission_fils").notNull().default(0),
   extraFils: fils("extra_fils").notNull().default(0),
@@ -2597,6 +2599,8 @@ export const timeOff = pgTable(
     status: text("status").notNull().default("asked"),
     /** Who does their work meanwhile. */
     coverId: uuid("cover_id").references(() => users.id, { onDelete: "set null" }),
+    /** Taken off the salary. Only the person, managers and the accountant see it. */
+    unpaid: boolean("unpaid").notNull().default(false),
     decidedById: uuid("decided_by_id").references(() => users.id, { onDelete: "set null" }),
     /** Why the answer was no. */
     reply: text("reply"),

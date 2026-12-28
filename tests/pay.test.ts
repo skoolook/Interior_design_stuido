@@ -4,6 +4,7 @@ import { and, eq, like } from "drizzle-orm";
 import { db } from "@/db";
 import { clientPayments, clients, leads, memberships, notifications, payLines, payPeople, payRuns, studios, tasks, users } from "@/db/schema";
 import { daysOf, gratuity, payNotes, payOf } from "@/lib/pay";
+import * as off from "@/lib/time-off-service";
 import * as pay from "@/lib/pay-service";
 import { addDays, today } from "@/lib/procurement";
 import type { Actor } from "@/lib/procurement-service";
@@ -92,6 +93,19 @@ describe("the salaries of a month", () => {
     await pay.savePerson(actors.accountant, p.id, person("Fitter One", { basicFils: 7_000_00 }));
     const now = (await pay.salariesOf(actors.accountant)).run!;
     assert.equal(now.lines[0].netFils, 10_000_00 - 333_33 - 100_00);
+  });
+  it("takes days off without pay from the salary, until someone types another number", async () => {
+    const seller = async () => (await pay.salariesOf(actors.accountant)).run!.lines.find((l) => l.name === "Seller Two")!;
+    const id = (await off.askOff(actors.owner, { userId: actors.salesperson.userId, fromOn: today(), toOn: today(), coverId: null, unpaid: true }))!;
+    assert.equal((await seller()).unpaidHalves, 2);
+    await off.endOff(actors.owner, id);
+    assert.equal((await seller()).unpaidHalves, 0);
+    await pay.saveLine(actors.accountant, (await seller()).id, { unpaidHalves: 1, overtimeMinutes: 0, extraFils: 0, lessFils: 0, note: null });
+    const again = (await off.askOff(actors.owner, { userId: actors.salesperson.userId, fromOn: today(), toOn: today(), coverId: null, unpaid: true }))!;
+    assert.equal((await seller()).unpaidHalves, 1, "what someone typed stays");
+    assert.ok((await seller()).notes.includes("1 day without pay on the time off list"));
+    await off.endOff(actors.owner, again);
+    await pay.saveLine(actors.accountant, (await seller()).id, { unpaidHalves: 0, overtimeMinutes: 0, extraFils: 0, lessFils: 0, note: null });
   });
   it("needs the owner's yes to exactly these figures, then the bank reference", async () => {
     const { run } = await pay.salariesOf(actors.owner); const id = run!.id;
