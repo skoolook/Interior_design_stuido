@@ -340,6 +340,9 @@ export const MADE: Record<string, string> = {
 
 /** What Fitwise writes down as people work, for the daily report. Kept apart, so a task somebody typed never sounds like one of these. */
 export const DONE: Record<string, string> = {
+  // What a supplier reads on their own pages
+  "Paid on {day}": "دُفعت في {day}", "Accepted, to be paid by {day}": "مقبولة، وتُدفع قبل نهاية {day}",
+  "Your new price for {a} is higher than {money}": "سعرك الجديد لـ {a} أعلى من {money}", "Change your quote below instead": "عدّل عرضك أدناه بدلاً من ذلك",
   // The history of a lead
   "{sum} ({a}, {money})": "{sum} ({a}، {money})",
   "{sum} ({b})": "{sum} ({b})",

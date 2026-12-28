@@ -132,8 +132,10 @@ it("pays several invoices with one line, all or none", async () => {
   // The second one was paid a moment ago: then the first isn't marked either.
   const real = two[1].paidOn; assert.equal(real, null);
   const both = await Promise.allSettled([bank.tie(A, line.id, pick), pay.receivePayment(A, two[1].id, { paidOn: D, paymentRef: "HAND" })]);
-  assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
   const now = await rows();
+  // Both can go through only when the hand was first: the line then confirms that payment and doesn't write over it.
+  if (both.every((x) => x.status === "fulfilled")) assert.equal(now[1].paymentRef, "HAND");
+  else assert.equal(both.filter((x) => x.status === "fulfilled").length, 1);
   if (both[0].status === "fulfilled") assert.ok(now[0].paidOn && now[1].paidOn);
   else assert.deepEqual([now[0].paidOn, (await bank.bankOf(S.id)).sorted], [null, 0]);
   await bank.untie(A, line.id);

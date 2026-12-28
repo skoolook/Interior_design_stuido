@@ -154,9 +154,11 @@ async function tell(studioId: string, rows: Row[], base: string): Promise<Told[]
   return rows.flatMap((m): Told[] => {
     const s = sup.find((x) => x.id === m.supplierId), o = pos.find((p) => p.po.id === m.poId), q = quotes.find((x) => x.q.id === m.quoteId);
     if (!s || (!o && !q)) return [];
-    const path = o ? `/po/${o.po.token}` : `/rfq/${q!.q.token}`, n = Number(m.key.slice(m.key.lastIndexOf(":") + 1));
+    const n = Number(m.key.slice(m.key.lastIndexOf(":") + 1));
     const names = q ? asked.filter((a) => a.quoteId === q.q.id).map((a) => a.name) : [];
     const all = people.get(s.id)!, p = all.find((x) => x.id === m.personId) ?? all[0];
+    // The page opens in the language of the message.
+    const path = `${o ? `/po/${o.po.token}` : `/rfq/${q!.q.token}`}${p.lang === "ar" ? "?l=ar" : ""}`;
     return [{
       m, person: p.name, lang: p.lang, path, phone: p.phone, supplier: s.name, job: (o ?? q)!.job, agreed: p.whatsapp, href: o ? `/procurement/orders/${o.po.id}` : `/procurement/rfqs/${q!.rfq.id}`,
       words: { studio: studio.name, contact: p.name, number: o ? o.po.number : q!.rfq.number, what: m.kind === "better" ? (names.length ? (p.lang === "ar" ? names.slice(0, 3).join("، ") : listOf(names)) : "") : (q?.rfq.title ?? ""), day: o ? (o.po.promisedOn ?? o.po.expectedOn) : q!.rfq.dueOn, days: q?.q.termsAskedAt && q.q.termsYes == null ? q.q.termsDays : null, collect: s.collect, n, body: m.body, pick: ((k) => k && { day: k.day, time: k.time!, from: k.from, truck: [k.plate, k.driver].filter(Boolean).join(", ") || null })(picks.find((k) => k.poId === m.poId)), place: o && m.kind === "place" ? { address: o.po.deliveryAddress ?? o.site?.siteAddress ?? null, contact: [o.site?.siteContact, o.site?.siteContactPhone].filter(Boolean).join(", ") || null, map: mapOf(o.po.deliveryAddress ?? o.site?.siteAddress) } : null, url: `${base}${path}` },

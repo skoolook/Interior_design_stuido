@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { lineTotal, money, qtyText } from "@/lib/procurement";
+import { lineTotal, money } from "@/lib/procurement";
+import { useTongue } from "@/components/say";
 import { Field, Input, Textarea } from "@/components/ui";
 
 type Line = { id: string; name: string; spec: string | null; unit: string; quantity: number };
@@ -18,6 +19,7 @@ const toFils = (v: string) => Math.round(Number(v.replace(/,/g, "")) * 100) || 0
 
 /** The fields of a supplier's quote, with a running total. Used by suppliers and by the studio. */
 export function QuoteFields({ items, value }: { items: Line[]; value: QuoteValues }) {
+  const { t, qty } = useTongue();
   const was = (id: string) => value.lines.find((l) => l.rfqItemId === id);
   const [rates, setRates] = useState<Record<string, string>>(
     Object.fromEntries(items.map((i) => [i.id, was(i.id) ? String(was(i.id)!.rateFils / 100) : ""])),
@@ -30,45 +32,45 @@ export function QuoteFields({ items, value }: { items: Line[]; value: QuoteValue
         {items.map((i) => (
           <li key={i.id} className="grid gap-3 p-4 sm:grid-cols-[1fr_8rem_1fr_7rem] sm:items-end">
             <div className="text-sm">
-              <p className="font-medium">{i.name}</p>
-              {i.spec && <p className="text-neutral-600">{i.spec}</p>}
-              <p className="tabular-nums text-neutral-500">{qtyText(i.quantity, i.unit)}</p>
+              <p className="font-medium"><bdi>{i.name}</bdi></p>
+              {i.spec && <p className="text-neutral-600"><bdi>{i.spec}</bdi></p>}
+              <p className="tabular-nums text-neutral-500">{qty(i.quantity, i.unit)}</p>
             </div>
-            <Field label={`AED per ${i.unit}`}>
+            <Field label={t("AED per {unit}", { unit: t(i.unit) })}>
               <Input
                 name={`rate:${i.id}`}
                 inputMode="decimal"
                 value={rates[i.id]}
                 onChange={(e) => setRates({ ...rates, [i.id]: e.target.value })}
-                aria-label={`Rate for ${i.name}, AED per ${i.unit}`}
+                aria-label={t("Rate for {name}, AED per {unit}", { name: i.name, unit: t(i.unit) })}
               />
             </Field>
-            <Field label="Brand, alternative or remark">
-              <Input name={`lineNote:${i.id}`} defaultValue={was(i.id)?.note ?? ""} aria-label={`Remark for ${i.name}`} />
+            <Field label={t("Brand, alternative or remark")}>
+              <Input name={`lineNote:${i.id}`} defaultValue={was(i.id)?.note ?? ""} aria-label={t("Remark for {name}", { name: i.name })} />
             </Field>
-            <p className="text-right text-sm font-medium tabular-nums">{money(lineTotal(i.quantity, toFils(rates[i.id])))}</p>
+            <p className="text-end text-sm font-medium tabular-nums">{money(lineTotal(i.quantity, toFils(rates[i.id])))}</p>
           </li>
         ))}
       </ul>
-      <p className="text-xs text-neutral-500">Rates are before VAT. Leave a rate blank if the item can&apos;t be supplied.</p>
+      <p className="text-xs text-neutral-500">{t("Rates are before VAT. Leave a rate blank if the item can't be supplied.")}</p>
       <div className="grid gap-4 sm:grid-cols-3">
-        <Field label="Delivery to site (AED)" hint="Include freight and customs.">
+        <Field label={t("Delivery to site (AED)")} hint={t("Include freight and customs.")}>
           <Input name="deliveryFils" inputMode="decimal" value={delivery} onChange={(e) => setDelivery(e.target.value)} />
         </Field>
-        <Field label="Lead time (days)">
+        <Field label={t("Lead time (days)")}>
           <Input name="leadTimeDays" type="number" min={0} max={730} defaultValue={value.leadTimeDays ?? ""} />
         </Field>
-        <Field label="Quote valid until">
+        <Field label={t("Quote valid until")}>
           <Input name="validUntil" type="date" defaultValue={value.validUntil ?? ""} />
         </Field>
       </div>
-      <Field label="Payment terms">
-        <Input name="paymentTerms" defaultValue={value.paymentTerms ?? ""} placeholder="For example 50% advance, 50% on delivery" />
+      <Field label={t("Payment terms")}>
+        <Input name="paymentTerms" defaultValue={value.paymentTerms ?? ""} placeholder={t("For example 50% advance, 50% on delivery")} />
       </Field>
-      <Field label="Notes">
+      <Field label={t("Notes")}>
         <Textarea name="note" rows={2} defaultValue={value.note ?? ""} />
       </Field>
-      <p className="text-right font-semibold tabular-nums">Total before VAT: {money(goods + toFils(delivery))}</p>
+      <p className="text-end font-semibold tabular-nums">{t("Total before VAT")}: {money(goods + toFils(delivery))}</p>
     </>
   );
 }

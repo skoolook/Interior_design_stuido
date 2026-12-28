@@ -16,6 +16,9 @@ import { moves } from "@/lib/move-service";
 import * as svc from "@/lib/procurement-service";
 import { byToken, confirmStock, propose, type Answer } from "@/lib/supplier-link";
 import { getSession } from "@/lib/session";
+import { readMore } from "@/lib/made";
+import { ARABIC } from "@/lib/arabic";
+import { ENGLISH, tongueOf } from "@/lib/say";
 import type { FormState } from "./auth";
 
 /**
@@ -25,6 +28,8 @@ import type { FormState } from "./auth";
 const tokenOf = (fd: FormData) => z.string().min(20).max(100).parse(fd.get("token"));
 
 async function run(ok: string, path: string, fd: FormData, work: (token: string) => Promise<void>): Promise<FormState> {
+  // The page says which language it is in, because the link decides that and not only the phone.
+  const said = (text: string) => readMore(fd.get("l") === "ar" ? tongueOf("ar", ARABIC) : ENGLISH, text);
   try {
     const token = tokenOf(fd);
     await work(token);
@@ -32,8 +37,8 @@ async function run(ok: string, path: string, fd: FormData, work: (token: string)
     revalidatePath("/procurement", "layout");
     return { ok };
   } catch (e) {
-    if (e instanceof svc.ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof svc.ProcurementError) return { error: said(e.message) };
+    if (e instanceof z.ZodError) return { error: said(e.issues[0].message) };
     throw e;
   }
 }
