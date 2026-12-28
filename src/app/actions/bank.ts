@@ -5,20 +5,22 @@ import { z } from "zod";
 import { requireStudio } from "@/lib/auth";
 import { MOST_LINES } from "@/lib/bank";
 import * as svc from "@/lib/bank-service";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { plural } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import type { FormState } from "./auth";
 
 async function save(work: (actor: Actor) => Promise<string>): Promise<FormState> {
-  const ctx = await requireStudio();
+  const ctx = await requireStudio(), speaks = await tongue();
   try {
     const ok = await work(actorOf(ctx));
     revalidatePath("/", "layout");
-    return { ok };
+    return { ok: readable(speaks, ok) };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: "This statement can't be read. Try another export from your bank." };
+    if (e instanceof ProcurementError) return { error: readable(speaks, e.message) };
+    if (e instanceof z.ZodError) return { error: speaks.t("This statement can't be read. Try another export from your bank.") };
     throw e;
   }
 }

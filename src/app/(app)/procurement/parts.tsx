@@ -41,7 +41,7 @@ export function Table({ head, children, label }: { head: (string | { label: stri
             })}
           </tr>
         </thead>
-        <tbody className="divide-y divide-neutral-100 [&>tr]:transition-colors [&>tr:hover]:bg-neutral-50">{children}</tbody>
+        <tbody className="divide-y divide-neutral-100 [&_td]:min-w-32 [&>tr]:transition-colors [&>tr:hover]:bg-neutral-50">{children}</tbody>
       </table>
     </div>
   );

@@ -25,6 +25,9 @@ import { MESSAGE_KEYS, messageInfo } from "@/lib/messages";
 import { PHASES } from "@/lib/lifecycle";
 import { AUTHORITIES, AUTHORITY_KEYS, FACT_KEYS, KINDS as PLACES, KIND_KEYS, fact, linesFor } from "@/lib/boq";
 import { CHECKED } from "@/lib/uae";
+import { E_INVOICING, billProblem } from "@/lib/billing";
+import { LABELS } from "@/lib/bank";
+import { auditBill } from "@/lib/audit";
 import { openPoints, worksFor } from "@/lib/estimate";
 import { SETS } from "@/lib/sets";
 import { PLANS, QUESTIONS } from "@/lib/funnel";
@@ -61,12 +64,13 @@ it("has Arabic for every sentence of the site screens, the tasks and the parts t
   const boss = [...["panels", "departments", "setup"].map((f) => `${APP}dashboard/${f}.tsx`), ...["page", "tide", "track"].map((f) => `${APP}overview/${f}.tsx`), `${APP}team/target.tsx`, `${APP}team/departments/parts.tsx`, `${APP}team/departments/page.tsx`, `${APP}team/results/page.tsx`, `${APP}team/page.tsx`, `${APP}team/invite-form.tsx`, `${APP}team/new-password.tsx`, `${APP}team/targets/page.tsx`, "src/components/copy-text.tsx", `${APP}leads/badges.tsx`];
   const selling = [...["page", "board", "new/page", "[id]/page", "[id]/lead-forms", "[id]/message-card", "[id]/design/page"].map((f) => `${APP}leads/${f}.tsx`), `${APP}referrals/page.tsx`, ...["lead-form", "segment-card", "standard-picks", "room/design-ideas", "tabs", "option-view"].map((f) => `src/components/${f}.tsx`)];
   const quoting = ["page", "parts", "[id]/page", "[id]/talk", "[id]/editor", "[id]/list/page", "[id]/list/list"].map((f) => `${APP}quotes/${f}.tsx`);
-  const files = [...mine, ...quoting, ...boss, ...selling, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
+  const counting = ["layout", "page", "bank/page", "bank/reader", "audit/page", "rewards/page", "e-invoicing/page", "export/page"].map((f) => `${APP}accounts/${f}.tsx`);
+  const files = [...mine, ...quoting, ...counting, ...boss, ...selling, ...office, ...survey, ...buying, ...moving, `${APP}focus/focus.tsx`, `${APP}live.tsx`, `${APP}ask-anywhere.tsx`, `${APP}projects/parts.tsx`, `${APP}site/page.tsx`, `${APP}projects/[id]/site/page.tsx`, `${APP}tasks/page.tsx`, `${APP}tasks/list.tsx`, `${APP}tasks/form.tsx`, `${APP}nav.tsx`, `${APP}layout.tsx`, "src/components/action-form.tsx", "src/components/photos-field.tsx", "src/components/pin-plan.tsx", "src/components/copy-link.tsx", "src/components/kept.tsx", "src/components/road.tsx"];
   let n = 0;
   for (const f of files) for (const s of [...after(read(f), "(?<!voice\\.)\\b(?:t|say)\\("), ...[...read(f).matchAll(/\b(?:t|say)\([^("]+ \? "([^"]+)" : "([^"]+)"/g)].flatMap((m) => [m[1], m[2]])]) { has(s, f); n++; }
   assert.ok(n > 480, `found only ${n}`);
   // Buttons are put into Arabic by the form itself.
-  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics|leads\/\[id\]|quotes|components\/(road|segment-card|standard-picks|room)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
+  for (const f of files.filter((x) => /site\/page|tasks|survey|habit|spending|team\/(off|week|departments|results|targets|page)|logistics|leads\/\[id\]|quotes|accounts|components\/(road|segment-card|standard-picks|room)/.test(x))) for (const s of [...after(read(f), "label:"), ...after(read(f), "confirm:"), ...after(read(f), "PhotosField label=")]) has(s, f);
   for (const s of after(read(`${APP}layout.tsx`).split("const menu")[0], "(?:label|group):")) has(s, "the menu");
 });
 it("has Arabic for what is said back, also when something is wrong", () => {
@@ -343,4 +347,16 @@ it("has Arabic for the whole list of works, and the notes it leaves", () => {
   for (const s of [...after(service, "fail\\("), ...after(service, "from(?: =|:)"), ...after(service, "quote\\.weeks \\?")]) has(s, "boq-service.ts");
   const notes = ["Counted by hand", "Carpet share, with 5% for cutting. Assumed: floor area, closed rooms. Guide price from the ready-made library", "Find out first: floor area, ceiling height. Until then 40% of this price rests on assumptions.", "1 row uses guide prices from the ready-made library. Put your own rates in the catalogue.", "12 rows use guide prices from the ready-made library. Put your own rates in the catalogue.", "1 row has no rate and was left out: Track lights. Type the rates in the list of works.", "8 rows have no rate and were left out: Track lights; Wall tiles, and 6 more. Type the rates in the list of works.", "2 rows have no rate and were left out: Track lights; Wall tiles. Type the rates in the list of works.", "1 other line stayed on the quotation. Check that nothing is in twice.", "3 other lines stayed on the quotation. Check that nothing is in twice.", "The rate for wall tiles has changed. Reload the page.", "Floor area can be up to 500,000", "One on the escape route. Check the approved drawing. Assumed: closed rooms"];
   assert.deepEqual(notes.map((s) => `${s} => ${bare(readable(ar, s))}`).filter((s) => /[A-Za-z]{2}/.test(s.split(" => ")[1])), []);
+});
+
+it("has Arabic for the accounts, the bank and the bill audit", () => {
+  for (const s of [...Object.values(LABELS), ...E_INVOICING.map((x) => x.who), ...after(read("src/lib/ledger.ts"), "\\[codes\\.code[^,]*,"), ...after(read("src/lib/ledger.ts"), "codes\\.codeMaterials,"), ...after(read("src/lib/xlsx.ts") + read("src/components/read-sheets.ts") + read(`${APP}accounts/bank/reader.tsx`), "SheetError\\("), ...after(read("src/lib/bank-service.ts"), "fail\\("), ...after(read("src/lib/ally-service.ts").split("export async function payReward")[1], "fail\\("), ...after(read("src/app/actions/bank.ts"), "return "), "No connection. What you typed is still here. Check your signal and press again."]) has(s, "the accounts");
+  const bill = { id: "a", invoiceNo: "INV-0042", invoicedOn: "2026-01-02", dueOn: "2026-02-01", netFils: 900_000, vatFils: 1_000, status: "approved" as const, poId: "p", createdAt: new Date(5), createdById: "u", decidedById: "u" };
+  const seen = (others: (typeof bill)[], order = 500_000) => auditBill({ bill, po: { netFils: order, subtotalFils: order, advancePct: 0, vatPct: 5, approvedOn: "2026-01-05" }, supplier: { trn: null, licenceExpiry: "2025-12-01" }, acceptedFils: 100_000, hasScan: false, others, today: "2026-03-01" });
+  const findings = [...seen([{ ...bill, id: "b", invoiceNo: "inv 42" }]), ...seen([{ ...bill, id: "b", invoiceNo: "INV-0077" }], 5_000_000)];
+  assert.equal(new Set(findings.map((f) => f.code)).size, 11);
+  const empty = { kind: "company" as const, name: "", address: "", emirate: null, trn: null, noTrn: false };
+  const missing = [empty, { ...empty, name: "Oak" }, { ...empty, name: "Oak", address: "x" }, { ...empty, name: "Oak", address: "x", emirate: "Dubai" as const }].map((b) => `Missing: ${billProblem(b)}`);
+  const all = [...findings.map((f) => f.text), ...missing, ..."1 unpaid invoice|3 unpaid invoices|1 unpaid bill|3 unpaid bills|1 bill, 0 with a note|5 bills, 2 with a note|The latest 1 line|The latest 9 lines|Take out 1 line? For when you added the wrong file. You can add the statement again.|Take out 9 lines? For when you added the wrong file. You can add the statement again.|12 new lines added. 1 line we had already. 3 lines matched what you had marked as paid.|Nothing new in this statement.|2 lines taken out|INV-0001 marked as paid|INV-0001, INV-0002 marked as paid|Add up to 2000 lines at a time|This comes to AED 5,000.00 more than this line|This comes to AED 5,000.00 less than this line|1 client to complete before the next invoice goes out.|4 clients to complete before the next invoice goes out.|Bill INV-7|Payment INV-7|Spent: Taxi|Paid: Taxi".split("|")];
+  assert.deepEqual([...new Set(all)].map((s) => `${s} => ${bare(readable(ar, s))}`).filter((s) => /[A-Za-z]{2}/.test(s.split(" => ")[1])), []);
 });
