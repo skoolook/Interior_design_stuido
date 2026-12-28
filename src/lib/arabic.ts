@@ -1522,4 +1522,6 @@ export const ARABIC: Record<string, string> = {
   "{n} of {m} that have a supplier": "{n} من {m} لها مورّد",
   // Leads
   "Open a page for each": "افتح صفحة لكل منهم",
+  // Leads
+  "{what}: asked": "{what}: مطلوبة", "{what}: missing": "{what}: ناقصة", "{what}: here": "{what}: موجودة",
 };

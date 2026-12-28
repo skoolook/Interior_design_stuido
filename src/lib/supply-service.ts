@@ -464,11 +464,13 @@ export async function desk(studioId: string, base: string, speaks: Tongue = ENGL
     return { ...o, due: dueOf(o), steps: stepsOf(o, D), risks, safety: safetyOf(risks), others: safetyOf(risks) === "risk" ? [...new Set(o.trades.flatMap((t) => sourcesFor(t as Parameters<typeof sourcesFor>[0], scored)).filter((s) => s.id !== o.supplierId).map((s) => s.name))].slice(0, 2) : [] };
   });
   const rank = { risk: 0, watch: 1, safe: 2 };
+  // An order can't wait. Whether something can be had comes next, then papers, then keeping lists fresh.
+  const later: string[] = ["ask", "papers", "list"], first = (x: (typeof told)[number]) => later.indexOf(x.m.kind);
   // The last word on a subject is what counts: older ones don't wait for an answer any more.
   const waiting = told.filter((x) => x.m.state === "sent");
   return {
     orders: track.sort((a, b) => rank[a.safety] - rank[b.safety] || (a.due ?? "9").localeCompare(b.due ?? "9")),
-    toSend: told.filter((x) => x.m.way === "write" && x.m.state !== "sent"), toCall: told.filter((x) => x.m.way === "call" && x.m.state !== "sent"),
+    toSend: told.filter((x) => x.m.way === "write" && x.m.state !== "sent").sort((a, b) => first(a) - first(b) || a.m.key.localeCompare(b.m.key)), toCall: told.filter((x) => x.m.way === "call" && x.m.state !== "sent"),
     waiting: waiting.filter((x) => !waiting.some((y) => y !== x && aboutOf(y.m) === aboutOf(x.m) && y.m.sentAt! > x.m.sentAt!) && !told.some((y) => y.m.state !== "sent" && aboutOf(y.m) === aboutOf(x.m))),
     replies: replies.map((x) => ({ ...x, read: readReply(x.r.text, D), prices: x.rfqId ? { of: lines.filter((l) => l.rfqId === x.rfqId).length, ...readPrices(x.r.text, lines.filter((l) => l.rfqId === x.rfqId), D) } : null, matters: open.filter((m) => m.supplierId === x.r.supplierId) })),
     gaps: gapsOf(items, scored, D, speaks), on: r.supply.on, sends: r.supply_send.on, connected: whatsappReady(studioId), agreed: scored.filter((s) => people.get(s.id)?.some((p) => p.whatsapp) && s.status === "active").length, suppliers: scored.filter((s) => s.status === "active").length,

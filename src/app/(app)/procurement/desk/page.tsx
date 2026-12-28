@@ -26,7 +26,7 @@ export default async function DeskPage() {
   const steps = PROGRESS_STEPS.map((p): [string, string] => [p, t(PROGRESS_LABEL[p])]);
   const head = (x: (typeof d.toSend)[number]) => (
     <div className="mb-3 flex flex-wrap items-start justify-between gap-2">
-      <div><h3 className="font-semibold">{t(ABOUT[x.m.kind])}</h3><p className="text-sm text-neutral-600"><bdi>{x.supplier}</bdi>{t(", ")}{x.person && <><bdi>{x.person}</bdi>{t(", ")}</>}<Link className={linkClass} href={x.href}><bdi>{x.words.number}</bdi></Link>{t(", ")}<bdi>{x.job}</bdi></p></div>
+      <div><h3 className="font-semibold">{t(ABOUT[x.m.kind])}</h3><p className="text-sm text-neutral-600"><bdi>{x.supplier}</bdi>{x.person && <>{t(", ")}<bdi>{x.person}</bdi></>}{t(", ")}<Link className={linkClass} href={x.href}>{x.words.number ? <bdi>{x.words.number}</bdi> : t("Supplier")}</Link>{x.job && <>{t(", ")}<bdi>{x.job}</bdi></>}</p></div>
       {x.m.state !== "ready" ? <Tag tone="red">{t("Not sent")}</Tag> : x.words.n > 0 && <Tag tone="amber">{t("Asked {n} times", { n: x.words.n })}</Tag>}
     </div>
   );
