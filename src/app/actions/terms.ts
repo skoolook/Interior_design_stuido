@@ -5,11 +5,13 @@ import { z } from "zod";
 import { requireStudio } from "@/lib/auth";
 import { formAmount, formDay, formInt, formText } from "@/lib/form-values";
 import { today } from "@/lib/procurement";
+import { readMore } from "@/lib/made";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, fail, type Actor } from "@/lib/procurement-service";
 import { USUAL, isCause } from "@/lib/terms";
 import { answerAccount as answerIt, sendAccount as sendIt } from "@/lib/closing-service";
 import * as svc from "@/lib/terms-service";
+import { tongue } from "@/lib/tongue";
 import type { FormState } from "./auth";
 
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
@@ -23,12 +25,15 @@ async function answer(work: () => Promise<string>): Promise<FormState> {
     throw e;
   }
 }
-const staff = (work: (actor: Actor) => Promise<string>) =>
-  answer(async () => {
+/** The studio's own people read the answer in their language. A client's page has its own. */
+const staff = async (work: (actor: Actor) => Promise<string>): Promise<FormState> => {
+  const r = await answer(async () => {
     const said = await work(actorOf(await requireStudio()));
     revalidatePath("/", "layout");
     return said;
-  });
+  }), speaks = await tongue();
+  return r?.error ? { error: readMore(speaks, r.error) } : r?.ok ? { ok: readMore(speaks, r.ok) } : r;
+};
 
 export async function saveTime(_: FormState, fd: FormData): Promise<FormState> {
   return staff(async (a) => {

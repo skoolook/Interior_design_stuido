@@ -6,6 +6,7 @@ import { IMPORT_COLUMNS, addDays, dayText, lineTotal, money, moneyShort, today }
 import { spentOn } from "@/lib/expense-service";
 import { activeSuppliers, getEvents, getProject, getSchedule, getSpend, listOrders, listRfqs, procurementContext } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
+import { readDone } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { Card, Field, Input, PageHeader, Textarea, cx } from "@/components/ui";
 import { Material } from "@/components/material";
@@ -21,7 +22,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
   const project = await getProject(studioId, (await params).id);
   if (!project) notFound();
   const { setup, leadId } = project;
-  const speaks = await tongue(), { t, day, list, around, still, back } = speaks;
+  const speaks = await tongue(), { t, day, list, ago, around, still, back } = speaks;
 
   // Until a quotation module supplies the figure, start from the contract less the studio's minimum margin.
   const suggested = Math.round(((project.wonValueAed ?? 0) * (100 - ctx.studio.minMarginPct)) / 100);
@@ -187,7 +188,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
           </details>
         </Card></div>
       )}
-      {costs && <div {...still}><Section title="Recent activity"><EventLog events={events} /></Section></div>}
+      {costs && <Section title={t("Recent activity")}><EventLog events={events.map((e) => ({ ...e, body: readDone(speaks, e.body) }))} ago={ago} none={t("Nothing yet.")} /></Section>}
     </div>
   );
 }

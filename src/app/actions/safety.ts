@@ -4,10 +4,12 @@ import { revalidatePath } from "next/cache";
 import { z } from "zod";
 import { requireStudio } from "@/lib/auth";
 import { formDay, formInt, formText, numberedFields } from "@/lib/form-values";
+import { readMore } from "@/lib/made";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, fail, type Actor } from "@/lib/procurement-service";
 import { linesOf, type Hazard, type Score, type WorkKey } from "@/lib/safety";
 import * as safety from "@/lib/safety-service";
+import { tongue } from "@/lib/tongue";
 import type { FormState } from "./auth";
 
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
@@ -16,10 +18,10 @@ async function save(work: (actor: Actor) => Promise<string>): Promise<FormState>
   try {
     const ok = await work(actorOf(await requireStudio()));
     revalidatePath("/", "layout");
-    return { ok };
+    return { ok: readMore(await tongue(), ok) };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof ProcurementError) return { error: readMore(await tongue(), e.message) };
+    if (e instanceof z.ZodError) return { error: readMore(await tongue(), e.issues[0].message) };
     throw e;
   }
 }

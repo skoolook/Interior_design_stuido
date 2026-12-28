@@ -341,6 +341,11 @@ export const MADE: Record<string, string> = {
 /** What Fitwise writes down as people work, for the daily report. Kept apart, so a task somebody typed never sounds like one of these. */
 export const DONE: Record<string, string> = {
   // What a supplier reads on their own pages
+  // Safety papers, delays and what a client pays
+  "{n} papers drafted": "تم إعداد {n} من المسودات", "Check each one against the site": "راجع كل واحدة على أرض الموقع", "Approved papers show it": "يظهر في الأوراق المعتمدة",
+  "{a}: say who could be harmed and what protects them": "{a}: اكتب من قد يتضرر وما الذي يحميه", "{a}: the risk is still high": "{a}: ما زال الخطر مرتفعاً", "Find a safer way before anyone starts": "ابحث عن طريقة أكثر أماناً قبل بدء العمل",
+  "{a}: a medium risk needs something more to be done, by whom and by when": "{a}: الخطر المتوسط يحتاج إلى إجراء إضافي مع تحديد من ينفذه ومتى",
+  "The defects period ends on {day}": "تنتهي فترة إصلاح العيوب في {day}", "The client hasn't answered the change \"{a}\" yet": "لم يرد العميل على التغيير «{a}» بعد",
   "Up to {n} products can wait for the studio at a time": "يمكن أن ينتظر حتى {n} منتج في المرة الواحدة", "Check the price of {a}: it was {money}, and now it says {money2}": "راجع سعر {a}: كان {money} وأصبح الآن {money2}",
   "New for the studio: {n}": "الجديد للمكتب: {n}", "Prices updated: {n}": "الأسعار المحدّثة: {n}", "On their list already: {n}": "موجود في قائمتهم: {n}", "Rows skipped: {n}": "الصفوف المتروكة: {n}",
   "Row {n}: vendor, code or name is missing": "الصف {n}: المورد أو الرمز أو الاسم ناقص", "Row {n}: {a} isn't an amount": "الصف {n}: {a} ليس مبلغاً", "Row {n}: {a} isn't a size in mm": "الصف {n}: {a} ليس مقاساً بالمليمتر", "Row {n}: {sums}": "الصف {n}: {sums}", "{a} isn't an amount": "{a} ليس مبلغاً", "{a} isn't a size in mm": "{a} ليس مقاساً بالمليمتر", "{a} isn't a number I can use": "{a} ليس رقماً يمكن قراءته",

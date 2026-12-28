@@ -37,7 +37,7 @@ export function TaskList({ rows, me, empty, say = ENGLISH }: { rows: TaskRow[]; 
               {r.doneAt ? t("Done {when}", { when: say.lang === "ar" ? day(today(r.doneAt)) : timeAgo(r.doneAt) }) : r.dueOn ? (r.dueOn === now ? t("Due today") : t("Due {day}", { day: day(r.dueOn) })) : t("No date")}
               {!r.doneAt && r.remindAt && ` ${t("at {time}", { time: say.lang === "ar" ? clockOf(r.remindAt) : spokenTime(clockOf(r.remindAt)) })}`}
               {!r.doneAt && r.chased > 0 && ` · ${t("reminders: {n}", { n: r.chased })}`}
-              {r.assigneeId !== me && ` · ${r.assignee ?? t("Nobody")}`}
+              {r.assigneeId !== me && <> · <bdi>{r.assignee ?? t("Nobody")}</bdi></>}
               {r.createdById !== me && r.maker && ` · ${t("from {who}", { who: r.maker })}`}
               {r.job && r.leadId && <> · <Link className="hover:underline" href={r.stage === "won" ? `/projects/${r.leadId}` : `/leads/${r.leadId}`}><bdi>{r.job}</bdi></Link></>}
             </p>

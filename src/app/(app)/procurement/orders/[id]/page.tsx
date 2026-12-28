@@ -18,6 +18,7 @@ import { LIVE, PROGRESS_LABEL, PROGRESS_STEPS, addDays, billableNet, dayText, li
 import { FILE_KIND_LABEL, SITE_FILE_KINDS, fileSize } from "@/lib/files";
 import { approvedForLines } from "@/lib/instead-service";
 import { getOrder, getPriceAlerts, listFiles, procurementContext } from "@/lib/procurement-data";
+import { readDone } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { ActionForm } from "@/components/action-form";
 import { KeptNote } from "@/components/me";
@@ -412,7 +413,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
         </Card></div>
       )}
 
-      {costs && <div {...still}><Section title="History"><EventLog events={events} /></Section></div>}
+      {costs && <Section title={t("History")}><EventLog events={events.map((e) => ({ ...e, body: readDone(speaks, e.body) }))} ago={ago} none={t("Nothing yet.")} /></Section>}
     </div>
   );
 }

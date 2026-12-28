@@ -117,16 +117,16 @@ export function DeliveryText({ order: o, speaks: { t, day } = ENGLISH }: { order
   );
 }
 
-export function EventLog({ events }: { events: { id: string; actor: string; body: string; createdAt: Date }[] }) {
-  if (events.length === 0) return <Empty>Nothing yet.</Empty>;
+export function EventLog({ events, ago = timeAgo, none = "Nothing yet." }: { /** Read with `readDone` first where the page speaks Arabic. */ events: { id: string; actor: string; body: string; createdAt: Date }[]; ago?: (d: Date) => string; none?: string }) {
+  if (events.length === 0) return <Empty>{none}</Empty>;
   return (
     <ol className="space-y-4 p-5 text-sm">
       {events.map((e) => (
         <li key={e.id}>
           <p className="text-xs text-neutral-500">
-            <span className="font-medium text-neutral-700">{e.actor}</span> · {timeAgo(e.createdAt)}
+            <span className="font-medium text-neutral-700"><bdi>{e.actor}</bdi></span> · {ago(e.createdAt)}
           </p>
-          <p>{e.body}</p>
+          <p dir="auto" className="rtl:text-right">{e.body}</p>
         </li>
       ))}
     </ol>
