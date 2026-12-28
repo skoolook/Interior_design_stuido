@@ -30,6 +30,7 @@ import { listJobs, listQuotes, listTasks, team } from "./studio-data";
 import { createTask } from "./studio-service";
 import { briefText, clockOf, momentOf, spokenTime } from "./assistant";
 import { briefOf, chaseNow, shiftToday, waitingFor } from "./assistant-service";
+import { buyDo, buyReply, buysOf, type BuyPlan } from "./ask-buy-service";
 import { sellers } from "./team-data";
 import { kindOf } from "./expenses";
 import { addExpense } from "./expense-service";
@@ -42,11 +43,12 @@ const CAN = "I can tell you who is off track, how to earn more, and give out the
 const on = (day: string) => (day === today() ? "today" : dayText(day));
 
 export async function whoIs(ctx: StudioContext): Promise<Who> {
-  const [rows, people] = await Promise.all([
+  const [rows, people, buys] = await Promise.all([
     db.select({ id: leads.id, client: clients.name, title: leads.title, stage: leads.stage }).from(leads).innerJoin(clients, eq(clients.id, leads.clientId)).where(and(visibleLeads(ctx), ne(leads.stage, "lost"))).orderBy(desc(leads.updatedAt)).limit(2000),
     team(ctx.studio.id),
+    can(ctx.role, "manage_procurement") ? buysOf(ctx.studio.id) : null,
   ]);
-  return { leads: rows, people: people.filter((p) => p.role !== "partner").map((p) => ({ id: p.id, name: p.name.replace(/ \(sample\)$/, "") })), me: ctx.user.id, sells: SALES_DESK.includes(ctx.role), clock: clockOf(new Date()) };
+  return { buys, leads: rows, people: people.filter((p) => p.role !== "partner").map((p) => ({ id: p.id, name: p.name.replace(/ \(sample\)$/, "") })), me: ctx.user.id, sells: SALES_DESK.includes(ctx.role), clock: clockOf(new Date()) };
 }
 
 export async function answer(ctx: StudioContext, text: string, chosen?: string, near?: string): Promise<Reply> {
@@ -100,6 +102,7 @@ async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply
     case "ideas": return can(ctx.role, "view_catalogue")
       ? { say: `Ideas for ${/^[aeiou]/.test(i.space) ? "an" : "a"} ${spaceInfo(i.space).label.toLowerCase()}`, detail: "Give me the size and I draw a layout you can walk through in 3D. The ready sets show one part at a time, with prices.", rows: [{ title: "Draw a layout", detail: "From the size and the rooms you need", href: `/experience/plan?for=${i.space}` }, { title: "Ready sets", detail: "Reception, cabins, seating and more", href: `/experience/sets?for=${i.space}` }] }
       : { say: "Designs are with your sales and design team." };
+    case "compare": case "award": case "pickup": case "place": case "askSupplier": return buyReply(actorOf(ctx), i);
     case "find": return (await inCatalogue(ctx, i.item)) ?? { say: "I didn't catch that.", detail: CAN };
     case "none": return { say: "I didn't catch that.", detail: CAN };
   }
@@ -269,8 +272,9 @@ async function how(ctx: StudioContext, lead: { leadId: string; name: string }): 
 }
 
 /** Does what was agreed. Every service checks the rights again, whatever the page sent. */
-export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" | "tell" | "shift" | "chase" | "track" | "report" | "spent" | "off" }>): Promise<{ ok: string; taskId?: string }> {
+export async function carryOut(ctx: StudioContext, plan: Extract<Intent, { do: "task" | "repeat" | "said" | "note" | "tell" | "shift" | "chase" | "track" | "report" | "spent" | "off" }> | BuyPlan): Promise<{ ok: string; taskId?: string }> {
   const actor = actorOf(ctx);
+  if (plan.do === "award" || plan.do === "pickup" || plan.do === "place" || plan.do === "askSupplier") return { ok: await buyDo(actor, plan) };
   if (plan.do === "track") { const g = await giveOut(ctx, null); return { ok: g.n ? `${plural(g.n, "task")} given to ${g.who.join(", ")}. I'll follow up.` : "Everything is already with someone." }; }
   if (plan.do === "report") {
     const n = await askReports(actor, plan.to?.id ?? null);

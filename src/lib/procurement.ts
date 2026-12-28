@@ -2,6 +2,7 @@
  * Procurement rules with no database or framework in them, so they can be
  * unit-tested and shared by server and client code.
  */
+import { differsText, type Differs } from "./spec-check";
 import type { PoProgress, PoStatus, Trade } from "@/db/schema";
 
 export const TRADE_LABEL: Record<Trade, string> = {
@@ -228,6 +229,8 @@ export type AwardQuote = {
   validUntil: string | null;
   /** rfqItemId → rate in fils. Items the supplier skipped are absent. */
   rates: Record<string, number>;
+  /** Where they offer something else than was asked for. */
+  other?: Record<string, Differs[]>;
 };
 
 /** Lowest rate per RFQ item, across all quotes. */
@@ -247,6 +250,8 @@ export function awardFlags(picks: Record<string, string>, quotes: AwardQuote[], 
   const chosen = Object.entries(picks).map(([item, quoteId]) => ({ item, quote: quotes.find((q) => q.id === quoteId) }));
   if (chosen.some(({ item, quote }) => quote && quote.rates[item] > low[item])) flags.push("a higher rate was chosen");
   if (chosen.some(({ quote }) => quote?.validUntil && quote.validUntil < todayDay)) flags.push("a chosen quote has expired");
+  const odd = chosen.flatMap(({ item, quote }) => quote?.other?.[item] ?? []);
+  if (odd.length) flags.push(`something else is offered than was asked for: ${differsText(odd.slice(0, 3))}`);
   return flags;
 }
 

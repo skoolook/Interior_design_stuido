@@ -23,7 +23,7 @@ export default async function QuotePage({ params, searchParams }: PageProps<"/pr
   // What they wrote now goes over what they quoted before.
   const value = !read ? quote : {
     ...quote, deliveryFils: read.deliveryFils ?? quote.deliveryFils, leadTimeDays: read.leadTimeDays ?? quote.leadTimeDays, validUntil: read.validUntil ?? quote.validUntil, paymentTerms: read.paymentTerms ?? quote.paymentTerms,
-    lines: items.flatMap((i) => { const was = quote.lines.find((l) => l.rfqItemId === i.id), rateFils = read.rates[i.id] ?? was?.rateFils; return rateFils ? [{ rfqItemId: i.id, rateFils, note: was?.note ?? null }] : []; }),
+    lines: items.flatMap((i) => { const was = quote.lines.find((l) => l.rfqItemId === i.id), rateFils = read.rates[i.id] ?? was?.rateFils; return rateFils ? [{ rfqItemId: i.id, rateFils, note: read.notes[i.id] ?? was?.note ?? null }] : []; }),
   };
   return (
     <>

@@ -149,7 +149,7 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
       // Still talking: give them until the deadline, or three days.
       if (r.dueOn >= D && a.waiting.some((w) => Date.now() - w.createdAt.getTime() < 3 * 86_400_000)) continue;
       const from = [...new Set(Object.values(advice.picks))].map(name);
-      const flags = awardFlags(advice.picks, a.bids, day.settings.minQuotes, D);
+      const flags = awardFlags(advice.picks, a.bids.map((b) => ({ ...b, other: a.other[b.id] })), day.settings.minQuotes, D);
       out.push({ key: `idea:award:${r.id}:${advice.totalFils}:${Object.values(advice.picks).join("+")}`, say: `Buy ${r.title} from ${from.join(" and ")} for ${moneyShort(advice.totalFils)}`, why: `${advice.reason}. ${a.loweredFils ? `Asking brought prices down by ${moneyShort(a.loweredFils)}. ` : ""}${flags.length ? `Good to know: ${flags.join("; ")}. ` : ""}This makes ${from.length === 1 ? "a draft order" : `${from.length} draft orders`}.`, yes: from.length === 1 ? "Make the order" : "Make the orders", href, must: true, run: (x) => awardRfq(x, r.id, advice.picks, advice.reason) });
     }
     for (const o of day.orders.filter((x) => x.status === "draft"))

@@ -3,8 +3,9 @@ import type { PoProgress, SupplyKind } from "@/db/schema";
 import { western } from "./digits";
 import { addDays, dayText, isDay } from "./procurement";
 import { tongueOf } from "./say";
+import { readSpec } from "./spec-check";
 
-export type Words = { studio: string; contact: string | null; number: string; what: string; day: string | null; days?: number | null; collect?: boolean; n: number; url: string };
+export type Words = { studio: string; contact: string | null; number: string; what: string; day: string | null; days?: number | null; collect?: boolean; n: number; url: string; /** The agreed pickup. */ pick?: { day: string; time: string; truck: string | null; from: string | null } | null; /** Where it goes, for the message with the place. */ place?: { address: string | null; contact: string | null; map: string | null } | null; /** Somebody's own words. */ body?: string | null };
 const arDay = tongueOf("ar", null).day;
 /** One message: who writes, what is asked, and the page where one tap answers it. */
 export function wordsFor(kind: SupplyKind, lang: "en" | "ar", w: Words): string {
@@ -21,8 +22,11 @@ const EN: Record<SupplyKind, (w: Words, day: string) => string> = {
   halfway: (w, d) => `How far is order ${w.number}? ${w.day ? `Is ${d} still right?` : "When will it be ready?"}`,
   ready: (w, d) => `Order ${w.number} is due on ${d}. Is everything ready and packed?`,
   driver: (w, d) => `The site has a gate. For order ${w.number} on ${d} we need the driver's name, mobile and number plate.`,
-  tomorrow: (w, d) => (w.collect ? `Our driver collects order ${w.number} on ${d}. Is it packed and ready to load?` : `Order ${w.number} is due on site on ${d}. Is it coming, and at what time?`),
+  tomorrow: (w, d) => (w.collect ? `Our driver collects order ${w.number} on ${w.pick ? `${dayText(w.pick.day)} at ${w.pick.time}` : d}. Is it packed and ready to load?` : `Order ${w.number} is due on site on ${d}. Is it coming, and at what time?`),
   late: (w, d) => `Order ${w.number} was due on ${d} and the site is waiting. Which day does it come?`,
+  pickup: (w) => `${w.n ? "The pickup has a new time. " : ""}Our driver collects order ${w.number} on ${dayText(w.pick?.day ?? null)} at ${w.pick?.time}${w.pick?.truck ? `, ${w.pick.truck}` : ""}. ${w.pick?.from ? `We come to ${w.pick.from}. ` : ""}Is that right, is it packed by then, and is somebody there to load it?`,
+  place: (w) => `Order ${w.number} goes to ${w.place?.address ?? "the address on the order"}.${w.place?.contact ? ` On site: ${w.place.contact}.` : ""}${w.place?.map ? ` Map: ${w.place.map}` : ""}`,
+  own: (w) => w.body ?? "",
 };
 const english = (kind: SupplyKind, w: Words) => `Hello${w.contact ? ` ${w.contact}` : ""}, this is ${w.studio}. ${EN[kind](w, dayText(w.day))}\n${w.url}`;
 const AR: typeof EN = {
@@ -33,8 +37,11 @@ const AR: typeof EN = {
   halfway: (w, d) => `إلى أين وصل العمل في أمر الشراء ${w.number}؟ ${w.day ? `هل ما زال موعد ${d} صحيحاً؟` : "متى يكون جاهزاً؟"}`,
   ready: (w, d) => `موعد أمر الشراء ${w.number} هو ${d}. هل كل شيء جاهز ومغلّف؟`,
   driver: (w, d) => `للموقع بوابة. لأمر الشراء ${w.number} في ${d} نحتاج اسم السائق ورقم هاتفه ورقم اللوحة.`,
-  tomorrow: (w, d) => (w.collect ? `يستلم سائقنا أمر الشراء ${w.number} في ${d}. هل هو مغلّف وجاهز للتحميل؟` : `موعد وصول أمر الشراء ${w.number} إلى الموقع هو ${d}. هل سيصل، وفي أي ساعة؟`),
+  tomorrow: (w, d) => (w.collect ? `يستلم سائقنا أمر الشراء ${w.number} في ${w.pick ? `${arDay(w.pick.day)} الساعة ${w.pick.time}` : d}. هل هو مغلّف وجاهز للتحميل؟` : `موعد وصول أمر الشراء ${w.number} إلى الموقع هو ${d}. هل سيصل، وفي أي ساعة؟`),
   late: (w, d) => `كان موعد أمر الشراء ${w.number} في ${d} والموقع ينتظر. في أي يوم سيصل؟`,
+  pickup: (w) => `${w.n ? "تغيّر موعد الاستلام. " : ""}يستلم سائقنا أمر الشراء ${w.number} في ${arDay(w.pick?.day ?? null)} الساعة ${w.pick?.time}${w.pick?.truck ? `، ${w.pick.truck}` : ""}. ${w.pick?.from ? `نأتي إلى ${w.pick.from}. ` : ""}هل هذا صحيح، وهل سيكون مغلّفاً، وهل يوجد من يساعد في التحميل؟`,
+  place: (w) => `عنوان تسليم أمر الشراء ${w.number}: ${w.place?.address ?? "العنوان المذكور في الطلب"}.${w.place?.contact ? ` المسؤول في الموقع: ${w.place.contact}.` : ""}${w.place?.map ? ` الخريطة: ${w.place.map}` : ""}`,
+  own: (w) => w.body ?? "",
 };
 const arabic = (kind: SupplyKind, w: Words) => `مرحباً${w.contact ? ` ${w.contact}` : ""}، معكم ${w.studio}. ${AR[kind](w, arDay(w.day))}\n${w.url}`;
 
@@ -96,7 +103,7 @@ export function readReply(text: string, now: string): Read {
   const yes = !no && /\b(yes|ok|okay|confirm(ed)?|sure|agreed?|done|noted|will (deliver|come|send|be))\b|(^| )(نعم|تمام|مؤكد|اكيد|موافق|حاضر|ان شاء الله)/.test(v);
   return { day, progress, yes, no, asks: /[?؟]/.test(v) };
 }
-export type ReadQuote = { rates: Record<string, number>; deliveryFils: number | null; leadTimeDays: number | null; paymentTerms: string | null; validUntil: string | null; /** Lines whose price nobody could tell. */ open: number; /** They say that VAT is in the price. */ vat: boolean };
+export type ReadQuote = { rates: Record<string, number>; /** What they said about the goods themselves. */ notes: Record<string, string>; deliveryFils: number | null; leadTimeDays: number | null; paymentTerms: string | null; validUntil: string | null; /** Lines whose price nobody could tell. */ open: number; /** They say that VAT is in the price. */ vat: boolean };
 const LITTLE = new Set(["the", "and", "for", "with", "per", "aed", "our", "price", "rate", "each", "from", "white", "black"]);
 const wordsOf = (s: string) => [...new Set((s.toLowerCase().match(/[a-z\u0600-\u06ff]{3,}|\d+x\d+/g) ?? []).map((w) => w.replace(/(?<=..)s$/, "")).filter((w) => !LITTLE.has(w)))];
 const MONEY = "aed|dhs?|dirhams?|درهم";
@@ -113,13 +120,14 @@ function amountIn(part: string): number | null {
 /** "Porcelain tile 94/sqm, marble 860. Delivery 500, 2 weeks, 30 days credit". What isn't clear stays open for a person. */
 export function readPrices(text: string, items: { id: string; name: string; unit: string }[], now: string): ReadQuote {
   const all = western(text).toLowerCase().replace(/[أإآ]/g, "ا");
-  const parts = all.split(/\n|;|،|,(?!\d{3})|\.(?!\d)|\band\b/).map((p) => p.replace(/^\s*\d{1,2}[.)]\s+/, "").trim()).filter(Boolean);
+  const whole = western(text).split(/\n|;|،|,(?!\d{3})|\.(?!\d)|\band\b/i).map((p) => p.replace(/^\s*\d{1,2}[.)]\s+/, "").trim()).filter(Boolean);
   const names = items.map((i) => ({ id: i.id, words: wordsOf(i.name) }));
-  const out: ReadQuote = { rates: {}, deliveryFils: null, leadTimeDays: null, paymentTerms: null, validUntil: null, open: 0, vat: /(incl?\w*|with)\.? (?:5 ?% ?)?(?:of )?vat|شامل/.test(all) && !/(not|without) incl/.test(all) };
+  const out: ReadQuote = { rates: {}, notes: {}, deliveryFils: null, leadTimeDays: null, paymentTerms: null, validUntil: null, open: 0, vat: /(incl?\w*|with)\.? (?:5 ?% ?)?(?:of )?vat|شامل/.test(all) && !/(not|without) incl/.test(all) };
   const twice = new Set<string>();
   let last: string | null = null;
   const loose: number[] = [];
-  for (const p of parts) {
+  for (const own of whole) {
+    const p = own.toLowerCase().replace(/[أإآ]/g, "ا");
     const extra = /\b(delivery|transport|freight)\b|توصيل|نقل/.test(p);
     const days = p.match(/(\d{1,3})(?: ?(?:-|to) ?(\d{1,3}))? ?(days?|weeks?|يوم|ايام|اسابيع|اسبوع)/);
     if (/valid|ساري/.test(p)) { out.validUntil ??= readDate(p, now); continue; }
@@ -138,9 +146,10 @@ export function readPrices(text: string, items: { id: string; name: string; unit
     if (!id) { if (!score[0]?.s) loose.push(amount); continue; }
     if (out.rates[id] != null && out.rates[id] !== amount) twice.add(id);
     out.rates[id] = amount;
+    if (Object.keys(readSpec(own)).length) out.notes[id] = own.slice(0, 300);
   }
   // Two prices for one thing: a person decides which.
-  for (const id of twice) delete out.rates[id];
+  for (const id of twice) { delete out.rates[id]; delete out.notes[id]; }
   if (items.length === 1 && !Object.keys(out.rates).length && !twice.size && loose.length === 1) out.rates[items[0].id] = loose[0];
   out.open = items.length - Object.keys(out.rates).length;
   return out;

@@ -15,6 +15,8 @@ type Quote = AwardQuote & {
   deliveryFils: number;
   leadTimeDays: number | null;
   notes: Record<string, string | null>;
+  /** Their words held against what was asked for. */
+  checks: Record<string, { bad: string; good: string; ask: string }>;
 };
 
 /** Side-by-side comparison. Each item can go to a different supplier. */
@@ -99,6 +101,9 @@ export function AwardForm({
                         {i.last && i.last.rateFils !== rate && <span className={cx("block text-xs", rate > i.last.rateFils ? "text-red-700" : "text-neutral-600")}>{Math.abs(Math.round((rate / i.last.rateFils - 1) * 1000) / 10)}% {rate > i.last.rateFils ? "more" : "less"} than last time</span>}
                         <span className="block text-xs text-neutral-500">{money(lineTotal(i.quantity, rate))} in total</span>
                         {q.notes[i.id] && <span className="block text-xs text-neutral-600">{q.notes[i.id]}</span>}
+                        {q.checks[i.id]?.bad && <span className="mt-1 block text-xs font-medium text-amber-800">Not as asked: {q.checks[i.id].bad}</span>}
+                        {q.checks[i.id]?.good && <span className="block text-xs text-neutral-600">As asked: {q.checks[i.id].good}</span>}
+                        {q.checks[i.id]?.ask && <span className="block text-xs text-neutral-600">They don&apos;t say: {q.checks[i.id].ask}</span>}
                       </span>
                     </label>
                   </td>

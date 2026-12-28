@@ -47,6 +47,7 @@ export const saveTruck = async (_: FormState, fd: FormData) => {
 };
 export const settleTrip = async (_: FormState, fd: FormData) =>
   fd.get("intent") === "auto" ? save("Planned again", (a) => mv.letPlannerDecide(a, idOf(fd))) : save("Saved. This trip stays as you set it.", (a) => mv.settleTrip(a, idOf(fd), { ...readWho(fd), day: dayMust("day").parse(fd.get("day")), truckId: String(fd.get("truckId") ?? "") ? idOf(fd, "truckId") : null }));
+export const arrangePickup = async (_: FormState, fd: FormData) => save("Arranged. The message to them is on the supplier desk.", (a) => mv.arrangePickup(a, idOf(fd), dayMust("day").parse(fd.get("day")), String(fd.get("time") ?? "")).then(() => undefined));
 export const addHaul = async (_: FormState, fd: FormData) =>
   save("Added, and put on a trip where it fits", (a) => mv.addHaul(a, { leadId: idOf(fd, "leadId"), title: must("Say what this is").parse(fd.get("title")).slice(0, 200), from: formText.parse(fd.get("from")), to: formText.parse(fd.get("to")), way: z.enum(["to", "from", "none"]).parse(fd.get("way")), items: readItems(formText.parse(fd.get("items")) ?? ""), readyOn: dayMust("day it is ready").parse(fd.get("readyOn")), byOn: formDay("latest day").parse(fd.get("byOn")) }));
 export const removeHaul = async (_: FormState, fd: FormData) => save("Removed", (a) => mv.removeHaul(a, idOf(fd)));

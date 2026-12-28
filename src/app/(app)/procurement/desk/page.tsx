@@ -14,7 +14,7 @@ import { Risks, SafetyTag, Track } from "./track";
 
 export const metadata: Metadata = { title: "Supplier desk" };
 
-const ABOUT = { price: "Ask for a price", better: "Ask for a better offer", confirm: "Send the order and get it confirmed", advance: "Get the bill for the advance", halfway: "Ask how far it is", ready: "Ask if it is ready", driver: "Get the driver's details", tomorrow: "Check the day before", late: "It is late" } as const;
+const ABOUT = { price: "Ask for a price", better: "Ask for a better offer", confirm: "Send the order and get it confirmed", advance: "Get the bill for the advance", halfway: "Ask how far it is", ready: "Ask if it is ready", driver: "Get the driver's details", tomorrow: "Check the day before", late: "It is late", pickup: "Agree the pickup", place: "Send the place", own: "Your question" } as const;
 
 export default async function DeskPage() {
   const { ctx, studioId } = await procurementContext("manage_procurement");

@@ -4,6 +4,7 @@ import { db } from "@/db";
 import { listings, poLines, purchaseOrders, rfqAsks, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, shops, suppliers } from "@/db/schema";
 import { asksFor, bestAward, type Bid, type BidItem } from "./bargain";
 import { beforeVat } from "./marketplace";
+import { differsText, otherOffers } from "./spec-check";
 import { creditDays, termsGoal } from "./supply";
 import { COMMITTED, lineTotal, money, plural, today } from "./procurement";
 import { itemKey } from "./profit";
@@ -31,9 +32,12 @@ export async function analyse(studioId: string, id: string, known?: { full?: Ful
     rates: Object.fromEntries(q.lines.map((l) => [l.rfqItemId, l.rateFils])),
   }));
   const D = today();
+  const other = Object.fromEntries(full.quotes.map((q) => [q.id, otherOffers(full.items, q.lines)]));
+  // Something else isn't cheaper, it is something else. It only counts when nobody offers what was asked for.
+  const alike = bids.map((b) => ({ ...b, rates: Object.fromEntries(Object.entries(b.rates).filter(([id]) => !other[b.id]?.[id] || !bids.some((x) => x.rates[id] && !other[x.id]?.[id]))) }));
   const waiting = asked.filter((a) => !a.answeredAt);
   // Not offered again: a line still open, asked about often enough, or where they gave what was asked. Coming back for more after a yes is bad manners.
-  const { asks, couldSaveFils } = asksFor(items, bids, D, (quoteId, itemId) => { const mine = asked.filter((x) => x.quoteId === quoteId && x.rfqItemId === itemId); return mine.length >= ROUNDS || mine.some((x) => !x.answeredAt || (x.answerFils != null && x.answerFils <= x.targetFils)); });
+  const { asks, couldSaveFils } = asksFor(items, alike, D, (quoteId, itemId) => { const mine = asked.filter((x) => x.quoteId === quoteId && x.rfqItemId === itemId); return mine.length >= ROUNDS || mine.some((x) => !x.answeredAt || (x.answerFils != null && x.answerFils <= x.targetFils)); });
   // Time to pay is worth money too. Asked for once, and only when there is a reason to give.
   const terms = full.quotes.filter((q) => q.status === "quoted" && !q.termsAskedAt).flatMap((q) => {
     const known = scored.find((s) => s.id === q.supplierId);
@@ -41,7 +45,10 @@ export async function analyse(studioId: string, id: string, known?: { full?: Ful
     return goal ? [{ quoteId: q.id, supplier: q.supplier.name, ...goal }] : [];
   });
   const won = asked.reduce((s, a) => s + (a.answerFils != null ? lineTotal(items.find((i) => i.id === a.rfqItemId)?.quantity ?? 0, a.rateFils) - lineTotal(items.find((i) => i.id === a.rfqItemId)?.quantity ?? 0, a.answerFils) : 0), 0);
-  return { full, items, bids, asked, waiting, asks, terms, couldSaveFils, advice: bestAward(items, bids, D), loweredFils: won };
+  const advice = bestAward(items, alike, D);
+  const left = bids.flatMap((b) => items.filter((i) => b.rates[i.id] && !alike.find((x) => x.id === b.id)!.rates[i.id]).map((i) => `${b.supplier} offers something else for ${i.name}: ${differsText(other[b.id][i.id])}`));
+  if (advice && left.length) advice.reason = `${advice.reason}. ${left.slice(0, 2).join(". ")}`;
+  return { full, items, bids, other, asked, waiting, asks, terms, couldSaveFils, advice, loweredFils: won };
 }
 /** The lowest price shops ask for the same thing on the marketplace today. */
 async function marketPrices(items: { name: string; unit: string }[]) {

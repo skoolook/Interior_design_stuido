@@ -24,6 +24,7 @@ import { KeptNote } from "@/components/me";
 import { PhotosField } from "@/components/photos-field";
 import { ShareLink } from "@/components/share-link";
 import { Alert, Card, Field, Input, PageHeader, Select, Textarea, cx } from "@/components/ui";
+import { arrangePickup } from "@/app/actions/moves";
 import { TRUCKS } from "@/lib/logistics";
 import { pickupOf, seesMoves } from "@/lib/move-service";
 import { fileKindEnum } from "@/db/schema";
@@ -84,6 +85,15 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
 
       <div className="mb-6 space-y-3 empty:hidden">
         {truck && <Alert kind="ok">{truck.plate ? t("Collected on {day} with a {truck}, {plate}.", { day: day(truck.day), truck: t(TRUCKS[truck.kind].label), plate: truck.plate }) : t("Collected on {day} with a {truck}, still to be hired.", { day: day(truck.day), truck: t(TRUCKS[truck.kind].label) })}{seesMoves(ctx) && <> <Link className="link" href={`/logistics#${truck.id}`}>{t("Open the trip")}</Link></>}</Alert>}
+        {supplier.collect && !complete && manage && LIVE.includes(po.status) && (
+          <details className="rounded-2xl border border-neutral-200 bg-white px-4 py-3">
+            <summary className="cursor-pointer font-medium">{truck?.time ? t("Pickup agreed for {day} at {time}", { day: day(truck.day), time: truck.time }) : t("Set the pickup time")}</summary>
+            <ActionForm action={arrangePickup} hidden={{ id: po.id }} buttons={[{ label: "Arrange it" }]} className="mt-3">
+              <div className="flex flex-wrap gap-3"><Field label={t("Day")}><Input type="date" name="day" required min={today()} defaultValue={truck?.day ?? due ?? ""} /></Field><Field label={t("Time")}><Input type="time" name="time" required defaultValue={truck?.time ?? "09:00"} /></Field></div>
+              <p className="text-sm text-neutral-600">{t("They get a message with the time, the truck and the place.")}</p>
+            </ActionForm>
+          </details>
+        )}
         {late && <Alert kind="error">{t("Delivery was due on {day} and is late.", { day: day(due) })}</Alert>}
         {!late && slipped && <Alert kind="error">{t("The supplier promises {day}, later than the {day2} you ordered for.", { day: day(po.promisedOn), day2: day(po.expectedOn) })}</Alert>}
         {alerts.length > 0 && (

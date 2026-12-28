@@ -19,7 +19,7 @@ export type SupplyOrder = {
   /** An advance was agreed; is it paid? */
   advancePct: number; advancePaid: boolean; /** Their bill for it is here, so there is nothing to ask for. */ advanceBilled: boolean;
   /** The truck that fetches it, once there is one. */
-  truck: { day: string; known: boolean } | null;
+  truck: { day: string; known: boolean; /** Agreed for loading. */ time?: string | null } | null;
   /** The gate pass for a supplier who brings it. */
   pass: { approved: boolean; driver: boolean } | null;
   part: boolean; licenceExpiry: string | null; score: number | null;
@@ -138,6 +138,11 @@ export function sayAbout(o: SupplyOrder, now: string, said: Said = new Map()): S
   // An order that was sent another way has had its first hello.
   if (o.status === "sent") return next("confirm", id, said.has(`confirm:${id}`) ? said : new Map([[`confirm:${id}`, { n: 0, on: o.sentOn ?? now }]]), now);
   const day = due ? daysBetween(now, due) : null;
+  // They have to know when our truck stands at their door, and hear it again when that changes.
+  if (o.collect && o.truck?.time && o.truck.day >= now) {
+    const about = `pickup:${id}:${o.truck.day}T${o.truck.time.replace(":", "")}`;
+    if (!said.has(about)) { const changed = [...said.keys()].some((k) => k.startsWith(`pickup:${id}:`)); return { key: `${about}:${changed ? 1 : 0}`, kind: "pickup", way: "write", n: 0 }; }
+  }
   if (due && day! <= 1 && o.sureFor !== due && !(at(o.progress) >= at("shipped") && o.progress !== "customs")) return next("tomorrow", `${id}:${due}`, said, now);
   if (due && !o.collect && o.pass && !o.pass.driver && day! <= 4) return next("driver", `${id}:${due}`, said, now);
   if (due && day! <= 3 && at(o.progress) < MOVING) return next("ready", `${id}:${due}`, said, now);
@@ -156,6 +161,7 @@ export function stillAsks(o: SupplyOrder, kind: SupplyKind, key: string): boolea
   if (kind === "advance") return !o.advanceBilled;
   if (kind === "driver") return !!o.pass && !o.pass.driver && sameDay;
   if (kind === "ready") return at(o.progress) < MOVING && sameDay;
+  if (kind === "pickup") return !!o.truck?.time && key.includes(`:${o.truck.day}T${o.truck.time.replace(":", "")}:`);
   if (kind === "tomorrow") return o.sureFor !== due && sameDay;
   return kind === "late" ? sameDay : true;
 }

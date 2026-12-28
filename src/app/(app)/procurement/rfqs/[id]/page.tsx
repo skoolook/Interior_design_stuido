@@ -6,6 +6,7 @@ import { getStudioSettings } from "@/lib/lead-data";
 import { timeAgo } from "@/lib/leads";
 import { gradeOf } from "@/lib/bargain";
 import { analyse, priceRecord } from "@/lib/bargain-service";
+import { checkOffer, differsText, POINT_LABEL } from "@/lib/spec-check";
 import { dayText, lineTotal, moneyShort, plural, qtyText, today } from "@/lib/procurement";
 import { activeSuppliers, getRfq, listSuppliers, procurementContext } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
@@ -142,6 +143,11 @@ export default async function RfqPage({ params }: PageProps<"/procurement/rfqs/[
               leadTimeDays: q.leadTimeDays,
               rates: Object.fromEntries(q.lines.map((l) => [l.rfqItemId, l.rateFils])),
               notes: Object.fromEntries(q.lines.map((l) => [l.rfqItemId, l.note])),
+              other: found.other[q.id],
+              checks: Object.fromEntries(q.lines.flatMap((l) => {
+                const i = items.find((x) => x.id === l.rfqItemId), c = i && l.note ? checkOffer(`${i.name} ${i.spec ?? ""}`, l.note) : null;
+                return c ? [[l.rfqItemId, { bad: differsText(c.differs), good: c.same.map((p) => POINT_LABEL[p].toLowerCase()).join(", "), ask: c.silent.map((p) => POINT_LABEL[p].toLowerCase()).join(", ") }]] : [];
+              })),
             }))}
           />
         </Section>

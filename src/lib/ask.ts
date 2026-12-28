@@ -11,7 +11,9 @@ import { STAGES } from "./leads";
 import { spaceFrom, type SpaceKind } from "./planner";
 import { readLead, readTask } from "./read-text";
 
-export type Who = { leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean; /** The time now, "14:05". */ clock?: string };
+import { understandBuying, type BuyIntent, type Buys } from "./ask-buy";
+
+export type Who = { /** For those who buy: what is open with suppliers. */ buys?: Buys | null; leads: { id: string; client: string; title: string; stage: LeadStage }[]; people: { id: string; name: string }[]; me: string; /** May add and move leads. */ sells: boolean; /** The time now, "14:05". */ clock?: string };
 export const SHOWS = ["brief", "waiting", "yes", "today", "teams", "trips", "buy", "late", "unpaid", "quotes", "new", "month", "jobs", "company", "people", "grow", "lost", "week", "reports"] as const;
 export type Show = (typeof SHOWS)[number];
 /** The kinds of ready work someone can ask for by name. The key starts of the ideas each one means. */
@@ -53,6 +55,7 @@ export type Intent =
   /** A name that isn't among the clients this person sees. */
   | { do: "stranger"; name: string }
   | { do: "which"; leads: On[] }
+  | BuyIntent | { do: "award"; rfqs: string[]; supplierId: string | null; totalFils: number }
   | { do: "none" };
 
 const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[’']/g, "'").replace(/\s+/g, " ").trim();
@@ -114,6 +117,9 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   const read = readLead(input);
   if (who.sells && text.length > 20 && (read.phone || read.email) && (read.projectType || read.budgetMaxAed || read.areaSqft || read.channel)) return { do: "lead" };
   if (who.sells && /^(add|new|create)( a| new)* lead\b/.test(t)) return { do: "lead" };
+
+  const buying = !chosen && who.buys ? understandBuying(text, now, who.buys, who.clock, who.people.filter((p) => p.id !== who.me).flatMap((p) => [p.name, p.name.split(" ")[0]])) : null;
+  if (buying) return buying;
 
   const named = chosen ? who.leads.filter((l) => l.id === chosen) : findLeads(text, who.leads);
   // "Call them tomorrow" means the one just talked about.

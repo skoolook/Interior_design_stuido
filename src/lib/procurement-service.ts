@@ -1,4 +1,5 @@
 import "server-only";
+import { otherOffers } from "./spec-check";
 import { nameKey, sameUnit, unitOf } from "./units";
 import { randomBytes } from "node:crypto";
 import { and, asc, count, eq, gt, inArray, isNull, ne, or, sql, desc } from "drizzle-orm";
@@ -577,6 +578,7 @@ export async function awardRfq(actor: Actor, rfqId: string, picks: Record<string
       id: q.id,
       validUntil: q.validUntil,
       rates: Object.fromEntries(lines.filter((l) => l.quoteId === q.id).map((l) => [l.rfqItemId, l.rateFils])),
+      other: otherOffers(items, lines.filter((l) => l.quoteId === q.id)),
     }));
     for (const [itemId, quoteId] of Object.entries(picks)) {
       if (!items.some((i) => i.id === itemId)) fail("Some of these items are no longer on the request");

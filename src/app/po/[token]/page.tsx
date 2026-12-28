@@ -131,7 +131,7 @@ export default async function SupplierOrderPage({ params }: PageProps<"/po/[toke
 
       {trip && (
         <Card className="mt-6 print:hidden">
-          <h2 className="font-semibold">We collect on {dayText(trip.day)}</h2>
+          <h2 className="font-semibold">We collect on {dayText(trip.day)}{trip.time && ` at ${trip.time}`}</h2>
           <p className="mt-1 text-sm text-neutral-600">{[TRUCKS[trip.kind].label, trip.plate, trip.driver].filter(Boolean).join(", ")}. Please have everything packed and ready to load. If the date you give below changes, the truck is planned again.</p>
         </Card>
       )}

@@ -152,8 +152,8 @@ async function plan(tx: Tx, studioId: string, rules: Awaited<ReturnType<typeof m
   // A day that went by without anyone driving, or a supplier who moved the date: back in the queue.
   const free = all.filter((h) => { const t = h.tripId && open.find((x) => x.id === h.tripId); return t && !h.pickedAt && (t.day < D || h.readyOn > t.day); }).map((h) => h.id);
   if (free.length) {
-    await tx.update(hauls).set({ tripId: null }).where(inArray(hauls.id, free));
-    all = all.map((h) => (free.includes(h.id) ? { ...h, tripId: null } : h));
+    await tx.update(hauls).set({ tripId: null, time: null }).where(inArray(hauls.id, free));
+    all = all.map((h) => (free.includes(h.id) ? { ...h, tripId: null, time: null } : h));
   }
   for (const t of open) {
     if (all.some((h) => h.tripId === t.id)) continue;
@@ -314,7 +314,12 @@ export function tripView(t: TripRow, truck: typeof trucks.$inferSelect | null, r
   const route = routeOf(list, start);
   const by = new Map(rows.map((h) => [h.id, h]));
   const load = list.length ? list.map((h) => h.load).reduce(addLoads) : { kg: 0, m3: 0, cm: 0, sure: true };
-  const stops = timesOf(route.stops, start).map((s) => {
+  // Where a time was agreed, the truck is there then, and everything after it moves along.
+  let shift = 0;
+  const stops = timesOf(route.stops, start).map((x) => {
+    const agreed = x.pick.map((id) => by.get(id)!.time).filter((v): v is string => !!v).sort()[0];
+    if (agreed) shift = Number(agreed.slice(0, 2)) * 60 + Number(agreed.slice(3)) - x.arrive;
+    const s = { ...x, arrive: x.arrive + shift, leave: x.leave + shift };
     const one = by.get(s.pick[0] ?? s.drop[0])!;
     const from = s.pick.length > 0;
     return { ...s, name: from ? one.fromName : one.toName, address: from ? one.fromAddress : one.toAddress, phone: from ? one.fromPhone : one.toPhone, vague: isVague(s.area), pick: s.pick.map((id) => by.get(id)!), drop: s.drop.map((id) => by.get(id)!) };
@@ -384,6 +389,8 @@ export async function settleTrip(actor: Actor, id: string, input: { day: string;
     if (t.doneAt) fail("This trip is finished");
     const rows = await tx.select().from(hauls).where(eq(hauls.tripId, id));
     const early = rows.find((h) => !h.pickedAt && h.readyOn > input.day);
+    // Another day: the agreed time was for the old one.
+    if (input.day !== t.day) await tx.update(hauls).set({ time: null }).where(eq(hauls.tripId, id));
     if (early) fail(`${early.title} isn't ready before ${dayText(early.readyOn)}`);
     let kind = t.kind;
     if (input.truckId) {
@@ -401,6 +408,7 @@ export async function settleTrip(actor: Actor, id: string, input: { day: string;
 }
 export async function letPlannerDecide(actor: Actor, id: string) {
   need(actor, "manage_procurement");
+  await db.update(hauls).set({ time: null }).where(and(eq(hauls.tripId, id), eq(hauls.studioId, actor.studioId)));
   await db.update(trips).set({ fixed: false, plate: null, driverName: null, driverPhone: null, driverIdNo: null }).where(and(eq(trips.id, id), eq(trips.studioId, actor.studioId)));
   await moves(actor.studioId);
 }
@@ -465,9 +473,49 @@ export async function driverDid(token: string, stopKey: string) {
   await moves(studioId);
 }
 
+/**
+ * One sentence settles a pickup: which order, which day and what time. The order gets its own trip when
+ * the rest of the load has to go on another day, and one of the studio's free trucks where there is one.
+ */
+export async function arrangePickup(actor: Actor, poId: string, day: string, time: string) {
+  need(actor, "manage_procurement");
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) fail("Choose a time");
+  if (day < today()) fail("That day is over");
+  if (day > addDays(today(), 60)) fail("Choose a day in the next two months");
+  await moves(actor.studioId);
+  const got = await db.transaction(async (tx) => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`moves:${actor.studioId}`}))`);
+    const [po] = await tx.select({ po: purchaseOrders, s: suppliers }).from(purchaseOrders).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(purchaseOrders.id, poId), eq(purchaseOrders.studioId, actor.studioId)));
+    if (!po) fail("Order not found");
+    if (!LIVE.includes(po.po.status)) fail("Send them the order first");
+    if (!po.s.collect) fail(`${po.s.name} brings the goods. Switch on collecting on their page first.`);
+    const [h] = await tx.select().from(hauls).where(and(eq(hauls.poId, poId), eq(hauls.what, "order"), isNull(hauls.droppedAt))).for("update");
+    if (!h) fail("There is nothing left to collect");
+    if (h.pickedAt) fail("It has been collected already");
+    if (h.readyOn > day) fail(`${po.po.number} isn't ready before ${dayText(h.readyOn)}`);
+    const old = h.tripId ? (await tx.select().from(trips).where(eq(trips.id, h.tripId)))[0] : null;
+    const others = old ? await tx.select({ id: hauls.id }).from(hauls).where(and(eq(hauls.tripId, old.id), ne(hauls.id, h.id))) : [];
+    const keep = old && (!others.length || old.day === day) ? old : null;
+    const fleet = await tx.select().from(trucks).where(eq(trucks.studioId, actor.studioId)).orderBy(asc(trucks.createdAt));
+    const out = new Set((await tx.select({ id: trips.id, truckId: trips.truckId }).from(trips).where(and(eq(trips.studioId, actor.studioId), eq(trips.day, day), isNull(trips.doneAt)))).filter((t) => t.id !== keep?.id).flatMap((t) => t.truckId ?? []));
+    const load = loadOfRow(h);
+    const own = (keep?.truckId && !out.has(keep.truckId) && fleet.find((t) => t.id === keep.truckId)) || (keep?.plate ? undefined : fleet.filter((t) => !out.has(t.id) && fits(load, t.kind)).sort((a, b) => TRUCKS[a.kind].kg - TRUCKS[b.kind].kg)[0]);
+    const start = areaOf((await moveRulesOf(tx, actor.studioId)).yard) ?? "Al Quoz";
+    const set = { day, fixed: true, truckId: own?.id ?? null, kind: own?.kind ?? keep?.kind ?? truckFor(load).truck };
+    let tripId = keep?.id;
+    if (keep) await tx.update(trips).set(set).where(eq(trips.id, keep.id));
+    else [{ id: tripId }] = await tx.insert(trips).values({ ...set, km: routeOf([asHaul(h)], start).km, savedKm: 0, studioId: actor.studioId, number: await nextNumber(tx, actor.studioId, "trip"), token: newToken() }).returning({ id: trips.id });
+    await tx.update(hauls).set({ tripId, time }).where(eq(hauls.id, h.id));
+    await record(tx, actor, { leadId: po.po.leadId, poId }, `Pickup of ${po.po.number} set for ${dayText(day)} at ${time}`);
+    return { day, time, driver: own?.driverName ?? keep?.driverName ?? null };
+  });
+  await moves(actor.studioId);
+  return got;
+}
+
 /** For the supplier and the order page: when the truck comes. */
 export async function pickupOf(poId: string) {
-  const [r] = await db.select({ id: trips.id, day: trips.day, kind: trips.kind, plate: sql<string | null>`coalesce(${trucks.plate}, ${trips.plate})`, driver: sql<string | null>`coalesce(${trucks.driverName}, ${trips.driverName})` }).from(hauls).innerJoin(trips, eq(trips.id, hauls.tripId)).leftJoin(trucks, eq(trucks.id, trips.truckId)).where(and(eq(hauls.poId, poId), eq(hauls.what, "order"), isNull(hauls.pickedAt))).limit(1);
+  const [r] = await db.select({ id: trips.id, day: trips.day, time: hauls.time, kind: trips.kind, plate: sql<string | null>`coalesce(${trucks.plate}, ${trips.plate})`, driver: sql<string | null>`coalesce(${trucks.driverName}, ${trips.driverName})` }).from(hauls).innerJoin(trips, eq(trips.id, hauls.tripId)).leftJoin(trucks, eq(trucks.id, trips.truckId)).where(and(eq(hauls.poId, poId), eq(hauls.what, "order"), isNull(hauls.pickedAt))).limit(1);
   return r ?? null;
 }
 

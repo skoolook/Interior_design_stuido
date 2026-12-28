@@ -698,7 +698,7 @@ export const poLines = pgTable(
   ],
 );
 
-export type SupplyKind = "price" | "better" | "confirm" | "advance" | "halfway" | "ready" | "driver" | "tomorrow" | "late";
+export type SupplyKind = "price" | "better" | "confirm" | "advance" | "halfway" | "ready" | "driver" | "tomorrow" | "late" | "pickup" | "place" | "own";
 /**
  * What has to be said to a supplier, in the order it comes up. The key keeps one from being said twice.
  * Fitwise writes it; a person sends it with one tap, or it goes by itself where WhatsApp is connected.
@@ -748,6 +748,8 @@ export const supplierMessages = pgTable(
     readAt: timestamp("read_at", { withTimezone: true }),
     /** What came of a call, or why it couldn't be sent. */
     note: text("note"),
+    /** A person's own question, in their words. */
+    body: text("body"),
     createdAt: createdAt(),
   },
   (t) => [uniqueIndex("supplier_messages_key").on(t.studioId, t.key), index("supplier_messages_supplier").on(t.supplierId, t.createdAt), index("supplier_messages_wa").on(t.waId), index("supplier_messages_po").on(t.poId)],
@@ -2330,6 +2332,8 @@ export const hauls = pgTable(
     sure: boolean("sure").notNull().default(true),
     readyOn: day("ready_on").notNull(),
     byOn: day("by_on"),
+    /** The time agreed for loading, "09:00". Goes when the day changes by itself. */
+    time: text("time"),
     pickedAt: timestamp("picked_at", { withTimezone: true }),
     droppedAt: timestamp("dropped_at", { withTimezone: true }),
     createdAt: createdAt(),
