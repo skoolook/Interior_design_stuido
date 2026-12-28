@@ -5,10 +5,12 @@ import { activities, clients, habitsOff, leads, memberships, ownRules, repeats, 
 import { make, managersOf } from "./automation-service";
 import { after, everyText, findHabits, type Habit, type Reached } from "./habits";
 import { SELLING_ROLES, STAGES } from "./leads";
-import { sentence } from "./own-rules";
+import { sentence, sentenceIn } from "./own-rules";
 import { today } from "./procurement";
 import { fail, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
+import { readable } from "./made";
+import { ENGLISH, type Tongue } from "./say";
 import { notify } from "./studio-service";
 
 /**
@@ -111,14 +113,14 @@ export async function notNeeded(actor: Actor, taskId: string) {
   });
 }
 
-export async function myHelpers(actor: Actor) {
+export async function myHelpers(actor: Actor, speaks: Tongue = ENGLISH) {
   const [rules, again] = await Promise.all([
     db.select().from(ownRules).where(and(eq(ownRules.studioId, actor.studioId), eq(ownRules.userId, actor.userId))).orderBy(asc(ownRules.createdAt)),
     db.select().from(repeats).where(and(eq(repeats.studioId, actor.studioId), eq(repeats.userId, actor.userId))).orderBy(asc(repeats.nextOn)),
   ]);
   return [
-    ...rules.map((r) => ({ id: r.id, kind: "rule" as const, on: r.on, stopped: !r.on && r.misses >= 2, name: r.name, text: sentence(r, [{ id: actor.userId, name: "you" }]) })),
-    ...again.map((r) => ({ id: r.id, kind: "repeat" as const, on: r.on, stopped: !r.on && r.misses >= 2, name: r.title, text: `On your list ${everyText(r.every, r.nextOn)}` })),
+    ...rules.map((r) => ({ id: r.id, kind: "rule" as const, on: r.on, stopped: !r.on && r.misses >= 2, name: r.name, text: sentenceIn(r, [{ id: actor.userId, name: speaks.t("you") }], speaks.t, speaks.lang) })),
+    ...again.map((r) => ({ id: r.id, kind: "repeat" as const, on: r.on, stopped: !r.on && r.misses >= 2, name: r.title, text: readable(speaks, `On your list ${everyText(r.every, r.nextOn)}`) })),
   ];
 }
 export async function switchHelper(actor: Actor, kind: "rule" | "repeat", id: string, to: "on" | "off" | "delete") {

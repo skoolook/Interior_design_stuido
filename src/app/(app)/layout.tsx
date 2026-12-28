@@ -81,13 +81,13 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
     <SayIn words={lang === "ar" ? ARABIC : null}>
     <div className="app flex min-h-screen" style={brandStyle(studio.brandColor, studio.name)}>
       <a href="#main" className="sr-only z-10 rounded-xl bg-white px-4 py-2 font-medium shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
-        Skip to content
+        {t("Skip to content")}
       </a>
       <aside className="sticky top-0 hidden h-screen w-64 shrink-0 flex-col overflow-y-auto border-r border-black/5 bg-white/45 p-4 backdrop-blur-2xl md:flex print:hidden">
         <div className="px-1 pt-1">
           <div className="flex items-center gap-3">
             <StudioMark studio={studio} className="h-11 w-11 text-[15px]" />
-            <span className="min-w-0"><span className="block truncate font-semibold tracking-tight">{studio.name}</span><span className="block truncate text-xs text-neutral-600">{ROLE_LABELS[role]}</span></span>
+            <span className="min-w-0"><span className="block truncate font-semibold tracking-tight">{studio.name}</span><span className="block truncate text-xs text-neutral-600" dir="auto">{t(ROLE_LABELS[role])}</span></span>
           </div>
           {studios.length > 1 && (
             <form action={selectStudio} className="mt-2 flex gap-1">

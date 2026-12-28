@@ -6,6 +6,8 @@ import { leadChannelEnum, leadStageEnum, projectTypeEnum, tradeEnum } from "@/db
 import { requireStudio } from "@/lib/auth";
 import { MOST_ROWS, type BringKind } from "@/lib/bring";
 import * as svc from "@/lib/bring-service";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import { isDay, plural } from "@/lib/procurement";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError } from "@/lib/procurement-service";
@@ -19,15 +21,18 @@ const SHAPES = {
 };
 const WORD = { enquiries: ["enquiry", "enquiries"], jobs: ["job", "jobs"], suppliers: ["supplier", "suppliers"] } as const;
 
+const ADDED = { enquiries: "Enquiries added: {n}.", jobs: "Jobs added: {n}.", suppliers: "Suppliers added: {n}." } as const;
+
 export async function bringIn(kind: BringKind, items: unknown, withVat: boolean): Promise<{ ok?: string; error?: string }> {
-  const actor = actorOf(await requireStudio());
+  const actor = actorOf(await requireStudio()), speaks = await tongue(), { t, lang } = speaks;
   try {
     const k = z.enum(["enquiries", "jobs", "suppliers"]).parse(kind);
     const r = k === "jobs" ? await svc.bringJobs(actor, SHAPES.jobs.parse(items), withVat === true) : k === "suppliers" ? await svc.bringSuppliers(actor, SHAPES.suppliers.parse(items)) : await svc.bringEnquiries(actor, SHAPES.enquiries.parse(items));
     revalidatePath("/", "layout");
+    if (lang === "ar") return { ok: [t(ADDED[k], { n: r.added }), r.known && t("Here already: {n}.", { n: r.known }), r.skipped.length && t("Left out: {n}, for example {a}: {why}.", { n: r.skipped.length, a: r.skipped[0].who, why: t(r.skipped[0].why) })].filter(Boolean).join(" ") };
     return { ok: [`${plural(r.added, WORD[k][0], WORD[k][1])} added.`, r.known ? `${r.known} ${r.known === 1 ? "was" : "were"} here already.` : "", r.skipped.length ? `${r.skipped.length} left out, for example ${r.skipped[0].who}: ${r.skipped[0].why}.` : ""].filter(Boolean).join(" ") };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
+    if (e instanceof ProcurementError) return { error: readable(speaks, e.message) };
     if (e instanceof z.ZodError) return { error: "Something in this list can't be read. Check the amounts and dates, and choose the file again." };
     throw e;
   }

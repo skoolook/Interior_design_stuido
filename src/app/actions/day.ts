@@ -73,6 +73,8 @@ export async function addQuickTask(text: string): Promise<{ ok?: string; error?:
   const t = readTask(String(text).slice(0, 400), today(), clockOf(new Date()));
   if (t.title.length < 3) return { error: "Say what needs doing" };
   const done = await save("", (actor) => createTask(actor, { title: t.title, note: null, assigneeId: actor.userId, leadId: null, dueOn: t.dueOn, kind: "task", remindAt: t.at ? momentOf(t.dueOn, t.at) : null }));
+  const { t: say, lang, day, hour } = await tongue();
+  if (lang === "ar" && !done?.error) return { ok: say(`On your list for ${t.dueOn === today() ? "today" : "{day}"}${t.at ? " at {time}" : ""}: {a}`, { day: day(t.dueOn), time: t.at ? hour(t.at) : "", a: t.title }) };
   return done?.error ? { error: done.error } : { ok: `On your list for ${t.dueOn === today() ? "today" : dayText(t.dueOn)}${t.at ? ` at ${spokenTime(t.at)}` : ""}: ${t.title}` };
 }
 

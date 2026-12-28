@@ -3,6 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { addQuickTask } from "@/app/actions/day";
+import { useTongue } from "@/components/say";
 import { cx } from "@/components/ui";
 import { readLead } from "@/lib/read-text";
 import { Icon } from "./icons";
@@ -15,7 +16,7 @@ export const openSearch = () => window.dispatchEvent(new Event(OPEN));
 
 /** Search from anywhere with ⌘K or Ctrl K. */
 export function Search({ pages, adds = false }: { pages: { href: string; label: string }[]; /** May add leads. */ adds?: boolean }) {
-  const router = useRouter();
+  const router = useRouter(), { t, around } = useTongue();
   const dialog = useRef<HTMLDialogElement>(null);
   const latest = useRef(0);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -74,11 +75,11 @@ export function Search({ pages, adds = false }: { pages: { href: string; label: 
   const plain = query.trim();
   const message = adds && plain.length > 20 && !!readLead(plain).phone;
   const rows: Row[] = [
-    ...(message ? [{ kind: "New lead", title: "Make a lead from this message", detail: "Filled in for you", href: `/leads/new?${new URLSearchParams({ text: plain.slice(0, 1500) })}` }] : []),
+    ...(message ? [{ kind: "New lead", title: t("Make a lead from this message"), detail: t("Filled in for you"), href: `/leads/new?${new URLSearchParams({ text: plain.slice(0, 1500) })}` }] : []),
     ...hits,
-    ...pages.filter((p) => p.label.toLowerCase().includes(words)).map((p) => ({ kind: "Go to", title: p.label, detail: "", href: p.href })),
+    ...pages.filter((p) => `${p.label} ${t(p.label)}`.toLowerCase().includes(words)).map((p) => ({ kind: "Go to", title: t(p.label), detail: "", href: p.href })),
     // More than one word can be something to remember.
-    ...(!message && plain.length > 5 && plain.includes(" ") ? [{ kind: "New task", title: plain, detail: "Put it on my list", href: "#task", task: true as const }] : []),
+    ...(!message && plain.length > 5 && plain.includes(" ") ? [{ kind: "New task", title: plain, detail: t("Put it on my list"), href: "#task", task: true as const }] : []),
   ];
   async function note() {
     const r = await addQuickTask(plain).catch(() => ({ error: "No connection. Try again.", ok: undefined }));
@@ -107,7 +108,8 @@ export function Search({ pages, adds = false }: { pages: { href: string; label: 
   return (
     <dialog
       ref={dialog}
-      aria-label="Search"
+      {...around}
+      aria-label={t("Search")}
       onClose={() => type("")}
       onClick={(e) => e.target === dialog.current && dialog.current.close()}
       className="sheet mx-auto mt-[12vh] w-[min(40rem,calc(100vw-2rem))] overflow-hidden rounded-2xl border border-black/10 bg-white/90 p-0 text-neutral-900 shadow-2xl backdrop-blur-2xl"
@@ -123,16 +125,14 @@ export function Search({ pages, adds = false }: { pages: { href: string; label: 
           aria-expanded="true"
           aria-controls="hits"
           aria-activedescendant={rows[at] ? `hit-${at}` : undefined}
-          aria-label="Search, or write a task"
-          placeholder="Search, or “Call Noor on Thursday”"
+          aria-label={t("Search, or write a task")}
+          placeholder={t("Search, or “Call Noor on Thursday”")}
           autoComplete="off"
           className="h-16 min-w-0 flex-1 bg-transparent text-xl outline-none placeholder:text-neutral-500"
         />
-        <button type="button" onClick={() => dialog.current?.close()} className="rounded-md bg-neutral-200 px-2 py-1 text-xs font-medium text-neutral-700">
-          Close
-        </button>
+        <button type="button" onClick={() => dialog.current?.close()} className="rounded-md bg-neutral-200 px-2 py-1 text-xs font-medium text-neutral-700">{t("Close")}</button>
       </div>
-      <ul id="hits" role="listbox" aria-label="Results" className="max-h-[50vh] overflow-y-auto border-t border-black/5 p-2 empty:hidden">
+      <ul id="hits" role="listbox" aria-label={t("Results")} className="max-h-[50vh] overflow-y-auto border-t border-black/5 p-2 empty:hidden">
         {rows.map((r, n) => (
           <li
             key={r.href}
@@ -143,14 +143,14 @@ export function Search({ pages, adds = false }: { pages: { href: string; label: 
             onClick={() => go(r)}
             className={cx("flex cursor-pointer items-center gap-3 rounded-xl px-3 py-2.5 text-sm", n === at && "bg-neutral-900 text-white")}
           >
-            <span className={cx("w-16 shrink-0 text-xs", n === at ? "text-neutral-300" : "text-neutral-500")}>{r.kind}</span>
-            <span className="min-w-0 flex-1 truncate font-medium">{r.title}</span>
-            <span className={cx("shrink-0 text-xs", n === at ? "text-neutral-300" : "text-neutral-500")}>{r.detail}</span>
+            <span className={cx("w-16 shrink-0 text-xs", n === at ? "text-neutral-300" : "text-neutral-500")}>{t(r.kind)}</span>
+            <span className="min-w-0 flex-1 truncate font-medium" dir="auto">{r.title}</span>
+            <span className={cx("shrink-0 text-xs", n === at ? "text-neutral-300" : "text-neutral-500")}><bdi>{t(r.detail)}</bdi></span>
           </li>
         ))}
       </ul>
       <p role="status" className="px-5 pb-4 pt-3 text-sm text-neutral-500 empty:hidden">
-        {said || (state === "failed" ? "Search isn't working right now. Try again." : rows.length === 0 && state === "idle" ? `Nothing found for “${query.trim()}”` : null)}
+        {t(said) || (state === "failed" ? t("Search isn't working right now. Try again.") : rows.length === 0 && state === "idle" ? t("Nothing found for “{a}”", { a: query.trim() }) : null)}
       </p>
     </dialog>
   );

@@ -1,9 +1,11 @@
 "use client";
 
+import { useSay } from "@/components/say";
 import { useEffect, useRef, useState } from "react";
 
 /** Shows a stored GLB, OBJ or STL file: drag to turn, scroll or pinch to zoom. */
 export function ModelView({ src, type, name }: { src: string; type: string; name: string }) {
+  const t = useSay();
   const canvas = useRef<HTMLCanvasElement>(null);
   const [state, setState] = useState<"loading" | "yes" | "no">("loading");
   const [size, setSize] = useState("");
@@ -79,8 +81,8 @@ export function ModelView({ src, type, name }: { src: string; type: string; name
   }, [src, type]);
   return (
     <div className="relative h-[60vh] min-h-80 overflow-hidden rounded-3xl bg-linear-to-b from-neutral-200/70 to-neutral-300/60">
-      <canvas ref={canvas} role="img" aria-label={`${name} in 3D. Drag to turn.`} className="block h-full w-full touch-none" />
-      {state !== "yes" && <p role="status" className="absolute inset-0 grid place-items-center p-8 text-center text-neutral-700">{state === "no" ? "This model can't be shown here. Download it to open it in your design software." : "Opening the model…"}</p>}
+      <canvas ref={canvas} role="img" aria-label={t("{a} in 3D. Drag to turn.", { a: name })} className="block h-full w-full touch-none" />
+      {state !== "yes" && <p role="status" className="absolute inset-0 grid place-items-center p-8 text-center text-neutral-700">{state === "no" ? t("This model can't be shown here. Download it to open it in your design software.") : t("Opening the model…")}</p>}
       {size && <p className="absolute bottom-3 left-3 rounded-full bg-white/90 px-3 py-1.5 text-sm shadow-card">{size}</p>}
     </div>
   );

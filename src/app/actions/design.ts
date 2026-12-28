@@ -11,6 +11,8 @@ import { cleanFileName } from "@/lib/files";
 import { formDay, formText } from "@/lib/form-values";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import type { FormState } from "./auth";
 
 /** Actions for approvals and design files. The service checks who may do what. */
@@ -20,14 +22,14 @@ const maybeId = z.union([z.literal(""), z.null(), z.undefined(), id]).transform(
 const required = (message: string, max = 200) => z.string({ error: message }).trim().min(1, message).max(max, "That text is too long");
 
 async function save(ok: string | ((v: unknown) => string), work: (actor: Actor) => Promise<unknown>): Promise<FormState> {
-  const actor = actorOf(await requireStudio());
+  const actor = actorOf(await requireStudio()), speaks = await tongue();
   try {
     const value = await work(actor);
     revalidatePath("/", "layout");
-    return { ok: typeof ok === "string" ? ok : ok(value) };
+    return { ok: readable(speaks, typeof ok === "string" ? ok : ok(value)) };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof ProcurementError) return { error: readable(speaks, e.message) };
+    if (e instanceof z.ZodError) return { error: readable(speaks, e.issues[0].message) };
     throw e;
   }
 }

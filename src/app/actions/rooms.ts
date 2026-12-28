@@ -21,6 +21,8 @@ import { PART_KINDS, type Part } from "@/lib/parts";
 import { can } from "@/lib/roles";
 import { askSuppliers } from "@/lib/supplier-link";
 import type { Showcase } from "@/lib/room-service";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
 import type { FormState } from "./auth";
 
 const id = z.string().uuid("Something went wrong. Reload the page and try again.");
@@ -28,11 +30,12 @@ const maybeId = z.union([z.literal(""), z.null(), z.undefined(), id]).transform(
 const text = (label: string, max = 200) => z.string({ error: `Enter ${label}` }).trim().min(1, `Enter ${label}`).max(max, "That text is too long");
 
 async function caught<T>(work: () => Promise<T>): Promise<{ value: T } | { error: string }> {
+  const said = async (error: string) => ({ error: readable(await tongue(), error) });
   try {
     return { value: await work() };
   } catch (e) {
-    if (e instanceof ProcurementError) return { error: e.message };
-    if (e instanceof z.ZodError) return { error: e.issues[0].message };
+    if (e instanceof ProcurementError) return said(e.message);
+    if (e instanceof z.ZodError) return said(e.issues[0].message);
     throw e;
   }
 }
@@ -207,12 +210,13 @@ export async function importMaterials(_: FormState, fd: FormData): Promise<FormS
   const { items, errors } = readMaterials(await file.text());
   const r = await run((actor) => svc.importMaterials(actor, items));
   if ("error" in r) return r;
-  const skipped = errors.length ? ` ${errors.length} skipped. ${errors.slice(0, 5).join(". ")}` : "";
-  return items.length ? { ok: `${r.value} materials added or updated.${skipped}` } : { error: errors.slice(0, 5).join(". ") || "The file is empty" };
+  const speaks = await tongue(), { t } = speaks, wrong = errors.slice(0, 5).map((e) => readable(speaks, e)).join(". ");
+  const skipped = errors.length ? ` ${t("{n} skipped.", { n: errors.length })} ${wrong}` : "";
+  return items.length ? { ok: `${t("{n} materials added or updated.", { n: r.value })}${skipped}` } : { error: wrong || "The file is empty" };
 }
 export async function addStarterMaterials(): Promise<FormState> {
   const r = await run((actor) => svc.importLibraryMaterials(actor, libraryMaterials()));
-  return "error" in r ? r : { ok: `${r.value} materials added` };
+  return "error" in r ? r : { ok: (await tongue()).t("{n} materials added", { n: r.value }) };
 }
 export async function addPhoto(_: FormState, fd: FormData): Promise<FormState> {
   const file = fd.get("file");
