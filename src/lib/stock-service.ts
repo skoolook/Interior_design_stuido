@@ -5,7 +5,7 @@ import { hauls, leads, poLines, procurementItems, procurementProjects, products,
 import { make, managersOf, pick, rulesOf } from "./automation-service";
 import { DOES } from "./automations";
 import { ASK_AHEAD } from "./buy-plan";
-import { UNFINISHED } from "./demo-account";
+import { eachStudio } from "./each-studio";
 import { addDays, moneyShort, orderBy, plural, qtyText, roundQty, today } from "./procurement";
 import { isId, itemsProgress } from "./procurement-data";
 import { fail, itemProgress, linkItems, lockProject, need, record, type Actor, type Tx } from "./procurement-service";
@@ -121,7 +121,7 @@ export async function runStore(studioId: string) {
   });
 }
 export async function storeAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED))) await runStore(id).catch((e) => console.error("Looking after the store failed for a studio:", e instanceof Error ? e.message : e));
+  await eachStudio("Looking after the store failed", (id) => runStore(id));
 }
 
 /** Everything the store page shows. */

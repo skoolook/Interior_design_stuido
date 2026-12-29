@@ -1,8 +1,8 @@
 import "server-only";
-import { and, asc, desc, eq, gt, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { receiptLines, receipts, rfqQuotes, rfqs, studioSettings, studios, supplierRatings, suppliers } from "@/db/schema";
-import { UNFINISHED } from "./demo-account";
+import { receiptLines, receipts, rfqQuotes, rfqs, studioSettings, supplierRatings, suppliers } from "@/db/schema";
+import { eachStudio } from "./each-studio";
 import { priceRecord } from "./bargain-service";
 import { listSuppliers } from "./procurement-data";
 import { LIVE, addDays, daysBetween, today } from "./procurement";
@@ -95,5 +95,5 @@ export async function keepRatings(studioId: string) {
   });
 }
 export async function rateAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED))) await keepRatings(id).catch((e) => console.error("Rating the suppliers failed for a studio:", e instanceof Error ? e.message : e));
+  await eachStudio("Rating the suppliers failed", keepRatings);
 }

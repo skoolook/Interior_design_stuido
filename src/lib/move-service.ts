@@ -1,6 +1,6 @@
 import "server-only";
 import { gt, and, asc, eq, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql } from "drizzle-orm";
-import { UNFINISHED } from "./demo-account";
+import { eachStudio } from "./each-studio";
 import { db } from "@/db";
 import { clients, gatePapers, gatePasses, gateRules, hauls, leads, milestones, moveRules, poLines, procurementItems, procurementProjects, purchaseOrders, receiptLines, receipts, studios, suppliers, tasks, trips, trucks, users } from "@/db/schema";
 import type { StudioContext } from "./auth";
@@ -58,7 +58,7 @@ export async function moves(studioId: string) {
   });
 }
 export async function movesAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED))) await moves(id).catch((e) => console.error("Planning deliveries failed for a studio:", e instanceof Error ? e.message : e));
+  await eachStudio("Planning deliveries failed", (id) => moves(id));
 }
 
 // Loads --------------------------------------------------------------------------------------------------

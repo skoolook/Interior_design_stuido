@@ -8,6 +8,7 @@ import { db } from "@/db";
 import { leads, memberships, studios, tasks, users } from "@/db/schema";
 import { sweepAll } from "@/lib/automation-service";
 import { autopilotAll } from "@/lib/autopilot";
+import { eachStudio } from "@/lib/each-studio";
 import { movesAll } from "@/lib/move-service";
 import { DEMO_EMAIL } from "@/lib/demo-account";
 import { freshDemoUser, renewDemo } from "@/lib/demo";
@@ -43,6 +44,30 @@ it("isn't touched by the background jobs while it is being built", { timeout: 24
   const said = await built;
   assert.match(said, /Demo studio ready/);
   assert.doesNotMatch(said, /built again/);
+  assert.ok((await look()).jobs > 20);
+});
+
+it("waits for background work that has begun, and new work leaves it alone", { timeout: 240_000 }, async () => {
+  const { id } = await look(), pause = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  let built: Promise<string> | undefined, during = 0, passedBy = false;
+  await eachStudio("The test failed", async (studio) => {
+    if (studio !== id) return;
+    built = freshDemoUser(true);
+    for (;;) {
+      // The rebuild stands in line for the studio.
+      const [{ n }] = await db.execute<{ n: number }>(sql`select count(*)::int as n from pg_locks where locktype = 'advisory' and not granted`);
+      if (n) break;
+      await pause(50);
+    }
+    during = (await look()).jobs;
+    const seen: string[] = [];
+    await eachStudio("The test failed", async (other) => void seen.push(other));
+    passedBy = !seen.includes(id!);
+  });
+  // A fault inside the work is only logged, so what was seen there is judged here.
+  assert.ok(during > 20, "nothing is taken away under the work");
+  assert.ok(passedBy, "new work passes it by");
+  await built;
   assert.ok((await look()).jobs > 20);
 });
 

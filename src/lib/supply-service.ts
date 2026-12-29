@@ -7,7 +7,8 @@ import { make, managersOf, pick, rulesOf } from "./automation-service";
 import { DOES } from "./automations";
 import { listOf, sourcesFor } from "./buy-plan";
 import { cleanFileName } from "./files";
-import { UNFINISHED, isDemo } from "./demo-account";
+import { eachStudio } from "./each-studio";
+import { isDemo } from "./demo-account";
 import { addDays, dayText, isDay, today } from "./procurement";
 import { listOrders, listSuppliers, runningSchedule } from "./procurement-data";
 import { ProcurementError, enterQuote, fail, lockPo, markPoSent, need, record, type Actor, type Tx } from "./procurement-service";
@@ -480,5 +481,8 @@ const aboutOf = (m: Row) => m.poId ?? m.quoteId ?? `${m.kind}:${m.supplierId}`;
 export type Desk = Awaited<ReturnType<typeof desk>>;
 
 export async function supplyAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED))) await followUp(id).then(async () => void (whatsappReady(id) && (await sendOwn(id, (await rulesOf(db, id)).supply_send.on)))).catch((e) => console.error("Following up on orders failed for a studio:", e instanceof Error ? e.message : e));
+  await eachStudio("Following up on orders failed", async (id) => {
+    await followUp(id);
+    if (whatsappReady(id)) await sendOwn(id, (await rulesOf(db, id)).supply_send.on);
+  });
 }

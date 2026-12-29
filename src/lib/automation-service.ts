@@ -1,8 +1,8 @@
 import "server-only";
 import { sweepSubmittals } from "./submittal-service";
 import { owedOf } from "./owing";
-import { gt, and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { UNFINISHED } from "./demo-account";
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { eachStudio } from "./each-studio";
 import { db } from "@/db";
 import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, rfqQuotes, rfqs, siteChanges, snags, studioSettings, studios, suppliers, tasks, type LeadStage, type Role, sentForms } from "@/db/schema";
 import { isTheirs } from "./leads";
@@ -429,8 +429,7 @@ export async function sweep(studioId: string) {
 const PASSED = "Passed to the next salesperson: nobody had called";
 
 export async function sweepAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED)))
-    await sweep(id).catch((e) => console.error("Automations failed for a studio:", e instanceof Error ? e.message : e));
+  await eachStudio("Automations failed", (id) => sweep(id));
 }
 
 // Client payments ---------------------------------------------------------------------

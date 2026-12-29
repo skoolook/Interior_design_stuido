@@ -779,7 +779,8 @@ let building: Promise<string> | null = null;
  * One rebuild at a time over all servers. During a release the old server and the new one run side by side,
  * and two rebuilds would delete each other's work. The lock goes by itself when its server stops.
  */
-async function alone<T>(work: () => Promise<T>): Promise<T> {
+type Line = Awaited<ReturnType<typeof db.$client.reserve>>;
+async function alone<T>(work: (line: Line) => Promise<T>): Promise<T> {
   const line = await db.$client.reserve();
   try {
     const until = Date.now() + 5 * 60_000;
@@ -788,9 +789,9 @@ async function alone<T>(work: () => Promise<T>): Promise<T> {
       await new Promise((done) => setTimeout(done, 300));
     }
     try {
-      return await work();
+      return await work(line);
     } finally {
-      await line`select pg_advisory_unlock(hashtext('demo'))`;
+      await line`select pg_advisory_unlock_all()`;
     }
   } finally {
     line.release();
@@ -866,11 +867,11 @@ async function build(rebuild: boolean): Promise<string> {
     const [ready] = await db.select({ id: users.id }).from(users).innerJoin(memberships, eq(memberships.userId, users.id)).innerJoin(studios, eq(studios.id, memberships.studioId)).where(and(eq(users.email, DEMO_EMAIL), gt(studios.createdAt, UNFINISHED))).limit(1);
     if (ready) return ready.id;
   }
-  return alone(async () => {
+  return alone(async (line) => {
     // Someone who is still working in the old demo can get in the way. Then it is done again.
     for (let go = 1; ; go++)
       try {
-        return await prepare(rebuild);
+        return await prepare(rebuild, line);
       } catch (err) {
         if (go === 3) throw err;
         console.error("The demo is built again:", err);
@@ -879,7 +880,7 @@ async function build(rebuild: boolean): Promise<string> {
   });
 }
 
-async function prepare(rebuild: boolean): Promise<string> {
+async function prepare(rebuild: boolean, line: Line): Promise<string> {
   const password = process.env.DEMO_PASSWORD;
   if (!password || password.length < 12) throw new Error("DEMO_PASSWORD needs at least 12 characters");
   let [user] = await db.select({ id: users.id }).from(users).where(eq(users.email, DEMO_EMAIL));
@@ -895,6 +896,8 @@ async function prepare(rebuild: boolean): Promise<string> {
     .where(eq(memberships.userId, user.id))
     .orderBy(desc(studios.createdAt));
   if (!rebuild && mine.some((s) => s.createdAt > UNFINISHED)) return user.id;
+  // Background work that has begun is finished first, and none begins until this is done (see each-studio.ts).
+  for (const s of mine) await line`select pg_advisory_lock(hashtext(${s.id}))`;
   const [keep, ...old] = mine;
   if (old.length) await db.delete(studios).where(inArray(studios.id, old.map((s) => s.id)));
   await removeSampleShops();
