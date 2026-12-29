@@ -97,6 +97,16 @@ export default async function StorePage() {
         </section>
       )}
 
+      {d.idle.length > 0 && (
+        <Section id="idle" title={t("Nobody used these for months")} aside={<span className="text-sm text-neutral-600">{t("Worth {sum}, at cost", { sum: moneyShort(d.idle.reduce((s, i) => s + i.worthFils, 0)) })}</span>}>
+          <p className="px-5 pt-4 text-sm text-neutral-600">{t("Offer them on the next job, send them back or sell them. Whoever asks for something like them sees them first.")}</p>
+          <ul className="divide-y divide-neutral-100 px-5 pb-3 text-sm">
+            {d.idle.slice(0, 20).map((i) => <li key={i.id} className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1 py-3"><Link className={linkClass} href={`/catalogue/${i.id}`}><bdi>{i.name}</bdi></Link><span className="text-neutral-600">{qty(i.onHand, i.unit)}{t(", ")}{t("last moved {when}", { when: ago(i.last) })}{t(", ")}{moneyShort(i.worthFils)}</span></li>)}
+            {d.idle.length > 20 && <li className="py-3 text-neutral-600">{t("and {n} more", { n: d.idle.length - 20 })}</li>}
+          </ul>
+        </Section>
+      )}
+
       {d.count.length > 0 && (
         <Section id="count" title={t("Count these this week")} aside={<span className="text-sm text-neutral-600">{t("What is worth most comes round every month.")}</span>}>
           <ActionForm action={saveCount} className="p-5" buttons={[{ label: "Save the count" }]} resetOnOk>

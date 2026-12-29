@@ -6,6 +6,7 @@ import { createDirectPo, createRfq } from "@/app/actions/procurement";
 import type { Trade } from "@/db/schema";
 import { ITEM_STAGE_LABEL, TRADE_LABEL, lineTotal, moneyShort } from "@/lib/procurement";
 import { MAKE_LABEL, WAY, hasSize, makeOf } from "@/lib/made-to-order";
+import type { BuyGap } from "@/lib/buy-check";
 import type { ScheduleRow } from "@/lib/procurement-data";
 import { ActionForm } from "@/components/action-form";
 import { useTongue } from "@/components/say";
@@ -26,6 +27,7 @@ const STAGE_TONE = {
 export function Schedule({
   leadId,
   rows,
+  gaps,
   suppliers,
   manage,
   costs,
@@ -33,6 +35,8 @@ export function Schedule({
 }: {
   leadId: string;
   rows: ScheduleRow[];
+  /** What isn't ready to be bought, by item. */
+  gaps: Record<string, BuyGap[]>;
   suppliers: SupplierOption[];
   manage: boolean;
   costs: boolean;
@@ -51,6 +55,8 @@ export function Schedule({
     (a, b) => Number(b.trades.some((t) => trades.has(t))) - Number(a.trades.some((t) => trades.has(t))),
   );
   const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const must = (id: string) => (gaps[id] ?? []).filter((g) => g.must);
+  const unsaid = chosen.filter((r) => must(r.id).some((g) => g.param)), wrong = chosen.flatMap((r) => must(r.id).filter((g) => !g.param).map((g) => ({ r, g })));
   const allPicked = open.length > 0 && chosen.length === open.length;
 
   return (
@@ -103,6 +109,8 @@ export function Schedule({
                   )}
                   <p className="text-xs text-neutral-500">{list([t(TRADE_LABEL[r.trade]), r.room, r.spec])}</p>
                   {makeOf(r) === "custom" && <p className="mt-1 text-xs"><Tag tone="outline">{t(MAKE_LABEL.custom)}</Tag>{!hasSize(r) && r.toOrder > 0 && <span className="ms-2 text-amber-800">{t("No size yet")}</span>}</p>}
+                  {r.mockupOf && <p className="mt-1 text-xs"><Tag tone="outline">{t("Sample")}</Tag></p>}
+                  {(gaps[r.id]?.length ?? 0) > 0 && <ul className="mt-1.5 space-y-0.5 text-xs">{gaps[r.id].slice(0, 4).map((g) => <li key={g.key} className={g.must ? "text-amber-800" : "text-neutral-600"}>{g.say}</li>)}{gaps[r.id].length > 4 && <li className="text-neutral-600">{t("and {n} more", { n: gaps[r.id].length - 4 })}</li>}</ul>}
                 </td>
                 <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.needed, r.unit)}</td>
                 <td className="whitespace-nowrap px-4 py-3 text-end align-top tabular-nums">{qty(r.placed)}</td>
@@ -146,6 +154,8 @@ export function Schedule({
                 </div>
               </div>
               {made.length > 0 && <p role="note" className="mb-4 max-w-2xl rounded-2xl bg-neutral-100 px-4 py-3 text-sm">{made.length === chosen.length ? t("This is made to measure.") : made.length > 3 ? t("Made to measure: {list} and {n} more.", { list: made.slice(0, 3).map((r) => r.name).join(", "), n: made.length - 3 }) : t("Made to measure: {list}.", { list: made.map((r) => r.name).join(", ") })} {t("The way is: {list}.", { list: lang === "ar" ? WAY.custom.map((w) => t(w)).join("، ") : WAY.custom.join(", ").toLowerCase() })}{mode === "po" && ` ${t("A direct order skips the comparison, so only do it with a price you trust.")}`}{ready > 0 && made.length > 0 && ` ${t("Ready-made things are quicker in an order of their own.")}`}</p>}
+              {wrong.length > 0 && <div role="note" className="mb-4 max-w-2xl rounded-2xl bg-amber-50 px-4 py-3 text-sm text-amber-950"><p className="font-medium">{t("Look at these first")}</p><ul className="mt-1 list-disc ps-5">{wrong.slice(0, 6).map(({ r, g }) => <li key={r.id + g.key}><Link className="link" href={`/procurement/items/${r.id}`}><bdi>{r.name}</bdi></Link>: {g.say}</li>)}</ul></div>}
+              {unsaid.length > 0 && <p role="note" className="mb-4 max-w-2xl rounded-2xl bg-neutral-100 px-4 py-3 text-sm">{mode === "rfq" ? t("Something isn't written down for {n} of these. Each supplier is asked to write it with their price.", { n: unsaid.length }) : t("Something isn't written down for {n} of these. Write it first, or a manager is asked before the order goes out.", { n: unsaid.length })}</p>}
               {mode === "rfq" ? (
                 <ActionForm action={createRfq} hidden={{ leadId }} buttons={[{ label: "Create quote request" }]}>
                   {chosen.map((r) => <input key={r.id} type="hidden" name="itemId" value={r.id} />)}

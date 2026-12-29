@@ -1,5 +1,10 @@
 /** What the assistant answers about the studio's figures, in Arabic. Read like MADE in made.ts, before anything else. */
 export const ANSWERS: Record<string, string> = {
+  // Checked before buying
+  "{n} item isn't ready to be ordered": "بند غير جاهز للطلب: {n}", "{n} items aren't ready to be ordered": "بنود غير جاهزة للطلب: {n}", "Everything still to buy is written down.": "كل ما تبقى للشراء مكتوب.", "Nothing has to be bought.": "لا شيء للشراء.",
+  "Until it is written down, suppliers are asked for it and a manager is asked before the order goes out.": "حتى تُكتب التفاصيل يُسأل عنها الموردون، ويُسأل المدير قبل خروج الطلب.",
+  "{n} supplier says that something isn't right on an order.": "مورد يقول إن في طلبه شيئاً غير صحيح: {n}.", "{n} suppliers say that something isn't right on an order.": "موردون يقولون إن في طلباتهم شيئاً غير صحيح: {n}.",
+  "{n} change(s) after suppliers were asked, in 90 days": "تغييرات بعد سؤال الموردين خلال 90 يوماً: {n}", "{n} of them after it was ordered.": "منها بعد الطلب: {n}.", "None of them after it was ordered.": "لم يكن أي منها بعد الطلب.",
   // Who may know
   "The studio's money is with your accountant and your manager.": "أموال الشركة لدى المحاسب والمدير.", "Profit is something only your manager sees.": "لا يرى الأرباح إلا مديرك.", "Buying is with your procurement team.": "المشتريات لدى فريق المشتريات.", "Stock is with your procurement team.": "المخزون لدى فريق المشتريات.",
   "Leads are with your sales team.": "العملاء المحتملون لدى فريق المبيعات.", "Sales results are with your sales team.": "نتائج المبيعات لدى فريق المبيعات.", "Pricing is with your estimators.": "التسعير لدى مسؤولي التسعير.", "Client payments are with your accountant.": "دفعات العملاء لدى المحاسب.", "What buying saved is on your manager's page.": "ما وفرته المشتريات يظهر في صفحة مديرك.",

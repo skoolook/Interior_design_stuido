@@ -1,13 +1,15 @@
 import "server-only";
 import { marWarning, saidOf, sameCode } from "./papers";
+import { asksFor, orderNotes, tellTeams } from "./order-check-service";
 import { otherOffers } from "./spec-check";
 import { nameKey, sameUnit, unitOf } from "./units";
 import { randomBytes } from "node:crypto";
-import { and, asc, count, eq, gt, inArray, isNull, ne, or, sql, desc } from "drizzle-orm";
+import { and, asc, count, eq, gt, inArray, isNotNull, isNull, ne, or, sql, desc } from "drizzle-orm";
 import { db } from "@/db";
 import { first, type Sent } from "./once";
 import {
   docCounters,
+  itemChanges,
   leads,
   memberships,
   poFiles,
@@ -329,7 +331,7 @@ export async function addItems(actor: Actor, leadId: string, items: ItemInput[])
   });
 }
 
-async function itemForChange(tx: Tx, actor: Actor, itemId: string) {
+export async function itemForChange(tx: Tx, actor: Actor, itemId: string) {
   const [ref] = await tx
     .select({ leadId: procurementItems.leadId })
     .from(procurementItems)
@@ -340,7 +342,23 @@ async function itemForChange(tx: Tx, actor: Actor, itemId: string) {
   return item ?? fail("Item not found");
 }
 
-export async function updateItem(actor: Actor, itemId: string, input: ItemInput) {
+/** How far buying has come for an item: only on the list, suppliers were asked, or it is on an order. */
+export async function stageOf(tx: Tx | typeof db, itemId: string): Promise<"planned" | "asked" | "ordered"> {
+  const [po] = await tx.select({ id: poLines.id }).from(poLines).innerJoin(purchaseOrders, eq(purchaseOrders.id, poLines.poId)).where(and(eq(poLines.itemId, itemId), ne(purchaseOrders.status, "cancelled"))).limit(1);
+  if (po) return "ordered";
+  const [asked] = await tx.select({ id: rfqItems.id }).from(rfqItems).innerJoin(rfqs, eq(rfqs.id, rfqItems.rfqId)).where(and(eq(rfqItems.itemId, itemId), ne(rfqs.status, "cancelled"))).limit(1);
+  return asked ? "asked" : "planned";
+}
+/** Keeps what was changed. Once suppliers know the item, everyone who works with it is told. */
+export async function keepChange(tx: Tx, actor: Actor, item: { id: string; leadId: string; name: string }, was: string, now: string, why: string | null) {
+  if (was === now) return;
+  const stage = await stageOf(tx, item.id);
+  await tx.insert(itemChanges).values({ studioId: actor.studioId, leadId: item.leadId, itemId: item.id, stage, was: was.slice(0, 1000), now: now.slice(0, 1000), why, userId: actor.userId || null, byName: actor.name });
+  if (stage !== "planned") await tellTeams(tx, actor, item, stage, was, now, why);
+}
+export const itemLine = (i: { name: string; spec: string | null; unit: string; quantity: number; wastagePct: number }) => `${itemWords(i)}, ${qtyText(orderQuantity(i), i.unit)}`;
+
+export async function updateItem(actor: Actor, itemId: string, input: ItemInput, /** Why it changes. Null: the form asked and nobody wrote it. */ why?: string | null) {
   need(actor, "manage_procurement");
   return db.transaction(async (tx) => {
     const item = await itemForChange(tx, actor, itemId);
@@ -349,6 +367,8 @@ export async function updateItem(actor: Actor, itemId: string, input: ItemInput)
     if (ordered > 0 && input.unit !== item.unit) fail("The unit can't change once the item is on an order");
     if (orderQuantity(input) < ordered)
       fail(`${qtyText(ordered, item.unit)} is already on order or from your store, so the quantity can't go below that`);
+    const before = itemLine(item), after = itemLine(input);
+    if (before !== after && why === null && (await stageOf(tx, itemId)) !== "planned") fail("Say why it changes. Suppliers know this item already, and everyone who works with it is told.");
     await tx.update(procurementItems).set({ ...input, ...(input.name !== item.name || input.unit !== item.unit ? { productId: null } : {}) }).where(eq(procurementItems.id, itemId));
     if (input.name !== item.name || input.unit !== item.unit) await linkItems(tx, actor.studioId, item.leadId);
     const change =
@@ -356,6 +376,7 @@ export async function updateItem(actor: Actor, itemId: string, input: ItemInput)
         ? `: quantity ${qtyText(orderQuantity(item), item.unit)} → ${qtyText(orderQuantity(input), input.unit)}`
         : "";
     await record(tx, actor, { leadId: item.leadId }, `Updated ${input.name}${change}`);
+    await keepChange(tx, actor, { ...item, name: input.name }, before, after, why ?? null);
     return item.leadId;
   });
 }
@@ -412,6 +433,8 @@ export async function createRfq(
     const supplierIds = [...new Set(input.supplierIds)];
     const chosen: Supplier[] = [];
     for (const id of supplierIds) chosen.push(await usableSupplier(tx, actor.studioId, id));
+    // What nobody wrote down, each supplier writes with their price. That is their word on it.
+    const asks = await asksFor(tx, actor.studioId, items.map((i) => i.item));
     const number = await nextNumber(tx, actor.studioId, "rfq");
     const [rfq] = await tx
       .insert(rfqs)
@@ -433,6 +456,7 @@ export async function createRfq(
         spec: item.spec,
         unit: item.unit,
         quantity: left,
+        asks: asks.get(item.id) ?? [],
       })),
     );
     await tx.insert(rfqQuotes).values(supplierIds.map((supplierId) => ({ rfqId: rfq.id, supplierId, token: newToken() })));
@@ -608,7 +632,7 @@ export async function awardRfq(actor: Actor, rfqId: string, picks: Record<string
           leadId: rfq.leadId,
           supplier,
           rfqId,
-          lines: won.map((i) => ({ ...i, rateFils: rates[i.id] })),
+          lines: won.map((i) => ({ ...i, rateFils: rates[i.id], confirmed: lines.find((l) => l.quoteId === quote.id && l.rfqItemId === i.id)?.note?.trim() || null })),
           deliveryFils: quote.deliveryFils,
           paymentTerms: quote.paymentTerms ?? supplier.paymentTerms,
           leadTimeDays: quote.leadTimeDays ?? supplier.leadTimeDays,
@@ -637,7 +661,7 @@ type NewPo = {
   leadId: string;
   supplier: Supplier;
   rfqId: string | null;
-  lines: { itemId: string; name: string; spec: string | null; unit: string; quantity: number; rateFils: number }[];
+  lines: { itemId: string; name: string; spec: string | null; unit: string; quantity: number; rateFils: number; confirmed?: string | null }[];
   deliveryFils: number;
   paymentTerms: string | null;
   leadTimeDays: number | null;
@@ -680,6 +704,7 @@ async function insertPo(tx: Tx, actor: Actor, p: NewPo) {
       unit: l.unit,
       quantity: l.quantity,
       rateFils: l.rateFils,
+      confirmed: l.confirmed ?? null,
     })),
   );
   await record(
@@ -732,6 +757,8 @@ export type PoDraftInput = {
   paymentTerms: string | null;
   deliveryAddress: string | null;
   notes: string | null;
+  /** Why this supplier, when nobody else was asked. */
+  singleReason?: string | null;
 };
 
 export async function updateDraftPo(actor: Actor, poId: string, input: PoDraftInput) {
@@ -773,7 +800,9 @@ export async function submitPo(actor: Actor, poId: string) {
     if (po.status !== "draft") fail("This order was already submitted");
     const supplier = await usableSupplier(tx, actor.studioId, po.supplierId);
     const lines = await tx.select().from(poLines).where(eq(poLines.poId, poId));
-    const unpriced = lines.find((l) => l.rateFils <= 0);
+    // One piece to look at first often costs nothing, and is still written down as an order.
+    const samples = new Set((await tx.select({ id: procurementItems.id }).from(procurementItems).where(and(inArray(procurementItems.id, lines.map((l) => l.itemId)), isNotNull(procurementItems.mockupOf)))).map((i) => i.id));
+    const unpriced = lines.find((l) => l.rateFils <= 0 && !samples.has(l.itemId));
     if (unpriced) fail(`Enter a rate for ${unpriced.name}`);
     if (!po.expectedOn) fail("Set the delivery date you need");
     // The last word of the client on each material counts: a yes to the second choice settles a no to the first.
@@ -813,6 +842,7 @@ export async function submitPo(actor: Actor, poId: string) {
     const asks = await tx.select().from(submittals).where(inArray(submittals.itemId, lines.map((l) => l.itemId)));
     const said = asks.length ? new Map((await tx.select().from(procurementItems).where(inArray(procurementItems.id, asks.map((s) => s.itemId!)))).map((i) => [i.id, saidOf(i)])) : new Map<string, string>();
     reasons.push(...asks.flatMap((s) => marWarning(s, said.get(s.itemId!)) ?? []));
+    reasons.push(...(await orderNotes(tx, po, lines)));
     const auto = reasons.length === 0;
     await tx
       .update(purchaseOrders)
@@ -939,7 +969,7 @@ export async function updateProgress(actor: Actor, poId: string, input: Progress
   });
 }
 
-async function lockPoByToken(tx: Tx, token: string) {
+export async function lockPoByToken(tx: Tx, token: string) {
   const [ref] = await tx
     .select({ id: purchaseOrders.id, studioId: purchaseOrders.studioId, supplier: suppliers.name })
     .from(purchaseOrders)
@@ -962,6 +992,8 @@ export async function acknowledgeByToken(token: string, input: { name: string; p
         acknowledgedAt: new Date(),
         acknowledgedBy: input.name,
         promisedOn: input.promisedOn,
+        query: null,
+        queryAt: null,
       })
       .where(eq(purchaseOrders.id, po.id));
     await record(

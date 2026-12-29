@@ -11,6 +11,14 @@ import { agoAr, alone, unitIn, type Tongue } from "./say";
 import { ANSWERS } from "./made-answers";
 
 export const MADE: Record<string, string> = {
+  // What is looked at before something is bought
+  "{sum} isn't written down": "غير مكتوب: {sum}", "{a}, still open: {why}": "{a}، ما زال ناقصاً: {why}", "Sold in packs of {q}: ask for {a}, not {b}": "يُباع في عبوات من {q}: اطلب {a} وليس {b}", "They sell {q} at least, and you ask for {a}": "أقل ما يبيعونه {q}، والمطلوب {a}",
+  "{q} in your store already": "{q} موجود في مخزنكم", "The supplier hasn't confirmed it for {n} days": "لم يؤكده المورد منذ {n} يوماً", "{a} costs {n}% more than last time: {money} instead of {money2}": "{a} أغلى من المرة السابقة بنسبة {n}%: {money} بدلاً من {money2}", "No approval asked for yet: {b}": "لم يُطلب اعتماد المادة بعد: {b}",
+  "Hasn't looked at the list since it last changed: {sums}": "لم يراجع القائمة منذ آخر تغيير: {sums}", "The sample of {a} isn't finished": "عينة {a} لم تنته", "Write down what came out of it first": "اكتب نتيجتها أولاً", "Changed after suppliers were asked: {a}": "تغيّر بعد سؤال الموردين: {a}",
+  "Changed after it was ordered: {a}": "تغيّر بعد الطلب: {a}", "It was: {b}": "كان: {b}", "Now: {b}": "الآن: {b}", "Why: {sum}": "السبب: {sum}",
+  "Tell the supplier: {a} was changed": "أبلغ المورد: تغيّر {a}", "Completed the details of {a}": "أكمل تفاصيل {a}", "Asked for a sample of {a} first": "طلب عينة من {a} أولاً", "The sample of {a} is finished: {b}": "انتهت عينة {a}: {b}",
+  "{sum} looked at the list: it is right": "راجع قسم {sum} القائمة: صحيحة", "{a} says something isn't right on {no}: {b}": "{a} يقول إن هناك شيئاً غير صحيح في {no}: {b}", "{a}: something isn't right on {no}": "{a}: هناك شيء غير صحيح في {no}", "Answer {a} about {no}": "الرد على {a} بخصوص {no}",
+  "Answered the supplier on {no}: {b}": "رد على المورد بخصوص {no}: {b}", "Look at the list before it is bought: {a}": "راجع القائمة قبل الشراء: {a}", "{n} item(s) changed since the last look": "بنود تغيّرت منذ آخر مراجعة: {n}", "Complete {n} item(s) before ordering: {a}": "إكمال بنود قبل الطلب ({n}): {a}",
   "cost \"{a}\" isn't an amount": "التكلفة «{a}» ليست مبلغاً", "price \"{a}\" isn't an amount": "السعر «{a}» ليس مبلغاً", "width \"{a}\" isn't a size in mm": "العرض «{a}» ليس مقاساً بالمليمتر",
   "depth \"{a}\" isn't a size in mm": "العمق «{a}» ليس مقاساً بالمليمتر", "height \"{a}\" isn't a size in mm": "الارتفاع «{a}» ليس مقاساً بالمليمتر", "reorder level \"{a}\" isn't a number": "حد إعادة الطلب «{a}» ليس رقماً",
   "name is missing": "الاسم ناقص", "there is no cost or price": "لا توجد تكلفة ولا سعر", "Code {a} is already used": "الرمز {a} مستخدم بالفعل",

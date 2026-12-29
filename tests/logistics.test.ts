@@ -337,7 +337,8 @@ it("takes goods from the store to site before they are needed, and what was reje
   await into(c.id, c.line, 0, 1);
   await mv.moves(studioId);
   await mv.moves(studioId);
-  const mine = async () => (await haulsOf(o.id)).filter((h) => h.what === "store");
+  /** The load of 6 first, whatever order the database gives them in. */
+  const mine = async () => (await haulsOf(o.id)).filter((h) => h.what === "store").sort((a, b) => b.items[0].quantity - a.items[0].quantity);
   const [one, two] = await mine();
   assert.equal((await mine()).length, 2, "one load for each delivery");
   assert.deepEqual([one.fromName, one.toName, one.site, one.readyOn, one.byOn], ["Our store", "Zone Office", "to", addDays(soon, 7), addDays(soon, 9)]);

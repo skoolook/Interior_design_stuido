@@ -10,7 +10,7 @@ import { pickupOf } from "@/lib/move-service";
 import { passForOrder } from "@/lib/pass-service";
 import { asksIfComing } from "@/lib/supply-service";
 import { TRUCKS } from "@/lib/logistics";
-import { acknowledgeOrder, reportProgress, sayItComes, sendBill } from "@/app/actions/supplier-portal";
+import { acknowledgeOrder, reportWrong, reportProgress, sayItComes, sendBill } from "@/app/actions/supplier-portal";
 import { PROGRESS_LABEL, PROGRESS_STEPS, lineTotal, money, today } from "@/lib/procurement";
 import { can } from "@/lib/roles";
 import { billsFor } from "@/lib/bill-service";
@@ -112,7 +112,7 @@ export default async function SupplierOrderPage({ params, searchParams }: PagePr
             <tbody className="divide-y divide-neutral-200 tabular-nums">
               {lines.map((l) => (
                 <tr key={l.id} className="break-inside-avoid">
-                  <td className="py-3 pe-3"><span className="font-medium"><bdi>{l.name}</bdi></span>{l.spec && <span className="block text-neutral-600"><bdi>{l.spec}</bdi></span>}{codes.get(l.id) && <span className="block text-neutral-600">{t("Your code")}: <bdi>{codes.get(l.id)}</bdi></span>}</td>
+                  <td className="py-3 pe-3"><span className="font-medium"><bdi>{l.name}</bdi></span>{l.spec && <span className="block text-neutral-600"><bdi>{l.spec}</bdi></span>}{l.confirmed && <span className="block text-neutral-600">{t("You wrote")}: <bdi>{l.confirmed}</bdi></span>}{codes.get(l.id) && <span className="block text-neutral-600">{t("Your code")}: <bdi>{codes.get(l.id)}</bdi></span>}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-end">{qty(l.quantity, l.unit)}</td>
                   <td className="whitespace-nowrap px-3 py-3 text-end">{money(l.rateFils)}</td>
                   <td className="whitespace-nowrap py-3 ps-3 text-end">{money(lineTotal(l.quantity, l.rateFils))}</td>
@@ -169,10 +169,30 @@ export default async function SupplierOrderPage({ params, searchParams }: PagePr
           <h2 className="mb-4 font-semibold">{t("Confirm this order")}</h2>
           <ActionForm action={acknowledgeOrder} hidden={hidden} buttons={[{ label: "Confirm order" }]}>
             <div className="grid gap-4 sm:grid-cols-2">
+              <div className="rounded-2xl border border-neutral-200 p-4 text-sm sm:col-span-2">
+                <p className="font-medium">{t("Hold each line against what you will send")}</p>
+                <ul className="mt-2 list-disc space-y-1 ps-5">{lines.map((l) => <li key={l.id}><bdi>{[l.name, l.spec, l.confirmed].filter(Boolean).join(", ")}</bdi>{t(", ")}{qty(l.quantity, l.unit)}</li>)}</ul>
+                <label className="mt-3 flex items-start gap-3 font-medium"><input type="checkbox" name="checked" required className="mt-0.5 size-5 shrink-0 accent-neutral-900" /> {t("The codes, sizes, finishes and quantities are right")}</label>
+              </div>
               <Field label={t("Your name")}><Input name="name" required autoComplete="name" /></Field>
               <Field label={t(supplier.collect ? "Ready to collect on" : "You will deliver on")}><Input name="promisedOn" type="date" min={now} required defaultValue={po.expectedOn && po.expectedOn >= now ? po.expectedOn : ""} /></Field>
             </div>
           </ActionForm>
+        </Card>
+      )}
+      {(po.status === "sent" || po.status === "acknowledged") && (
+        <Card className="mt-6 print:hidden">
+          <h2 className="font-semibold">{t(po.query ? "You asked us to look at something" : "Is something not right?")}</h2>
+          {po.query ? <p className="mt-2 text-sm"><bdi>{po.query}</bdi><span className="mt-1 block text-neutral-600">{t("The answer comes here. Please don't make or send it yet.")}</span></p> : <>
+            {po.queryAnswer && <p className="mt-2 rounded-2xl bg-neutral-100 px-4 py-3 text-sm"><strong>{t("Our answer")}:</strong> <bdi>{po.queryAnswer}</bdi></p>}
+            <details className="mt-2">
+              <summary className="text-sm">{t("A code, size, finish or quantity is different")}</summary>
+              <ActionForm action={reportWrong} hidden={hidden} className="mt-4 space-y-4" buttons={[{ label: "Tell the studio", variant: "secondary" }]} resetOnOk>
+                <Field label={t("What is different")}><Input name="text" required maxLength={1000} /></Field>
+                <Field label={t("Your name")}><Input name="name" required autoComplete="name" /></Field>
+              </ActionForm>
+            </details>
+          </>}
         </Card>
       )}
       {po.status === "acknowledged" && (

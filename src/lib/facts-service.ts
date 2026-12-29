@@ -21,6 +21,7 @@ import { addDays, dayText, moneyShort, plural, qtyText, today } from "./procurem
 import { actorOf, forecastJobs, getOverview, getSchedule, listInvoices, listOrders, listRfqs, listSuppliers } from "./procurement-data";
 import { billedToClients } from "./credit-service";
 import { gotOf, leftOf, owedOf } from "./owing";
+import { changesOf, openChecks, openQueries } from "./order-check-service";
 import { spentBills } from "./expense-service";
 import { can } from "./roles";
 import { segmentOf } from "./segments";
@@ -228,6 +229,24 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
       if (what === "orders_late") { const rows = open.filter((o) => o.daysLate > 0).sort((a, b) => b.daysLate - a.daysLate); return { say: rows.length ? `${plural(rows.length, "order")} late` : "No order is late.", detail: rows.length ? undefined : `${plural(open.length, "order")} on the way.`, rows: some(rows).map(row) }; }
       const rows = open.filter((o) => o.due && o.due <= addDays(D, 7)).sort((a, b) => a.due!.localeCompare(b.due!)), n = (d: string) => rows.filter((o) => o.due === d).length;
       return { say: `${plural(n(D), "delivery", "deliveries")} today, ${n(addDays(D, 1)) || "none"} tomorrow`, detail: rows.length ? `${plural(rows.length, "order")} due within 7 days, late ones included.` : undefined, rows: some(rows).map(row) };
+    }
+    case "unready": {
+      if (!costs) return { say: NO.buying };
+      const open = (await openChecks(db, studio.id)).filter((i) => !lead || i.leadId === lead.leadId), rows = open.filter((i) => i.gaps.some((g) => g.must)), asked = lead ? [] : await openQueries(studio.id);
+      return {
+        say: rows.length ? `${plural(rows.length, "item isn't", "items aren't")} ready to be ordered` : open.length ? "Everything still to buy is written down." : "Nothing has to be bought.",
+        detail: [rows.length ? "Until it is written down, suppliers are asked for it and a manager is asked before the order goes out." : "", asked.length ? `${plural(asked.length, "supplier says", "suppliers say")} that something isn't right on an order.` : ""].filter(Boolean).join(" ") || undefined,
+        rows: some(rows).map((i) => ({ title: `${i.name}, ${i.job}`, detail: i.gaps.filter((g) => g.must).map((g) => g.say).join("; "), href: `/procurement/items/${i.id}`, hot: i.orderByDay != null && i.orderByDay < D })), go: { href: "/procurement/checks", label: "Order checks" },
+      };
+    }
+    case "changed": {
+      if (!costs) return { say: NO.buying };
+      const rows = await changesOf(studio.id, { leadId: lead?.leadId, days: 90 }), late = rows.filter((r) => r.c.stage === "ordered").length;
+      return {
+        say: rows.length ? `${plural(rows.length, "change")} after suppliers were asked, in 90 days` : "Nothing was changed after suppliers were asked.",
+        detail: rows.length ? `${late || "None"} of them after it was ordered.` : undefined,
+        rows: some(rows).map(({ c, item: name, job }) => ({ title: `${name}, ${job}`, detail: `${c.was} → ${c.now}. ${c.byName}: ${c.why}`, href: `/procurement/items/${c.itemId}`, hot: c.stage === "ordered" })), go: { href: "/procurement/checks", label: "Order checks" },
+      };
     }
     case "unanswered": {
       if (!costs) return { say: NO.buying };

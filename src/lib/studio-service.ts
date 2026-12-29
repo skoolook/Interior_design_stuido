@@ -552,7 +552,7 @@ export async function markRead(actor: Actor) {
 
 export type ProductInput = Pick<
   typeof products.$inferInsert,
-  "code" | "name" | "brand" | "spec" | "trade" | "labour" | "unit" | "costFils" | "priceFils" | "widthMm" | "depthMm" | "heightMm" | "imageUrl" | "reorderAt" | "category" | "description" | "shape" | "showcase"
+  "code" | "name" | "brand" | "spec" | "trade" | "labour" | "unit" | "costFils" | "priceFils" | "widthMm" | "depthMm" | "heightMm" | "imageUrl" | "reorderAt" | "packSize" | "minQty" | "category" | "description" | "shape" | "showcase"
 > & { supplierId?: string | null };
 
 export async function saveProduct(actor: Actor, id: string | null, input: ProductInput & { active?: boolean }) {

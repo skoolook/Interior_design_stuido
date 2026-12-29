@@ -231,6 +231,10 @@ export const studioSettings = pgTable("studio_settings", {
   needTwoStep: boolean("need_two_step").notNull().default(false),
   /** Questions that Fitwise can't answer by itself go to Claude, a service outside of it. */
   useClaude: boolean("use_claude").notNull().default(false),
+  /** Which papers each kind of thing needs, where it differs from how it comes, and who signed the list. */
+  buyPapers: jsonb("buy_papers").$type<Record<string, ("approval" | "test")[]>>(),
+  buyPapersBy: text("buy_papers_by"),
+  buyPapersAt: timestamp("buy_papers_at", { withTimezone: true }),
 });
 
 /** What Claude cost on a day, in millionths of a US dollar: one row for everything, and one a studio. */
@@ -537,15 +541,56 @@ export const procurementItems = pgTable(
     budgetRateFils: fils("budget_rate_fils"),
     requiredOn: day("required_on"),
     leadTimeDays: integer("lead_time_days"),
+    /** Details that someone said don't matter for this one, see lib/buy-check. */
+    skips: text("skips").array().notNull().default([]),
+    /** One piece made first, to see it, of this other item. What was learnt from it goes to that item. */
+    mockupOf: uuid("mockup_of").references((): AnyPgColumn => procurementItems.id, { onDelete: "cascade" }),
+    mockupNote: text("mockup_note"),
+    mockupDoneAt: timestamp("mockup_done_at", { withTimezone: true }),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
   (t) => [
+    index("procurement_items_mockup").on(t.mockupOf),
     index("procurement_items_product").on(t.productId),
     index("procurement_items_lead").on(t.leadId),
     check("procurement_items_qty", sql`${t.quantity} > 0`),
     check("procurement_items_wastage", sql`${t.wastagePct} between 0 and 100`),
   ],
+);
+
+/** What was changed on the list of things to buy, and how far buying was by then. */
+export const itemChanges = pgTable(
+  "item_changes",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: projectRef(),
+    itemId: uuid("item_id").notNull().references(() => procurementItems.id, { onDelete: "cascade" }),
+    stage: text("stage").$type<"planned" | "asked" | "ordered">().notNull(),
+    was: text("was").notNull(),
+    now: text("now").notNull(),
+    why: text("why"),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    byName: text("by_name").notNull(),
+    createdAt: createdAt(),
+  },
+  (t) => [index("item_changes_studio").on(t.studioId, t.createdAt), index("item_changes_lead").on(t.leadId), index("item_changes_item").on(t.itemId)],
+);
+
+/** Design, estimation and procurement each say that the list is right before anything is bought. */
+export const scheduleSigns = pgTable(
+  "schedule_signs",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: projectRef(),
+    side: text("side").$type<"design" | "estimation" | "buying">().notNull(),
+    userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
+    byName: text("by_name").notNull(),
+    signedAt: timestamp("signed_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("schedule_signs_one").on(t.leadId, t.side)],
 );
 
 export const rfqs = pgTable(
@@ -581,6 +626,8 @@ export const rfqItems = pgTable(
     spec: text("spec"),
     unit: text("unit").notNull(),
     quantity: qty("quantity").notNull(),
+    /** What the list doesn't say, so each supplier is asked to write it: keys of lib/buy-check. */
+    asks: text("asks").array().notNull().default([]),
   },
   (t) => [uniqueIndex("rfq_items_unique").on(t.rfqId, t.itemId), index("rfq_items_item").on(t.itemId)],
 );
@@ -685,6 +732,12 @@ export const purchaseOrders = pgTable(
     acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
     acknowledgedBy: text("acknowledged_by"),
     closeReason: text("close_reason"),
+    /** Why this supplier, when nobody else was asked. */
+    singleReason: text("single_reason"),
+    /** The supplier checked the lines and something isn't right. Cleared by an answer. */
+    query: text("query"),
+    queryAt: timestamp("query_at", { withTimezone: true }),
+    queryAnswer: text("query_answer"),
     createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
@@ -713,6 +766,8 @@ export const poLines = pgTable(
     unit: text("unit").notNull(),
     quantity: qty("quantity").notNull(),
     rateFils: fils("rate_fils").notNull().default(0),
+    /** What the supplier wrote about it with their price. It is part of what was ordered. */
+    confirmed: text("confirmed"),
   },
   (t) => [
     uniqueIndex("po_lines_unique").on(t.poId, t.itemId),
@@ -988,6 +1043,9 @@ export const products = pgTable(
     supplierId: uuid("supplier_id").references(() => suppliers.id, { onDelete: "set null" }),
     /** Warn when stock falls to this. Null means the product isn't kept in stock. */
     reorderAt: qty("reorder_at"),
+    /** How many come in one pack, and the least they sell, both in the product's unit. */
+    packSize: qty("pack_size"),
+    minQty: qty("min_qty"),
     /** The shelf was counted, and the supplier was asked for more. */
     countedAt: timestamp("counted_at", { withTimezone: true }),
     askedOn: day("asked_on"),

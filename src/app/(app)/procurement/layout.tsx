@@ -13,6 +13,7 @@ export default async function ProcurementLayout({ children }: LayoutProps<"/proc
   if (can(role, "manage_procurement")) tabs.push({ href: "/procurement/desk", label: t("Supplier desk") }, { href: "/procurement/stock", label: t("Store") });
   if (can(role, "view_costs"))
     tabs.push(
+      { href: "/procurement/checks", label: t("Order checks") },
       { href: "/procurement/suppliers", label: t("Suppliers") },
       { href: "/procurement/library", label: t("Living library") },
       { href: "/procurement/invoices", label: t("Invoices") },

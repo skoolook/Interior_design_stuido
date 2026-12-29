@@ -21,6 +21,8 @@ const N = {
   shift: { say: "Shall I move what is left to tomorrow?", ask: "Move everything to tomorrow" },
   chase: { say: "Shall I remind them now?", ask: "Remind everyone" },
   buy: { say: "Shall I tell you what has to be ordered?", ask: "What should I order?" },
+  unready: { say: "Shall I tell you what isn't ready to be ordered?", ask: "What isn't ready to be ordered?" },
+  changed: { say: "Do you want to know what changed after ordering?", ask: "What changed after it was ordered?" },
   ordersLate: { say: "Shall I go through the late deliveries?", ask: "Which orders are late?" },
   jobs: { say: "Shall I go through the jobs on site?", ask: "Jobs" },
   today: { say: "Shall I go through your list?", ask: "What's next?" },
@@ -36,13 +38,13 @@ export type May = { team: boolean; money: boolean; buys: boolean; sells: boolean
 const AFTER: Partial<Record<string, (keyof typeof N)[]>> = {
   brief: ["yes", "late", "today"], company: ["track", "people", "unpaid", "grow"], people: ["track", "grow"], grow: ["follow", "lost", "track"], lost: ["grow", "follow"], teams: ["people", "track"],
   today: ["yes", "late", "shift"], late: ["ordersLate", "track", "yes", "today"], unpaid: ["invoices", "bills"], quotes: ["follow", "month"], new: ["calls", "follow"], month: ["follow", "calls", "people"],
-  jobs: ["late", "buy", "ordersLate"], waiting: ["chase"], buy: ["ordersLate", "yes"], trips: ["ordersLate", "buy"], yes: ["late", "today"],
+  jobs: ["late", "buy", "ordersLate"], waiting: ["chase"], buy: ["unready", "ordersLate", "yes"], unready: ["changed", "buy"], changed: ["unready", "ordersLate"], trips: ["ordersLate", "buy"], yes: ["late", "today"],
   bills: ["unpaid", "invoices"], invoices: ["invoices", "unpaid"], cash: ["unpaid", "invoices", "bills"], profit: ["grow", "bills"], over: ["grow", "buy"], opened: ["follow", "calls"], follow: ["calls", "month"], expiring: ["follow"], deals: ["follow", "calls"], calls: ["follow", "today"],
   vendor: ["careful", "preferred"], vendors_best: ["careful", "moved"], vendors_preferred: ["careful", "moved"], vendors_careful: ["preferred", "ordersLate"], vendors_moved: ["careful", "preferred"], vendors_new: ["preferred", "careful"],
   blocked: ["ordersLate", "buy"], snags: ["jobs", "late"], orders_late: ["buy", "late"], arrivals: ["ordersLate", "buy"], best_seller: ["people", "grow"], unanswered: ["buy", "ordersLate"], saved: ["buy"], approvals: ["jobs", "late"],
 };
 const FOR: Partial<Record<keyof typeof N, (m: May) => boolean>> = {
-  track: (m) => m.team, people: (m) => m.team, grow: (m) => m.team, lost: (m) => m.team, unpaid: (m) => m.money, invoices: (m) => m.money, bills: (m) => m.money, follow: (m) => m.sells, calls: (m) => m.sells, month: (m) => m.sells, buy: (m) => m.buys, ordersLate: (m) => m.buys,
+  track: (m) => m.team, people: (m) => m.team, grow: (m) => m.team, lost: (m) => m.team, unpaid: (m) => m.money, invoices: (m) => m.money, bills: (m) => m.money, follow: (m) => m.sells, calls: (m) => m.sells, month: (m) => m.sells, buy: (m) => m.buys, unready: (m) => m.buys, changed: (m) => m.buys, ordersLate: (m) => m.buys,
 };
 /** Up to three things worth hearing next, never the one that was just asked, and only what this person may see. */
 export function nextAfter(i: Intent, may: May): Next[] {

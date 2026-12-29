@@ -268,6 +268,8 @@ export async function saveProduct(_: FormState, fd: FormData): Promise<FormState
       shape: z.enum(Object.keys(SHAPES) as [string, ...string[]]).nullable().catch(null).parse(fd.get("shape")),
       showcase: fd.get("showcase") === "on",
       reorderAt: fd.get("reorderAt") ? formQty("Reorder level").parse(fd.get("reorderAt")) : null,
+      packSize: fd.get("packSize") ? formQty("Pack size").parse(fd.get("packSize")) || null : null,
+      minQty: fd.get("minQty") ? formQty("Smallest order").parse(fd.get("minQty")) || null : null,
       active: fd.get("intent") !== "retire",
     }),
   );

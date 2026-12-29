@@ -23,6 +23,8 @@ export function ProductFields({ p, suppliers, categories, t }: { t: Say; p?: typ
         <Field label={t("Depth (mm)")}><Input name="depthMm" inputMode="numeric" defaultValue={p?.depthMm ?? ""} /></Field>
         <Field label={t("Height (mm)")}><Input name="heightMm" inputMode="numeric" defaultValue={p?.heightMm ?? ""} /></Field>
         <Field label={t("Reorder at")}><Input name="reorderAt" inputMode="decimal" defaultValue={p?.reorderAt ?? ""} /></Field>
+        <Field label={t("Pack size")} hint={t("How many come in one pack")}><Input name="packSize" inputMode="decimal" defaultValue={p?.packSize ?? ""} /></Field>
+        <Field label={t("Smallest order")} hint={t("The least they sell")}><Input name="minQty" inputMode="decimal" defaultValue={p?.minQty ?? ""} /></Field>
       </div>
       <div>
         <input type="hidden" name="imageUrl" value={p?.imageUrl ?? ""} />

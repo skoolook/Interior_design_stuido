@@ -12,6 +12,7 @@ import { fail, itemProgress, linkItems, lockProject, need, record, type Actor, t
 import { orderQuantity } from "./procurement";
 import { faultsOf, isLow, levelFor, orderFor, shareOut, toCount, type Shelf } from "./stock";
 import { notify, onHand } from "./studio-service";
+import { idleStock } from "./order-check-service";
 import { sameUnit, unitOf } from "./units";
 import { waNumber } from "./uae";
 
@@ -126,7 +127,7 @@ export async function storeAll() {
 
 /** Everything the store page shows. */
 export async function storeDesk(studioId: string) {
-  const [all, offers, [studio]] = await Promise.all([shelves(db, studioId), fromStore(db, studioId), db.select({ name: studios.name }).from(studios).where(eq(studios.id, studioId))]);
+  const [all, idle, offers, [studio]] = await Promise.all([shelves(db, studioId), idleStock(db, studioId), fromStore(db, studioId), db.select({ name: studios.name }).from(studios).where(eq(studios.id, studioId))]);
   const { faults, keep, ready } = faultsOf(all), low = all.filter(isLow);
   const groups = [...Map.groupBy(low, (p) => p.supplierId ?? "").values()].map((g) => {
     const items = g.map((p) => ({ id: p.id, name: p.name, unit: p.unit, onHand: p.onHand, reorderAt: p.reorderAt, order: orderFor(p), costFils: p.costFils, askedOn: p.askedOn })), fresh = items.filter((i) => !i.askedOn);
@@ -134,7 +135,7 @@ export async function storeDesk(studioId: string) {
   }).sort((a, b) => Number(a.asked) - Number(b.asked) || b.worthFils - a.worthFils);
   const name = new Map(all.map((p) => [p.id, p]));
   return {
-    kinds: all.length, worthFils: all.reduce((s, p) => s + Math.round(p.onHand * p.costFils), 0), low: low.length, groups, offers, ready,
+    idle, kinds: all.length, worthFils: all.reduce((s, p) => s + Math.round(p.onHand * p.costFils), 0), low: low.length, groups, offers, ready,
     count: toCount(all, new Date()).map((p) => ({ id: p.id, code: p.code, name: p.name, unit: p.unit, countedAt: p.countedAt })),
     faults: all.flatMap((p) => { const f = faults.get(p.id), k = keep.get(p.id); return f ? [{ id: p.id, name: p.name, code: p.code, unit: p.unit, faults: f, keep: k ? { id: k, code: name.get(k)!.code } : null }] : []; }),
     fixable: all.filter((p) => unitOf(p.unit) !== p.unit || (p.reorderAt === 0 && levelFor(p) > 0) || !p.supplierId).length,

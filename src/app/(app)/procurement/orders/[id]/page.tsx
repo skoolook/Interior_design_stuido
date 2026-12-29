@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import {
   addInvoice,
+  answerQuery,
   decideAside,
   decideInvoice,
   decidePo,
@@ -109,6 +110,14 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
             </ul>
           </div>
         )}
+        {po.query && live && (
+          <div className="rounded-2xl border border-red-200 bg-white p-4 text-sm">
+            <p className="font-medium text-red-700">{t("The supplier says something isn't right")}</p>
+            <p className="mt-1"><bdi>{po.query}</bdi></p>
+            {manage && <ActionForm action={answerQuery} hidden={{ id: po.id }} className="mt-3 space-y-3" buttons={[{ label: "Send the answer" }]}><Field label={t("Your answer")} hint={t("They read it on the order. If the order itself has to change, cancel it and make a new one.")}><Input name="answer" required maxLength={1000} /></Field></ActionForm>}
+          </div>
+        )}
+        {costs && po.singleReason && <Alert kind="ok">{t("Only one supplier was asked. Why")}: <bdi>{po.singleReason}</bdi></Alert>}
         {po.closeReason && <Alert kind="ok">{po.status === "cancelled" ? t("Cancelled") : t("Closed")}: <bdi>{po.closeReason}</bdi></Alert>}
       </div>
 

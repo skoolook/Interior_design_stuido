@@ -91,6 +91,7 @@ import { briefFor } from "./planner";
 import * as works from "./site-service";
 import * as time from "./terms-service";
 import * as pay from "./pay-service";
+import * as checks from "./order-check-service";
 import * as svc from "./procurement-service";
 import { removeSampleShops, seedMarket } from "./demo-market";
 import * as link from "./supplier-link";
@@ -331,6 +332,7 @@ async function seed(ownerId: string, again?: string) {
     await db.execute(sql`update procurement_events e set created_at = e.created_at - make_interval(days => (13 * (o.n - 1) / o.total)::int) from (select id, row_number() over (order by created_at desc, id) n, count(*) over () total from procurement_events where studio_id = ${studio.id}) o where o.id = e.id`);
     await seedLibrary(pm, studio.id, office);
     await seedDesk(pm, suppliers);
+    await seedChecks(owner, pm, { villa, office });
     return studio.id;
   } catch (err) {
     // It stays marked as unfinished, and the next try empties it first.
@@ -384,6 +386,28 @@ async function seedDesk(pm: svc.Actor, suppliers: Record<string, string>) {
     await addReply(pm, price.id, "Good morning, floor adhesive AED 41 per bag, tile spacers AED 12 per box. Delivery 150, 3 days, 30 days credit.");
   }
   await followUp(pm.studioId);
+}
+
+/** What goes wrong before and after an order: a change too late, a question from a supplier, packs, a sample first, things nobody uses. */
+async function seedChecks(owner: svc.Actor, pm: svc.Actor, jobs: { villa: string; office: string }) {
+  const { studioId } = pm, D = today();
+  const item = async (leadId: string, name: string) => (await db.select().from(procurementItems).where(and(eq(procurementItems.leadId, leadId), eq(procurementItems.name, name))))[0];
+  const panel = await item(jobs.villa, "Oak veneer panel");
+  await svc.updateItem(pm, panel.id, { ...panel, spec: "Light oak, satin lacquer" }, "The client chose satin after seeing both in daylight");
+  const [handles] = await db.select({ token: purchaseOrders.token }).from(purchaseOrders).innerJoin(poLines, eq(poLines.poId, purchaseOrders.id)).where(and(eq(purchaseOrders.leadId, jobs.villa), eq(purchaseOrders.status, "sent"), eq(poLines.name, "Brushed brass handle"))).limit(1);
+  if (handles) await checks.queryByToken(handles.token, { name: "Sales desk (sample)", text: "This handle comes 128 mm or 192 mm long, not 160 mm. Which one shall we send?" });
+  await db.update(products).set({ packSize: 1.44 }).where(and(eq(products.studioId, studioId), eq(products.code, "TIL-1260")));
+  await svc.addItems(pm, jobs.villa, [{ name: "Porcelain tile 1200 × 600", spec: "Light grey, matt, R10", trade: "stone_tile", quantity: 25, unit: "sqm", room: "Terrace", budgetRateFils: 9_500, requiredOn: addDays(D, 24), leadTimeDays: 6, wastagePct: 0 }]);
+  // Some of the list is written down already.
+  for (const [name, said] of [["Tile spacers", { size: "3 mm" }], ["Emulsion paint, two coats", { finish: "matt", colour: "RAL 9010" }]] as const) {
+    const i = await item(jobs.villa, name);
+    if (i) await checks.fillDetails(pm, i.id, said, []);
+  }
+  const desk = await item(jobs.office, "Reception desk");
+  if (desk) await checks.askSample(pm, desk.id);
+  await checks.signSchedule(owner, jobs.office, "design");
+  // A few things from an old job that nobody took since.
+  await db.execute(sql`update stock_moves set created_at = created_at - interval '150 days' where id in (select m.id from stock_moves m join products p on p.id = m.product_id where m.studio_id = ${studioId} and m.note = 'Opening stock' and p.trade in ('stone_tile', 'flooring', 'lighting') and p.code not in ('TIL-6060', 'LGT-DWN') and not exists (select 1 from stock_moves o where o.product_id = p.id and o.id <> m.id) order by p.code collate "C" limit 4)`);
 }
 
 /** Orders to fetch, boards for the workshop, one truck, and a job behind the gate of a free zone. */
