@@ -23,7 +23,7 @@ export function Climb({ wins, targetAed, day, days, own, note, wide, call = 0, t
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-3">
         <div>
           <h2 id="climb" className="font-medium">{t(own ? "You won this month" : "Won this month")}</h2>
-          <p className="mt-1 text-5xl font-semibold tracking-[-0.04em] tabular-nums sm:text-6xl">{moneyShort(won * 100)}</p>
+          <p className="mt-1 whitespace-nowrap text-[2.6rem] font-semibold leading-tight tracking-[-0.04em] tabular-nums sm:text-6xl">{moneyShort(won * 100)}</p>
         </div>
         {pct != null && <p className="rounded-full bg-[#ffffff26] px-4 py-2 text-sm font-medium tabular-nums">{t("{n}% of the target", { n: pct })}</p>}
       </div>

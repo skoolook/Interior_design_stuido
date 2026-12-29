@@ -241,7 +241,7 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
       </div>
   );
   const hints = voice.state === "off" && !reply && !did && !text && !pending && (
-        <ul aria-label={t("Try one of these")} className={cx("mt-4 flex gap-2", hello ? "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:justify-center sm:px-0" : "flex-wrap justify-center")}>
+        <ul aria-label={t("Try one of these")} className={cx("mt-4 flex gap-2", hello ? "-mx-4 overflow-x-auto px-4 [scrollbar-width:none] sm:mx-0 sm:px-0" : "flex-wrap justify-center")}>
           {(hello ? chips.filter((c) => c !== "Brief me").slice(0, 4) : chips).map((c) => <li key={c} className="shrink-0"><button type="button" onClick={() => { setText(t(c)); send(t(c)); }} className="press rounded-full border border-black/10 bg-white/70 px-4 py-2 text-sm text-neutral-800 hover:bg-white">{t(c)}</button></li>)}
         </ul>
       );
@@ -250,21 +250,21 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
     <section aria-label={t("Ask Fitwise")} className={panel ? "flex min-h-0 flex-1 flex-col" : "stage relative mb-8 flex flex-col items-center overflow-hidden rounded-[2.5rem] text-center shadow-card"}>
       {panel && <div className="min-h-0 flex-1 overflow-y-auto p-4">{voice.state !== "off" && <Orb state={voice.state} words={voice.words} onTap={voice.interrupt} onStop={voice.stop} />}{talk}{hints}</div>}
       {hello && (
-        <div className="flex w-full flex-col items-center px-5 pt-6 sm:pt-7">
-          <div className="relative h-32 w-32 sm:h-40 sm:w-40">
+        <div className={cx("flex w-full max-w-5xl flex-col items-center px-5 pt-6 sm:pt-10", voice.state === "off" && "sm:flex-row sm:gap-9 sm:px-10 sm:text-start")}>
+          <div className="relative h-28 w-28 shrink-0 sm:h-44 sm:w-44">
             {hello.ring}
             <div className="absolute inset-[13%]"><button type="button" data-state={voice.state} aria-label={voice.state === "off" ? (arabic ? t("Hear my day") : "Talk to me") : arabic ? t("Stop") : voice.state === "speaking" ? "Interrupt" : DOES[voice.state]} onClick={meet} className="orb press h-full w-full rounded-full"><span aria-hidden /><span aria-hidden /><span aria-hidden /></button></div>
           </div>
           {voice.state === "off" ? (
-            <>
-              <p className="mt-3 text-sm font-medium text-neutral-700">{hello.date}</p>
+            <div className="relative z-[1] min-w-0">
+              <p className="mt-3 text-sm font-medium text-neutral-700 sm:mt-0">{hello.date}</p>
               <h1 className="mt-1 text-balance text-4xl font-semibold leading-[1.02] tracking-[-0.045em] sm:text-6xl">{hello.title}</h1>
               <p className="mt-3 max-w-xl text-pretty text-lg leading-snug text-neutral-800 sm:text-xl">{hello.lines[0]}</p>
-              <div className="mt-4 flex flex-wrap justify-center gap-2.5">
+              <div className="mt-5 flex flex-wrap justify-center gap-2.5 sm:justify-start">
                 <button type="button" onClick={meet} className={cx(small, "bg-neutral-900 text-white hover:bg-neutral-700")}>{voice.able ? "Talk to me" : t("Hear my day")}</button>
                 {hello.start && <Link href="/focus" className={cx(small, "border border-black/15 bg-white/70 hover:bg-white")}>{hello.start}</Link>}
               </div>
-            </>
+            </div>
           ) : (
             <div className="mt-5 flex min-h-40 max-w-xl flex-col items-center">
               <h1 className="sr-only">{hello.title}</h1>
@@ -276,7 +276,7 @@ export function Ask({ chips, panel = false, near, hello, children }: { chips: st
           )}
         </div>
       )}
-      <div className={panel ? "contents" : "relative z-[1] w-full max-w-3xl px-4 pt-5 text-start sm:px-6"}>
+      <div className={panel ? "contents" : "relative z-[1] w-full max-w-5xl px-4 pb-4 pt-6 text-start sm:px-10 sm:pb-6"}>
       <form
         onSubmit={(e) => { e.preventDefault(); send(text); }}
         className={cx("rounded-[1.75rem] border bg-white p-2 transition-shadow focus-within:ring-2 focus-within:ring-neutral-900", panel ? "m-3 mt-0 border-neutral-300" : "border-black/5 shadow-[0_20px_50px_-20px_rgb(0_0_0/0.35)]")}

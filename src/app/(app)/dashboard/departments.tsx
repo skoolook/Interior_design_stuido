@@ -1,40 +1,33 @@
 import Link from "next/link";
 import type { DeptRow } from "@/lib/department-service";
-import { readMore, readable } from "@/lib/made";
+import { readable } from "@/lib/made";
 import { plural } from "@/lib/procurement";
 import type { Tongue } from "@/lib/say";
 import { DeskScene } from "@/components/desk-scene";
-import { DaysTrail, HealthPill } from "../team/departments/parts";
+import { HealthPill } from "../team/departments/parts";
 
-/** Every department at a glance: the pile on its desk, how it is going, and what is on top. */
+/** The whole office on one floor: a desk for each department with the pile that waits on it. */
 export function Departments({ rows, runs, speaks }: { rows: DeptRow[]; runs: number; speaks: Tongue }) {
   const { t } = speaks;
   const open = rows.reduce((n, r) => n + r.open, 0);
   const late = rows.reduce((n, r) => n + r.late, 0);
   return (
-    <section aria-labelledby="departments" className="mb-8">
-      <div className="mb-3 flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="departments" className="text-lg font-semibold tracking-tight">{t("Your departments")}</h2>
-        <p className="text-sm text-neutral-600">{t("{n} waiting, {m} late", { n: open, m: late })}{runs > 0 && `. ${readable(speaks, `Fitwise did ${plural(runs, "step")} by itself this week`)}`}. <Link href="/team/departments" className="font-medium text-neutral-900 underline underline-offset-4">{t("See all work")}</Link></p>
+    <section aria-labelledby="departments" className="panel mb-8 rounded-[2.25rem] p-6 sm:p-8" style={{ ["--tone" as string]: "#e6ecf6" }}>
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
+        <div>
+          <h2 id="departments" className="text-2xl font-semibold tracking-tight">{t("Your departments")}</h2>
+          <p className="mt-1 text-pretty text-neutral-700">{t("{n} waiting, {m} late", { n: open, m: late })}.{runs > 0 && ` ${readable(speaks, `Fitwise did ${plural(runs, "step")} by itself this week`)}.`}</p>
+        </div>
+        <Link href="/team/departments" className="press rounded-full bg-white px-5 py-2.5 text-sm font-medium shadow-card">{t("See all work")}</Link>
       </div>
-      <ul className="grid gap-4 *:min-w-0 sm:grid-cols-2 xl:grid-cols-3">
+      <ul className="mt-8 grid grid-cols-2 gap-x-4 gap-y-8 *:min-w-0 sm:grid-cols-3 xl:grid-cols-6">
         {rows.map((r) => (
           <li key={r.key}>
-            <Link href={`/team/departments#${r.key}`} className="lift flex h-full flex-col rounded-3xl border border-black/5 bg-white p-5 shadow-card">
-              <span className="flex items-start justify-between gap-3">
-                <span className="min-w-0">
-                  <span className="block font-semibold tracking-tight">{t(r.label)}</span>
-                  <span className="mt-2 block text-4xl font-semibold tracking-tight tabular-nums">{r.open}</span>
-                  <span className="block text-sm text-neutral-600">{t(r.open === 1 ? "thing waiting" : "things waiting")}</span>
-                </span>
-                <DeskScene open={r.open} late={r.late} lit={(r.days.at(-1)?.count ?? 0) > 0} auto={r.auto} className="-mt-1 w-32 shrink-0" />
-              </span>
-              <span className="mt-3 flex flex-wrap items-center gap-2 text-sm"><HealthPill health={r.health} t={t} /><span className="text-neutral-600">{readable(speaks, r.health.why)}</span></span>
-              <span className="mb-4 mt-4 block space-y-1.5 border-t border-neutral-100 pt-3 text-sm">
-                {r.list.slice(0, 2).map((p) => <span key={p.key} className="flex justify-between gap-3"><span dir="auto" className="min-w-0 truncate">{readMore(speaks, p.title)}</span><bdi className="shrink-0 text-neutral-600">{/^(Whoever is free|A manager)$/.test(p.who) ? t(p.who) : p.who.split(" ")[0]}</bdi></span>)}
-                {!r.list.length && <span className="block text-neutral-600">{t("All clear")}</span>}
-              </span>
-              <span className="mt-auto flex items-end justify-between gap-4"><DaysTrail days={r.days} speaks={speaks} /><span className="shrink-0 text-xs text-neutral-600">{t("{n} done in 7 days", { n: r.now })}</span></span>
+            <Link href={`/team/departments#${r.key}`} className="press flex h-full flex-col items-center rounded-3xl text-center">
+              <DeskScene open={r.open} late={r.late} lit={(r.days.at(-1)?.count ?? 0) > 0} auto={r.auto} className="w-full max-w-44" />
+              <span className="mt-3 block text-4xl font-semibold leading-none tracking-tight tabular-nums">{r.open}</span>
+              <span className="mb-2 mt-1 block font-medium">{t(r.label)}</span>
+              <HealthPill health={r.health} t={t} />
             </Link>
           </li>
         ))}

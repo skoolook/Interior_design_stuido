@@ -73,7 +73,7 @@ const has = (text: string, where: string) => assert.ok(Object.hasOwn(ARABIC, tex
 const after = (code: string, before: string) => [...code.matchAll(new RegExp(`${before}\\s*"((?:[^"\\\\]|\\\\.)*)"`, "g"))].map((m) => m[1].replaceAll("\\'", "'").replaceAll("\\n", "\n"));
 
 it("has Arabic for every sentence of the site screens, the tasks and the parts they use", () => {
-  const mine = ["page", "ask", "assistant", "ideas", "today", "rooms", "doors", "skyline", "shelf", "pulse", "hear", "move-rest", "habit-card"].map((f) => `${APP}dashboard/${f}.tsx`);
+  const mine = ["page", "ask", "assistant", "ideas", "today", "rooms", "doors", "slabs", "studio-room", "shelf", "pulse", "hear", "move-rest", "habit-card"].map((f) => `${APP}dashboard/${f}.tsx`);
   const survey = ["page", "photo-slot", "site-answers"].map((f) => `${APP}survey/[leadId]/${f}.tsx`);
   const buying = ["layout", "page", "parts", "orders/page", "orders/[id]/page", "orders/[id]/all-came", "orders/[id]/same-check", "orders/[id]/file-form", "projects/[id]/page", "projects/[id]/schedule", "desk/page", "desk/track", "desk/say-card", "stock/page", "stock/ask-card"].map((f) => `${APP}procurement/${f}.tsx`);
   const moving = [`${APP}logistics/layout.tsx`, `${APP}logistics/page.tsx`, ...["passes/page", "passes/[id]/page", "passes/[id]/share-pack", "setup/page", "route-card", "fields"].map((f) => `${APP}logistics/${f}.tsx`), "src/components/share-link.tsx", "src/app/trip/[token]/page.tsx", "src/app/po/[token]/page.tsx", "src/app/rfq/[token]/page.tsx", "src/app/rfq/[token]/better-price.tsx", "src/app/supplier/[token]/page.tsx", "src/app/supplier/[token]/stock-form.tsx", "src/components/quote-fields.tsx"];
