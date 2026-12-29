@@ -290,7 +290,7 @@ const poSchema = z.object({
   paymentTerms: formText,
   deliveryAddress: formText,
   notes: formText,
-  singleReason: formText,
+  singleReason: formText.optional(),
 });
 
 /** Saves the draft and, from the second button, submits it too. */
