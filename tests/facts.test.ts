@@ -108,7 +108,7 @@ it("offers what fits the budget, what can be had now first, without the cost or 
   assert.equal(some.say, "2 products up to AED 3,000");
   assert.deepEqual(some.rows!.map((r) => r.title), ["Boucle sofa", "Linen sofa"]);
   assert.match(some.rows![0].detail, /^AED 1,900\/pcs, confirmed by the supplier$/);
-  assert.ok(!JSON.stringify(some).includes("123"), "no cost");
+  assert.doesNotMatch(await says("Sam", "What sofas can I get under AED 3,000?"), /123|Secret Stones/, "no cost and no supplier");
   assert.match(await says("Sam", "sofas under 1500"), /^Nothing called “sofas” is up to AED 1,500\. \| The closest is AED 400 more\. \| Boucle sofa \| AED 1,900/);
   assert.match(await says("Sam", "show me sofas between 2000 and 3000 in stock"), /^None between AED 2,000 and AED 3,000 can be had now \| 1 can be ordered/);
   assert.doesNotMatch(await says("Sur", "sofas under 3000"), /Boucle|1,900/, "a surveyor sees no prices");
