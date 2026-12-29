@@ -54,6 +54,7 @@ import { addDays, dayText, today, type ImportedItem } from "./procurement";
 import { addReply, followUp, savePerson } from "./supply-service";
 import { saveAlly, saveProgramme } from "./ally-service";
 import { saveHandover, setCloseOn, setCommission } from "./lifecycle-service";
+import { drainLogs } from "./db-room";
 import { DEMO_EMAIL, demoOn, UNFINISHED } from "./demo-account";
 import { defaultPlan } from "./execution";
 import type { ApprovalStatus, Place } from "./approvals";
@@ -904,6 +905,9 @@ async function prepare(rebuild: boolean): Promise<string> {
   await db.update(studios).set({ createdAt: new Date() }).where(eq(studios.id, studioId));
   // The room of the rows that went is used again next time.
   for (const table of [products, listings]) await db.execute(sql`vacuum ${table}`).catch((err) => console.error("Not vacuumed:", err));
+  // Until Postgres has counted the new rows it plans as if there were none, and a page can take half a minute.
+  await db.execute(sql`analyze`).catch((err) => console.error("Not counted:", err));
+  await drainLogs((text) => db.$client.unsafe(text)).catch((err) => console.error("The logs were not cleared:", err));
   return user.id;
 }
 
