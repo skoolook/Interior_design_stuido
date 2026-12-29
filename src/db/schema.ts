@@ -1022,6 +1022,7 @@ export const products = pgTable(
   (t) => [
     uniqueIndex("products_code").on(t.studioId, t.code),
     index("products_name").on(t.studioId, t.name, t.id),
+    index("products_price").on(t.studioId, t.priceFils, t.name),
     index("products_trade").on(t.studioId, t.trade, t.name),
     index("products_showcase").on(t.studioId, t.category, t.name),
     uniqueIndex("products_standard").on(t.studioId, t.category, t.standard).where(sql`${t.standard} is not null`),

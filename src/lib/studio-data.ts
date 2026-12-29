@@ -107,12 +107,15 @@ export const PAGE = 48;
 const SEARCH_DEPTH = 3_000;
 
 /** The word on one piece, as `wordOn` says it, so the database can look for it. */
-const wordNow = sql<Word>`case
-  when ${products.reorderAt} is not null and (select coalesce(sum(m.quantity), 0) from stock_moves m where m.product_id = products.id) >= 1 then 'shelf'
-  when ${products.supplierStatus} = 'unavailable' then 'gone'
-  when ${products.supplierStatus} is null or ${products.confirmedAt} is null or ${products.confirmedAt} < now() - make_interval(days => ${SURE_DAYS}::int) then 'ask'
-  when ${products.supplierStatus} = 'order' then 'order'
-  when coalesce(${products.supplierQty}, 1) < 1 then 'ask' else 'sure' end`;
+const shelfNow = sql`(${products.reorderAt} is not null and (select coalesce(sum(m.quantity), 0) from stock_moves m where m.product_id = products.id) >= 1)`;
+const freshNow = sql`(${products.confirmedAt} >= now() - make_interval(days => ${SURE_DAYS}::int))`;
+const wordIs: Record<Word, SQL> = {
+  shelf: shelfNow,
+  sure: sql`(${products.supplierStatus} = 'available' and ${freshNow} and coalesce(${products.supplierQty}, 1) >= 1)`,
+  order: sql`(${products.supplierStatus} = 'order' and ${freshNow} and not ${shelfNow})`,
+  gone: sql`(${products.supplierStatus} = 'unavailable' and not ${shelfNow})`,
+  ask: sql`(${products.supplierStatus} is distinct from 'unavailable' and (${products.supplierStatus} is null or ${freshNow} is not true or (${products.supplierStatus} = 'available' and ${products.supplierQty} < 1)) and not ${shelfNow})`,
+};
 /** What a person can look for: what can be had now, on order, only after asking, or not at all. */
 export const HAVE = { now: ["shelf", "sure"], order: ["order"], ask: ["ask"], gone: ["gone"] } as const satisfies Record<string, readonly Word[]>;
 export type Have = keyof typeof HAVE;
@@ -129,7 +132,7 @@ export async function findProducts(studioId: string, f: { q?: string; trade?: Tr
     f.stocked ? sql`${products.reorderAt} is not null` : undefined,
     f.minFils ? gte(products.priceFils, f.minFils) : undefined,
     f.maxFils ? lte(products.priceFils, f.maxFils) : undefined,
-    f.have ? and(eq(products.labour, false), inArray(wordNow, [...HAVE[f.have]])) : undefined,
+    f.have ? and(eq(products.labour, false), or(...HAVE[f.have].map((w) => wordIs[w]))) : undefined,
     ...words.map((w): SQL => sql`${products.search} like ${`%${w.replace(/[\\%_]/g, "\\$&")}%`}`),
   );
   // Sorting every match of a common word takes seconds in a list of millions, so
