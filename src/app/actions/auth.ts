@@ -12,6 +12,7 @@ import { getCurrentUser, isPlatformAdminEmail, switchStudio } from "@/lib/auth";
 import { forgetDevice } from "@/lib/assistant-service";
 import { clearSession, getSession, setSession } from "@/lib/session";
 import { MAX_FAILURES, SLOW_DOWN, clearFailures, isKnown, isThrottled, placeOf, recordFailure, rememberBrowser, tooMany } from "@/lib/throttle";
+import { isInside } from "@/lib/inside";
 import { ProcurementError } from "@/lib/procurement-service";
 
 export type FormState = { error?: string; ok?: string } | undefined;
@@ -117,7 +118,7 @@ export async function login(_: LoginState, formData: FormData): Promise<LoginSta
   await setSession({ userId: user.id });
   await rememberBrowser(user.email);
   const next = formData.get("next");
-  redirect(typeof next === "string" && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\") ? next : "/dashboard");
+  redirect(typeof next === "string" && isInside(next) ? next : "/dashboard");
 }
 
 export async function logout() {

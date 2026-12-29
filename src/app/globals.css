@@ -432,3 +432,5 @@ html, body { overflow-x: clip; }
 @media screen and (prefers-color-scheme: dark) { .hours::before { background: linear-gradient(#141a2c, #2b2338); } }
 .looks { background: var(--wall); transition: background-color 700ms ease; }
 @media screen and (prefers-color-scheme: dark) { .looks { background: color-mix(in srgb, var(--wall) 22%, #1b1b1f); } }
+/* Arabic letters reach further up and down, and are joined. */
+[dir="rtl"] :is(h1, h2, h3) { line-height: 1.25; letter-spacing: 0; }
