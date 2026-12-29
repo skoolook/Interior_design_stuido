@@ -27,8 +27,8 @@ import { leadFor, log, notify, onHand, ownLead, quoteFromRoom, quotedRooms, type
 
 const MAX_MATERIALS = 3_000;
 /** What is on the shelf of the products that share a code with a finish, in square metres. */
-async function finishStock(studioId: string) {
-  const rows = await db
+async function finishStock(studioId: string, tx: Tx | typeof db) {
+  const rows = await tx
     .select({ code: products.code, unit: products.unit, l: materials.sheetL, w: materials.sheetW, n: sql<string>`coalesce(sum(${stockMoves.quantity}), 0)` })
     .from(products)
     .innerJoin(materials, and(eq(materials.studioId, products.studioId), eq(materials.code, products.code)))
@@ -44,8 +44,8 @@ export const canDesign = (actor: Actor) => SALES_DESK.includes(actor.role) || ca
 
 // Materials ------------------------------------------------------------------
 
-export async function listMaterials(studioId: string, alsoIds: string[] = []): Promise<Mat[]> {
-  const [left, rows] = await Promise.all([finishStock(studioId), db
+export async function listMaterials(studioId: string, alsoIds: string[] = [], tx: Tx | typeof db = db): Promise<Mat[]> {
+  const [left, rows] = await Promise.all([finishStock(studioId, tx), tx
     .select({
       id: materials.id, vendor: materials.vendor, code: materials.code, name: materials.name, kind: materials.kind, pattern: materials.pattern, colour: materials.colour, photo: materials.photo,
       sheetL: materials.sheetL, sheetW: materials.sheetW, costFils: materials.costFils, upliftPct: materials.upliftPct, status: materials.status, leadDays: materials.leadDays,
@@ -355,7 +355,7 @@ export const plannerPieces = (studioId: string) => piecesOf(studioId, PLANNER_CO
 const piecesOf = async (studioId: string, codes: string[]) =>
   (await db.select({ id: products.id, code: products.code, name: products.name, shape: products.shape, w: products.widthMm, d: products.depthMm, h: products.heightMm, priceFils: products.priceFils }).from(products).where(and(eq(products.studioId, studioId), products.active, inArray(products.code, codes))))
     .map((p) => ({ ...p, code: p.code!, shape: p.shape ?? "block", w: p.w ?? 600, d: p.d ?? 600, h: p.h ?? 600 }));
-export const latestRates = async (studioId: string) => (await db.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, studioId)).orderBy(desc(rooms.createdAt)).limit(1))[0]?.rates ?? DEFAULT_RATES;
+export const latestRates = async (studioId: string, tx: Tx | typeof db = db) => (await tx.select({ rates: rooms.rates }).from(rooms).where(eq(rooms.studioId, studioId)).orderBy(desc(rooms.createdAt)).limit(1))[0]?.rates ?? DEFAULT_RATES;
 /** Everything the planner needs to plan, draw and price in the browser. Selling prices only. */
 export const plannerKit = (studioId: string) => kitOf(studioId, PLANNER_CODES);
 export type Kit = Awaited<ReturnType<typeof kitOf>>;
@@ -647,7 +647,7 @@ export async function shareRoom(actor: Actor, id: string, on: boolean) {
 
 /** Priced lines for the quotation, always from the studio's own rates. */
 export async function roomLines(tx: Tx, room: { studioId: string; data: RoomData; rates: MakingRates; name: string }): Promise<QuoteLineInput[]> {
-  const mats: Mats = Object.fromEntries((await listMaterials(room.studioId, [...usedMaterials(room.data)])).map((m) => [m.id, m]));
+  const mats: Mats = Object.fromEntries((await listMaterials(room.studioId, [...usedMaterials(room.data)], tx)).map((m) => [m.id, m]));
   const { lines } = priceRoom(room.data, mats, room.rates, await productPrices(tx, room.studioId, room.data));
   const trades = new Map((await tx.select({ id: products.id, trade: products.trade }).from(products).where(inArray(products.id, lines.map((l) => l.productId).filter((x): x is string => !!x).concat("00000000-0000-0000-0000-000000000000")))).map((p) => [p.id, p.trade]));
   return lines.map((l) => ({

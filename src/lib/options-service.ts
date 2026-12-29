@@ -106,7 +106,7 @@ export async function shareOptions(actor: Actor, leadId: string, on: boolean) {
 type SetRow = typeof designSets.$inferSelect;
 /** The chosen design becomes 3D rooms to work on, and lines in the quotation. */
 async function take(tx: Tx, lead: Lead, set: SetRow, option: DesignOption, by: { userId: string | null; name: string }, comment: string | null) {
-  const rates = await latestRates(lead.studioId);
+  const rates = await latestRates(lead.studioId, tx);
   const taken = await quotedRooms(tx, lead.id);
   const lines: QuoteLineInput[] = [];
   const made: { id: string }[] = [];

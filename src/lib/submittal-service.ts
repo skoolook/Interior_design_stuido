@@ -24,7 +24,7 @@ export const mayRequest = (actor: Pick<Actor, "role">) => canFile(actor) || can(
 
 const lockLead = async (tx: Tx, actor: Actor, leadId: string) => {
   if (!mayRequest(actor)) fail("Your role can't do that");
-  if (!(await designJob(actor, leadId))) fail("Job not found");
+  if (!(await designJob(actor, leadId, tx))) fail("Job not found");
   const [lead] = await tx.select().from(leads).where(and(eq(leads.id, leadId), eq(leads.studioId, actor.studioId))).for("no key update");
   return lead ?? fail("Job not found");
 };

@@ -17,8 +17,10 @@ export async function storageOf(studioId: string, tx: Tx | typeof db = db) {
   const parts = await tx.execute<{ label: string; bytes: number }>(sizes(studioId));
   return { parts: [...parts].map((p) => ({ label: p.label, bytes: Number(p.bytes) })), used: parts.reduce((s, p) => s + Number(p.bytes), 0), limit: studioLimit() };
 }
+/** What the ready library takes, with its indexes. */
+export const LIBRARY_BYTES = 60 * MB, PRODUCT_BYTES = 2_048;
 /** Call before keeping a file. `studioId` null is for the marketplace, which belongs to nobody. */
-export async function roomFor(tx: Tx, studioId: string | null, bytes: number) {
+export async function roomFor(tx: Tx | typeof db, studioId: string | null, bytes: number) {
   const [{ size }] = await tx.execute<{ size: string }>(sql`select pg_database_size(current_database())::text as size`);
   if (Number(size) + bytes > totalLimit()) fail("Uploads are paused because the storage is full. Everything else still works. Please tell the studio owner.");
   if (!studioId) return;

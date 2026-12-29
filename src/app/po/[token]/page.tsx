@@ -16,7 +16,6 @@ import { can } from "@/lib/roles";
 import { billsFor } from "@/lib/bill-service";
 import { FILE_ACCEPT } from "@/lib/files";
 import { getSession } from "@/lib/session";
-import { ARABIC } from "@/lib/arabic";
 import { readMore } from "@/lib/made";
 import { supplierTongue } from "@/lib/supplier-tongue";
 import { LanguageButton, SayIn } from "@/components/say";
@@ -61,7 +60,7 @@ export default async function SupplierOrderPage({ params, searchParams }: PagePr
   const party = "text-sm text-neutral-600 [&>strong]:block [&>strong]:text-neutral-900";
 
   return (
-    <SayIn words={lang === "ar" ? ARABIC : null}>
+    <SayIn arabic={lang === "ar"}>
     <main {...around} style={brandStyle(studio.brandColor, studio.name)} className="mx-auto max-w-4xl px-4 py-8 sm:py-12 print:p-0">
       <div className="mb-6 space-y-3 print:hidden">
         {!po.sentAt && <Alert kind="error">{t("Preview. The supplier can't open this link until the order is approved and marked as sent.")}</Alert>}

@@ -4,7 +4,6 @@ import { driverDid } from "@/app/actions/moves";
 import { TRUCKS, clock } from "@/lib/logistics";
 import { driverPage } from "@/lib/move-service";
 import { today } from "@/lib/procurement";
-import { ARABIC } from "@/lib/arabic";
 import { clock24 } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { LanguageButton, SayIn } from "@/components/say";
@@ -20,7 +19,7 @@ export default async function DriverPage({ params }: PageProps<"/trip/[token]">)
   const speaks = await tongue(), { t, longDay, qty, around, lang } = speaks;
   const early = v.trip.day > today();
   return (
-    <SayIn words={lang === "ar" ? ARABIC : null}>
+    <SayIn arabic={lang === "ar"}>
     <main {...around} className="mx-auto max-w-lg px-4 py-8">
       <div className="flex items-center justify-between gap-3">
         <p className="text-sm text-neutral-600"><bdi>{v.studio.name}</bdi></p>

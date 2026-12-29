@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import {
   activities,
@@ -24,6 +24,7 @@ import {
 import { isTheirs, SALES_DESK } from "./leads";
 import type { Level } from "./levels";
 import { addDays, money, moneyShort, orderQuantity, qtyText, roundQty, today } from "./procurement";
+import { LIBRARY_BYTES, PRODUCT_BYTES, roomFor } from "./storage";
 import { sameUnit, unitOf } from "./units";
 import { fail, itemProgress, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 import { defaultPlan } from "./execution";
@@ -584,6 +585,7 @@ export async function importProducts(actor: Actor, rows: ProductInput[]) {
   // The last row wins when a file has the same code twice.
   const unique = [...new Map(rows.map((r) => [r.code, r])).values()];
   if (unique.length === 0) return 0;
+  await roomFor(db, null, unique.length * PRODUCT_BYTES);
   const from = (c: string) => sql.raw(`excluded.${c}`);
   await db
     .insert(products)
@@ -610,6 +612,9 @@ export async function importProducts(actor: Actor, rows: ProductInput[]) {
 /** Adds the ready-made library. A code the studio already has keeps the studio's own name and rates. */
 export async function importLibrary(actor: Actor, rows: Iterable<ProductInput>) {
   need(actor, "manage_catalogue");
+  // It is by far the largest thing one tap can add, and a full disk stops the app for every studio.
+  const [{ n }] = await db.select({ n: count() }).from(products).where(eq(products.studioId, actor.studioId));
+  if (n < 20_000) await roomFor(db, null, LIBRARY_BYTES);
   let added = 0;
   let batch: ProductInput[] = [];
   const flush = async () => {

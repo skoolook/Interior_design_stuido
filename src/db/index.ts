@@ -10,7 +10,7 @@ const globalForDb = globalThis as unknown as { pg?: ReturnType<typeof postgres> 
 const sql =
   globalForDb.pg ??
   postgres(process.env.DATABASE_URL ?? "postgres://localhost:5432/fitwise", {
-    max: 10,
+    max: Number(process.env.DATABASE_POOL) || 10,
     // A query that runs this long is a fault. Stopping it keeps the rest of the app going.
     connection: { statement_timeout: 30_000 },
   });

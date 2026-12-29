@@ -11,9 +11,11 @@ import { useArabic, useSay } from "@/components/say";
 import { cx } from "@/components/ui";
 
 const EVERY = 10_000;
+/** A page that nobody has touched for a while asks less often, and so does one that hears the server is busy. */
+const QUIET_AFTER = 3 * 60_000, SLOW = 30_000;
 
 /**
- * Keeps the page current. Every ten seconds it asks whether anything in the
+ * Keeps the page current. About every ten seconds it asks whether anything in the
  * studio changed; if so the page refreshes in place, keeping what is being typed.
  * It rests while the tab is hidden.
  */
@@ -30,13 +32,15 @@ export function Live() {
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
-    let stopped = false;
+    let stopped = false, touched = Date.now(), busy = false;
+    const touch = () => { touched = Date.now(); };
     async function check() {
       clearTimeout(timer);
       if (document.visibilityState === "visible") {
         try {
           const res = await fetch("/api/pulse");
           if (res.redirected) return; // Signed out.
+          busy = res.status === 503;
           if (res.ok && !stopped) {
             const next: Pulse = await res.json();
             const last = seen.current;
@@ -50,15 +54,19 @@ export function Live() {
           // Offline for a moment: the next round tries again.
         }
       }
-      if (!stopped) timer = setTimeout(check, EVERY);
+      // Not all at the same moment: after an update or a cut line, every open page would come back together.
+      if (!stopped) timer = setTimeout(check, (busy || Date.now() - touched > QUIET_AFTER ? SLOW : EVERY) * (0.85 + Math.random() * 0.3));
     }
     const wake = () => document.visibilityState === "visible" && void check();
     void check();
     document.addEventListener("visibilitychange", wake);
+    const signs = ["pointerdown", "keydown", "scroll"] as const;
+    for (const e of signs) addEventListener(e, touch, { passive: true, capture: true });
     return () => {
       stopped = true;
       clearTimeout(timer);
       document.removeEventListener("visibilitychange", wake);
+      for (const e of signs) removeEventListener(e, touch, { capture: true });
     };
   }, [router]);
 

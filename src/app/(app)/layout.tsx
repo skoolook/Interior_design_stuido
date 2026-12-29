@@ -10,7 +10,6 @@ import { team } from "@/lib/studio-data";
 import { StudioMark, FitwiseMark } from "@/components/ui";
 import { KeptForms } from "@/components/kept";
 import { LanguageButton, SayIn } from "@/components/say";
-import { ARABIC } from "@/lib/arabic";
 import { tongue } from "@/lib/tongue";
 import { AskAnywhere } from "./ask-anywhere";
 import { Live } from "./live";
@@ -78,7 +77,7 @@ export default async function AppLayout({ children }: LayoutProps<"/">) {
   ];
 
   return (
-    <SayIn words={lang === "ar" ? ARABIC : null}>
+    <SayIn arabic={lang === "ar"}>
     <div className="app flex min-h-screen" style={brandStyle(studio.brandColor, studio.name)}>
       <a href="#main" className="sr-only z-10 rounded-xl bg-white px-4 py-2 font-medium shadow focus:not-sr-only focus:fixed focus:left-4 focus:top-4">
         {t("Skip to content")}

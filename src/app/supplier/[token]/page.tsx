@@ -2,7 +2,6 @@ import { brandStyle } from "@/lib/brand";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { ARABIC } from "@/lib/arabic";
 import { moneyShort, today } from "@/lib/procurement";
 import type { Tongue } from "@/lib/say";
 import { getSession } from "@/lib/session";
@@ -51,7 +50,7 @@ export default async function SupplierPage({ params, searchParams }: PageProps<"
   const list = type === "finish" && find.show !== "finish" ? await supplierPage(supplier.id, { q, page, type }) : first;
   const to = (x: Record<string, string>) => `?${new URLSearchParams({ show: type, ...(q && { q }), ...(find.l && { l: lang }), ...x })}#list`;
   return (
-    <SayIn words={lang === "ar" ? ARABIC : null}>
+    <SayIn arabic={lang === "ar"}>
     <main {...around} style={brandStyle(studio.brandColor, studio.name)} className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
       <KeepFresh />
       <div className="mb-4 flex justify-end"><LanguageButton arabic={lang === "ar"} className="press min-h-11 rounded-full border border-neutral-300 bg-white px-5 text-sm font-medium" /></div>

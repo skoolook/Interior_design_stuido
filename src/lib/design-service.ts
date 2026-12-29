@@ -23,9 +23,10 @@ const mine = (actor: Actor) => (can(actor.role, "view_all_quotes") ? undefined :
 /** Site staff read the files of running jobs. Everyone else who sees the job can change them. */
 export const canFile = (actor: Pick<Actor, "role">) => SALES_DESK.includes(actor.role) || can(actor.role, "price_quotes") || actor.role === "designer" || actor.role === "project_manager";
 
-export async function designJob(actor: Actor, leadId: string) {
+/** Inside a transaction, hand over `tx`: asking for a second connection there can leave everybody waiting for each other. */
+export async function designJob(actor: Actor, leadId: string, tx: Tx | typeof db = db) {
   if (!isId(leadId) || actor.role === "partner") return null;
-  const [row] = await db
+  const [row] = await tx
     .select({ id: leads.id, title: leads.title, projectType: leads.projectType, stage: leads.stage, community: leads.community, building: leads.building, client: clients.name })
     .from(leads)
     .innerJoin(clients, eq(clients.id, leads.clientId))

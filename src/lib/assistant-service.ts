@@ -130,17 +130,22 @@ export async function assist(now = new Date(), call: typeof fetch = fetch, /** O
 /** Once a day for each person. The day is marked first, so nobody hears it twice. */
 async function everyone(mark: "briefedOn" | "wrappedOn", day: string, only: string | undefined, say: (ctx: StudioContext) => Promise<{ title: string; detail: string; href: string } | null>) {
   const col = memberships[mark];
-  // A few at a time: the rest is done in the next round.
-  const some = db.select({ id: memberships.id }).from(memberships).where(and(only ? eq(memberships.studioId, only) : undefined, or(isNull(col), lt(col, day)), notInArray(memberships.role, ["partner"]))).limit(20).for("update", { skipLocked: true });
-  const rows = await db.update(memberships).set({ [mark]: day }).where(inArray(memberships.id, some)).returning();
-  for (const m of rows) {
-    try {
-      const [[user], [studio]] = await Promise.all([db.select().from(users).where(eq(users.id, m.userId)), db.select().from(studios).where(eq(studios.id, m.studioId))]);
-      const n = await say({ user, studio, role: m.role, studios: [], covers: await coversFor(m.studioId, m.userId) } as StudioContext);
-      if (n) await notify(db, m.studioId, [m.userId], null, n);
-    } catch (e) {
-      console.error("A brief failed:", e instanceof Error ? e.message : e);
+  // A few at a time, for some seconds. The rest is done in the next round, so that the pages people open don't wait.
+  const until = Date.now() + 8_000;
+  let more = true;
+  while (more && Date.now() < until) {
+    const some = db.select({ id: memberships.id }).from(memberships).where(and(only ? eq(memberships.studioId, only) : undefined, or(isNull(col), lt(col, day)), notInArray(memberships.role, ["partner"]))).limit(20).for("update", { skipLocked: true });
+    const rows = await db.update(memberships).set({ [mark]: day }).where(inArray(memberships.id, some)).returning();
+    for (const m of rows) {
+      try {
+        const [[user], [studio]] = await Promise.all([db.select().from(users).where(eq(users.id, m.userId)), db.select().from(studios).where(eq(studios.id, m.studioId))]);
+        const n = await say({ user, studio, role: m.role, studios: [], covers: await coversFor(m.studioId, m.userId) } as StudioContext);
+        if (n) await notify(db, m.studioId, [m.userId], null, n);
+      } catch (e) {
+        console.error("A brief failed:", e instanceof Error ? e.message : e);
+      }
     }
+    more = rows.length === 20;
   }
 }
 
@@ -180,5 +185,7 @@ async function ring(now: Date, call: typeof fetch, only?: string) {
         : [...loud, ...calm].map(one);
     });
   });
-  await Promise.all(jobs.slice(0, 200).map(async ({ d, id, title, body, href }) => { if ((await send(d, { title, body: body ?? undefined, href, tag: id }, call)) === "gone") await db.delete(pushDevices).where(eq(pushDevices.id, d.id)); }));
+  // Every one of them is marked as sent already, so none may be left out.
+  for (let n = 0; n < jobs.length; n += 100)
+    await Promise.all(jobs.slice(n, n + 100).map(async ({ d, id, title, body, href }) => { if ((await send(d, { title, body: body ?? undefined, href, tag: id }, call)) === "gone") await db.delete(pushDevices).where(eq(pushDevices.id, d.id)); }));
 }

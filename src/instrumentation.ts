@@ -1,6 +1,8 @@
 /** Automations that wait for time to pass: quiet leads, late prices, permits running out, late payments. */
 export async function register() {
-  if (process.env.NEXT_RUNTIME !== "nodejs" || !process.env.DATABASE_URL) return;
+  if (process.env.NEXT_RUNTIME !== "nodejs") return;
+  if (process.env.NODE_ENV === "production") (await import("./lib/rush")).keepStanding();
+  if (!process.env.DATABASE_URL) return;
   const { sweepAll } = await import("./lib/automation-service");
   const { movesAll } = await import("./lib/move-service");
   const { supplyAll } = await import("./lib/supply-service");

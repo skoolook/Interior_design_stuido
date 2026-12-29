@@ -88,7 +88,7 @@ export async function refreshPay(tx: Tx, studioId: string) {
 async function earnedBy(tx: Tx, studioId: string, people: Person[], month: string) {
   const ids = people.flatMap((p) => (p.userId ? [p.userId] : []));
   const rates = ids.length ? (await tx.select({ id: memberships.userId, bps: memberships.commissionBps }).from(memberships).where(and(eq(memberships.studioId, studioId), inArray(memberships.userId, ids)))).filter((m) => m.bps > 0) : [];
-  const paid = await paidFor(studioId, rates.map((r) => r.id), month);
+  const paid = await paidFor(studioId, rates.map((r) => r.id), month, tx);
   return new Map(people.flatMap((p) => { const r = rates.find((x) => x.id === p.userId); return r ? [[p.id, commission(paid.get(r.id) ?? 0, r.bps)] as const] : []; }));
 }
 

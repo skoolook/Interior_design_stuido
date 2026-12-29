@@ -256,6 +256,11 @@ it("stops uploads when the studio's space is full, and says so", async () => {
   process.env.STUDIO_STORAGE_MB = "";
   process.env.TOTAL_STORAGE_MB = "0.001";
   await assert.rejects(db.transaction((tx) => roomFor(tx, A.owner.studioId, 100)), /storage is full/);
+  // The library is the largest thing one tap adds: it needs room too. A studio that has it already is let through.
+  const [{ id: small }] = await db.insert(studios).values({ name: `${tag} no room` }).returning();
+  const one = [...libraryProducts(35)].slice(0, 1), newcomer = { ...A.owner, studioId: small };
+  await assert.rejects(svc.importLibrary(newcomer, one), /storage is full/);
+  await assert.rejects(svc.importProducts(newcomer, one), /storage is full/);
   process.env.TOTAL_STORAGE_MB = "";
   await db.transaction((tx) => roomFor(tx, A.owner.studioId, 100));
 });

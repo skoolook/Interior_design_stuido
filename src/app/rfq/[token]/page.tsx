@@ -7,7 +7,6 @@ import { procurementItems, products, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, s
 import { answerPayTerms, declineQuote, submitQuote } from "@/app/actions/supplier-portal";
 import { openAsks } from "@/lib/bargain-service";
 import { today } from "@/lib/procurement";
-import { ARABIC } from "@/lib/arabic";
 import { supplierTongue } from "@/lib/supplier-tongue";
 import { LanguageButton, SayIn } from "@/components/say";
 import { ActionForm } from "@/components/action-form";
@@ -51,7 +50,7 @@ export default async function SupplierQuotePage({ params, searchParams }: PagePr
     openAsks(quote.id),
   ]);
   return (
-    <SayIn words={lang === "ar" ? ARABIC : null}>
+    <SayIn arabic={lang === "ar"}>
     <main {...around} style={brandStyle(studio.brandColor, studio.name)} className="mx-auto max-w-4xl px-4 py-8 sm:py-12">
       <MarkViewed token={token} />
       <div className="mb-4 flex justify-end"><LanguageButton arabic={lang === "ar"} className="press min-h-11 rounded-full border border-neutral-300 bg-white px-5 text-sm font-medium" /></div>

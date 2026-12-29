@@ -21,13 +21,10 @@ const numberOf = async (userId: string) => (await db.select({ no: users.sessionN
 export async function getSession(): Promise<SessionData> {
   const cookie = (await cookies()).get(COOKIE_NAME)?.value;
   if (!cookie) return {};
-  try {
-    const s = await unsealData<SessionData>(cookie, { password: password(), ttl: MAX_AGE });
-    // Signed out from somewhere else, or the password has changed since.
-    return s.userId && (s.no ?? 0) !== (await numberOf(s.userId)) ? { device: s.device } : s;
-  } catch {
-    return {};
-  }
+  const s = await unsealData<SessionData>(cookie, { password: password(), ttl: MAX_AGE }).catch((): SessionData => ({}));
+  // Signed out from somewhere else, or the password has changed since. When the database doesn't answer, that is an
+  // error and not a sign-out: otherwise a hiccup of a second would send everybody to the sign-in page.
+  return s.userId && (s.no ?? 0) !== (await numberOf(s.userId)) ? { device: s.device } : s;
 }
 
 export async function setSession(next: SessionData) {

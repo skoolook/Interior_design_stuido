@@ -113,7 +113,7 @@ export const memberships = pgTable(
     commissionBps: integer("commission_bps").notNull().default(0),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [uniqueIndex("memberships_user_studio").on(t.userId, t.studioId)],
+  (t) => [uniqueIndex("memberships_user_studio").on(t.userId, t.studioId), index("memberships_studio").on(t.studioId)],
 );
 
 export const invitations = pgTable("invitations", {
@@ -267,7 +267,7 @@ export const clients = pgTable("clients", {
   /** Who invoices are made out to. */
   billTo: jsonb("bill_to").$type<BillTo>(),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-});
+}, (t) => [index("clients_studio").on(t.studioId)]);
 
 export const leads = pgTable("leads", {
   id: uuid("id").primaryKey().defaultRandom(),
@@ -343,7 +343,7 @@ export const activities = pgTable("activities", {
   /** Visible to the referring partner on their portal. */
   partnerVisible: boolean("partner_visible").notNull().default(false),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-}, (t) => [index("activities_lead").on(t.leadId, t.createdAt)]);
+}, (t) => [index("activities_lead").on(t.leadId, t.createdAt), index("activities_studio").on(t.studioId, t.createdAt)]);
 
 export type Lead = typeof leads.$inferSelect;
 export type LeadStage = (typeof leadStageEnum.enumValues)[number];
@@ -541,6 +541,7 @@ export const procurementItems = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index("procurement_items_studio").on(t.studioId),
     index("procurement_items_product").on(t.productId),
     index("procurement_items_lead").on(t.leadId),
     check("procurement_items_qty", sql`${t.quantity} > 0`),
@@ -914,6 +915,7 @@ export const procurementEvents = pgTable(
     createdAt: createdAt(),
   },
   (t) => [
+    index("procurement_events_studio").on(t.studioId, t.createdAt),
     index("procurement_events_lead").on(t.leadId, t.createdAt),
     index("procurement_events_po").on(t.poId, t.createdAt),
   ],
@@ -945,7 +947,7 @@ export const poFiles = pgTable(
     uploadedById: uuid("uploaded_by_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("po_files_po").on(t.poId), index("po_files_receipt").on(t.receiptId)],
+  (t) => [index("po_files_studio").on(t.studioId), index("po_files_po").on(t.poId), index("po_files_receipt").on(t.receiptId)],
 );
 
 export type FileKind = (typeof fileKindEnum.enumValues)[number];
@@ -1559,7 +1561,7 @@ export const notifications = pgTable(
     pushedAt: timestamp("pushed_at", { withTimezone: true }),
     createdAt: createdAt(),
   },
-  (t) => [index("notifications_user").on(t.userId, t.studioId, t.createdAt)],
+  (t) => [index("notifications_user").on(t.userId, t.studioId, t.createdAt), index("notifications_studio").on(t.studioId)],
 );
 
 export type QuotationStatus = (typeof quotationStatusEnum.enumValues)[number];
@@ -1620,6 +1622,7 @@ export const supplierQuestions = pgTable(
   },
   (t) => [
     index("supplier_questions_open").on(t.supplierId, t.createdAt).where(sql`${t.answeredAt} is null`),
+    index("supplier_questions_studio").on(t.studioId, t.createdAt),
     index("supplier_questions_product").on(t.productId),
     index("supplier_questions_material").on(t.materialId),
     check("supplier_questions_one", sql`num_nonnulls(${t.productId}, ${t.materialId}) = 1`),
@@ -1638,7 +1641,7 @@ export const photos = pgTable(
     data: bytea("data").notNull(),
     createdAt: createdAt(),
   },
-  (t) => [index("photos_product").on(t.productId, t.createdAt), index("photos_material").on(t.materialId)],
+  (t) => [index("photos_studio").on(t.studioId), index("photos_product").on(t.productId, t.createdAt), index("photos_material").on(t.materialId)],
 );
 
 /** One page a day from site: who was there, what was done, what stood in the way. */
