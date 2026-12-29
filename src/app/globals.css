@@ -249,21 +249,6 @@ html, body { overflow-x: clip; }
 @keyframes room-part { from { opacity: 0; transform: translateY(-10px); } }
 .street { background: linear-gradient(transparent, rgb(240 200 150 / 0.22)); }
 
-/* The room on the home page: modules drop into place, finishes cross-fade. */
-.module {
-  animation: module 700ms cubic-bezier(0.2, 1.1, 0.3, 1) backwards;
-}
-@keyframes module {
-  from {
-    opacity: 0;
-    transform: translateY(-46px);
-  }
-}
-.room polygon,
-.room path {
-  transition: fill 600ms;
-}
-
 /* Material finishes, photographed from real light on real surfaces. */
 .mat { background: #ddd center / cover; }
 .mat-oak { background-image: url("../scenes/m-oak.webp"); }
@@ -405,15 +390,21 @@ html, body { overflow-x: clip; }
 .stage { --ghost: #7f8ea3; background: linear-gradient(#cfe6f8, #e9f2f7 38%, #fdeedd 72%, #ffdfc2); }
 [data-hour="morning"] .stage { background: linear-gradient(#fbdcc4, #fdeedd 34%, #e6f1f8 72%, #cfe6f8); }
 [data-hour="evening"] .stage { background: linear-gradient(#e2dcf4, #f6e3e6 36%, #fde3cd 70%, #ffd0a8); }
-.stage .orb { box-shadow: 0 0 70px 6px rgb(255 190 110 / 0.75), 0 0 160px 40px rgb(255 214 160 / 0.6); }
+.stage .orb { box-shadow: 0 0 60px 4px rgb(255 190 110 / 0.7), 0 0 120px 20px rgb(255 214 160 / 0.5); }
 .stage .orb { background: #ffb35c; }
 .stage .orb[data-state="off"] { animation: none; }
+.stage .orb-small { box-shadow: 0 0 40px 2px rgb(255 190 110 / 0.6); }
 .stage .orb > span { mix-blend-mode: normal; filter: blur(10px); }
 .stage .orb > span:nth-child(1) { background: radial-gradient(circle at 30% 30%, #ff7a4d, transparent 60%); }
 .stage .orb > span:nth-child(2) { background: radial-gradient(circle at 70% 40%, #ffd76e, transparent 58%); }
 .stage .orb > span:nth-child(3) { background: radial-gradient(circle at 50% 78%, #e2456f, transparent 56%); }
 .stage .orb::after { content: ""; position: absolute; inset: 0; border-radius: inherit; background: radial-gradient(circle at 32% 24%, rgb(255 255 255 / 0.75), transparent 34%); box-shadow: inset 0 -10px 24px rgb(160 40 60 / 0.35); }
-.skyline-far { fill: rgb(90 80 110 / 0.11); }
+/* The wall of the room grows out of the sky above it. */
+.studio-room { mask-image: linear-gradient(transparent, #000 22%); }
+/* Solid from the start, so that the words can be read while they arrive. */
+.pin { animation: pin 480ms cubic-bezier(0.2, 1.3, 0.35, 1) backwards; }
+@keyframes pin { from { scale: 0; } }
+.slab { box-shadow: 5px 0 0 -1px rgb(60 40 20 / 0.28), 14px 0 18px -8px rgb(60 30 10 / 0.3); }
 .day-ring path, .day-ring circle { fill: none; stroke-width: 3.4; stroke-linecap: round; animation: ring-in 420ms ease-out backwards; }
 .day-ring [data-is="done"] { stroke: var(--brand); }
 .day-ring [data-is="late"] { stroke: #c81e1e; stroke-dasharray: 0.1 4.4; }
@@ -426,8 +417,20 @@ html, body { overflow-x: clip; }
 @media screen and (prefers-color-scheme: dark) {
   .stage, [data-hour] .stage { --ghost: #8a93a8; background: linear-gradient(#141a2c, #232138 45%, #3a2733 80%, #4a2f2c); }
   .stage .orb { box-shadow: 0 0 60px 0 rgb(255 180 110 / 0.45), 0 0 140px 20px rgb(255 170 110 / 0.18); }
-  .skyline-far { fill: rgb(255 255 255 / 0.06); }
   .day-ring [data-is="open"] { stroke: rgb(255 255 255 / 0.4); }
   .day-ring [data-is="late"] { stroke: #ff7a6e; }
   .day-ring [data-is="done"] { stroke: var(--brand-lit); }
 }
+
+/* The public first page. Its sky follows the hour that is chosen. */
+.hours { --sky: linear-gradient(#fdf0e0, #dcebf6); position: relative; isolation: isolate; }
+.hours::before { content: ""; position: absolute; z-index: -1; inset: 0 0 7rem; background: var(--sky); }
+.hours-in { animation: scene-in 1600ms cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.melt { animation: ring-in 900ms ease-out both; }
+.rooms-row { padding-inline: max(1rem, calc((100vw - 76rem) / 2 + 1.5rem)); scroll-padding-inline: max(1rem, calc((100vw - 76rem) / 2 + 1.5rem)); }
+@media (min-width: 40rem) { .sample { transition: flex-grow 500ms cubic-bezier(0.2, 0.8, 0.2, 1); &:hover { flex-grow: 2.4; } } .rooms-row > li { scroll-snap-align: start; } }
+@media screen and (prefers-color-scheme: dark) { .hours::before { background: linear-gradient(#141a2c, #2b2338); } }
+.looks { background: var(--wall); transition: background-color 700ms ease; }
+@media screen and (prefers-color-scheme: dark) { .looks { background: color-mix(in srgb, var(--wall) 22%, #1b1b1f); } }
+/* Arabic letters reach further up and down, and are joined. */
+[dir="rtl"] :is(h1, h2, h3) { line-height: 1.25; letter-spacing: 0; }

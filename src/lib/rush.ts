@@ -68,7 +68,7 @@ export function keepStanding() {
       },
       () => {
         if (res.headersSent || res.destroyed) return;
-        const api = req.url!.startsWith("/api/");
+        const api = /^\/api\//.test(req.url!);
         res.writeHead(503, { "Content-Type": api ? "application/json" : "text/html; charset=utf-8", "Retry-After": "6", "Cache-Control": "no-store" });
         res.end(api ? '{"busy":true}' : BUSY);
       },

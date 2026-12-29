@@ -1,5 +1,5 @@
 {
-  "id": "26c0edde-34a2-4a96-9ec4-f4aabc3558af",
+  "id": "a1e3c3f6-4134-432c-a1cf-afa5bb26ad5f",
   "prevId": "d8157bf9-31d2-47e1-bff0-15e572e197e0",
   "version": "7",
   "dialect": "postgresql",
@@ -67,27 +67,6 @@
           "columns": [
             {
               "expression": "lead_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "activities_studio": {
-          "name": "activities_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1796,23 +1775,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "clients_studio": {
-          "name": "clients_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "clients_studio_id_studios_id_fk": {
           "name": "clients_studio_id_studios_id_fk",
@@ -6982,21 +6945,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "memberships_studio": {
-          "name": "memberships_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -7541,21 +7489,6 @@
             },
             {
               "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "notifications_studio": {
-          "name": "notifications_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8701,21 +8634,6 @@
         }
       },
       "indexes": {
-        "photos_studio": {
-          "name": "photos_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "photos_product": {
           "name": "photos_product",
           "columns": [
@@ -8875,21 +8793,6 @@
         }
       },
       "indexes": {
-        "po_files_studio": {
-          "name": "po_files_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "po_files_po": {
           "name": "po_files_po",
           "columns": [
@@ -9186,27 +9089,6 @@
         }
       },
       "indexes": {
-        "procurement_events_studio": {
-          "name": "procurement_events_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "procurement_events_lead": {
           "name": "procurement_events_lead",
           "columns": [
@@ -9430,21 +9312,6 @@
         }
       },
       "indexes": {
-        "procurement_items_studio": {
-          "name": "procurement_items_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "procurement_items_product": {
           "name": "procurement_items_product",
           "columns": [
@@ -11444,6 +11311,13 @@
         },
         "rejected": {
           "name": "rejected",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": true,
+          "default": 0
+        },
+        "sent": {
+          "name": "sent",
           "type": "numeric(14, 3)",
           "primaryKey": false,
           "notNull": true,
@@ -16113,27 +15987,6 @@
           ],
           "isUnique": false,
           "where": "\"supplier_questions\".\"answered_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "supplier_questions_studio": {
-          "name": "supplier_questions_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}

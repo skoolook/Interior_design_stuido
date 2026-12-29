@@ -3,11 +3,11 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
-import { clientPayments, clients, leads, memberships, milestones, poLines, procurementItems, procurementProjects, purchaseOrders, quotations, snags, studios, supplierInvoices, suppliers, users } from "@/db/schema";
+import { clientPayments, clients, leads, memberships, milestones, poLines, procurementItems, procurementProjects, products, purchaseOrders, quotations, snags, studios, supplierInvoices, suppliers, users } from "@/db/schema";
 import { understand, type Who } from "@/lib/ask";
 import { answer } from "@/lib/ask-service";
 import type { StudioContext } from "@/lib/auth";
-import { FACTS } from "@/lib/facts";
+import { FACTS, withinBudget } from "@/lib/facts";
 import { fact } from "@/lib/facts-service";
 import { addDays, today } from "@/lib/procurement";
 import type { Actor } from "@/lib/procurement-service";
@@ -30,6 +30,17 @@ it("gives each question its own answer", () => {
   for (const [what, qs] of Object.entries(list)) for (const q of qs) assert.equal(read(q), `fact ${what}`, q);
   assert.equal(read("Do we have oak laminate in stock?"), "fact stock oak laminate");
   assert.equal(read("Where is the porcelain tile order?"), "fact order porcelain tile");
+});
+it("looks for things within a budget, and only for things", () => {
+  const ways: Record<string, object | null> = {
+    "What sofas can I get under AED 3,000?": { item: "sofas", maxFils: 300_000 }, "show me office chairs below 800 in stock": { item: "office chairs", maxFils: 80_000, now: true },
+    "3 seater sofa under 5k": { item: "3 seater sofa", maxFils: 500_000 }, "which dining tables are between 2000 and 3,500 dhs": { item: "dining tables", minFils: 200_000, maxFils: 350_000 },
+    "suggest a reception desk with a budget of 12 thousand": { item: "reception desk", maxFils: 1_200_000 }, "do we have porcelain tiles up to 90 aed per sqm available now?": { item: "porcelain tiles", maxFils: 9_000, now: true },
+    "Which leads are over 100k?": null, "Which jobs are under 50000?": null, "invoices over 5000": null, "meeting table for up to 10 people": null, "wardrobe under 60 cm": null, "What is late?": null, "under 500": null,
+  };
+  for (const [q, want] of Object.entries(ways)) assert.deepEqual(withinBudget(q.toLowerCase()), want, q);
+  assert.equal(read("What sofas can I get under AED 3,000?"), "find sofas");
+  assert.match(read("Buy a lamp under 300 for Meadow Villa tomorrow"), /^task/);
 });
 it("answers about one client when one is named", () => {
   for (const [q, want] of [["How much has Meadow Villa paid?", "fact paid 1"], ["What does Meadow Villa still owe us?", "fact paid 1"], ["Is Meadow Villa on time?", "fact finish 1"], ["When will Meadow Villa be finished?", "fact finish 1"], ["Is Meadow Villa profitable?", "fact profit 1"], ["What is missing for Meadow Villa?", "fact missing 1"], ["Has Marina Bistro opened the quotation?", "fact opened 2"]]) assert.equal(read(q), want, q);
@@ -88,6 +99,19 @@ it("counts what is owed, paid and late from the books", async () => {
   assert.match(await says("Sue", "Has Quokka House opened the quotation?"), /^Yes, Quokka House opened QT-7/);
   assert.match(await says("Sue", "Which quotations expire this week?"), /^1 quotation/);
   assert.match(await says("Sam", "Is Zebra Tower on time?"), /4 days late/);
+});
+it("offers what fits the budget, what can be had now first, without the cost or the supplier", async () => {
+  const p = (code: string, name: string, aed: number, more: object = {}) => ({ studioId: S.id, code, name, trade: "furniture", category: "Sofas", unit: "pcs", costFils: 12_345, priceFils: aed * 100, ...more });
+  const now = { supplierStatus: "available", confirmedAt: new Date() };
+  await db.insert(products).values([p("S1", "Linen sofa", 2_800), p("S2", "Boucle sofa", 1_900, now), p("S3", "Leather sofa", 4_100, now), p("S4", "Old sofa", 1_000, { supplierStatus: "unavailable", confirmedAt: new Date() }), p("S5", "Sofa table lamp", 200, { active: false })] as never);
+  const some = await answer(ctx("Sam"), "What sofas can I get under AED 3,000?");
+  assert.equal(some.say, "2 products up to AED 3,000");
+  assert.deepEqual(some.rows!.map((r) => r.title), ["Boucle sofa", "Linen sofa"]);
+  assert.match(some.rows![0].detail, /^AED 1,900\/pcs, confirmed by the supplier$/);
+  assert.ok(!JSON.stringify(some).includes("123"), "no cost");
+  assert.match(await says("Sam", "sofas under 1500"), /^Nothing called “sofas” is up to AED 1,500\. \| The closest is AED 400 more\. \| Boucle sofa \| AED 1,900/);
+  assert.match(await says("Sam", "show me sofas between 2000 and 3000 in stock"), /^None between AED 2,000 and AED 3,000 can be had now \| 1 can be ordered/);
+  assert.doesNotMatch(await says("Sur", "sofas under 3000"), /Boucle|1,900/, "a surveyor sees no prices");
 });
 it("tells nobody what their own pages don't show", async () => {
   // Every question, asked by every role, about everything and about both clients.

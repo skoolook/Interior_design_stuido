@@ -71,6 +71,8 @@ export async function onAnswered(tx: Tx, by: { studioId: string; name: string },
   const take = yes ? Math.min(due, x.got.rejected) : 0;
   const back = roundQty(x.got.rejected - take);
   await setAside(tx, x.got.receiptId, x.line.id, { outcome: yes ? "taken" : "back", settledOn: today(), accepted: roundQty(x.got.accepted + take), rejected: back });
+  // What they took waits in the store, also when the rest has gone to site.
+  if (yes && take > 0) await tx.update(receipts).set({ sentOn: null }).where(and(eq(receipts.id, x.got.receiptId), receipts.inStore));
   await record(tx, by, { leadId: po.leadId, poId: po.id }, yes ? `The client takes ${x.got.instead} in place of ${x.line.name}. Booked in ${qtyText(take, x.line.unit)} on ${po.number}${back ? `; ${qtyText(back, x.line.unit)} goes back` : ""}` : `The client doesn't want ${x.got.instead}. It goes back, and ${x.line.name} is still due on ${po.number}`);
   const buyers = await tx.select({ id: memberships.userId }).from(memberships).where(and(eq(memberships.studioId, by.studioId), inArray(memberships.role, ["buyer", "surveyor"] as Role[])));
   await notify(tx, by.studioId, [po.createdById, ...buyers.map((b) => b.id)], null, { title: yes ? `The client takes ${x.got.instead}` : `Send back ${x.got.instead}`, detail: yes ? "It can be used now." : `${x.line.name} is still due on ${po.number}`, href: `/procurement/orders/${po.id}` });

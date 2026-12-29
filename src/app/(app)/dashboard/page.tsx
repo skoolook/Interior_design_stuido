@@ -30,7 +30,8 @@ import { RouteCard } from "../logistics/route-card";
 import { Doors } from "./doors";
 import { HabitCard } from "./habit-card";
 import { Rooms } from "./rooms";
-import { Skyline, dealTowers, jobTowers } from "./skyline";
+import { Slabs } from "./slabs";
+import { StudioRoom, type Pin } from "./studio-room";
 import { Climb, Coming, DayRing } from "./pulse";
 import { Alert, Card } from "@/components/ui";
 import { ScoreBadge } from "../leads/badges";
@@ -73,7 +74,16 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
   const hour = hourNow();
   const date = new Intl.DateTimeFormat(lang === "ar" ? "ar-AE-u-nu-latn" : "en-GB", { weekday: "long", day: "numeric", month: "long", timeZone: "Asia/Dubai" }).format(new Date());
-  const towers = jobTowers(jobs);
+  // What the things in the room stand for, as far as this person may see it.
+  const pin = (on: Pin["on"], href: string, n: number, one: string, many: string, hot = false): Pin | false => n > 0 && { on, href, n, label: t(n === 1 ? one : many), hot };
+  const running = orders.filter((o) => o.open);
+  const pins = [
+    desk && pin("window", "/leads", open.length, "open deal", "open deals"),
+    pin("shelf", "/procurement/orders", running.length, "order on its way", "orders on their way", running.some((o) => o.daysLate > 0)),
+    pin("art", "/projects", jobs.filter((j) => !j.over && j.health).length, "job being built", "jobs being built"),
+    pin("table", "/quotes", quotes.filter((q) => ["requested", "pricing", "approval"].includes(q.status)).length, "quotation to finish", "quotations to finish"),
+    pin("sofa", "/focus", tasks.length, "thing for you today", "things for you today", tasks.some((x) => x.late)),
+  ].filter((p): p is Pin => !!p);
   const weeks = collect && cashWeeks(collect.rows.map((p) => ({ dueOn: p.dueOn, fils: p.grossFils })), [], now);
   const [y, m, d] = now.split("-").map(Number);
   const seller = role === "salesperson" ? people.find((p) => p.id === user.id) : undefined;
@@ -92,7 +102,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           chips={CHIPS[role] ?? CHIPS.salesperson!}
           hello={{ date, title: lang === "ar" ? `${t(greeting())}، ${alone(user.name.split(" ")[0])}` : `${greeting()}, ${user.name.split(" ")[0]}`, lines: assistant.lines.map((l) => readable(speaks, l)), ring: <DayRing t={t} done={doneOn(now)} open={tasks.length} late={tasks.filter((t) => t.late).length} />, start: tasks.length > 1 ? t("Go through them one by one") : tasks.length ? t("Start with this") : undefined }}
         >
-          {desk ? <Skyline towers={dealTowers(open)} total={open.reduce((s, r) => s + (r.budgetMaxAed ?? 0), 0)} count={open.length} t={t} /> : <Skyline towers={towers} count={towers.length} t={t} />}
+          <StudioRoom hour={hour} pins={pins} t={t} />
         </Ask>
       </div>
       {denied && (
@@ -108,6 +118,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
           {collect && <Coming rows={weeks!.rows} total={collect.rows.reduce((s, p) => s + p.grossFils, 0)} wide={!climb} speaks={speaks} />}
         </div>
       )}
+      {desk && <Slabs deals={open} speaks={speaks} />}
       {company && (company.people.length > 0 || company.moves.length > 0) && <CompanyCard c={company} speaks={speaks} />}
       <Ideas ideas={ideas} speaks={speaks} />
       <Assistant desk={assistant} speaks={speaks} />

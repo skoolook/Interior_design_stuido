@@ -196,28 +196,46 @@ export async function askedFor(actor: Actor, ids: string[]) {
 
 // Goods of a job that wait in the store ---------------------------------------------------------------------------
 
+/** What of a line is still in the store. */
+export const stillHeld = sql<number>`(${receiptLines.accepted} - ${receiptLines.sent})`.mapWith(Number);
+const loadsOf = (studioId: string, receiptId: string) => and(eq(hauls.studioId, studioId), like(hauls.key, `store:${receiptId}%`), isNull(hauls.droppedAt));
+
 /** What came for a job and hasn't gone to site yet, the longest waiting first. */
 export async function heldGoods(studioId: string) {
-  const rows = await db.select({ id: receipts.id, number: receipts.number, on: receipts.receivedOn, poId: receipts.poId, po: purchaseOrders.number, leadId: purchaseOrders.leadId, job: leads.title, tripOn: trips.day, planOn: hauls.readyOn, name: poLines.name, unit: poLines.unit, n: receiptLines.accepted })
-    .from(receipts).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).leftJoin(hauls, and(eq(hauls.studioId, receipts.studioId), eq(hauls.key, sql`'store:' || ${receipts.id}`))).leftJoin(trips, eq(trips.id, hauls.tripId)).innerJoin(leads, eq(leads.id, purchaseOrders.leadId)).innerJoin(receiptLines, eq(receiptLines.receiptId, receipts.id)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId))
-    .where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(receiptLines.accepted, 0))).orderBy(asc(receipts.receivedOn), asc(receipts.createdAt), asc(poLines.name)).limit(500);
-  const out = new Map<string, Omit<(typeof rows)[number], "name" | "unit" | "n"> & { lines: { name: string; unit: string; n: number }[] }>();
-  for (const { name, unit, n, ...r } of rows) (out.get(r.id) ?? out.set(r.id, { ...r, lines: [] }).get(r.id)!).lines.push({ name, unit, n });
+  const rows = await db.select({ id: receipts.id, number: receipts.number, on: receipts.receivedOn, poId: receipts.poId, po: purchaseOrders.number, leadId: purchaseOrders.leadId, job: leads.title, tripOn: trips.day, planOn: hauls.readyOn, pickedAt: hauls.pickedAt, lineId: poLines.id, name: poLines.name, unit: poLines.unit, n: stillHeld, of: receiptLines.accepted })
+    .from(receipts).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).leftJoin(hauls, and(eq(hauls.studioId, receipts.studioId), like(hauls.key, sql`'store:' || ${receipts.id} || '%'`), isNull(hauls.droppedAt))).leftJoin(trips, eq(trips.id, hauls.tripId)).innerJoin(leads, eq(leads.id, purchaseOrders.leadId)).innerJoin(receiptLines, eq(receiptLines.receiptId, receipts.id)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId))
+    .where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(stillHeld, 0))).orderBy(asc(receipts.receivedOn), asc(receipts.createdAt), asc(poLines.name)).limit(500);
+  const out = new Map<string, Omit<(typeof rows)[number], "lineId" | "name" | "unit" | "n" | "of"> & { lines: { id: string; name: string; unit: string; n: number; of: number }[] }>();
+  for (const { lineId, name, unit, n, of, ...r } of rows) (out.get(r.id) ?? out.set(r.id, { ...r, lines: [] }).get(r.id)!).lines.push({ id: lineId, name, unit, n, of });
   return [...out.values()];
 }
-/** It left the store for its job. */
-export async function sendHeld(actor: Actor, receiptId: string) {
+/** It left the store for its job: all of it, or only so much of some lines. True when nothing is left behind. */
+export async function sendHeld(actor: Actor, receiptId: string, part: Record<string, number> = {}): Promise<boolean> {
   need(actor, "receive_goods");
-  await db.transaction(async (tx) => {
+  const gone = () => fail("This isn't in the store any more. Reload the page.");
+  if (!isId(receiptId)) gone();
+  const some = Object.entries(part).filter(([, n]) => n > 0);
+  return db.transaction(async (tx) => {
     // The load first, as the driver's page does it, so the two never wait for each other.
-    await tx.select({ id: hauls.id }).from(hauls).where(and(eq(hauls.studioId, actor.studioId), eq(hauls.key, `store:${receiptId}`))).for("update");
-    const [r] = isId(receiptId) ? await tx.update(receipts).set({ sentOn: today() }).where(and(eq(receipts.id, receiptId), eq(receipts.studioId, actor.studioId), receipts.inStore, isNull(receipts.sentOn))).returning() : [];
-    if (!r) fail("This isn't in the store any more. Reload the page.");
-    // Its place on a truck is free again, or that load is there now.
-    const load = and(eq(hauls.studioId, actor.studioId), eq(hauls.key, `store:${r.id}`), isNull(hauls.droppedAt));
-    await tx.delete(hauls).where(and(load, isNull(hauls.pickedAt)));
-    await tx.update(hauls).set({ droppedAt: new Date() }).where(load);
+    const load = loadsOf(actor.studioId, receiptId);
+    const going = await tx.select({ pickedAt: hauls.pickedAt }).from(hauls).where(load).for("update");
+    const [r] = await tx.select().from(receipts).where(and(eq(receipts.id, receiptId), eq(receipts.studioId, actor.studioId), receipts.inStore, isNull(receipts.sentOn))).for("update");
+    if (!r) gone();
+    const rows = await tx.select({ id: receiptLines.poLineId, n: stillHeld, sent: receiptLines.sent, name: poLines.name, unit: poLines.unit }).from(receiptLines).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).where(and(eq(receiptLines.receiptId, r.id), gt(stillHeld, 0))).orderBy(asc(poLines.position));
+    if (!rows.length) gone();
+    const out = some.length ? some.map(([id, n]) => ({ n: roundQty(n), row: rows.find((x) => x.id === id) ?? gone()! })) : rows.map((row) => ({ n: row.n, row }));
+    for (const { n, row } of out) if (n > row.n) fail(`${row.name}: only ${qtyText(row.n, row.unit)} in the store`);
+    const all = rows.every((x) => out.some((o) => o.row.id === x.id && o.n === x.n));
+    if (!all && going.some((h) => h.pickedAt)) fail("A truck has all of it now. It is written down when it arrives.");
+    for (const { n, row } of out) await tx.update(receiptLines).set({ sent: roundQty(row.sent + n) }).where(and(eq(receiptLines.receiptId, r.id), eq(receiptLines.poLineId, row.id)));
+    if (all) {
+      await tx.update(receipts).set({ sentOn: today() }).where(eq(receipts.id, r.id));
+      // Its place on a truck is free again, or that load is there now.
+      await tx.delete(hauls).where(and(load, isNull(hauls.pickedAt)));
+      await tx.update(hauls).set({ droppedAt: new Date() }).where(load);
+    }
     const [po] = await tx.select({ leadId: purchaseOrders.leadId, number: purchaseOrders.number }).from(purchaseOrders).where(eq(purchaseOrders.id, r.poId));
-    await record(tx, actor, { leadId: po.leadId, poId: r.poId }, `${r.number}: went from the store to site, ${po.number}`);
+    await record(tx, actor, { leadId: po.leadId, poId: r.poId }, all ? `${r.number}: went from the store to site, ${po.number}` : `${r.number}: a part went from the store to site, ${po.number}: ${out.map((o) => `${qtyText(o.n, o.row.unit)} ${o.row.name}`).join(", ")}`);
+    return all;
   });
 }

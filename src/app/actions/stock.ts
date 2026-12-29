@@ -28,7 +28,7 @@ async function save(work: (a: Actor) => Promise<[string, Record<string, number>?
   }
 }
 export const takeForJob = async (_: FormState, fd: FormData) => save(async (a) => { await store.takeForJob(a, uuid.parse(fd.get("id")), formQty("Quantity").parse(fd.get("quantity"))); return ["Kept for the job. It won't be bought."]; });
-export const sendHeld = async (_: FormState, fd: FormData) => save(async (a) => { await store.sendHeld(a, uuid.parse(fd.get("id"))); await moves(a.studioId).catch((e) => console.error("Planning deliveries failed:", e instanceof Error ? e.message : e)); return ["Written down. It is on site now."]; });
+export const sendHeld = async (_: FormState, fd: FormData) => save(async (a) => { const part = Object.fromEntries(Object.entries(numberedFields(fd, "send")).filter(([, v]) => v.trim()).map(([id, v]) => [uuid.parse(id), formQty("Quantity").parse(v)])); if (Object.keys(part).length && !Object.values(part).some((n) => n > 0)) throw new ProcurementError("Write how much of it went"); const all = await store.sendHeld(a, uuid.parse(fd.get("id")), part); await moves(a.studioId).catch((e) => console.error("Planning deliveries failed:", e instanceof Error ? e.message : e)); return [all ? "Written down. It is on site now." : "Written down. The rest waits in the store."]; });
 export const putBack = async (_: FormState, fd: FormData) => save(async (a) => { await store.putBack(a, uuid.parse(fd.get("id"))); return ["Back on the shelf"]; });
 export const saveCount = async (_: FormState, fd: FormData) =>
   save(async (a) => {

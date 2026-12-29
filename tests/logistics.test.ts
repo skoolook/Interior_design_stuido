@@ -349,15 +349,21 @@ it("takes goods from the store to site before they are needed, and what was reje
   assert.deepEqual([back.fromName, back.fromAddress, back.site], ["Our store", "Al Quoz, Dubai", null]);
   assert.ok((await heldGoods(studioId)).every((h) => h.tripOn), "the store sees the day");
 
-  // Someone takes one along by hand: its load is off the plan.
-  await sendHeld(A.sam, two.key.slice(6));
+  // Someone takes a part along by hand: the truck comes for the rest only.
+  assert.equal(await sendHeld(A.sam, two.key.slice(6), { [o.line]: 1.5 }), false);
+  await mv.moves(studioId);
+  assert.deepEqual((await mine()).find((h) => h.id === two.id)!.items.map((i) => i.quantity), [2.5]);
+  // And then all of it: its load is off the plan.
+  assert.equal(await sendHeld(A.sam, two.key.slice(6)), true);
   await mv.moves(studioId);
   assert.deepEqual((await mine()).map((h) => h.id), [one.id]);
   // The driver takes the other: it leaves the store by itself.
   const [t] = await db.update(trips).set({ day: D }).where(eq(trips.id, one.tripId!)).returning();
   await db.update(hauls).set({ readyOn: D }).where(eq(hauls.tripId, t.id));
   const view = (await mv.driverPage(t.token))!;
-  for (const s of view.stops) await mv.driverDid(t.token, s.key);
+  await mv.driverDid(t.token, view.stops[0].key);
+  if ((await mine())[0].pickedAt) await assert.rejects(sendHeld(A.sam, one.key.slice(6), { [o.line]: 1 }), /truck has all of it/);
+  for (const s of view.stops.slice(1)) await mv.driverDid(t.token, s.key);
   assert.deepEqual(await heldGoods(studioId), []);
   assert.equal((await mine()).length, 1, "and isn't planned again");
 });

@@ -8,12 +8,13 @@ import { buyingWins } from "./bargain-service";
 import { isAbout } from "./buy-plan";
 import { paymentsOf, toCollect } from "./client-money";
 import { approvalBoard } from "./design-service";
-import type { Fact } from "./facts";
+import type { Fact, Limit } from "./facts";
 import { visibleLeads } from "./lead-data";
 import { questionsFor } from "./funnel";
 import { SALES_DESK, aed, timeAgo } from "./leads";
 import { checksFor, factsOf, leftBehind, pctText, phaseOf } from "./lifecycle";
 import { lifeOf } from "./lifecycle-service";
+import type { Word } from "./papers";
 import { TIER, byRating } from "./vendor-rating";
 import { visitsAhead } from "./move-service";
 import { addDays, dayText, moneyShort, plural, qtyText, today } from "./procurement";
@@ -273,6 +274,22 @@ async function answerFact(ctx: StudioContext, what: Fact, lead: About, item?: st
   return { say: "Which client do you mean?" };
 }
 
+const HAD: Record<Word, string> = { shelf: "in our store", sure: "confirmed by the supplier", order: "made to order", ask: "ask the supplier first", gone: "not available" };
+/** What can be offered for that money: what can be had now first, and the best of it on top. */
+export async function inBudget(ctx: StudioContext, words: string, limit: Limit): Promise<Reply> {
+  if (!can(ctx.role, "view_catalogue")) return { say: NO.stock };
+  const q = words.toLowerCase().split(/\s+/).map((x) => (x.length > 3 ? x.replace(/(?<=[^s])s$/, "") : x)).join(" "), { minFils, maxFils } = limit;
+  const look = async (f: Parameters<typeof findProducts>[1]) => { const { rows } = await findProducts(ctx.studio.id, { q, limit: 60, ...f }), named = rows.filter((p) => isAbout(p.name, q)); return (named.length ? named : rows.filter((p) => isAbout(`${p.name} ${p.category ?? ""}`, q))).filter((p) => p.word !== "gone"); };
+  const [now, order, ask] = await Promise.all([look({ minFils, maxFils, have: "now", byPrice: "down" }), ...(limit.now ? [] : [look({ minFils, maxFils, have: "order", byPrice: "down" }), look({ minFils, maxFils, have: "ask", byPrice: "down" })])]);
+  const list = [...now, ...(order ?? []), ...(ask ?? [])], sum = maxFils && minFils ? `between ${moneyShort(minFils)} and ${moneyShort(maxFils)}` : maxFils ? `up to ${moneyShort(maxFils)}` : `from ${moneyShort(minFils!)}`;
+  const row = (p: (typeof list)[number]) => ({ title: p.name, detail: `${moneyShort(p.priceFils)}/${p.unit}${p.word ? `, ${HAD[p.word]}` : ""}`, href: `/catalogue/${p.id}` });
+  const href = `/catalogue?${new URLSearchParams({ q, ...(minFils && { min: String(Math.ceil(minFils / 100)) }), ...(maxFils && { max: String(Math.floor(maxFils / 100)) }), ...(limit.now && { have: "now" }), sort: "price" })}`;
+  if (list.length) return { say: `${list.length >= 60 ? "60 or more" : list.length} ${list.length === 1 ? "product" : "products"} ${sum}`, detail: limit.now ? "All can be had now." : now.length ? `${now.length} of them can be had now. Those are on top.` : "None is confirmed right now. Ask the supplier before you promise it.", rows: list.slice(0, 6).map(row), go: { href, label: "See them all" } };
+  // Nothing for that money: the nearest there is, so that nobody leaves with a no.
+  const near = maxFils ? (await look({ minFils: maxFils + 1, byPrice: true })).slice(0, 3) : [], other = limit.now ? await look({ minFils, maxFils, byPrice: "down" }) : [];
+  if (other.length) return { say: `None ${sum} can be had now`, detail: `${other.length} can be ordered.`, rows: other.slice(0, 6).map(row), go: { href: href.replace("&have=now", ""), label: "See them all" } };
+  return { say: `Nothing called “${words}” is ${sum}.`, detail: near.length ? `The closest is ${moneyShort(near[0].priceFils - maxFils!)} more.` : undefined, rows: near.map(row), go: { href: `/catalogue?q=${encodeURIComponent(q)}`, label: "Open the catalogue" } };
+}
 /** Things in the catalogue by name, with the selling price and what is in stock. Null when nothing has that name. */
 export async function inCatalogue(ctx: StudioContext, words: string, stock = false): Promise<Reply | null> {
   if (!can(ctx.role, "view_catalogue")) return stock ? { say: NO.stock } : null;

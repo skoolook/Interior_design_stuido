@@ -480,6 +480,11 @@ describe("goods that wait in the store", () => {
     assert.deepEqual(await store.heldGoods(B.studio.id), []);
     await assert.rejects(store.sendHeld(B.actors.owner, held[0].id), /isn't in the store/);
     await assert.rejects(store.sendHeld({ ...pm, role: "accountant" }, held[0].id), /role/);
+    // A part goes, and the rest waits. Two people at once can't send more than is there.
+    await assert.rejects(store.sendHeld(guard, held[0].id, { [line.id]: 7 }), /Kept item: only 6/);
+    const parts = await Promise.allSettled([1, 2].map(() => store.sendHeld(guard, held[0].id, { [line.id]: 4 })));
+    assert.deepEqual(parts.map((p) => p.status).sort(), ["fulfilled", "rejected"]);
+    assert.deepEqual((await store.heldGoods(A.studio.id)).map((h) => h.lines.map((l) => [l.n, l.of])), [[[2, 6]]]);
     const tries = await Promise.allSettled([1, 2].map(() => store.sendHeld(guard, held[0].id)));
     assert.equal(tries.filter((t) => t.status === "fulfilled").length, 1, "it leaves once");
     assert.deepEqual(await store.heldGoods(A.studio.id), []);

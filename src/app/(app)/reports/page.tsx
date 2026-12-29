@@ -33,7 +33,7 @@ export default async function ReportsPage() {
           <h2 className="text-xl font-semibold tracking-tight">{t("Bring in your own Excel")}</h2>
           <p className="mb-4 mt-1 text-sm text-neutral-700">{t(kinds.includes("jobs") ? "Your enquiry list, running jobs and suppliers, in one file or several. Fitwise then starts the follow-ups, payment stages and programmes by itself." : "Your supplier list, as it is.")}</p>
           <Bring kinds={kinds} vat={!!ctx.studio.trn} />
-          {can(ctx.role, "view_catalogue") && <p className="mt-4 text-sm text-neutral-700">{t("Price lists and bank statements have their own place:")} <Link className={linkClass} href="/catalogue">{t("Catalogue")}</Link> · <Link className={linkClass} href="/accounts/bank">{t("Bank")}</Link></p>}
+          {can(ctx.role, "view_catalogue") && <p className="mt-4 text-sm text-neutral-700">{t(can(ctx.role, "manage_money") ? "Price lists and bank statements have their own place:" : "Price lists have their own place:")} <Link className={linkClass} href="/catalogue">{t("Catalogue")}</Link>{can(ctx.role, "manage_money") && <> · <Link className={linkClass} href="/accounts/bank">{t("Bank")}</Link></>}</p>}
         </Card>
       )}
     </div>

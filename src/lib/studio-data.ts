@@ -120,7 +120,7 @@ const wordIs: Record<Word, SQL> = {
 export const HAVE = { now: ["shelf", "sure"], order: ["order"], ask: ["ask"], gone: ["gone"] } as const satisfies Record<string, readonly Word[]>;
 export type Have = keyof typeof HAVE;
 
-export async function findProducts(studioId: string, f: { q?: string; trade?: Trade; category?: string; stocked?: boolean; minFils?: number; maxFils?: number; have?: Have; byPrice?: boolean; page?: number; limit?: number }) {
+export async function findProducts(studioId: string, f: { q?: string; trade?: Trade; category?: string; stocked?: boolean; minFils?: number; maxFils?: number; have?: Have; /** The cheapest first, or the dearest. */ byPrice?: boolean | "down"; page?: number; limit?: number }) {
   const limit = f.limit ?? PAGE;
   const page = Math.max(1, f.page ?? 1);
   const words = (f.q ?? "").toLowerCase().trim().split(/\s+/).filter(Boolean).slice(0, 6);
@@ -140,7 +140,7 @@ export async function findProducts(studioId: string, f: { q?: string; trade?: Tr
   // array the inner search runs once; with IN the database may repeat it per row.
   const some = db.select({ id: products.id }).from(products).where(where).limit(SEARCH_DEPTH);
   const [rows, counted] = await Promise.all([
-    db.select().from(products).where(words.length ? sql`${products.id} = any(array(${some}))` : where).orderBy(...(f.byPrice ? [asc(products.priceFils)] : []), asc(products.name), asc(products.id)).limit(limit + 1).offset((page - 1) * limit),
+    db.select().from(products).where(words.length ? sql`${products.id} = any(array(${some}))` : where).orderBy(...(f.byPrice ? [f.byPrice === "down" ? desc(products.priceFils) : asc(products.priceFils)] : []), asc(products.name), asc(products.id)).limit(limit + 1).offset((page - 1) * limit),
     // Counting stops early: nobody needs to know it is 1,234,567 rather than "over 10,000".
     f.limit ? null : db.select({ n: sql<string>`count(*)` }).from(db.select({ one: sql`1` }).from(products).where(where).limit(10_001).as("c")),
   ]);

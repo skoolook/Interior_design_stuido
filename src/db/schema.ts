@@ -821,7 +821,7 @@ export const receipts = pgTable(
     receivedById: uuid("received_by_id").references(() => users.id, { onDelete: "set null" }),
     /** It went to the studio's own store and waits there for its job. It isn't free stock. */
     inStore: boolean("in_store").notNull().default(false),
-    /** The day it went on to site. */
+    /** The day the last of it went on to site. */
     sentOn: day("sent_on"),
     createdAt: createdAt(),
   },
@@ -839,6 +839,8 @@ export const receiptLines = pgTable(
       .references(() => poLines.id, { onDelete: "cascade" }),
     accepted: qty("accepted").notNull().default(0),
     rejected: qty("rejected").notNull().default(0),
+    /** Of what was accepted into the store: how much has gone on to site. */
+    sent: qty("sent").notNull().default(0),
     rejectReason: text("reject_reason"),
     /** The code read off the box. */
     code: text("code"),

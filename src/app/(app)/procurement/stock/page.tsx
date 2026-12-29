@@ -7,7 +7,7 @@ import { FAULTS, type Fault } from "@/lib/stock";
 import { heldGoods, runStore, storeDesk } from "@/lib/stock-service";
 import { tongue } from "@/lib/tongue";
 import { ActionForm } from "@/components/action-form";
-import { Input, PageHeader } from "@/components/ui";
+import { Field, Input, PageHeader } from "@/components/ui";
 import { Tag } from "../../leads/badges";
 import { Empty, Section, Stat, linkClass } from "../parts";
 import { AskCard } from "./ask-card";
@@ -41,9 +41,15 @@ export default async function StorePage() {
               <li key={h.id} className={card}>
                 <div className="flex items-start justify-between gap-2"><h3 className="font-semibold"><Link className={linkClass} href={`/procurement/projects/${h.leadId}`}><bdi>{h.job}</bdi></Link></h3>{h.on < addDays(today(), -14) && <Tag tone="amber">{t("More than two weeks")}</Tag>}</div>
                 <p className="text-sm text-neutral-600"><Link className={linkClass} href={`/procurement/orders/${h.poId}`}><bdi>{h.po}</bdi></Link>{t(", ")}{t("came on {day}", { day: day(h.on) })}</p>
-                <ul className="mt-3 space-y-1 text-sm">{h.lines.map((l, n) => <li key={n} className="flex justify-between gap-3"><bdi>{l.name}</bdi><span className="shrink-0 text-neutral-600">{qty(l.n, l.unit)}</span></li>)}</ul>
+                <ul className="mt-3 space-y-1 text-sm">{h.lines.map((l, n) => <li key={n} className="flex justify-between gap-3"><bdi>{l.name}</bdi><span className="shrink-0 text-neutral-600">{l.n < l.of ? t("{n} of {amount} left", { n: qty(l.n), amount: qty(l.of, l.unit) }) : qty(l.n, l.unit)}</span></li>)}</ul>
                 {h.planOn && <p className="mt-3 text-sm text-neutral-600">{h.tripOn ? t("A truck takes it to site on {day}.", { day: day(h.tripOn) }) : t("Goes on a truck from {day}, in time for the work.", { day: day(h.planOn) })}</p>}
-                <ActionForm action={sendHeld} hidden={{ id: h.id }} className="mt-3" buttons={[{ label: "It went to site" }]}>{null}</ActionForm>
+                <ActionForm key={h.lines.map((l) => l.n).join()} action={sendHeld} hidden={{ id: h.id }} className="mt-3 space-y-3" buttons={[{ label: "It went to site" }]}>
+                  {!h.pickedAt && <details className="text-sm">
+                    <summary className="font-medium">{t("Only a part went")}</summary>
+                    <p className="mt-2 text-neutral-600">{t("Write what went. The rest stays here for the job.")}</p>
+                    <div className="mt-3 grid gap-3">{h.lines.map((l) => <Field key={l.id} label={l.name}><Input name={`send:${l.id}`} inputMode="decimal" placeholder={t("up to {amount}", { amount: qty(l.n, l.unit) })} /></Field>)}</div>
+                  </details>}
+                </ActionForm>
               </li>
             ))}
           </ul>
