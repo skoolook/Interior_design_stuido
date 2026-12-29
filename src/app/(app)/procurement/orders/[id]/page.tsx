@@ -293,6 +293,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                       <li key={l.poLineId}>
                         <bdi>{line?.name}</bdi>: {t("{amount} accepted", { amount: qty(l.accepted, line?.unit) })}
                         {l.rejected > 0 && <span className="text-red-700">{comma} {t("{amount} rejected", { amount: qty(l.rejected, line?.unit) })} ({l.instead ? t("{what} came", { what: l.instead }) : l.rejectReason && t(l.rejectReason)})</span>}
+                        {r.inStore && !r.sentOn && l.sent > 0 && <span>{comma} {t("{amount} gone to site", { amount: qty(l.sent, line?.unit) })}</span>}
                         {l.outcome === "taken" && <span>. {t("The client took {what} instead", { what: l.instead! })}</span>}
                       </li>
                     );
@@ -300,7 +301,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                 </ul>
                 {r.note && <p className="mt-1"><bdi>{r.note}</bdi></p>}
                 {r.inStore && r.sentOn && <p className="mt-1 text-neutral-600">{t("Went from the store to site on {day}", { day: day(r.sentOn) })}</p>}
-                {r.inStore && !r.sentOn && r.lines.some((l) => l.accepted > 0) && <div className="mt-2 flex flex-wrap items-center gap-3"><Tag tone="amber">{t("Waiting in the store")}</Tag>{receive && <ActionForm action={sendHeld} hidden={{ id: r.id }} buttons={[{ label: "It went to site", variant: "secondary" }]}>{null}</ActionForm>}</div>}
+                {r.inStore && !r.sentOn && r.lines.some((l) => l.accepted > l.sent) && <div className="mt-2 flex flex-wrap items-center gap-3"><Tag tone="amber">{t("Waiting in the store")}</Tag>{receive && <ActionForm action={sendHeld} hidden={{ id: r.id }} buttons={[{ label: "It went to site", variant: "secondary" }]}>{null}</ActionForm>}</div>}
               </li>
             ))}
           </ul>

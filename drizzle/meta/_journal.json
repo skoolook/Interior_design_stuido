@@ -442,6 +442,13 @@
       "when": 1798510241142,
       "tag": "0062_products_by_price",
       "breakpoints": true
+    },
+    {
+      "idx": 63,
+      "version": "7",
+      "when": 1798528695804,
+      "tag": "0063_store_in_parts",
+      "breakpoints": true
     }
   ]
 }

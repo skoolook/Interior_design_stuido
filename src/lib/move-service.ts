@@ -12,6 +12,7 @@ import { LIVE, addDays, dayText, plural, qtyText, roundQty, today } from "./proc
 import { acceptedByLine, fail, need, newToken, nextNumber, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
 import { notify } from "./studio-service";
+import { stillHeld } from "./stock-service";
 
 /**
  * Fetching orders, taking things back, finished joinery to site, and the gate passes for all of it.
@@ -33,7 +34,7 @@ export const placeFrom = (h: Pick<HaulRow, "fromAddress">) => areaOf(h.fromAddre
 export const placeTo = (h: Pick<HaulRow, "toAddress">) => areaOf(h.toAddress);
 const OUR_STORE = "Our store";
 /** The load that takes a delivery from the store to its job. */
-export const heldKey = (receiptId: string) => `store:${receiptId}`;
+export const heldKey = (receiptId: string, before = 0) => `store:${receiptId}${before ? `:${before}` : ""}`;
 const nodeKey = (name: string, address: string | null) => `${name}|${address ?? ""}`;
 export const asHaul = (h: HaulRow): Haul => ({ id: h.id, from: placeFrom(h) ?? "Dubai", to: placeTo(h) ?? "Dubai", fromKey: nodeKey(h.fromName, h.fromAddress), toKey: nodeKey(h.toName, h.toAddress), load: loadOfRow(h), ready: h.readyOn, by: h.byOn });
 
@@ -118,12 +119,12 @@ async function syncHauls(tx: Tx, studioId: string, rules: Awaited<ReturnType<typ
   if (gone.length) await tx.delete(hauls).where(inArray(hauls.id, gone));
 
   // Goods of a job that wait in the store go out just before they are needed. Without a day a person sends them.
-  const waiting = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders, on: procurementItems.requiredOn }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).leftJoin(procurementItems, eq(procurementItems.id, poLines.itemId)).where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(receiptLines.accepted, 0))).orderBy(asc(poLines.position));
+  const waiting = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders, on: procurementItems.requiredOn }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).leftJoin(procurementItems, eq(procurementItems.id, poLines.itemId)).where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(stillHeld, 0))).orderBy(asc(poLines.position));
   const held = new Set<string>();
   for (const rows of Map.groupBy(waiting, (x) => x.r.id).values()) {
-    const { r, po } = rows[0], key = heldKey(r.id);
+    const { r, po } = rows[0], key = heldKey(r.id, have.filter((h) => h.droppedAt && h.key.startsWith(heldKey(r.id))).length);
     const by = rows.flatMap((x) => x.on ?? []).sort()[0];
-    const items = rows.map((x) => ({ name: x.line.name, unit: x.line.unit, quantity: x.l.accepted }));
+    const items = rows.map((x) => ({ name: x.line.name, unit: x.line.unit, quantity: roundQty(x.l.accepted - x.l.sent) }));
     if (!by || (rules.factory && forFactory(items))) continue;
     held.add(key);
     const job = place.get(po.leadId)!.place, ready = addDays(by, -2);
@@ -482,7 +483,8 @@ export async function driverDid(token: string, stopKey: string) {
     }
     if (load.length) await tx.update(hauls).set({ pickedAt: now }).where(inArray(hauls.id, load.map((h) => h.id)));
     if (drop.length) await tx.update(hauls).set({ droppedAt: now }).where(inArray(hauls.id, drop.map((h) => h.id)));
-    const out = drop.flatMap((h) => (h.what === "store" ? h.key.slice(heldKey("").length) : []));
+    const out = drop.flatMap((h) => (h.what === "store" ? h.key.split(":")[1] : []));
+    if (out.length) await tx.update(receiptLines).set({ sent: sql`${receiptLines.accepted}` }).where(inArray(receiptLines.receiptId, tx.select({ id: receipts.id }).from(receipts).where(and(eq(receipts.studioId, t.studioId), inArray(receipts.id, out)))));
     if (out.length) await tx.update(receipts).set({ sentOn: today() }).where(and(eq(receipts.studioId, t.studioId), inArray(receipts.id, out), isNull(receipts.sentOn)));
     for (const h of [...load, ...drop]) if (h.poId) await record(tx, { studioId: t.studioId, name: who }, { leadId: h.leadId, poId: h.poId }, load.includes(h) ? `Collected ${h.title} from ${h.fromName}` : `Brought ${h.title} to ${h.toName}`);
     const to = [await pick(tx, t.studioId, DOES.run), await pick(tx, t.studioId, DOES.buy)];

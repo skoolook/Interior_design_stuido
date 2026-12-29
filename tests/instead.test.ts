@@ -5,6 +5,7 @@ import { and, asc, desc, eq, inArray, isNull, like } from "drizzle-orm";
 import { db } from "@/db";
 import { clients, gatePasses, jobQuestions, leads, memberships, poLines, procurementItems, procurementProjects, purchaseOrders, receiptLines, receipts, sitePhotos, studios, suppliers, tasks, users, type Role } from "@/db/schema";
 import { approvedForLines, asideNow, checkIn, sendBack } from "@/lib/instead-service";
+import { heldGoods } from "@/lib/stock-service";
 import { moves } from "@/lib/move-service";
 import { addDays, today } from "@/lib/procurement";
 import { acceptedByLine, addItems, createDirectPo, decidePo, markPoSent, recordReceipt, submitPo, updateDraftPo, updateItem, type Actor } from "@/lib/procurement-service";
@@ -109,10 +110,13 @@ it("books it in when the client takes it, never more than was ordered", async ()
   const g = await goods(o.po);
   await qs.askAboutGoods(A.buyer, g.receiptId, o.line.id, { title: "Iroko in place of teak", detail: null, dueOn: addDays(D, 1) }, []);
   const q = await last();
+  // The rest of that delivery has left the store already. What they take now is in it.
+  await db.update(receipts).set({ inStore: true, sentOn: D }).where(eq(receipts.id, g.receiptId));
   await say(true);
   await assert.rejects(say(true, q), /reload/);
   const now = await goods(o.po);
   assert.deepEqual([now.outcome, now.accepted, now.rejected, now.settledOn], ["taken", 6, 3, D]);
+  assert.deepEqual((await heldGoods(job.studioId)).filter((h) => h.id === g.receiptId).map((h) => h.lines.map((l) => l.n)), [[6]]);
   assert.equal(await accepted(o), 10);
   assert.equal((await approvedForLines([{ id: o.line.id, itemId: o.item.id }]))[o.line.id].title, "Iroko in place of teak");
 });

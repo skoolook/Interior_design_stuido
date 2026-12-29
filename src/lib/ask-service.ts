@@ -14,7 +14,7 @@ import { addRepeat } from "./habit-service";
 import { everyText } from "./habits";
 import { visibleLeads } from "./lead-data";
 import { spaceInfo } from "./planner";
-import { fact, inCatalogue } from "./facts-service";
+import { fact, inBudget, inCatalogue } from "./facts-service";
 import { cardOf, ideasOf, type IdeaCard } from "./idea-service";
 import { TRUCKS } from "./logistics";
 import { movesPage, passesOf, seesMoves } from "./move-service";
@@ -110,7 +110,8 @@ async function reply(ctx: StudioContext, i: Intent, text: string): Promise<Reply
       ? { say: `Ideas for ${/^[aeiou]/.test(i.space) ? "an" : "a"} ${spaceInfo(i.space).label.toLowerCase()}`, detail: "Give me the size and I draw a layout you can walk through in 3D. The ready sets show one part at a time, with prices.", rows: [{ title: "Draw a layout", detail: "From the size and the rooms you need", href: `/experience/plan?for=${i.space}` }, { title: "Ready sets", detail: "Reception, cabins, seating and more", href: `/experience/sets?for=${i.space}` }] }
       : { say: "Designs are with your sales and design team." };
     case "compare": case "award": case "pickup": case "place": case "askSupplier": return buyReply(actorOf(ctx), i);
-    case "find": return (await inCatalogue(ctx, i.item)) ?? { say: "I didn't catch that.", detail: CAN };
+    case "find": if (i.minFils || i.maxFils) return inBudget(ctx, i.item, i);
+      return (await inCatalogue(ctx, i.item)) ?? { say: "I didn't catch that.", detail: CAN };
     case "none": return { say: "I didn't catch that.", detail: CAN };
   }
 }

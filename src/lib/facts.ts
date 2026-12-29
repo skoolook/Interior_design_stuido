@@ -75,4 +75,28 @@ export function factOf(t: string, about: boolean): { what: Fact; item?: string }
 const IDEAS = /\b(ideas?|inspiration|suggest\w*|layouts?|designs?|concepts?|examples?)\b.*\bfor (?:an? |the |my |our |small |big |new )*([a-z]+)/;
 /** "Give me ideas for a restaurant": the word for the kind of space. */
 export const ideasFor = (t: string) => (/^(please )?(give|show|find|any|i need|i want|what|do we|have we|suggest)\b/.test(t) ? (IDEAS.exec(t)?.[2] ?? null) : null);
+const NUM = String.raw`(?:aed |dhs?\.? ?|dirhams? )?(\d[\d,]*(?:\.\d+)?) ?(k\b|thousand\b)?(?: ?(?:aed|dhs?|dirhams?)\b)?`;
+const BETWEEN = new RegExp(String.raw`\b(?:between|from) ${NUM} (?:and|to) ${NUM}`), UNDER = new RegExp(String.raw`\b(?:(?:for )?(?:under|below|less than|up to|at most|not more than|no more than|max(?:imum)?(?: of)?|within)|(?:with |on |for )?an? budget of) ${NUM}`), OVER = new RegExp(String.raw`\b(?:over|above|more than|at least) ${NUM}`);
+const READY = /\b(?:that (?:is|are) |which (?:is|are) )?(?:available(?: (?:right )?now)?|in stock|ready(?: now)?|(?:right )?now|today)\b/;
+const ASKS = /^(?:please )?(?:(?:show|find|get|give)(?: me)?|search(?: for)?|look for|suggest|do (?:we|you) (?:sell|offer|have)|(?:is|are) there|(?:what|which)(?: kind of| kinds of| other)?|(?:i|we) (?:need|want)|any)\b/;
+/** Money that isn't the price of a product. */
+const OTHER = /\b(leads?|clients?|customers?|quot\w+|invoices?|bills?|orders?|jobs?|projects?|payments?|paid|pay|spen[dt]\w*|expenses?|discounts?|margins?|profits?|salar\w+|deals?|tasks?|suppliers?|vendors?|owes?|cost us|receipts?|deliver\w*|trucks?)\b/;
+export type Limit = { minFils?: number; maxFils?: number; now?: boolean };
+/** "Which sofas can I get under AED 3,000 in stock": the thing, and what it may cost. Null when no price is named. */
+export function withinBudget(t: string): ({ item: string } & Limit) | null {
+  if (OTHER.test(t)) return null;
+  const fils = (n: string, k?: string) => Math.round(Number(n.replaceAll(",", "")) * (k ? 1000 : 1) * 100);
+  const both = BETWEEN.exec(t), under = both ? null : UNDER.exec(t), over = both ? null : OVER.exec(t);
+  if (!both && !under && !over) return null;
+  const limit: Limit = both ? { minFils: Math.min(fils(both[1], both[2]), fils(both[3], both[4])), maxFils: Math.max(fils(both[1], both[2]), fils(both[3], both[4])) } : { ...(over && { minFils: fils(over[1], over[2]) }), ...(under && { maxFils: fils(under[1], under[2]) }) };
+  if (![limit.minFils ?? 1, limit.maxFils ?? 1].every((n) => n > 0 && n <= 1e12)) return null;
+  // "For up to 10 people" and "under 90 cm" are about something else.
+  if (/(?:under|below|less than|up to|at most|than|max(?:imum)?|within|of|over|above|least|between|from) \d[\d,.]*(?: (?:and|to) \d[\d,.]*)? ?(?:people|persons?|pax|seat\w*|staff|guests|mm|cm|m|sqm|sqft|metres?|meters?|days?|weeks?|months?|years?|years|%|percent|kg|watts?|w)\b/.test(t)) return null;
+  let left = t.replace(both?.[0] ?? "\0", " ").replace(under?.[0] ?? "\0", " ").replace(over?.[0] ?? "\0", " ").replace(/[?!.,]+/g, " ").replace(/\s+/g, " ").trim();
+  // "3 seater sofa under 5000" said by itself is a search too. A sentence that starts another way is something to do.
+  const asked = ASKS.test(left), now = READY.test(left);
+  left = left.replace(ASKS, " ").replace(READY, " ").replace(/\b(can|could|do|should) (i|we|you) (get|have|buy|offer|sell|show|find|use|suggest|propose)\b|\b(?:is|are) there\b|\b(per|a|each) (piece|sqm|metre|meter|one|unit)\b/g, " ").replace(/^\s*(?:(?:me|all|some|any|a|an|the|our|your|good|nice|best|cheap)\s+)+/, " ").replace(/\b(that|which|cost\w*|price[ds]?|with|for|at|and|of|is|are|we|i|you|have|got)\s*$/, "").replace(/\s+/g, " ").trim();
+  if (left.length < 3 || left.split(" ").length > (asked ? 6 : 4)) return null;
+  return { item: left.slice(0, 60), ...limit, ...(now && { now }) };
+}
 export const findItem = (t: string) => /^(?:please )?(?:show(?: me)?|find(?: me)?|search(?: for)?|look for|do we (?:sell|offer|have))\s+(?:all |some |any |a |an |the |our |your )*(.{3,60}?)\s*[?.!]*$/.exec(t)?.[1] ?? null;

@@ -6,7 +6,7 @@
 import { readOff } from "./time-off";
 import type { LeadStage, Role } from "@/db/schema";
 import { itemWords } from "./buy-plan";
-import { factOf, findItem, ideasFor, strangerIn, type Fact } from "./facts";
+import { factOf, findItem, ideasFor, strangerIn, withinBudget, type Fact, type Limit } from "./facts";
 import { STAGES } from "./leads";
 import { spaceFrom, type SpaceKind } from "./planner";
 import { readLead, readTask } from "./read-text";
@@ -51,7 +51,7 @@ export type Intent =
   /** One question about the studio's own numbers. */
   | { do: "fact"; what: Fact; lead: On | null; item?: string }
   /** Something to look up in the catalogue. */
-  | { do: "find"; item: string }
+  | ({ do: "find"; item: string } & Limit)
   | { do: "ideas"; space: SpaceKind }
   /** A name that isn't among the clients this person sees. */
   | { do: "stranger"; name: string }
@@ -181,6 +181,8 @@ export function understand(input: string, now: string, who: Who, chosen?: string
   if (who.sells && /^(i )?(just )?(talked|spoke|called|met)( to| with)?\b/.test(t)) return needsOne((l) => ({ do: "said", lead: on(l), talked: true, note: note(/[,:.]\s*(.+)$/), again }));
   if (who.sells && /^note\b/.test(t)) return needsOne((l) => { const body = note(/[:,]\s*(.+)$/); return body ? { do: "note", lead: on(l), note: body } : { do: "none" }; });
 
+  const wanted = !named.length && (!TASKY.test(t) || /^(get|give)\b/.test(t)) ? withinBudget(t) : null;
+  if (wanted) return { do: "find", ...wanted };
   if (!/^(tell|ask|remind|show|give|check) (?!me\b)/.test(t) || named.length === 0) {
     const about = named.length > 0 || (theirs && close.length > 0 && !factOf(t, false));
     const f = factOf(t, about), stranger = !named.length && strangerIn(t);
@@ -283,9 +285,9 @@ export const stageName = (s: LeadStage) => STAGES.find((x) => x.id === s)!.label
 export const CHIPS: Partial<Record<Role, string[]>> = {
   owner: ["Brief me", "How is my company?", "What needs my yes?", "Get the team on track", "How do we earn more?", "Who is off track?"],
   sales_manager: ["Brief me", "Who is off track?", "What needs my yes?", "Get the team on track", "How do we earn more?"],
-  salesperson: ["Brief me", "What's next?", "New leads", "This month", "Call my best client tomorrow"],
+  salesperson: ["Brief me", "What's next?", "New leads", "This month", "Call my best client tomorrow", "Which sofas are under AED 3,000?"],
   sales_coordinator: ["Brief me", "New leads", "Open quotations", "What is late?"],
-  designer: ["Brief me", "What's next?", "Jobs", "Order samples tomorrow"],
+  designer: ["Brief me", "What's next?", "Jobs", "Order samples tomorrow", "Which sofas are under AED 3,000?"],
   estimator: ["Brief me", "Draft my prices", "Open quotations", "What's next?"],
   buyer: ["Brief me", "What can you do for me?", "What should I order?", "Who are my preferred vendors?", "Check deliveries every Monday"],
   project_manager: ["Brief me", "What should I order?", "Jobs", "What is late?", "Site meeting every Sunday"],

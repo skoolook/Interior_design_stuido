@@ -1567,4 +1567,9 @@ export const ARABIC: Record<string, string> = {
   "Working on your own": "تعمل بمفردك", "Forgot password": "نسيت كلمة المرور", "Set new password": "تعيين كلمة المرور", "Save and sign in": "حفظ وتسجيل الدخول", "Enter a valid email address": "أدخل بريداً إلكترونياً صحيحاً",
   "Password must be at least 8 characters": "كلمة المرور 8 أحرف على الأقل", "Enter your studio's name": "أدخل اسم الاستوديو", "This address belongs to the demo. Use your own email address.": "هذا العنوان خاص بالنسخة التجريبية. استخدم بريدك الإلكتروني.", "An account with this email already exists. Sign in instead.": "يوجد حساب بهذا البريد. سجّل الدخول بدلاً من ذلك.", "Enter your password": "أدخل كلمة المرور",
   "Email or password is incorrect": "البريد الإلكتروني أو كلمة المرور غير صحيحة",
+  // Leads
+  "Only a part went": "خرج جزء منها فقط", "Write what went. The rest stays here for the job.": "اكتب ما خرج، ويبقى الباقي هنا للمشروع.", "up to {amount}": "حتى {amount}", "{n} of {amount} left": "بقي {n} من {amount}", "{amount} gone to site": "خرج إلى الموقع: {amount}",
+  "Written down. The rest waits in the store.": "تم التسجيل. الباقي ينتظر في المخزن.", "Write how much of it went": "اكتب الكمية التي خرجت", "A truck has all of it now. It is written down when it arrives.": "الشاحنة تحمل الكمية كلها الآن، وتُسجَّل عند وصولها.",
+  // Leads
+  "Which sofas are under AED 3,000?": "ما الأرائك التي لا يزيد سعرها على 3,000 درهم؟",
 };
