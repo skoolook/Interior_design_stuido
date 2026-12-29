@@ -45,7 +45,7 @@ export default async function StorePage() {
                 {h.planOn && <p className="mt-3 text-sm text-neutral-600">{h.tripOn ? t("A truck takes it to site on {day}.", { day: day(h.tripOn) }) : t("Goes on a truck from {day}, in time for the work.", { day: day(h.planOn) })}</p>}
                 <ActionForm key={h.lines.map((l) => l.n).join()} action={sendHeld} hidden={{ id: h.id }} className="mt-3 space-y-3" buttons={[{ label: "It went to site" }]}>
                   {!h.pickedAt && <details className="text-sm">
-                    <summary className="link w-fit cursor-pointer">{t("Only a part went")}</summary>
+                    <summary className="font-medium">{t("Only a part went")}</summary>
                     <p className="mt-2 text-neutral-600">{t("Write what went. The rest stays here for the job.")}</p>
                     <div className="mt-3 grid gap-3">{h.lines.map((l) => <Field key={l.id} label={l.name}><Input name={`send:${l.id}`} inputMode="decimal" placeholder={t("up to {amount}", { amount: qty(l.n, l.unit) })} /></Field>)}</div>
                   </details>}
