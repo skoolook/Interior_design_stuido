@@ -1,4 +1,11 @@
+import { hkdfSync } from "node:crypto";
 import type { NextConfig } from "next";
+
+// Next.js names every server action with this key, and makes a new key for every build. A page that was open
+// during an update then couldn't save any more. A key that stays the same keeps those names. It is made one way
+// from the session password, so it says nothing about it.
+const secret = process.env.SESSION_PASSWORD;
+if (secret && !process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY) process.env.NEXT_SERVER_ACTIONS_ENCRYPTION_KEY = Buffer.from(hkdfSync("sha256", secret, "", "fitwise server actions", 32)).toString("base64");
 
 const dev = process.env.NODE_ENV === "development";
 
@@ -20,6 +27,8 @@ const csp = [
 
 const nextConfig: NextConfig = {
   poweredByHeader: false,
+  // Somebody on the last version gets the new one with their next click.
+  deploymentId: process.env.RAILWAY_GIT_COMMIT_SHA?.slice(0, 12),
   // Room for one 25 MB 3D model plus its form fields. Each action checks its own, smaller limit.
   experimental: { serverActions: { bodySizeLimit: "26mb" } },
   async headers() {

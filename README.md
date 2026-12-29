@@ -444,7 +444,7 @@ On Railway, the `web` service runs `npm run db:migrate` as its pre-deploy comman
 | Name | Purpose |
 | --- | --- |
 | `DATABASE_URL` | Postgres connection string |
-| `SESSION_PASSWORD` | 32+ random characters used to encrypt the session cookie |
+| `SESSION_PASSWORD` | 32+ random characters used to encrypt the session cookie |. Don't change it: signed-in people, open pages, two-step sign-in and backups all depend on it
 | `ANTHROPIC_API_KEY` | Optional. Connects the assistant to Claude. Each studio then switches it on in its settings |
 | `CLAUDE_MODEL` | Needed with the key: the name of the Claude model to use. The daily limit is reckoned at $4 per million tokens in and $20 out, so set it lower for a dearer model |
 | `CLAUDE_DAILY_USD` | Optional. The most Claude may cost a day for all studios together, 3 by default |
