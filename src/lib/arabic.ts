@@ -1532,4 +1532,9 @@ export const ARABIC: Record<string, string> = {
   "This isn't in the store any more. Reload the page.": "لم تعد هذه البضاعة في المخزن. حدّث الصفحة.",
   // Leads
   "{a} can get it in {n} days, confirmed {when}": "يستطيع {a} توفيره خلال (بالأيام): {n}، آخر تأكيد {when}", "{a} has it, confirmed {when}": "متوفر لدى {a}، آخر تأكيد {when}", "{a} doesn't have it, confirmed {when}": "غير متوفر لدى {a}، آخر تأكيد {when}", "{a} has {n}, confirmed {when}": "لدى {a}: {n}، آخر تأكيد {when}", "{a} can order it, confirmed {when}": "يستطيع {a} طلبه، آخر تأكيد {when}",
+  // Leads
+  "Our store": "مخزننا", "our store": "مخزننا", "Our workshop": "ورشتنا", "our workshop": "ورشتنا", "A truck takes it to site on {day}.": "تنقلها شاحنة إلى الموقع يوم {day}.",
+  "With the area, such as Al Quoz. Goods in your store leave from here too.": "مع ذكر المنطقة، مثل القوز. ومن هنا تخرج أيضاً المواد الموجودة في مخزنكم.",
+  // Leads
+  "Goes on a truck from {day}, in time for the work.": "تُنقل بشاحنة ابتداءً من {day}، قبل موعد العمل.",
 };

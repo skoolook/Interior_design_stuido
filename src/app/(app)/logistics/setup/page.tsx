@@ -35,7 +35,7 @@ export default async function SetupPage() {
         <div className="p-5">
           <ActionForm action={saveMoveRules} buttons={[{ label: "Save" }]}>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label={t("Trucks start from")} hint={t("With the area, such as Al Quoz.")}><Input name="yard" defaultValue={m.rules.yard ?? ""} maxLength={200} /></Field>
+              <Field label={t("Trucks start from")} hint={t("With the area, such as Al Quoz. Goods in your store leave from here too.")}><Input name="yard" defaultValue={m.rules.yard ?? ""} maxLength={200} /></Field>
               <Field label={t("Your workshop or factory")} hint={t("Boards and their finishes go here first. Leave it empty if you have none.")}><Input name="factory" defaultValue={m.rules.factory ?? ""} maxLength={200} /></Field>
             </div>
             {can(ctx.role, "manage_team") ? (

@@ -2,13 +2,15 @@ import assert from "node:assert/strict";
 import { after, before, it } from "node:test";
 import { and, eq, like } from "drizzle-orm";
 import { db } from "@/db";
-import { clients, leads, memberships, procurementItems, procurementProjects, products, stockMoves, studios, suppliers, tasks, users } from "@/db/schema";
+import { automations, clients, leads, memberships, procurementItems, procurementProjects, products, stockMoves, studios, suppliers, tasks, users } from "@/db/schema";
 import { addDays, today } from "@/lib/procurement";
-import { getSchedule } from "@/lib/procurement-data";
+import { getSchedule, toRequest } from "@/lib/procurement-data";
 import { addItems, committedNet, deleteItem, type Actor } from "@/lib/procurement-service";
 import { faultsOf, levelFor, orderFor, shareOut, toCount, type Shelf } from "@/lib/stock";
 import * as store from "@/lib/stock-service";
 import { moveStock, onHand } from "@/lib/studio-service";
+import type { StudioContext } from "@/lib/auth";
+import { doIdea, ideasOf } from "@/lib/idea-service";
 import { nameKey, sameUnit, unitOf } from "@/lib/units";
 
 const tag = `st${Date.now()}`, D = today();
@@ -83,6 +85,25 @@ it("uses the store before anything is bought", async () => {
   // Written down on the product's own page, it counts for the job's list as well.
   await moveStock(boss, tile, { kind: "out", quantity: 4, leadId, note: null });
   assert.equal((await row(leadId, "Tile 60x60")).stock, 4);
+});
+it("never suggests buying what is on the shelf, and offers to take it where that isn't automatic", async () => {
+  const ctx = (a: Actor) => ({ userId: a.userId, role: a.role, user: { id: a.userId, name: a.name }, studio: { id: a.studioId, name: "S" } }) as unknown as StudioContext;
+  await db.insert(suppliers).values({ studioId, name: "Floors", trades: ["flooring"] });
+  const cork = await product("Cork floor");
+  await moveStock(boss, cork, { kind: "in", quantity: 50, leadId: null, note: null });
+  await addItems(boss, leadId, [item("Cork floor", 12), item("Skirting", 3)]);
+  const names = (r: Awaited<ReturnType<typeof toRequest>>) => r.filter((x) => x.leadId === leadId).flatMap((x) => x.items.map((i) => i.name));
+  const asked = names(await toRequest(studioId, await store.onShelf(studioId)));
+  assert.ok(asked.includes("Skirting") && !asked.includes("Cork floor"), asked.join());
+  const mine = async () => (await ideasOf(ctx(boss))).filter((i) => i.key.startsWith("idea:store:"));
+  assert.deepEqual(await mine(), [], "Fitwise takes it by itself");
+  await db.insert(automations).values({ studioId, key: "stock_first", on: false });
+  const [take] = await mine();
+  assert.match(take.say, /^Take 12 sqm Cork floor from your store$/);
+  await doIdea(ctx(boss), take.key);
+  assert.deepEqual([(await row(leadId, "Cork floor")).toOrder, await have(cork), await mine()], [0, 38, []]);
+  await assert.rejects(doIdea(ctx(boss), take.key), /has changed/);
+  await db.delete(automations).where(eq(automations.studioId, studioId));
 });
 it("asks for more once, counts, tidies and joins", async () => {
   const [s] = await db.insert(suppliers).values({ studioId, name: "Glue House", phone: "+971500000200", trades: ["painting"] }).returning();

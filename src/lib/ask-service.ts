@@ -22,6 +22,7 @@ import { SALES_DESK, aed, timeAgo } from "./leads";
 import { isAbout, listOf } from "./buy-plan";
 import { dayText, money, moneyShort, plural, today } from "./procurement";
 import { actorOf, priceBook, toRequest } from "./procurement-data";
+import { onShelf } from "./stock-service";
 import { fail } from "./procurement-service";
 import { QUOTE_STATUS_LABEL } from "./quotes";
 import { can } from "./roles";
@@ -182,7 +183,7 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
   }
   if (what === "buy") {
     if (!can(role, "manage_procurement")) return { say: "Buying is with your procurement team." };
-    const asks = await toRequest(ctx.studio.id);
+    const asks = await toRequest(ctx.studio.id, await onShelf(ctx.studio.id));
     return { say: asks.length ? `${plural(asks.length, "price request")} to send` : "Nothing has to be ordered in the next two weeks.", detail: asks.length ? "They are ready for your yes on the first page." : undefined, rows: asks.slice(0, 8).map((r) => ({ title: listOf(r.items.map((x) => x.name)), detail: `Order by ${dayText(r.orderOn)}`, href: `/procurement/projects/${r.leadId}`, hot: r.orderOn < today() })) };
   }
   if (what === "trips") {

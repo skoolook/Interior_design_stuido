@@ -31,6 +31,9 @@ export const loadOfRow = (h: Pick<HaulRow, "kg" | "dm" | "cm" | "sure">): Load =
 const store = (l: Load) => ({ kg: l.kg, dm: Math.round(l.m3 * 10), cm: l.cm, sure: l.sure });
 export const placeFrom = (h: Pick<HaulRow, "fromAddress">) => areaOf(h.fromAddress);
 export const placeTo = (h: Pick<HaulRow, "toAddress">) => areaOf(h.toAddress);
+const OUR_STORE = "Our store";
+/** The load that takes a delivery from the store to its job. */
+export const heldKey = (receiptId: string) => `store:${receiptId}`;
 const nodeKey = (name: string, address: string | null) => `${name}|${address ?? ""}`;
 export const asHaul = (h: HaulRow): Haul => ({ id: h.id, from: placeFrom(h) ?? "Dubai", to: placeTo(h) ?? "Dubai", fromKey: nodeKey(h.fromName, h.fromAddress), toKey: nodeKey(h.toName, h.toAddress), load: loadOfRow(h), ready: h.readyOn, by: h.byOn });
 
@@ -114,6 +117,22 @@ async function syncHauls(tx: Tx, studioId: string, rules: Awaited<ReturnType<typ
   const gone = have.filter((h) => h.what === "order" && !h.pickedAt && !h.droppedAt && !keep.has(h.id)).map((h) => h.id);
   if (gone.length) await tx.delete(hauls).where(inArray(hauls.id, gone));
 
+  // Goods of a job that wait in the store go out just before they are needed. Without a day a person sends them.
+  const waiting = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders, on: procurementItems.requiredOn }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).leftJoin(procurementItems, eq(procurementItems.id, poLines.itemId)).where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(receiptLines.accepted, 0))).orderBy(asc(poLines.position));
+  const held = new Set<string>();
+  for (const rows of Map.groupBy(waiting, (x) => x.r.id).values()) {
+    const { r, po } = rows[0], key = heldKey(r.id);
+    const by = rows.flatMap((x) => x.on ?? []).sort()[0];
+    const items = rows.map((x) => ({ name: x.line.name, unit: x.line.unit, quantity: x.l.accepted }));
+    if (!by || (rules.factory && forFactory(items))) continue;
+    held.add(key);
+    const job = place.get(po.leadId)!.place, ready = addDays(by, -2);
+    const set = { title: `${r.number} from the store`, items: items as PassItem[], ...store(loadOf(items)), fromName: OUR_STORE, fromAddress: rules.yard, toName: job.title, toAddress: job.address, toPhone: job.phone, site: "to" as const, readyOn: ready > r.receivedOn ? ready : r.receivedOn, byOn: by };
+    await tx.insert(hauls).values({ ...set, studioId, leadId: po.leadId, poId: po.id, key, what: "store" }).onConflictDoUpdate({ target: [hauls.studioId, hauls.key], set, setWhere: isNull(hauls.pickedAt) });
+  }
+  const left = have.filter((h) => h.what === "store" && !h.pickedAt && !h.droppedAt && !held.has(h.key)).map((h) => h.id);
+  if (left.length) await tx.delete(hauls).where(inArray(hauls.id, left));
+
   // Rejected goods go back the way they came.
   const back = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders, s: suppliers }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(receipts.studioId, studioId), eq(suppliers.collect, true), gte(sql`coalesce(${receiptLines.settledOn}, ${receipts.receivedOn})`, addDays(D, -30)), goesBack));
   for (const rows of Map.groupBy(back, (x) => x.r.id).values()) {
@@ -122,8 +141,8 @@ async function syncHauls(tx: Tx, studioId: string, rules: Awaited<ReturnType<typ
     // It is where it was dropped.
     const came = have.find((h) => h.poId === po.id && h.droppedAt && h.what === "order");
     const job = place.get(po.leadId)!.place;
-    const shop = came?.site === null;
-    await tx.insert(hauls).values({ studioId, leadId: po.leadId, poId: po.id, key: `back:${r.id}`, what: "back", title: `Rejected goods of ${po.number}`, items, ...store(loadOf(items)), fromName: shop ? "Our workshop" : job.title, fromAddress: shop ? rules.factory : job.address, fromPhone: shop ? null : job.phone, site: shop ? null : "from", toName: s.name, toAddress: s.address, toPhone: s.phone, readyOn: r.receivedOn }).onConflictDoNothing();
+    const kept = r.inStore, shop = !kept && came?.site === null, inside = kept || shop;
+    await tx.insert(hauls).values({ studioId, leadId: po.leadId, poId: po.id, key: `back:${r.id}`, what: "back", title: `Rejected goods of ${po.number}`, items, ...store(loadOf(items)), fromName: kept ? OUR_STORE : shop ? "Our workshop" : job.title, fromAddress: kept ? rules.yard : shop ? rules.factory : job.address, fromPhone: inside ? null : job.phone, site: inside ? null : "from", toName: s.name, toAddress: s.address, toPhone: s.phone, readyOn: r.receivedOn }).onConflictDoNothing();
   }
 
   // Boards went to the workshop, so finished joinery has to come out, the day before it is fitted.
@@ -226,7 +245,7 @@ async function syncPasses(tx: Tx, studioId: string) {
     if (supplier.collect || !due.length || !day || day < D || day > until) continue;
     want.push({ leadId: po.leadId, poId: po.id, key: `in:p:${po.id}:${counts.get(po.id) ?? 0}`, direction: "in", day, items: due, reason: "Delivery of materials for the fit-out" });
   }
-  const back = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(receipts.studioId, studioId), eq(suppliers.collect, false), gte(sql`coalesce(${receiptLines.settledOn}, ${receipts.receivedOn})`, addDays(D, -7)), goesBack));
+  const back = await tx.select({ r: receipts, l: receiptLines, line: poLines, po: purchaseOrders }).from(receiptLines).innerJoin(receipts, eq(receipts.id, receiptLines.receiptId)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId)).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(receipts.studioId, studioId), eq(suppliers.collect, false), eq(receipts.inStore, false), gte(sql`coalesce(${receiptLines.settledOn}, ${receipts.receivedOn})`, addDays(D, -7)), goesBack));
   const have = await tx.select().from(gatePasses).where(eq(gatePasses.studioId, studioId));
   for (const rows of Map.groupBy(back, (x) => x.r.id).values()) {
     const { r, po } = rows[0];
@@ -276,7 +295,7 @@ async function remind(tx: Tx, studioId: string, doTrips: boolean, passDays: numb
   if (doTrips) {
     const rows = await tx.select().from(hauls).where(and(eq(hauls.studioId, studioId), isNull(hauls.droppedAt)));
     for (const h of rows)
-      if (!h.tripId && !planned(h) && h.readyOn <= addDays(D, 7)) await say(`move:${h.id}:where`, "buy", `Add the address of ${areaOf(h.fromAddress) ? h.toName : h.fromName}`, `${h.title} can't be put on a truck without the area it is in.`, D, h.leadId);
+      if (!h.tripId && !planned(h) && h.readyOn <= addDays(D, 7)) await say(`move:${h.id}:where`, "buy", `Add the address of ${(areaOf(h.fromAddress) ? h.toName : h.fromName).replace(/^Our /, "our ")}`, `${h.title} can't be put on a truck without the area it is in.`, D, h.leadId);
     const list = await tx.select({ t: trips, truck: trucks }).from(trips).leftJoin(trucks, eq(trucks.id, trips.truckId)).where(and(eq(trips.studioId, studioId), isNull(trips.doneAt), gte(trips.day, D)));
     for (const { t, truck } of list) {
       const load = rows.filter((h) => h.tripId === t.id);
@@ -463,6 +482,8 @@ export async function driverDid(token: string, stopKey: string) {
     }
     if (load.length) await tx.update(hauls).set({ pickedAt: now }).where(inArray(hauls.id, load.map((h) => h.id)));
     if (drop.length) await tx.update(hauls).set({ droppedAt: now }).where(inArray(hauls.id, drop.map((h) => h.id)));
+    const out = drop.flatMap((h) => (h.what === "store" ? h.key.slice(heldKey("").length) : []));
+    if (out.length) await tx.update(receipts).set({ sentOn: today() }).where(and(eq(receipts.studioId, t.studioId), inArray(receipts.id, out), isNull(receipts.sentOn)));
     for (const h of [...load, ...drop]) if (h.poId) await record(tx, { studioId: t.studioId, name: who }, { leadId: h.leadId, poId: h.poId }, load.includes(h) ? `Collected ${h.title} from ${h.fromName}` : `Brought ${h.title} to ${h.toName}`);
     const to = [await pick(tx, t.studioId, DOES.run), await pick(tx, t.studioId, DOES.buy)];
     for (const h of drop.filter((x) => x.what === "order")) await notify(tx, t.studioId, to, null, { title: `${h.title} is at ${h.toName}`, detail: "Check it and count it in", href: h.poId ? `/procurement/orders/${h.poId}` : "/logistics" });

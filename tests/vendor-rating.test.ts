@@ -98,5 +98,5 @@ it("follows real orders, keeps the history and tells the buyer", async () => {
   const was = (await mine()).rating.points!;
   await setWeights(A.owner, { ...USUAL, terms: 100 });
   assert.ok((await mine()).rating.points! < was);
-  assert.ok(Array.isArray(await toRequest(studioId)));
+  assert.ok(Array.isArray(await toRequest(studioId, new Set())));
 });

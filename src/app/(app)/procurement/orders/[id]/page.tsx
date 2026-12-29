@@ -300,7 +300,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
                 </ul>
                 {r.note && <p className="mt-1"><bdi>{r.note}</bdi></p>}
                 {r.inStore && r.sentOn && <p className="mt-1 text-neutral-600">{t("Went from the store to site on {day}", { day: day(r.sentOn) })}</p>}
-                {r.inStore && !r.sentOn && <div className="mt-2 flex flex-wrap items-center gap-3"><Tag tone="amber">{t("Waiting in the store")}</Tag>{receive && <ActionForm action={sendHeld} hidden={{ id: r.id }} buttons={[{ label: "It went to site", variant: "secondary" }]}>{null}</ActionForm>}</div>}
+                {r.inStore && !r.sentOn && r.lines.some((l) => l.accepted > 0) && <div className="mt-2 flex flex-wrap items-center gap-3"><Tag tone="amber">{t("Waiting in the store")}</Tag>{receive && <ActionForm action={sendHeld} hidden={{ id: r.id }} buttons={[{ label: "It went to site", variant: "secondary" }]}>{null}</ActionForm>}</div>}
               </li>
             ))}
           </ul>

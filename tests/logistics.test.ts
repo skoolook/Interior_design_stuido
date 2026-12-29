@@ -18,6 +18,7 @@ import * as mv from "@/lib/move-service";
 import * as ps from "@/lib/pass-service";
 import { addDays, today } from "@/lib/procurement";
 import * as svc from "@/lib/procurement-service";
+import { heldGoods, sendHeld } from "@/lib/stock-service";
 import { apart, freeSlots } from "@/lib/visits";
 
 const D = today();
@@ -324,6 +325,41 @@ it("sends rejected goods back with a pass out, and fetches what is still missing
   assert.equal(h.find((x) => x.what === "order" && !x.droppedAt)!.items[0].quantity, 3);
   const out = (await passesFor(job)).filter((p) => p.direction === "out");
   assert.deepEqual(out.map((p) => p.items), [[{ name: "LED panel", unit: "pcs", quantity: 3 }]]);
+});
+it("takes goods from the store to site before they are needed, and what was rejected there from the store", async () => {
+  await mv.saveMoveRules(A.pia, { ...(await mv.moveRulesOf(db, studioId)), yard: "Al Quoz, Dubai" });
+  const soon = L.nextWorkDay(addDays(D, 2));
+  const o = await order(job, tiles, soon, "Stone slab", 12, "sqm");
+  const c = await order(job, lights, soon, "Wall lamp", 5, "pcs");
+  const into = (id: string, line: string, accepted: number, rejected: number) => svc.recordReceipt(A.sam, id, { receivedOn: D, deliveryNoteNo: null, note: null, inStore: true, lines: { [line]: { accepted, rejected, rejectReason: rejected ? "Broken" : null } } });
+  await into(o.id, o.line, 6, 2);
+  await into(o.id, o.line, 4, 0);
+  await into(c.id, c.line, 0, 1);
+  await mv.moves(studioId);
+  await mv.moves(studioId);
+  const mine = async () => (await haulsOf(o.id)).filter((h) => h.what === "store");
+  const [one, two] = await mine();
+  assert.equal((await mine()).length, 2, "one load for each delivery");
+  assert.deepEqual([one.fromName, one.toName, one.site, one.readyOn, one.byOn], ["Our store", "Zone Office", "to", addDays(soon, 7), addDays(soon, 9)]);
+  assert.ok(one.tripId);
+  const gate = (await passesFor(job)).filter((p) => p.tripId === one.tripId);
+  assert.ok(gate.some((p) => p.direction === "in" && p.items.some((i) => i.name === "Stone slab")), "the gate hears of it");
+  assert.ok(!(await passesFor(job)).some((p) => p.poId === o.id && p.direction === "out"), "nothing leaves the site");
+  const back = (await haulsOf(c.id)).find((h) => h.what === "back")!;
+  assert.deepEqual([back.fromName, back.fromAddress, back.site], ["Our store", "Al Quoz, Dubai", null]);
+  assert.ok((await heldGoods(studioId)).every((h) => h.tripOn), "the store sees the day");
+
+  // Someone takes one along by hand: its load is off the plan.
+  await sendHeld(A.sam, two.key.slice(6));
+  await mv.moves(studioId);
+  assert.deepEqual((await mine()).map((h) => h.id), [one.id]);
+  // The driver takes the other: it leaves the store by itself.
+  const [t] = await db.update(trips).set({ day: D }).where(eq(trips.id, one.tripId!)).returning();
+  await db.update(hauls).set({ readyOn: D }).where(eq(hauls.tripId, t.id));
+  const view = (await mv.driverPage(t.token))!;
+  for (const s of view.stops) await mv.driverDid(t.token, s.key);
+  assert.deepEqual(await heldGoods(studioId), []);
+  assert.equal((await mine()).length, 1, "and isn't planned again");
 });
 it("lets the supplier who delivers say who is coming, and matches tools in with tools out", async () => {
   const o = await order(job, tiles, ready, "Porcelain tile", 30, "sqm");

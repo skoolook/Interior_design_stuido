@@ -40,7 +40,7 @@ export default async function DriverPage({ params }: PageProps<"/trip/[token]">)
               <div className="flex items-start gap-4">
                 <span className={`grid size-10 shrink-0 place-items-center rounded-full font-semibold text-[#fff] ${done ? "bg-neutral-500" : "bg-[var(--cash-in)]"}`}>{done ? "✓" : i + 1}</span>
                 <div className="min-w-0">
-                  <h2 className="text-xl font-semibold tracking-tight"><bdi>{s.name}</bdi></h2>
+                  <h2 className="text-xl font-semibold tracking-tight"><bdi>{t(s.name)}</bdi></h2>
                   <p><bdi>{s.address ?? s.area}</bdi></p>
                   <p className="text-sm text-neutral-600">{t("About {time}", { time: lang === "ar" ? clock24(clock(s.arrive)) : clock(s.arrive) })}</p>
                   {s.phone && <a className="press mt-2 inline-flex rounded-full border border-neutral-300 px-4 py-2 text-sm font-medium" href={`tel:${s.phone.replace(/[^\d+]/g, "")}`}>{t("Call {what}", { what: s.phone })}</a>}

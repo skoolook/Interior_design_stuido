@@ -5,6 +5,7 @@ import { z } from "zod";
 import { requirePermission } from "@/lib/auth";
 import { formQty, numberedFields } from "@/lib/form-values";
 import { readable } from "@/lib/made";
+import { moves } from "@/lib/move-service";
 import { actorOf } from "@/lib/procurement-data";
 import { ProcurementError, type Actor } from "@/lib/procurement-service";
 import * as store from "@/lib/stock-service";
@@ -27,7 +28,7 @@ async function save(work: (a: Actor) => Promise<[string, Record<string, number>?
   }
 }
 export const takeForJob = async (_: FormState, fd: FormData) => save(async (a) => { await store.takeForJob(a, uuid.parse(fd.get("id")), formQty("Quantity").parse(fd.get("quantity"))); return ["Kept for the job. It won't be bought."]; });
-export const sendHeld = async (_: FormState, fd: FormData) => save(async (a) => { await store.sendHeld(a, uuid.parse(fd.get("id"))); return ["Written down. It is on site now."]; });
+export const sendHeld = async (_: FormState, fd: FormData) => save(async (a) => { await store.sendHeld(a, uuid.parse(fd.get("id"))); await moves(a.studioId).catch((e) => console.error("Planning deliveries failed:", e instanceof Error ? e.message : e)); return ["Written down. It is on site now."]; });
 export const putBack = async (_: FormState, fd: FormData) => save(async (a) => { await store.putBack(a, uuid.parse(fd.get("id"))); return ["Back on the shelf"]; });
 export const saveCount = async (_: FormState, fd: FormData) =>
   save(async (a) => {

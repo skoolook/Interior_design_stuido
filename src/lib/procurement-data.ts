@@ -399,7 +399,7 @@ export async function getOverview(studioId: string) {
  * Ready-made things with a price and stock their supplier confirmed in the past two weeks. Nobody has to be asked:
  * they can be ordered now, when the price is within the budget.
  */
-export async function readyToOrder(studioId: string) {
+export async function readyToOrder(studioId: string, shelf: ReadonlySet<string>) {
   const since = new Date(Date.now() - 14 * 86_400_000), D = today();
   const rows = await db.select({ item: procurementItems, title: leads.title, p: products, s: { id: suppliers.id, name: suppliers.name, days: suppliers.leadTimeDays } }).from(procurementItems)
     .innerJoin(leads, eq(leads.id, procurementItems.leadId)).innerJoin(procurementProjects, eq(procurementProjects.leadId, leads.id)).innerJoin(products, eq(products.id, procurementItems.productId)).innerJoin(suppliers, eq(suppliers.id, products.supplierId))
@@ -408,7 +408,7 @@ export async function readyToOrder(studioId: string) {
   const left = new Map((await itemsProgress(rows.map((r) => r.item))).map((i) => [i.id, i]));
   const good = rows.flatMap(({ item, title, p, s }) => {
     const i = left.get(item.id)!, fils = priceNow(p, D)!;
-    if (i.stage !== "to_buy" || !(i.toOrder > 0) || makeOf(item) !== "ready" || !item.requiredOn || !sameUnit(item.unit, p.unit)) return [];
+    if (shelf.has(item.id) || i.stage !== "to_buy" || !(i.toOrder > 0) || makeOf(item) !== "ready" || !item.requiredOn || !sameUnit(item.unit, p.unit)) return [];
     if (item.budgetRateFils == null || fils > item.budgetRateFils || (p.supplierStatus === "available" && p.supplierQty != null && p.supplierQty < i.toOrder)) return [];
     const by = orderBy(item.requiredOn, p.supplierStatus === "order" ? (p.supplierDays ?? s.days ?? 0) : (s.days ?? 3))!;
     return by > addDays(D, 14) ? [] : [{ leadId: item.leadId, job: title, supplier: s, id: item.id, name: item.name, quantity: i.toOrder, fils, by, on: p.confirmedAt! }];
@@ -416,13 +416,13 @@ export async function readyToOrder(studioId: string) {
   return [...Map.groupBy(good, (g) => `${g.leadId}|${g.supplier.id}`).values()].map((g) => ({ leadId: g[0].leadId, job: g[0].job, supplier: g[0].supplier, items: g, by: g.map((x) => x.by).sort()[0], totalFils: g.reduce((n, x) => n + lineTotal(x.quantity, x.fils), 0), on: new Date(Math.min(...g.map((x) => x.on.getTime()))) }));
 }
 
-/** Price requests that should go out now, one for each trade of each started job. */
-export async function toRequest(studioId: string, scored?: Awaited<ReturnType<typeof listSuppliers>>) {
+/** Price requests that should go out now, one for each trade of each started job. `shelf`: what the store has already (`onShelf`), which nobody has to buy. */
+export async function toRequest(studioId: string, shelf: ReadonlySet<string>, scored?: Awaited<ReturnType<typeof listSuppliers>>) {
   const rows = await db.select({ item: procurementItems, title: leads.title }).from(procurementItems).innerJoin(leads, eq(leads.id, procurementItems.leadId)).innerJoin(procurementProjects, eq(procurementProjects.leadId, leads.id)).where(and(eq(procurementItems.studioId, studioId), eq(leads.stage, "won"), isNull(leads.handedOverAt)));
   if (!rows.length) return [];
-  const [every, all, direct] = await Promise.all([itemsProgress(rows.map((r) => r.item)), scored ?? listSuppliers(studioId), readyToOrder(studioId)]);
+  const [every, all, direct] = await Promise.all([itemsProgress(rows.map((r) => r.item)), scored ?? listSuppliers(studioId), readyToOrder(studioId, shelf)]);
   // What can be ordered at a confirmed price needs no request.
-  const has = new Set(direct.flatMap((d) => d.items.map((i) => i.id))), items = every.filter((i) => !has.has(i.id));
+  const has = new Set(direct.flatMap((d) => d.items.map((i) => i.id))), items = every.filter((i) => !has.has(i.id) && !shelf.has(i.id));
   return requestsFor(items, all.map((s) => ({ ...s, tier: s.rating.tier })), today()).map((r) => ({ ...r, job: rows.find((x) => x.item.leadId === r.leadId)!.title }));
 }
 

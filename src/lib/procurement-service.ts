@@ -1055,8 +1055,8 @@ export async function recordReceipt(actor: Actor, poId: string, input: ReceiptIn
         deliveryNoteNo: input.deliveryNoteNo,
         note: input.note,
         receivedById: actor.userId,
-        // Only goods that were kept can wait in the store.
-        inStore: !!input.inStore && rows.some((r) => r.accepted > 0),
+        // Also when nothing was kept: what was rejected is fetched from there.
+        inStore: !!input.inStore,
       })
       .returning({ id: receipts.id });
     await tx.insert(receiptLines).values(

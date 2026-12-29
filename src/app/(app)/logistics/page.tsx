@@ -51,7 +51,7 @@ export default async function TripsPage() {
           <ul className="divide-y divide-neutral-100 text-sm">
             {m.waiting.map((h) => (
               <li key={h.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                <span className="min-w-0"><span className="block font-medium" dir="auto">{readable(speaks, h.title)}</span><span className="block text-neutral-600">{t("{a} to {b}. Ready {day}", { a: h.fromName, b: h.toName, day: day(h.readyOn) })}</span></span>
+                <span className="min-w-0"><span className="block font-medium" dir="auto">{readable(speaks, h.title)}</span><span className="block text-neutral-600">{t("{a} to {b}. Ready {day}", { a: t(h.fromName), b: t(h.toName), day: day(h.readyOn) })}</span></span>
                 {!h.known ? <Tag tone="amber">{t("Address without an area")}</Tag> : <Tag>{t("Planned two weeks ahead")}</Tag>}
               </li>
             ))}
@@ -125,7 +125,7 @@ function TripCard({ t: view, speaks, manage, fleet, studio }: { t: TripView; spe
                 {i < view.stops.length - 1 && <span aria-hidden className="absolute start-[15px] top-8 h-full border-s-2 border-dashed border-neutral-300" />}
                 <span className={`relative grid size-8 shrink-0 place-items-center rounded-full text-sm font-semibold text-[#fff] ${done ? "bg-neutral-500" : "bg-[var(--cash-in)]"}`}>{done ? "✓" : i + 1}</span>
                 <div className="min-w-0 text-sm">
-                  <p className="font-medium"><bdi>{s.name}</bdi> <span className="font-normal tabular-nums text-neutral-600">{lang === "ar" ? clock24(clock(s.arrive)) : clock(s.arrive)}</span></p>
+                  <p className="font-medium"><bdi>{t(s.name)}</bdi> <span className="font-normal tabular-nums text-neutral-600">{lang === "ar" ? clock24(clock(s.arrive)) : clock(s.arrive)}</span></p>
                   <p className="text-neutral-600"><bdi>{s.address ?? s.area}</bdi></p>
                   {s.vague && <p className="text-amber-800">{t("Only the city is known. Add the area for better times.")}</p>}
                   {s.pick.map((h) => <Goods key={h.id} way="Load" h={h} speaks={speaks} />)}
@@ -135,7 +135,7 @@ function TripCard({ t: view, speaks, manage, fleet, studio }: { t: TripView; spe
             );
           })}
         </ol>
-        <WayMap label={t("The way: {what}", { what: [view.start, ...view.stops.map((s) => s.name)].join(", ") })} className="hidden w-full rounded-3xl bg-neutral-50 lg:block" points={at.map((p, i) => ({ at: p, label: i ? view.stops[i - 1].name : t("Start: {what}", { what: view.start }) }))} />
+        <WayMap label={t("The way: {what}", { what: [view.start, ...view.stops.map((s) => t(s.name))].join(", ") })} className="hidden w-full rounded-3xl bg-neutral-50 lg:block" points={at.map((p, i) => ({ at: p, label: i ? t(view.stops[i - 1].name) : t("Start: {what}", { what: view.start }) }))} />
       </div>
       {manage && (
         <div className="flex flex-wrap items-center justify-between gap-4 border-t border-neutral-100 px-6 py-4 sm:px-8">

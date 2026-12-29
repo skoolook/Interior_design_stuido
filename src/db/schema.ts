@@ -2428,7 +2428,7 @@ export const trips = pgTable(
   },
   (t) => [index("trips_day").on(t.studioId, t.day), uniqueIndex("trips_number").on(t.studioId, t.number)],
 );
-/** One load from one place to another: an order to fetch, something to take back, or finished joinery. */
+/** One load from one place to another: an order to fetch, something to take back, finished joinery, or goods from the store. */
 export const hauls = pgTable(
   "hauls",
   {
@@ -2438,7 +2438,7 @@ export const hauls = pgTable(
     poId: uuid("po_id").references(() => purchaseOrders.id, { onDelete: "cascade" }),
     tripId: uuid("trip_id").references(() => trips.id, { onDelete: "set null" }),
     key: text("key").notNull(),
-    what: text("what").$type<"order" | "back" | "made" | "own">().notNull(),
+    what: text("what").$type<"order" | "back" | "made" | "store" | "own">().notNull(),
     title: text("title").notNull(),
     items: jsonb("items").$type<PassItem[]>().notNull().default([]),
     fromName: text("from_name").notNull(),
