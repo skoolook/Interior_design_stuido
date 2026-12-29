@@ -96,7 +96,7 @@ const quoteSchema = z.object({
         priceFils: fils,
       }),
     )
-    .max(1_000, "A quotation can have up to 1,000 lines"),
+    .max(5_000, "A quotation can have up to 5,000 lines"),
 });
 
 /** A first draft from the brief and the studio's own prices. */
@@ -137,7 +137,7 @@ export async function saveQuote(_: FormState, fd: FormData): Promise<FormState> 
     return submit ? svc.submitQuote(actor, quoteId) : null;
   });
   if ("error" in r) return r;
-  return { ok: r.value === "ready" ? "Done. Sales has been told it's ready." : r.value === "review" ? "Sent for approval: the margin is below your minimum." : "Saved" };
+  return { ok: r.value === "ready" ? "Done. Sales has been told it's ready." : r.value === "review" ? "Sent for approval: the margin is below your minimum." : r.value === "owner" ? "Sent to the owner for approval" : "Saved" };
 }
 
 export async function reviewQuote(_: FormState, fd: FormData): Promise<FormState> {

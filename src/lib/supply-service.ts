@@ -1,6 +1,7 @@
 import "server-only";
 import { makeOf } from "./made-to-order";
-import { type SQL, and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, like, ne, notInArray, or, sql } from "drizzle-orm";
+import { type SQL, and, asc, desc, eq, gt, gte, isNotNull, isNull, like, ne, notInArray, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { autoRuns, gatePasses, gateRules, hauls, leads, memberships, poLines, procurementEvents, procurementItems, procurementProjects, purchaseOrders, rfqAsks, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, studios, supplierPeople, supplierInvoices, supplierMessages, supplierReplies, suppliers, tasks, trips, trucks, users, type PoProgress, type SupplyKind } from "@/db/schema";
 import { make, managersOf, pick, rulesOf } from "./automation-service";
@@ -43,9 +44,11 @@ export async function openFacts(studioId: string, only?: string): Promise<OrderF
     db.select({ poId: gatePasses.poId, status: gatePasses.status, driver: gatePasses.driverName, plate: gatePasses.plate }).from(gatePasses).innerJoin(gateRules, eq(gateRules.leadId, gatePasses.leadId)).where(and(inArray(gatePasses.poId, ids), isNull(gatePasses.tripId), eq(gateRules.on, true), notInArray(gatePasses.status, ["used", "cancelled"]))),
     db.select({ poId: supplierMessages.poId, n: sql<number>`count(*)::int` }).from(supplierMessages).where(and(inArray(supplierMessages.poId, ids), eq(supplierMessages.state, "sent"), ne(supplierMessages.kind, "place"))).groupBy(supplierMessages.poId),
   ]);
+  // Sorted by order first: with a thousand orders, looking through every note for each of them takes seconds.
+  const posBy = new Map(pos.map((p) => [p.po.id, p])), scoredBy = new Map(scored.map((x) => [x.id, x])), neededBy = new Map(needed.map((n) => [n.poId, n])), loadsBy = Map.groupBy(loads, (l) => l.poId), passesBy = Map.groupBy(passes, (p) => p.poId), eventsBy = Map.groupBy(events, (e) => e.poId), billsBy = Map.groupBy(bills, (b) => b.poId), askedBy = new Map(asked.map((a) => [a.poId, a.n]));
   return rows.map((o): OrderFacts => {
-    const { po, site } = pos.find((p) => p.po.id === o.id)!, s = scored.find((x) => x.id === o.supplierId)!, need = needed.find((n) => n.poId === o.id), load = loads.find((l) => l.poId === o.id), pass = passes.find((p) => p.poId === o.id);
-    const mine = events.filter((e) => e.poId === o.id);
+    const { po, site } = posBy.get(o.id)!, s = scoredBy.get(o.supplierId)!, need = neededBy.get(o.id), load = loadsBy.get(o.id)?.[0], pass = passesBy.get(o.id)?.[0];
+    const mine = eventsBy.get(o.id) ?? [], billed = billsBy.get(o.id) ?? [];
     // "delivery promised for 5 Jan 2027", each time later than before.
     const dates = mine.flatMap((e) => { const d = e.body.match(/delivery promised for (\d{1,2} \w{3,4} \d{4})/)?.[1]; const day = d && readDate(d, today(e.at)); return day ? [day] : []; });
     const heard = mine.filter((e) => e.actor === s.name || / update: | confirmed /.test(e.body)).at(-1)?.at ?? po.acknowledgedAt;
@@ -53,9 +56,9 @@ export async function openFacts(studioId: string, only?: string): Promise<OrderF
       id: o.id, number: o.number, status: o.status, progress: o.progress, supplier: o.supplier, phone: waNumber(s.phone) ? s.phone : null,
       approvedOn: o.approvedAt && today(o.approvedAt), sentOn: o.sentAt && today(o.sentAt), expectedOn: o.expectedOn, promisedOn: o.promisedOn, neededOn: need?.day ?? null, ready: !!need && need.goods.every((g) => makeOf(g) === "ready"),
       moved: dates.filter((d, n) => n > 0 && d > dates[n - 1]).length,
-      collect: s.collect, address: po.deliveryAddress, siteContact: !!site.siteContact && !!site.siteContactPhone, advancePct: po.advancePct, advancePaid: bills.some((b) => b.poId === o.id && b.status === "paid"), advanceBilled: bills.some((b) => b.poId === o.id),
+      collect: s.collect, address: po.deliveryAddress, siteContact: !!site.siteContact && !!site.siteContactPhone, advancePct: po.advancePct, advancePaid: billed.some((b) => b.status === "paid"), advanceBilled: billed.length > 0,
       truck: load ? { day: load.day, time: load.time, known: !!((load.plate ?? load.truck) && (load.driver ?? load.own)) } : null, pass: pass ? { approved: pass.status === "approved", driver: !!(pass.driver && pass.plate) } : null,
-      part: o.delivery === "part", licenceExpiry: s.licenceExpiry, score: s.score.overall, heardOn: heard ? today(heard) : null, sureFor: null, unanswered: asked.find((a) => a.poId === o.id)?.n ?? 0,
+      part: o.delivery === "part", licenceExpiry: s.licenceExpiry, score: s.score.overall, heardOn: heard ? today(heard) : null, sureFor: null, unanswered: askedBy.get(o.id) ?? 0,
     };
     const due = dueOf(base);
     return { ...base, sureFor: due && mine.some((e) => e.body.includes(`${COMES}${dayText(due)}`) && today(e.at) >= addDays(due, -3)) ? due : null, leadId: o.leadId, job: o.job, supplierId: o.supplierId, contact: s.contactName, lang: s.lang, agreed: s.whatsapp, token: po.token, trades: need?.trades ?? [] };
@@ -110,7 +113,7 @@ export async function followUp(studioId: string) {
     const bosses = await managersOf(tx, studioId);
     for (const o of orders) for (const x of risksOf(o, D).filter((x) => x.high && ["late", "after", "moved"].includes(x.key))) {
       const [fresh] = await tx.insert(autoRuns).values({ studioId, dept: "buying", key: `risk:${o.id}:${x.key}:${x.key === "moved" ? o.moved : dueOf(o)}`, say: `${o.number}: ${x.say}`.slice(0, 300), href: "/procurement/desk" }).onConflictDoNothing().returning({ id: autoRuns.id });
-      if (fresh) await notify(tx, studioId, [...new Set([buyer, ...(x.key === "after" ? bosses : [])])], null, { title: `${o.number}: ${x.say}`.slice(0, 200), detail: `${o.supplier}, ${o.job}`, href: `/procurement/desk#${o.id}` });
+      if (fresh) await notify(tx, studioId, [...new Set([buyer, ...(x.key === "after" ? bosses : [])])], null, { title: `${o.number}: ${x.say}`.slice(0, 200), detail: `${o.supplier}, ${o.job}`, href: `/procurement/desk?at=${o.id}#${o.id}` });
     }
   });
 }

@@ -24,10 +24,10 @@ type LeadIn = {
   id: string; title: string; clientName: string; phone: string | null; stage: LeadStage; score: number; budgetMaxAed: number | null;
   ownerId: string | null; createdAt: Date; assignedAt: Date | null; firstContactAt: Date | null;
 };
-type OrderIn = { id: string; number: string; supplier: string; status: PoStatus; netFils: number; open: boolean; due: string | null; daysLate: number };
+type OrderIn = { id: string; number: string; supplier: string; status: PoStatus; netFils: number; open: boolean; due: string | null; daysLate: number; ownerSays?: boolean; checkedById?: string | null };
 type BillIn = { id: string; poId: string; invoiceNo: string; supplier: string; status: string; dueOn: string | null; netFils: number; vatFils: number; findings: { level: string; text: string }[] };
 
-type QuoteIn = { id: string; number: string; client: string; status: QuotationStatus; estimatorId: string | null; leadOwnerId: string | null; neededOn: string | null; draft?: unknown; estimator?: string | null; readyAt?: Date | null };
+type QuoteIn = { id: string; number: string; client: string; status: QuotationStatus; estimatorId: string | null; leadOwnerId: string | null; neededOn: string | null; draft?: unknown; estimator?: string | null; readyAt?: Date | null; ownerSays?: boolean };
 type PaymentIn = { id: string; leadId: string; name: string; client: string; phone: string | null; grossFils: number; dueOn: string; invoiceNo: string | null };
 type PermitIn = { id: string; leadId: string; name: string; title: string; status: string; note: string | null; assigneeId: string | null };
 type TodoIn = { autoKey?: string | null; id: string; title: string; note: string | null; kind: "task" | "follow_up"; dueOn: string | null; quotationId: string | null; leadId: string | null; job: string | null; phone: string | null; maker: string | null; /** They may open the lead behind it. */ sees?: boolean };
@@ -41,7 +41,7 @@ function trackHref(t: TodoIn) {
 }
 
 export function tasksFor(i: {
-  me: { id: string; role: Role };
+  me: { id: string; role: Role; /** Their yes counts as the owner's. */ owner?: boolean };
   minutes: number;
   leads: LeadIn[];
   orders: OrderIn[];
@@ -55,7 +55,7 @@ export function tasksFor(i: {
   /** The whole studio's work, not only this person's. */
   all?: boolean;
 }): Task[] {
-  const { me } = i;
+  const { me } = i, owner = me.owner ?? me.role === "owner";
   const out: Task[] = [];
   if (SELLING_ROLES.includes(me.role))
     for (const l of [...i.leads].sort((a, b) => b.score - a.score)) {
@@ -81,7 +81,7 @@ export function tasksFor(i: {
       out.push({ key: `chase-${o.id}`, kind: "chase", late: true, href, title: `Chase ${o.supplier}`, detail: `${o.number} is ${days(o.daysLate)} late` });
     else if (o.open && o.due === i.today && can(me.role, "receive_goods"))
       out.push({ key: `receive-${o.id}`, kind: "receive", late: false, href, title: `Check in ${o.supplier}`, detail: `${o.number} arrives today` });
-    if (o.status === "pending_approval" && can(me.role, "approve_spend"))
+    if (o.status === "pending_approval" && can(me.role, "approve_spend") && (owner || !o.ownerSays || !o.checkedById))
       out.push({ key: `approve-${o.id}`, kind: "approve", late: false, href, title: `Approve ${o.number}`, detail: `${o.supplier} · ${moneyShort(o.netFils)} before VAT` });
     if (o.status === "approved" && can(me.role, "manage_procurement"))
       out.push({ key: `send-${o.id}`, kind: "send", late: false, href, title: `Send ${o.number}`, detail: `Approved, not with ${o.supplier} yet` });
@@ -111,8 +111,8 @@ export function tasksFor(i: {
     const href = `/quotes/${q.id}`;
     if ((q.status === "requested" || q.status === "pricing") && can(me.role, "price_quotes") && (i.all || q.estimatorId === me.id || !q.estimatorId))
       out.push({ key: `price-${q.id}`, kind: "price", late: !!q.neededOn && q.neededOn < i.today, href, title: q.draft ? `Check the draft of ${q.number}` : `Price ${q.number}`, detail: [q.client, q.neededOn && `needed ${dayText(q.neededOn)}`].filter(Boolean).join(" · ") });
-    if (q.status === "review" && can(me.role, "approve_spend"))
-      out.push({ key: `quote-${q.id}`, kind: "approve", late: false, href, title: `Approve ${q.number}`, detail: `${q.client} · below your minimum margin` });
+    if (q.status === "review" && can(me.role, "approve_spend") && (owner || !q.ownerSays))
+      out.push({ key: `quote-${q.id}`, kind: "approve", late: false, href, title: `Approve ${q.number}`, detail: `${q.client} · ${q.ownerSays ? "needs the owner's yes" : "below your minimum margin"}` });
     if (coordinates && (q.status === "requested" || q.status === "pricing") && q.neededOn && q.neededOn <= i.today)
       out.push({ key: `ask-${q.id}`, kind: "chase", late: q.neededOn < i.today, href, title: `Ask ${q.estimator ?? "estimation"} about ${q.number}`, detail: `${q.client} needs it ${q.neededOn === i.today ? "today" : `since ${dayText(q.neededOn)}`}` });
     if (q.status === "ready" && SALES_DESK.includes(me.role) && (i.all || coordinates || q.leadOwnerId === me.id || !q.leadOwnerId))
@@ -146,7 +146,7 @@ export function weekOf(day: string) {
 }
 
 /** The hour in Dubai. */
-export const hourNow = (now = new Date()) => Number(new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", hour: "2-digit", hourCycle: "h23" }).format(now));
+export const hourNow = (now = new Date()) => (now.getUTCHours() + 4) % 24;
 export function greeting(now = new Date()) {
   const hour = hourNow(now);
   return hour < 5 ? "Good evening" : hour < 12 ? "Good morning" : hour < 17 ? "Good afternoon" : "Good evening";

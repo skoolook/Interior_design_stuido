@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { listings, poLines, purchaseOrders, rfqAsks, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, shops, suppliers } from "@/db/schema";
 import { asksFor, bestAward, type Bid, type BidItem } from "./bargain";
@@ -8,7 +9,7 @@ import { differsText, otherOffers } from "./spec-check";
 import { creditDays, termsGoal } from "./supply";
 import { COMMITTED, lineTotal, money, plural, today } from "./procurement";
 import { itemKey } from "./profit";
-import { getRfq, listSuppliers, priceBook } from "./procurement-data";
+import { getRfq, getRfqs, listSuppliers, priceBook } from "./procurement-data";
 import { fail, lockRfq, need, record, type Actor } from "./procurement-service";
 import { notify } from "./studio-service";
 
@@ -17,32 +18,32 @@ const ROUNDS = 3;
 
 type Full = NonNullable<Awaited<ReturnType<typeof getRfq>>>;
 /** A quote request with what was paid before, what to ask for and who to choose. */
-export async function analyse(studioId: string, id: string, known?: { full?: Full; book?: Awaited<ReturnType<typeof priceBook>>; scored?: Awaited<ReturnType<typeof listSuppliers>> }) {
+export async function analyse(studioId: string, id: string, known?: { full?: Full; book?: Awaited<ReturnType<typeof priceBook>>; scored?: Awaited<ReturnType<typeof listSuppliers>>; asked?: Awaited<ReturnType<typeof asksOf>>; market?: Awaited<ReturnType<typeof marketPrices>> }) {
   const full = known?.full ?? (await getRfq(studioId, id));
   if (!full) return null;
-  const [book, scored, asked] = await Promise.all([known?.book ?? priceBook(studioId), known?.scored ?? listSuppliers(studioId), asksOf(id)]);
-  const market = await marketPrices(full.items);
+  const [book, scored, asked] = await Promise.all([known?.book ?? priceBook(studioId), known?.scored ?? listSuppliers(studioId), known?.asked ?? asksOf(id)]);
+  const market = known?.market ?? (await marketPrices(full.items)), before = byItem(book), rated = byId(scored);
   const paid = (b: { rateFils: number; supplier: string; at: Date | null }) => ({ rateFils: b.rateFils, supplier: b.supplier, on: today(b.at ?? new Date()) });
   const items: BidItem[] = full.items.map((i) => {
-    const was = book.find((b) => itemKey(b.name, b.unit) === itemKey(i.name, i.unit));
+    const was = before.get(itemKey(i.name, i.unit));
     return { id: i.id, name: i.name, unit: i.unit, quantity: i.quantity, budgetRateFils: i.budgetRateFils, requiredOn: i.requiredOn, market: market.get(itemKey(i.name, i.unit)) ?? null, last: was ? paid(was.last) : null, best: was ? paid(was.best) : null };
   });
   const bids: Bid[] = full.quotes.filter((q) => q.status === "quoted").map((q) => ({
-    id: q.id, supplier: q.supplier.name, score: scored.find((s) => s.id === q.supplierId)?.rating.trust ?? null, validUntil: q.validUntil, deliveryFils: q.deliveryFils, leadTimeDays: q.leadTimeDays,
+    id: q.id, supplier: q.supplier.name, score: rated.get(q.supplierId)?.rating.trust ?? null, validUntil: q.validUntil, deliveryFils: q.deliveryFils, leadTimeDays: q.leadTimeDays,
     rates: Object.fromEntries(q.lines.map((l) => [l.rfqItemId, l.rateFils])),
   }));
   const D = today();
   const other = Object.fromEntries(full.quotes.map((q) => [q.id, otherOffers(full.items, q.lines)]));
   // Something else isn't cheaper, it is something else. It only counts when nobody offers what was asked for.
   // Someone the studio said never to buy from is only advised when nobody else priced it.
-  const never = new Set(full.quotes.filter((q) => scored.find((s) => s.id === q.supplierId)?.prefer === false).map((q) => q.id));
+  const never = new Set(full.quotes.filter((q) => rated.get(q.supplierId)?.prefer === false).map((q) => q.id));
   const alike = bids.map((b) => ({ ...b, rates: Object.fromEntries(Object.entries(b.rates).filter(([id]) => !(never.has(b.id) && bids.some((x) => x.rates[id] && !never.has(x.id)))).filter(([id]) => !other[b.id]?.[id] || !bids.some((x) => x.rates[id] && !other[x.id]?.[id]))) }));
   const waiting = asked.filter((a) => !a.answeredAt);
   // Not offered again: a line still open, asked about often enough, or where they gave what was asked. Coming back for more after a yes is bad manners.
   const { asks, couldSaveFils } = asksFor(items, alike, D, (quoteId, itemId) => { const mine = asked.filter((x) => x.quoteId === quoteId && x.rfqItemId === itemId); return mine.length >= ROUNDS || mine.some((x) => !x.answeredAt || (x.answerFils != null && x.answerFils <= x.targetFils)); });
   // Time to pay is worth money too. Asked for once, and only when there is a reason to give.
   const terms = full.quotes.filter((q) => q.status === "quoted" && !q.termsAskedAt).flatMap((q) => {
-    const known = scored.find((s) => s.id === q.supplierId);
+    const known = rated.get(q.supplierId);
     const goal = termsGoal({ supplier: q.supplier.name, terms: q.paymentTerms ?? q.supplier.paymentTerms, netFils: q.lines.reduce((s, l) => s + lineTotal(items.find((i) => i.id === l.rfqItemId)?.quantity ?? 0, l.rateFils), 0) }, creditDays(known?.paymentTerms), full.quotes.filter((o) => o.id !== q.id && o.status === "quoted").map((o) => ({ supplier: o.supplier.name, terms: o.paymentTerms })));
     return goal ? [{ quoteId: q.id, supplier: q.supplier.name, ...goal }] : [];
   });
@@ -52,17 +53,30 @@ export async function analyse(studioId: string, id: string, known?: { full?: Ful
   if (advice && left.length) advice.reason = `${advice.reason}. ${left.slice(0, 2).join(". ")}`;
   return { full, items, bids, other, asked, waiting, asks, terms, couldSaveFils, advice, loweredFils: won };
 }
+type Analysis = NonNullable<Awaited<ReturnType<typeof analyse>>>;
+/** The same for many requests at once, with a handful of questions to the database however many there are. */
+export async function analyseAll(studioId: string, ids: string[], known: { book: Awaited<ReturnType<typeof priceBook>>; scored: Awaited<ReturnType<typeof listSuppliers>> }) {
+  const [full, asks] = await Promise.all([getRfqs(studioId, ids), asksOfAll(ids)]);
+  const market = await marketPrices([...full.values()].flatMap((f) => f.items)), mine = Map.groupBy(asks, (a) => a.rfqId), out = new Map<string, Analysis>();
+  for (const [id, f] of full) { const a = await analyse(studioId, id, { ...known, full: f, asked: mine.get(id) ?? [], market }); if (a) out.set(id, a); }
+  return out;
+}
+/** Looked up for every line of every quote, so the list is sorted into drawers once. */
+const once = <T extends object, R>(make: (list: T) => R) => { const kept = new WeakMap<T, R>(); return (list: T) => { let r = kept.get(list); if (!r) kept.set(list, (r = make(list))); return r; }; };
+const byItem = once((book: Awaited<ReturnType<typeof priceBook>>) => new Map(book.toReversed().map((b) => [itemKey(b.name, b.unit), b])));
+const byId = once((list: Awaited<ReturnType<typeof listSuppliers>>) => new Map(list.map((s) => [s.id, s])));
 /** The lowest price shops ask for the same thing on the marketplace today. */
 async function marketPrices(items: { name: string; unit: string }[]) {
   if (!items.length) return new Map<string, number>();
-  const rows = await db.select({ name: listings.name, unit: listings.unit, trn: shops.trn, fils: listings.priceFils }).from(listings).innerJoin(shops, eq(shops.id, listings.shopId)).where(and(eq(listings.status, "live"), eq(shops.status, "live"), eq(shops.sample, false), inArray(sql`lower(${listings.name})`, items.map((i) => i.name.trim().toLowerCase()))));
+  const rows = await db.select({ name: listings.name, unit: listings.unit, trn: shops.trn, fils: listings.priceFils }).from(listings).innerJoin(shops, eq(shops.id, listings.shopId)).where(and(eq(listings.status, "live"), eq(shops.status, "live"), eq(shops.sample, false), inArray(sql`lower(${listings.name})`, [...new Set(items.map((i) => i.name.trim().toLowerCase()))])));
   const out = new Map<string, number>();
   for (const r of rows) { const key = itemKey(r.name, r.unit), fils = beforeVat(r.fils, r.trn); if (fils < (out.get(key) ?? Infinity)) out.set(key, fils); }
   return out;
 }
-export const asksOf = (rfqId: string) =>
-  db.select({ id: rfqAsks.id, quoteId: rfqAsks.quoteId, rfqItemId: rfqAsks.rfqItemId, round: rfqAsks.round, rateFils: rfqAsks.rateFils, targetFils: rfqAsks.targetFils, answerFils: rfqAsks.answerFils, answeredAt: rfqAsks.answeredAt, createdAt: rfqAsks.createdAt })
-    .from(rfqAsks).innerJoin(rfqQuotes, eq(rfqQuotes.id, rfqAsks.quoteId)).where(eq(rfqQuotes.rfqId, rfqId)).orderBy(desc(rfqAsks.createdAt));
+export const asksOf = (rfqId: string) => asksOfAll([rfqId]);
+const asksOfAll = async (rfqIds: string[]) => !rfqIds.length ? [] :
+  db.select({ id: rfqAsks.id, rfqId: rfqQuotes.rfqId, quoteId: rfqAsks.quoteId, rfqItemId: rfqAsks.rfqItemId, round: rfqAsks.round, rateFils: rfqAsks.rateFils, targetFils: rfqAsks.targetFils, answerFils: rfqAsks.answerFils, answeredAt: rfqAsks.answeredAt, createdAt: rfqAsks.createdAt })
+    .from(rfqAsks).innerJoin(rfqQuotes, eq(rfqQuotes.id, rfqAsks.quoteId)).where(inArray(rfqQuotes.rfqId, rfqIds)).orderBy(desc(rfqAsks.createdAt));
 
 export async function askSuppliers(actor: Actor, rfqId: string, wanted: { quoteId: string; itemId: string; targetFils: number }[], terms: { quoteId: string; days: number }[] = []) {
   need(actor, "manage_procurement");

@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, eq, gt, inArray, isNotNull, isNull, like, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, like, notInArray, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { hauls, leads, poLines, procurementItems, procurementProjects, products, purchaseOrders, receiptLines, receipts, stockMoves, studios, suppliers, tasks, trips } from "@/db/schema";
 import { make, managersOf, pick, rulesOf } from "./automation-service";
@@ -205,7 +206,7 @@ const loadsOf = (studioId: string, receiptId: string) => and(eq(hauls.studioId, 
 export async function heldGoods(studioId: string) {
   const rows = await db.select({ id: receipts.id, number: receipts.number, on: receipts.receivedOn, poId: receipts.poId, po: purchaseOrders.number, leadId: purchaseOrders.leadId, job: leads.title, tripOn: trips.day, planOn: hauls.readyOn, pickedAt: hauls.pickedAt, lineId: poLines.id, name: poLines.name, unit: poLines.unit, n: stillHeld, of: receiptLines.accepted })
     .from(receipts).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).leftJoin(hauls, and(eq(hauls.studioId, receipts.studioId), like(hauls.key, sql`'store:' || ${receipts.id} || '%'`), isNull(hauls.droppedAt))).leftJoin(trips, eq(trips.id, hauls.tripId)).innerJoin(leads, eq(leads.id, purchaseOrders.leadId)).innerJoin(receiptLines, eq(receiptLines.receiptId, receipts.id)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId))
-    .where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(stillHeld, 0))).orderBy(asc(receipts.receivedOn), asc(receipts.createdAt), asc(poLines.name)).limit(500);
+    .where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(stillHeld, 0))).orderBy(asc(receipts.receivedOn), asc(receipts.createdAt), asc(poLines.name)).limit(10_000);
   const out = new Map<string, Omit<(typeof rows)[number], "lineId" | "name" | "unit" | "n" | "of"> & { lines: { id: string; name: string; unit: string; n: number; of: number }[] }>();
   for (const { lineId, name, unit, n, of, ...r } of rows) (out.get(r.id) ?? out.set(r.id, { ...r, lines: [] }).get(r.id)!).lines.push({ id: lineId, name, unit, n, of });
   return [...out.values()];

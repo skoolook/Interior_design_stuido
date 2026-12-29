@@ -8,7 +8,8 @@ export const restDay = (day: string) => new Date(`${day}T00:00:00Z`).getUTCDay()
 /** A colleague hears it every second day, three times at most. After the second time whoever asked hears it too. */
 export const CHASE = { every: 2, most: 3, tell: 2 };
 
-export const clockOf = (at: Date) => new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit", hourCycle: "h23" }).format(at);
+const CLOCK = new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Dubai", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+export const clockOf = (at: Date) => CLOCK.format(at);
 export const spokenTime = (clock: string) => {
   const [h, m] = clock.split(":").map(Number);
   return `${h % 12 || 12}${m ? `:${String(m).padStart(2, "0")}` : ""} ${h < 12 ? "am" : "pm"}`;

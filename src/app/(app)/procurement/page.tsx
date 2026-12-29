@@ -10,10 +10,11 @@ import { tongue } from "@/lib/tongue";
 import { PageHeader } from "@/components/ui";
 import { Tag } from "../leads/badges";
 import { DeliveryText, Empty, OrdersTable, Section, Stat, Table, linkClass, num, td } from "./parts";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Procurement" };
 
-export default async function ProcurementPage() {
+export default async function ProcurementPage({ searchParams }: PageProps<"/procurement">) {
   const { studioId, costs, approve, manage } = await procurementContext();
   const [{ projects, orders, items, invoices, openRfqs, committed }, aside] = await Promise.all([getOverview(studioId), asideNow(studioId)]);
   const now = today();
@@ -46,6 +47,7 @@ export default async function ProcurementPage() {
     : [];
   const toPay = invoices.filter((i) => i.status === "approved");
   const pending = invoices.filter((i) => i.status === "pending");
+  const cut = longer(await searchParams, t), yes = cut("approve", waiting, { step: 15 }), asks = cut("requests", openRfqs, { step: 15, text: (r) => `${r.number} ${r.title} ${r.job}` }), jobs = cut("jobs", projects, { text: (p) => `${p.title} ${p.client}` }), swaps = cut("aside", aside, { step: 15 });
   const jobOf = (leadId: string) => projects.find((p) => p.leadId === leadId)?.title ?? "";
 
   return (
@@ -70,13 +72,14 @@ export default async function ProcurementPage() {
       {aside.length > 0 && (
         <Section title={t("Not what the client approved")} aside={<span className="text-sm text-neutral-600">{t("Set aside")}</span>}>
           <ul className="divide-y divide-neutral-100">
-            {aside.map((a) => (
+            {swaps.rows.map((a) => (
               <li key={a.receiptId + a.lineId} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-sm">
                 <div><Link className={linkClass} href={`/procurement/orders/${a.poId}#aside`}>{t("{a} came in place of {b}", { a: a.instead!, b: a.name })}</Link><p className="text-neutral-600"><bdi>{a.supplier}, {a.number}, {a.job}</bdi></p></div>
                 <Tag tone="amber">{a.outcome === "asked" ? a.dueOn ? t("Client answers by {day}", { day: day(a.dueOn) }) : t("Client answers") : t("To decide")}</Tag>
               </li>
             ))}
           </ul>
+          {swaps.more}
         </Section>
       )}
 
@@ -99,7 +102,7 @@ export default async function ProcurementPage() {
       {costs && waiting.length > 0 && (
         <Section title={approve ? t("Waiting for your approval") : t("Waiting for approval")}>
           <Table label={t("Orders waiting for approval")} head={[t("Order"), t("Supplier"), t("Job"), { label: t("Before VAT"), right: true }]}>
-            {waiting.map((o) => (
+            {yes.rows.map((o) => (
               <tr key={o.id}>
                 <td className={td}><Link className={linkClass} href={`/procurement/orders/${o.id}`}>{o.number}</Link></td>
                 <td className={td}><bdi>{o.supplier}</bdi></td>
@@ -108,6 +111,7 @@ export default async function ProcurementPage() {
               </tr>
             ))}
           </Table>
+          {yes.more}
         </Section>
       )}
 
@@ -157,8 +161,9 @@ export default async function ProcurementPage() {
 
       {costs && openRfqs.length > 0 && (
         <Section title={t("Open quote requests")}>
+          {asks.find}
           <Table label={t("Open quote requests")} head={[t("Request"), t("Job"), t("Quotes in"), t("Deadline")]}>
-            {openRfqs.map((r) => (
+            {asks.rows.map((r) => (
               <tr key={r.id}>
                 <td className={td}><Link className={linkClass} href={`/procurement/rfqs/${r.id}`}>{r.number}</Link> <bdi>{r.title}</bdi></td>
                 <td className={td}><bdi>{r.job}</bdi></td>
@@ -170,6 +175,7 @@ export default async function ProcurementPage() {
               </tr>
             ))}
           </Table>
+          {asks.more}
         </Section>
       )}
 
@@ -177,8 +183,8 @@ export default async function ProcurementPage() {
         {projects.length === 0 ? (
           <Empty>{t("Jobs show up here once a lead is marked as won.")}</Empty>
         ) : (
-          <ul className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
-            {projects.map((p) => {
+          <>{jobs.find}<ul className="grid gap-4 p-5 sm:grid-cols-2 xl:grid-cols-3">
+            {jobs.rows.map((p) => {
               const spent = committed.get(p.leadId) ?? 0;
               const over = !!p.budgetFils && spent > p.budgetFils;
               return (
@@ -204,7 +210,7 @@ export default async function ProcurementPage() {
                 </li>
               );
             })}
-          </ul>
+          </ul>{jobs.more}</>
         )}
       </Section>
     </div>

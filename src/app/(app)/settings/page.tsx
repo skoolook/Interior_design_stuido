@@ -12,7 +12,7 @@ import { ActionForm } from "@/components/action-form";
 import { claudeState } from "@/lib/claude-service";
 import { Card, PageHeader } from "@/components/ui";
 import { tongue } from "@/lib/tongue";
-import { AccountsKeyForm, AccountsSettingsForm, ProcurementSettingsForm, SettingsForm, SpeedToLeadForm } from "./settings-form";
+import { AccountsKeyForm, AccountsSettingsForm, LevelsForm, ProcurementSettingsForm, SettingsForm, SpeedToLeadForm } from "./settings-form";
 
 export const metadata: Metadata = { title: "Studio settings" };
 
@@ -20,7 +20,7 @@ export default async function SettingsPage() {
   const { studio, user } = await requirePermission("manage_settings");
   const [settings, claude, team] = await Promise.all([
     getStudioSettings(studio.id), claudeState(studio.id, user.email),
-    db.select({ name: users.name, role: memberships.role, twoStep: users.twoStepAt }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(eq(memberships.studioId, studio.id)).orderBy(asc(users.name)),
+    db.select({ id: users.id, name: users.name, role: memberships.role, twoStep: users.twoStepAt }).from(memberships).innerJoin(users, eq(users.id, memberships.userId)).where(eq(memberships.studioId, studio.id)).orderBy(asc(users.name)),
   ]);
   const open = team.filter((m) => !m.twoStep && KEYS.some((k) => can(m.role, k)));
   const { t, ago, around, lang } = await tongue();
@@ -56,6 +56,11 @@ export default async function SettingsPage() {
       <Card className="mt-6 max-w-xl">
         <h2 className="mb-4 font-semibold">{t("Procurement")}</h2>
         <ProcurementSettingsForm limit={settings.poApprovalLimitAed} minQuotes={settings.minQuotes} />
+      </Card>
+      <Card className="mt-6 max-w-xl" id="levels">
+        <h2 className="mb-1 font-semibold">{t("Large amounts")}</h2>
+        <p className="mb-4 text-sm text-neutral-600">{t("Nobody approves their own order. For large amounts you can ask for the owner's yes too.")}</p>
+        <LevelsForm order={settings.ownerOrderAed} quote={settings.ownerQuoteAed} standIn={settings.standInId} until={settings.standInUntil} managers={team.filter((m) => m.role !== "owner" && can(m.role, "approve_spend"))} />
       </Card>
       <Card className="mt-6 max-w-xl">
         <h2 className="mb-4 font-semibold">{t("Accounts")}</h2>

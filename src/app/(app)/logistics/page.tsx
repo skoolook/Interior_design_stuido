@@ -11,6 +11,8 @@ import type { Tongue } from "@/lib/say";
 import { clock24, readable } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { ActionForm } from "@/components/action-form";
+import { longer } from "@/components/long";
+import { Choices, Pick } from "@/components/pick";
 import { ShareLink } from "@/components/share-link";
 import { TruckScene, WayMap } from "@/components/truck-scene";
 import { Card, Field, Input, PageHeader, Select } from "@/components/ui";
@@ -21,14 +23,19 @@ import { RouteCard } from "./route-card";
 
 export const metadata: Metadata = { title: "Trips" };
 
-export default async function TripsPage() {
+export default async function TripsPage({ searchParams }: PageProps<"/logistics">) {
   const ctx = await requirePermission("view_procurement");
   const speaks = await tongue(), { t, day, longDay, around } = speaks;
   const m = await movesPage(actorOf(ctx));
   const manage = can(ctx.role, "manage_procurement");
   const routes = can(ctx.role, "view_all_leads") ? await visitsAhead(ctx, true) : [];
-  const days = [...Map.groupBy(m.trips, (t) => t.trip.day)];
+  const cut = longer(await searchParams, t);
+  const trips = cut("trips", m.trips, { step: 12, id: (x) => x.trip.id, box: "", text: (x) => [x.driver.name, x.driver.plate, ...x.stops.flatMap((s) => [s.name, ...[...s.pick, ...s.drop].map((h) => h.title)])].join(" ") });
+  const waits = cut("waiting", m.waiting, { text: (h) => `${h.title} ${h.fromName} ${h.toName}` }), coming = cut("coming", m.coming, { text: (o) => `${o.number} ${o.supplier} ${o.job} ${o.items}` }), visits = cut("visits", routes, { step: 12 });
+  const days = [...Map.groupBy(trips.rows, (t) => t.trip.day)];
+  const and = speaks.lang === "ar" ? "، " : ", ";
   return (
+    <Choices lists={{ trucks: m.fleet.map((f) => [f.id, `${f.plate}${and}${t(TRUCKS[f.kind].label)}`]), jobs: m.jobs.map((j) => [j.id, j.title]) }}>
     <div {...around}>
       <PageHeader title={t("Trips")} description={t("Which truck goes where, with which orders. Planned again whenever a date changes.")} />
       <div className="mb-6 grid grid-cols-2 gap-3 *:min-w-0 sm:gap-4 lg:grid-cols-4">
@@ -39,38 +46,44 @@ export default async function TripsPage() {
       </div>
 
       {!m.trips.length && <Card className="mb-6"><Empty>{t("No trips yet. When you collect from a supplier yourselves, their orders are planned here.")}</Empty></Card>}
+      {trips.find && <div className="mb-6">{trips.find}</div>}
       {days.map(([on, list]) => (
         <section key={on} className="mb-8">
           <h2 className="mb-3 text-lg font-semibold tracking-tight">{longDay(on)}</h2>
-          <div className="space-y-4">{list.map((x) => <TripCard key={x.trip.id} t={x} speaks={speaks} manage={manage} fleet={m.fleet} studio={ctx.studio.name} />)}</div>
+          <div className="space-y-4">{list.map((x) => <TripCard key={x.trip.id} t={x} speaks={speaks} manage={manage} studio={ctx.studio.name} />)}</div>
         </section>
       ))}
+      {trips.more && <div className="mb-8">{trips.more}</div>}
 
       {m.waiting.length > 0 && (
         <Section title={t("Not on a truck yet")}>
+          {waits.find}
           <ul className="divide-y divide-neutral-100 text-sm">
-            {m.waiting.map((h) => (
+            {waits.rows.map((h) => (
               <li key={h.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                 <span className="min-w-0"><span className="block font-medium" dir="auto">{readable(speaks, h.title)}</span><span className="block text-neutral-600">{t("{a} to {b}. Ready {day}", { a: t(h.fromName), b: t(h.toName), day: day(h.readyOn) })}</span></span>
                 {!h.known ? <Tag tone="amber">{t("Address without an area")}</Tag> : <Tag>{t("Planned two weeks ahead")}</Tag>}
               </li>
             ))}
           </ul>
+          {waits.more}
         </Section>
       )}
       {m.coming.length > 0 && (
         <Section title={t("Suppliers bring these")}>
+          {coming.find}
           <ul className="divide-y divide-neutral-100 text-sm">
-            {m.coming.map((o) => (
+            {coming.rows.map((o) => (
               <li key={o.id} className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
                 <span className="min-w-0 flex-1 basis-56"><Link href={`/procurement/orders/${o.id}`} className={linkClass}>{o.number}</Link> <bdi className="font-medium">{o.supplier}</bdi><span className="block text-neutral-600" dir="auto">{o.items}</span></span>
                 <span className="shrink-0 text-end">{day(o.day)}<span className="block text-neutral-600" dir="auto">{o.job}</span></span>
               </li>
             ))}
           </ul>
+          {coming.more}
         </Section>
       )}
-      {routes.length > 0 && <Section title={t("Site visits of the sales team")}><div className="grid gap-4 p-5 *:min-w-0 lg:grid-cols-2">{routes.map((r) => <RouteCard key={`${r.who}${r.day}`} r={r} who speaks={speaks} />)}</div></Section>}
+      {routes.length > 0 && <Section title={t("Site visits of the sales team")}><div className="grid gap-4 p-5 *:min-w-0 lg:grid-cols-2">{visits.rows.map((r) => <RouteCard key={`${r.who}${r.day}`} r={r} who speaks={speaks} />)}</div>{visits.more}</Section>}
 
       {manage && (
         <Section title={t("Something else to move")}>
@@ -79,7 +92,7 @@ export default async function TripsPage() {
               <ActionForm action={addHaul} buttons={[{ label: "Plan it" }]} resetOnOk>
                 <div className="grid gap-4 sm:grid-cols-2">
                   <Field label={t("What is this?")}><Input name="title" required maxLength={200} placeholder={t("Leftover tiles back to the store")} /></Field>
-                  <Field label={t("Job")}><Select name="leadId">{m.jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</Select></Field>
+                  <Field label={t("Job")}><Pick name="leadId" from="jobs" defaultValue={m.jobs[0].id} /></Field>
                   <Field label={t("From")} hint={t("With the area, such as Al Quoz. Leave it empty when it comes from the site.")}><Input name="from" maxLength={200} /></Field>
                   <Field label={t("To")} hint={t("Leave it empty when it goes to the site.")}><Input name="to" maxLength={200} /></Field>
                   <Field label={t("Ready on")}><Input name="readyOn" type="date" required defaultValue={today()} /></Field>
@@ -93,10 +106,11 @@ export default async function TripsPage() {
         </Section>
       )}
     </div>
+    </Choices>
   );
 }
 
-function TripCard({ t: view, speaks, manage, fleet, studio }: { t: TripView; speaks: Tongue; manage: boolean; fleet: { id: string; plate: string; kind: keyof typeof TRUCKS; driverName: string | null }[]; studio: string }) {
+function TripCard({ t: view, speaks, manage, studio }: { t: TripView; speaks: Tongue; manage: boolean; studio: string }) {
   const { t, day, lang } = speaks, { trip } = view;
   const full = fullness(view.load, trip.kind);
   const hire = !view.driver.plate;
@@ -145,7 +159,7 @@ function TripCard({ t: view, speaks, manage, fleet, studio }: { t: TripView; spe
             <ActionForm action={settleTrip} hidden={{ id: trip.id }} buttons={[{ label: "Save", intent: "save" }, ...(trip.fixed ? [{ label: "Let Fitwise plan it", intent: "auto", variant: "secondary" as const }] : [])]} className="mt-4">
               <div className="grid gap-4 sm:grid-cols-2">
                 <Field label={t("Day")}><Input name="day" type="date" required defaultValue={trip.day} /></Field>
-                <Field label={t("Truck")}><Select name="truckId" defaultValue={trip.truckId ?? ""}><option value="">{t("Hired, details below")}</option>{fleet.map((f) => <option key={f.id} value={f.id}>{f.plate}{lang === "ar" ? "، " : ", "}{t(TRUCKS[f.kind].label)}</option>)}</Select></Field>
+                <Field label={t("Truck")}><Pick name="truckId" from="trucks" none={t("Hired, details below")} defaultValue={trip.truckId ?? ""} /></Field>
               </div>
               <WhoFields w={trip} t={t} />
             </ActionForm>

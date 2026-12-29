@@ -115,7 +115,7 @@ export async function supplierLinkAction(_: FormState, fd: FormData): Promise<Fo
       const n = await link.supplies(actor, supplierId, { category: String(fd.get("category") ?? "").slice(0, 100) || null, vendor: String(fd.get("vendor") ?? "").slice(0, 100) || null });
       return n ? `${n.toLocaleString("en-US")} products added to this supplier` : "Choose a category or a brand";
     }
-    const ids = z.array(id).max(400).parse(fd.getAll("item"));
+    const ids = z.array(id).max(5_000).parse(fd.getAll("item"));
     const n = await link.review(actor, supplierId, ids, intent === "accept", formInt("The addition", 0, 500).parse(fd.get("markup")) ?? 0);
     return intent === "accept" ? `${n} added to the catalogue` : `${n} turned down`;
   });
@@ -314,9 +314,9 @@ export async function saveDraftPo(_: FormState, fd: FormData): Promise<FormState
 
 export async function decidePo(_: FormState, fd: FormData): Promise<FormState> {
   const approve = fd.get("intent") === "approve";
-  return save(approve ? "Approved" : "Sent back", (actor) =>
-    svc.decidePo(actor, id.parse(fd.get("id")), approve, formText.parse(fd.get("note"))),
-  );
+  const r = await run((actor) => svc.decidePo(actor, id.parse(fd.get("id")), approve, formText.parse(fd.get("note"))));
+  if ("error" in r) return r;
+  return { ok: r.value === "checked" ? "Checked. The owner has been asked." : r.value === "approved" ? "Approved" : "Sent back" };
 }
 
 export async function markPoSent(_: FormState, fd: FormData): Promise<FormState> {

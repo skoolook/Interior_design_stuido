@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, eq, gte, inArray, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, eq, gte, isNull, lte, ne, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { activities, clients, habitsOff, leads, memberships, ownRules, repeats, tasks } from "@/db/schema";
 import { make, managersOf } from "./automation-service";

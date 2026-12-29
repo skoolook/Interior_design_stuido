@@ -75,7 +75,7 @@ export function after(day: string, every: "day" | "week" | "month") {
   return new Date(Date.UTC(y, m, Math.min(d, end))).toISOString().slice(0, 10);
 }
 
-const WEEKDAY = (d: string) => new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }).format(new Date(d));
+const LONG_WEEKDAY = new Intl.DateTimeFormat("en-GB", { weekday: "long", timeZone: "UTC" }), WEEKDAY = (d: string) => LONG_WEEKDAY.format(new Date(d));
 const plainly = (s: string) => s.replace(/\{client\}/g, "the client").replace(/\{job\}/g, "the job");
 export const everyText = (every: "day" | "week" | "month", next: string) => (every === "day" ? "every day" : every === "week" ? `every ${WEEKDAY(next)}` : `every month, on day ${Number(next.slice(8))}`);
 /** What was noticed, and what would happen from now on. */

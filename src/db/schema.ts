@@ -196,6 +196,12 @@ export const studioSettings = pgTable("studio_settings", {
   roundRobinCursor: integer("round_robin_cursor").notNull().default(0),
   /** Purchase orders above this net value (AED) need a manager's approval. */
   poApprovalLimitAed: integer("po_approval_limit_aed").notNull().default(10_000),
+  /** Above these the owner has to say yes: orders by their net value, quotations by theirs. Null = one manager is enough. */
+  ownerOrderAed: integer("owner_order_aed"),
+  ownerQuoteAed: integer("owner_quote_aed"),
+  /** Who says the owner's yes while the owner is away, up to and including a day. */
+  standInId: uuid("stand_in_id").references(() => users.id, { onDelete: "set null" }),
+  standInUntil: day("stand_in_until"),
   /** Awards made with fewer supplier quotes than this need a written reason. */
   minQuotes: integer("min_quotes").notNull().default(3),
   /** How much each thing counts in a supplier's score. Null = the usual shares. */
@@ -724,6 +730,10 @@ export const purchaseOrders = pgTable(
     /** The supplier's latest promise. */
     promisedOn: day("promised_on"),
     approvalReasons: text("approval_reasons").array().notNull().default([]),
+    /** Large enough to need the owner's yes. A manager may look at it first. */
+    ownerSays: boolean("owner_says").notNull().default(false),
+    checkedById: uuid("checked_by_id").references(() => users.id, { onDelete: "set null" }),
+    checkedAt: timestamp("checked_at", { withTimezone: true }),
     submittedAt: timestamp("submitted_at", { withTimezone: true }),
     submittedById: uuid("submitted_by_id").references(() => users.id, { onDelete: "set null" }),
     approvedById: uuid("approved_by_id").references(() => users.id, { onDelete: "set null" }),
@@ -1168,6 +1178,8 @@ export const quotations = pgTable(
     estimatorId: uuid("estimator_id").references(() => users.id, { onDelete: "set null" }),
     requestedById: uuid("requested_by_id").references(() => users.id, { onDelete: "set null" }),
     submittedById: uuid("submitted_by_id").references(() => users.id, { onDelete: "set null" }),
+    /** Large enough to need the owner's yes before it goes out. */
+    ownerSays: boolean("owner_says").notNull().default(false),
     approvedById: uuid("approved_by_id").references(() => users.id, { onDelete: "set null" }),
     /** Why a manager sent it back, or why the client said no. */
     reason: text("reason"),

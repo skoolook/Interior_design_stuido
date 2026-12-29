@@ -160,7 +160,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
           </ul>
         </Section>
       )}
-      {changes.length > 0 && <Section title={t("Changed after suppliers knew")}><Changes rows={changes.slice(0, 20)} speaks={speaks} /></Section>}
+      {changes.length > 0 && <Section title={t("Changed after suppliers knew")}><Changes rows={changes.slice(0, 20)} speaks={speaks} manage={manage} /></Section>}
 
       {manage && (
         <Card className="mb-6 space-y-2">

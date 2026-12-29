@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, gt, gte, inArray, isNotNull, isNull, like, ne, notInArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNotNull, isNull, like, ne, notInArray, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { automations, itemChanges, leads, poLines, procurementItems, procurementProjects, products, purchaseOrders, scheduleSigns, stockMoves, studioSettings, submittals, suppliers, tasks, type ProcurementItem } from "@/db/schema";
 import { make, pick } from "./automation-service";

@@ -1,6 +1,7 @@
 import "server-only";
 import { createHash } from "node:crypto";
-import { and, desc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNotNull, isNull, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { bankLines, bankTies, clientPayments, clientReceipts, clients, creditNotes, expenses, leads, purchaseOrders, supplierInvoices, suppliers } from "@/db/schema";
 import { LABELS, MOST_LINES, match, partOf, together, type BankLine, type Label, type PaidKind, type Paper } from "./bank";

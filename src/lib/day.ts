@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, inArray, isNull, like, or } from "drizzle-orm";
+import { and, desc, eq, isNull, like, or } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { activities, approvals, clients, leads, tasks } from "@/db/schema";
 import type { StudioContext } from "./auth";
@@ -14,6 +15,7 @@ import { can } from "./roles";
 import { listJobs, listQuotes, listTasks } from "./studio-data";
 import { createTask, setTaskDone } from "./studio-service";
 import { tasksFor } from "./today";
+import { speaksForOwner } from "./authority";
 
 /** Everything that waits for one person today, from every corner of the studio. The dashboard and the focus view share it. */
 export async function dayOf(ctx: StudioContext) {
@@ -41,7 +43,7 @@ export async function dayOf(ctx: StudioContext) {
   // A call to make in three months isn't work for today.
   const isLater = (t: { dueOn: string | null }) => !!t.dueOn && t.dueOn > addDays(now, 2);
   const todo = todos.filter((t) => !t.doneAt);
-  const list = tasksFor({ me: { id: user.id, role }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, quotes, todos: todo.filter((t) => !isLater(t)).map((t) => ({ ...t, sees: open.some((l) => l.id === t.leadId) })), jobs, payments: collect?.rows, permits, today: now });
+  const list = tasksFor({ me: { id: user.id, role, owner: speaksForOwner(settings, { id: user.id, role }) }, minutes: settings.speedToLeadMinutes, leads: open, orders, bills, quotes, todos: todo.filter((t) => !isLater(t)).map((t) => ({ ...t, sees: open.some((l) => l.id === t.leadId) })), jobs, payments: collect?.rows, permits, today: now });
   return { settings, orders, bills, quotes, jobs, collect, rows, open, tasks: list, later: todo.filter(isLater), now };
 }
 

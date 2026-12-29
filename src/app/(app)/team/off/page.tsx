@@ -12,12 +12,14 @@ import { listOff, type OffRow } from "@/lib/time-off-service";
 import { tongue } from "@/lib/tongue";
 import { Tag } from "../../leads/badges";
 import { Empty, Section } from "../../procurement/parts";
+import { longer } from "@/components/long";
+import { Choices, Pick } from "@/components/pick";
 
 export const metadata: Metadata = { title: "Time off" };
 
 const DAYS = 21;
 
-export default async function TimeOffPage() {
+export default async function TimeOffPage({ searchParams }: PageProps<"/team/off">) {
   const ctx = await requireStudio();
   if (ctx.role === "partner") redirect("/referrals");
   const { t, day, list: facts, around, lang } = await tongue();
@@ -30,7 +32,8 @@ export default async function TimeOffPage() {
   const away = sure.filter((r) => r.fromOn <= D && r.toOn >= D);
   const days = Array.from({ length: DAYS }, (_, i) => addDays(D, i));
   const soon = [...Map.groupBy(sure.filter((r) => r.toOn >= D && r.fromOn <= days[DAYS - 1]), (r) => r.userId).values()];
-  const covers = (not: string) => people.filter((p) => p.id !== not).map((p) => <option key={p.id} value={p.id}>{p.name}{and}{lang === "ar" ? t(ROLE_LABELS[p.role]) : ROLE_LABELS[p.role].toLowerCase()}</option>);
+  const cut = longer(await searchParams, t), text = (o: { name: string }) => o.name, id = (o: OffRow) => o.id;
+  const wait = cut("asked", asked, { text, id }), away3 = cut("away", soon, { text: (l) => l[0].name }), past = cut("all", rows.filter((r) => r.status !== "asked").reverse(), { text, id });
 
   const line = (o: OffRow) => (
     <li key={o.id} id={o.id} className="scroll-mt-24 px-5 py-4 target:bg-amber-50/60">
@@ -46,7 +49,7 @@ export default async function TimeOffPage() {
       {manage && o.status === "asked" && o.userId !== me && (
         <div className="mt-3 flex flex-wrap items-end gap-3">
           <ActionForm action={decideTimeOff} hidden={{ id: o.id }} buttons={[{ label: "Approve", intent: "yes" }]} className="flex flex-wrap items-end gap-3">
-            <Field label={t("Who stands in?")}><Select name="coverId" defaultValue={o.coverId ?? ""}><option value="">{t("Nobody")}</option>{covers(o.userId)}</Select></Field>
+            <Field label={t("Who stands in?")}><Pick name="coverId" from="team" none={t("Nobody")} not={o.userId} defaultValue={o.coverId ?? ""} /></Field>
             <label className="flex items-center gap-2 py-2 text-sm"><input type="checkbox" name="unpaid" defaultChecked={o.unpaid} /> {t("Without pay")}</label>
           </ActionForm>
           <details>
@@ -64,6 +67,7 @@ export default async function TimeOffPage() {
   );
 
   return (
+    <Choices lists={{ team: people.map((p) => [p.id, `${p.name}${and}${lang === "ar" ? t(ROLE_LABELS[p.role]) : ROLE_LABELS[p.role].toLowerCase()}`]) }}>
     <div {...around}>
       <PageHeader title={t("Time off")} description={away.length ? t("Away today: {who}.", { who: away.map((o) => (o.userId === me ? t("you") : o.name)).join(and) }) : t("Everyone is there today.")} />
 
@@ -75,18 +79,18 @@ export default async function TimeOffPage() {
             {manage && <Field label={t("Who")}><Select name="userId" defaultValue={me}>{people.map((p) => <option key={p.id} value={p.id}>{p.id === me ? t("{who} (me)", { who: p.name }) : p.name}</option>)}</Select></Field>}
             <Field label={t("First day")}><Input name="fromOn" type="date" required defaultValue={addDays(D, 1)} min={addDays(D, -31)} max={addDays(D, 366)} /></Field>
             <Field label={t("Last day")}><Input name="toOn" type="date" required defaultValue={addDays(D, 1)} min={addDays(D, -31)} /></Field>
-            <Field label={t("Who stands in?")} hint={t("Gets the work due in those days")}><Select name="coverId"><option value="">{manage ? t("Nobody") : t("My manager decides")}</option>{covers(manage ? "" : me)}</Select></Field>
+            <Field label={t("Who stands in?")} hint={t("Gets the work due in those days")}><Pick name="coverId" from="team" none={manage ? t("Nobody") : t("My manager decides")} not={manage ? undefined : me} /></Field>
           </div>
           <label className="flex items-center gap-2 text-sm"><input type="checkbox" name="unpaid" /> {t("Without pay. These days come off the salary by themselves.")}</label>
         </ActionForm>
       </Card>
 
-      {asked.length > 0 && <Section title={t("Waiting for a yes")}><ul className="divide-y divide-neutral-100">{asked.map(line)}</ul></Section>}
+      {asked.length > 0 && <Section title={t("Waiting for a yes")}>{wait.find}<ul className="divide-y divide-neutral-100">{wait.rows.map(line)}</ul>{wait.more}</Section>}
 
       <Section title={t("The next three weeks")}>
         {soon.length ? (
           <ul className="divide-y divide-neutral-100">
-            {soon.map((list) => (
+            {away3.rows.map((list) => (
               <li key={list[0].userId} className="px-5 py-4">
                 <div className="mb-2 flex flex-wrap justify-between gap-x-4 text-sm"><bdi className="font-medium">{list[0].name}</bdi><span className="text-neutral-600">{list.map(spanText).join(and)}</span></div>
                 <div aria-hidden="true" className="grid gap-1" style={{ gridTemplateColumns: `repeat(${DAYS}, minmax(0, 1fr))` }}>
@@ -100,8 +104,9 @@ export default async function TimeOffPage() {
       </Section>
 
       <Section title={t("All time off")}>
-        {rows.length > asked.length ? <ul className="divide-y divide-neutral-100">{rows.filter((r) => r.status !== "asked").reverse().map(line)}</ul> : <Empty>{t("Nothing planned yet.")}</Empty>}
+        {rows.length > asked.length ? <>{past.find}<ul className="divide-y divide-neutral-100">{past.rows.map(line)}</ul>{past.more}</> : <Empty>{t("Nothing planned yet.")}</Empty>}
       </Section>
     </div>
+    </Choices>
   );
 }

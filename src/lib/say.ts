@@ -24,6 +24,7 @@ const AR_DAY = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { day: "num
 const LONG = { weekday: "long", day: "numeric", month: "long", timeZone: "UTC" } as const;
 const LONG_EN = new Intl.DateTimeFormat("en-GB", LONG), LONG_AR = new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", LONG);
 
+const MONTHS = { en: new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }), ar: new Intl.DateTimeFormat("ar-AE-u-nu-latn-ca-gregory", { month: "long", year: "numeric", timeZone: "UTC" }) };
 const AR_AGO = new Intl.RelativeTimeFormat("ar-AE-u-nu-latn");
 export function agoAr(d: Date, now = new Date()) {
   const m = Math.round((now.getTime() - d.getTime()) / 60_000), h = Math.round(m / 60), days = Math.round(h / 24);
@@ -41,7 +42,7 @@ export function tongueOf(lang: Lang, words: Dictionary | null) {
     day: (d: string | null | undefined) => (lang === "ar" && d ? AR_DAY.format(new Date(`${d}T00:00:00Z`)) : dayText(d)),
     longDay: (d: string) => (lang === "ar" ? LONG_AR : LONG_EN).format(new Date(`${d}T00:00:00Z`)),
     /** A month, from "2026-12". */
-    month: (m: string) => new Date(`${m.slice(0, 7)}-15T00:00:00Z`).toLocaleDateString(lang === "ar" ? "ar-AE-u-nu-latn-ca-gregory" : "en-GB", { month: "long", year: "numeric", timeZone: "UTC" }),
+    month: (m: string) => MONTHS[lang].format(new Date(`${m.slice(0, 7)}-15T00:00:00Z`)),
     /** Short facts in one line, each kept whole. */
     list: (parts: unknown[]) => parts.filter(Boolean).map((p) => (lang === "ar" ? alone(String(p)) : String(p))).join(" · "),
     /** An hour, such as "16:00". */

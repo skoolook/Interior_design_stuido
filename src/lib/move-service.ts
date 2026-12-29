@@ -1,5 +1,6 @@
 import "server-only";
-import { gt, and, asc, eq, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import { gt, and, asc, eq, gte, isNotNull, isNull, like, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { eachStudio } from "./each-studio";
 import { db } from "@/db";
 import { clients, gatePapers, gatePasses, gateRules, hauls, leads, milestones, moveRules, poLines, procurementItems, procurementProjects, purchaseOrders, receiptLines, receipts, studios, suppliers, tasks, trips, trucks, users } from "@/db/schema";

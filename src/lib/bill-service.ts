@@ -1,6 +1,7 @@
 /** Bills that suppliers send themselves. */
 import "server-only";
-import { and, desc, eq, inArray } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { memberships, supplierInvoices, type InvoiceStatus } from "@/db/schema";
 import { billableNet, dayText, money } from "./procurement";

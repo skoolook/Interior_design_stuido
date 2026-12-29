@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, eq, gte, isNull, lte, ne, notLike, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, lte, ne, notLike, or, sql } from "drizzle-orm";
 import { db } from "@/db";
 import { memberships, tasks, timeOff, users } from "@/db/schema";
 import type { StudioContext } from "./auth";
@@ -54,7 +54,7 @@ export async function askOff(actor: Actor, input: Span & { userId?: string | nul
     const done = other || actor.role === "owner";
     const [row] = await tx.insert(timeOff).values({ ...span, studioId: actor.studioId, userId, coverId: cover?.id ?? null, unpaid: input.unpaid ?? false, status: done ? "approved" : "asked", decidedById: done ? actor.userId : null }).returning();
     if (done) await settle(tx, actor, row, who.name);
-    else await notify(tx, actor.studioId, await managersOf(tx, actor.studioId), actor.userId, { title: `${who.name} asks for time off`, detail: spanText(span), href: `${HREF}#${row.id}` });
+    else await notify(tx, actor.studioId, await managersOf(tx, actor.studioId), actor.userId, { title: `${who.name} asks for time off`, detail: spanText(span), href: `${HREF}?at=${row.id}#${row.id}` });
     return row.id;
   });
 }
@@ -109,15 +109,16 @@ export async function endOff(actor: Actor, id: string) {
 export async function listOff(ctx: StudioContext) {
   const manage = can(ctx.role, "manage_team"), D = today(), me = ctx.user.id;
   if (ctx.role === "partner") return [];
-  const rows = await db.select({ off: timeOff, name: users.name, role: memberships.role }).from(timeOff)
+  // The newest win when there are too many: nobody may miss a request because the list is full.
+  const rows = (await db.select({ off: timeOff, name: users.name, role: memberships.role }).from(timeOff)
     .innerJoin(users, eq(users.id, timeOff.userId)).innerJoin(memberships, and(eq(memberships.userId, timeOff.userId), eq(memberships.studioId, timeOff.studioId)))
     .where(and(eq(timeOff.studioId, ctx.studio.id), ne(memberships.role, "partner"), gte(timeOff.toOn, addDays(D, -60)), manage ? undefined : or(eq(timeOff.status, "approved"), eq(timeOff.userId, me))))
-    .orderBy(asc(timeOff.fromOn), asc(users.name)).limit(500);
+    .orderBy(desc(timeOff.fromOn), desc(users.name)).limit(3000)).reverse();
   const names = new Map((await db.select({ id: users.id, name: users.name }).from(users).innerJoin(memberships, and(eq(memberships.userId, users.id), eq(memberships.studioId, ctx.studio.id)))).map((u) => [u.id, u.name]));
   return rows.map(({ off, name, role }) => ({
     ...off, name, role, cover: off.coverId ? (names.get(off.coverId) ?? null) : null,
     /** Colleagues with the same job who are away in the same days. */
-    also: rows.filter((r) => r.off.id !== off.id && r.off.userId !== off.userId && r.role === role && r.off.status === "approved" && overlaps(r.off, off)).map((r) => r.name),
+    also: off.status !== "asked" ? [] : rows.filter((r) => r.off.id !== off.id && r.off.userId !== off.userId && r.role === role && r.off.status === "approved" && overlaps(r.off, off)).map((r) => r.name),
   }));
 }
 export type OffRow = Awaited<ReturnType<typeof listOff>>[number];

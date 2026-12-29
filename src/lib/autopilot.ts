@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, eq, inArray } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { eachStudio } from "./each-studio";
 import { db } from "@/db";
 import { autoRuns, deptRules, memberships, studios, users } from "@/db/schema";

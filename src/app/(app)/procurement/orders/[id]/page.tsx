@@ -29,7 +29,9 @@ import { arrangePickup } from "@/app/actions/moves";
 import { sendHeld } from "@/app/actions/stock";
 import { TRUCKS } from "@/lib/logistics";
 import { pickupOf, seesMoves } from "@/lib/move-service";
-import { fileKindEnum } from "@/db/schema";
+import { eq } from "drizzle-orm";
+import { db } from "@/db";
+import { fileKindEnum, users } from "@/db/schema";
 import { Tag } from "../../../leads/badges";
 import { Empty, EventLog, PoTag, Section, Table, buttonLink, num, td } from "../../parts";
 import { risksOf, safetyOf, stepsOf } from "@/lib/supply";
@@ -39,6 +41,8 @@ import { AllCame } from "./all-came";
 import { SameCheck } from "./same-check";
 import { DraftForm } from "./draft-form";
 import { FileForm } from "./file-form";
+import { speaksForOwner } from "@/lib/authority";
+import { getStudioSettings } from "@/lib/lead-data";
 
 export const metadata: Metadata = { title: "Purchase order" };
 /** Kept in English, and shown in the reader's language. */
@@ -53,6 +57,9 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
   const addKinds = manage ? fileKindEnum.enumValues : receive ? SITE_FILE_KINDS : [];
   const files = await listFiles(po.id, seeKinds);
   const alerts = costs && (po.status === "draft" || po.status === "pending_approval") ? await getPriceAlerts(studioId, po.id) : [];
+  const waits = po.status === "pending_approval" && po.ownerSays;
+  const [levels, checker] = waits ? await Promise.all([getStudioSettings(studioId), po.checkedById ? db.select({ name: users.name }).from(users).where(eq(users.id, po.checkedById)).then((r) => r[0]?.name) : undefined]) : [null, undefined];
+  const boss = speaksForOwner(levels, { id: ctx.user.id, role: ctx.role });
   const now = today();
   const speaks = await tongue(), { t, day, qty, list, ago, around, back } = speaks;
   const truck = LIVE.includes(po.status) ? await pickupOf(po.id) : null;
@@ -86,7 +93,7 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
       />
 
       <div className="mb-6 space-y-3 empty:hidden">
-        {truck && <Alert kind="ok">{truck.plate ? t("Collected on {day} with a {truck}, {plate}.", { day: day(truck.day), truck: t(TRUCKS[truck.kind].label), plate: truck.plate }) : t("Collected on {day} with a {truck}, still to be hired.", { day: day(truck.day), truck: t(TRUCKS[truck.kind].label) })}{seesMoves(ctx) && <> <Link className="link" href={`/logistics#${truck.id}`}>{t("Open the trip")}</Link></>}</Alert>}
+        {truck && <Alert kind="ok">{truck.plate ? t("Collected on {day} with a {truck}, {plate}.", { day: day(truck.day), truck: t(TRUCKS[truck.kind].label), plate: truck.plate }) : t("Collected on {day} with a {truck}, still to be hired.", { day: day(truck.day), truck: t(TRUCKS[truck.kind].label) })}{seesMoves(ctx) && <> <Link className="link" href={`/logistics?at=${truck.id}#${truck.id}`}>{t("Open the trip")}</Link></>}</Alert>}
         {supplier.collect && !complete && manage && LIVE.includes(po.status) && (
           <details className="rounded-2xl border border-neutral-200 bg-white px-4 py-3">
             <summary className="cursor-pointer font-medium">{truck?.time ? t("Pickup agreed for {day} at {time}", { day: day(truck.day), time: truck.time }) : t("Set the pickup time")}</summary>
@@ -160,12 +167,13 @@ export default async function OrderPage({ params }: PageProps<"/procurement/orde
               {po.approvalReasons.map((r) => <li key={r} dir="auto" className="rtl:text-right">{readMore(speaks, r)}</li>)}
               {!rfqNumber && <li>{t("No other suppliers were asked to quote")}</li>}
             </ul>
-            {approve ? (
-              <ActionForm action={decidePo} hidden={{ id: po.id }} buttons={[{ label: "Approve", intent: "approve" }, { label: "Send back", intent: "reject", variant: "danger" }]}>
+            {po.checkedAt && <p className="text-sm">{t("{who} has checked it. It waits for the owner.", { who: checker ?? "" })}</p>}
+            {approve && (boss || !po.ownerSays || !po.checkedById) ? (
+              <ActionForm action={decidePo} hidden={{ id: po.id }} buttons={[{ label: po.ownerSays && !boss ? "Checked, ask the owner" : "Approve", intent: "approve" }, { label: "Send back", intent: "reject", variant: "danger" }]}>
                 <Field label={t("Note")} hint={t("Needed if you send it back.")}><Textarea name="note" rows={2} /></Field>
               </ActionForm>
             ) : (
-              <p className="text-sm text-neutral-600">{t("An owner or sales manager has to approve it.")}</p>
+              <p className="text-sm text-neutral-600">{t(po.ownerSays ? "The owner has to approve it." : "An owner or sales manager has to approve it.")}</p>
             )}
           </div>
         </Section>

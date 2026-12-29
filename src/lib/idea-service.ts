@@ -1,10 +1,11 @@
 import "server-only";
-import { and, eq, gte, inArray, isNotNull, isNull, lt, like, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lt, like, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { autoRuns, deptRules, designSets, habitsOff, leads, notes, quotationLines, tasks } from "@/db/schema";
 import type { StudioContext } from "./auth";
 import { DOES } from "./automations";
-import { analyse, askSuppliers } from "./bargain-service";
+import { analyseAll, askSuppliers } from "./bargain-service";
 import { listOf } from "./buy-plan";
 import { invoicePayment } from "./client-money";
 import { dayOf } from "./day";
@@ -24,6 +25,7 @@ import { addDays, awardFlags, dayText, money, moneyShort, plural, qtyText, today
 import { fromStore, takeForJob } from "./stock-service";
 import { rulesOf } from "./automation-service";
 import { actorOf, listRfqs, listSuppliers, priceBook, readyToOrder, toRequest } from "./procurement-data";
+import { speaksForOwner } from "./authority";
 import { awardRfq, createDirectPo, createRfq, decideInvoice, decidePo, fail, submitPo, type Actor } from "./procurement-service";
 import { decideExpense, toDecide } from "./expense-service";
 import { billingGaps } from "./billing-service";
@@ -57,24 +59,25 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
   const person = (roles: readonly string[]) => roles.flatMap((r) => people.filter((p) => p.role === r))[0];
 
   if (can(role, "approve_spend")) {
-    for (const o of day.orders.filter((x) => x.status === "pending_approval"))
-      out.push({ key: `idea:po:${o.id}:${o.netFils}`, say: `Order from ${o.supplier} for ${moneyShort(o.netFils)}`, why: `${o.number} for ${o.job}, before VAT. It needs a manager's approval.`, yes: "Approve", href: `/procurement/orders/${o.id}`, must: true, covers: `approve-${o.id}`, run: (a) => decidePo(a, o.id, true, null) });
+    const boss = speaksForOwner(day.settings, { id: me, role });
+    for (const o of day.orders.filter((x) => x.status === "pending_approval" && (boss || !x.ownerSays || !x.checkedById)))
+      out.push({ key: `idea:po:${o.id}:${o.netFils}`, say: `Order from ${o.supplier} for ${moneyShort(o.netFils)}`, why: `${o.number} for ${o.job}, before VAT. ${!o.ownerSays ? "It needs a manager's approval." : boss ? "It is large enough to need your yes." : "It needs a manager's approval, and then the owner's."}`, yes: "Approve", href: `/procurement/orders/${o.id}`, must: true, covers: `approve-${o.id}`, run: (a) => decidePo(a, o.id, true, null) });
     for (const b of day.bills.filter((x) => x.status === "pending" && !x.findings.some((f) => f.level === "high" || f.level === "medium")))
       out.push({ key: `idea:bill:${b.id}:${b.netFils + b.vatFils}`, say: `Accept ${b.supplier}'s bill of ${moneyShort(b.netFils + b.vatFils)}`, why: `${b.invoiceNo} matches the order and what arrived.`, yes: "Accept", href: `/procurement/orders/${b.poId}#invoices`, must: true, covers: `bill-${b.id}`, run: (a) => decideInvoice(a, b.id, true, null) });
-    const review = day.quotes.filter((q) => q.status === "review");
+    const review = day.quotes.filter((q) => q.status === "review" && (boss || !q.ownerSays));
     const lines = review.length ? await db.select({ id: quotationLines.quotationId, cost: quotationLines.costFils }).from(quotationLines).where(inArray(quotationLines.quotationId, review.map((q) => q.id))) : [];
     for (const q of review) {
       const pct = q.totals.netFils ? Math.round((q.totals.profitFils / q.totals.netFils) * 1000) / 10 : 0;
       const open = lines.filter((l) => l.id === q.id && !l.cost).length;
-      out.push({ key: `idea:quote:${q.id}:${q.totals.netFils}:${q.totals.profitFils}`, say: `Offer ${q.client} ${moneyShort(q.totals.netFils)}`, why: `${q.number} leaves you ${pct}%, or ${moneyShort(q.totals.profitFils)}. That is below your minimum.${open ? ` ${plural(open, "line has", "lines have")} no cost yet.` : ""}`, yes: "Approve", href: `/quotes/${q.id}`, must: true, covers: `quote-${q.id}`, run: (a) => reviewQuote(a, q.id, true, null) });
+      out.push({ key: `idea:quote:${q.id}:${q.totals.netFils}:${q.totals.profitFils}`, say: `Offer ${q.client} ${moneyShort(q.totals.netFils)}`, why: `${q.number} leaves you ${pct}%, or ${moneyShort(q.totals.profitFils)}. ${q.ownerSays ? "It is large enough to need your yes." : "That is below your minimum."}${open ? ` ${plural(open, "line has", "lines have")} no cost yet.` : ""}`, yes: "Approve", href: `/quotes/${q.id}`, must: true, covers: `quote-${q.id}`, run: (a) => reviewQuote(a, q.id, true, null) });
     }
   }
   if (can(role, "manage_team"))
     for (const o of (await listOff(ctx)).filter((x) => x.status === "asked" && x.userId !== me))
-      out.push({ key: `idea:off:${o.id}`, say: `Give ${short(o.name)} ${spanText(o)} off`, why: `${o.cover ? `${short(o.cover)} stands in and gets the work due in those days.` : "Nobody stands in yet. Open it to choose someone."}${o.also.length ? ` ${o.also.map(short).join(" and ")} is away then too, with the same job.` : ""}`, yes: "Approve", href: `/team/off#${o.id}`, must: true, run: (a) => decideOff(a, o.id, true) });
+      out.push({ key: `idea:off:${o.id}`, say: `Give ${short(o.name)} ${spanText(o)} off`, why: `${o.cover ? `${short(o.cover)} stands in and gets the work due in those days.` : "Nobody stands in yet. Open it to choose someone."}${o.also.length ? ` ${o.also.map(short).join(" and ")} is away then too, with the same job.` : ""}`, yes: "Approve", href: `/team/off?at=${o.id}#${o.id}`, must: true, run: (a) => decideOff(a, o.id, true) });
   if (can(role, "approve_spend"))
     for (const e of await toDecide(ctx))
-      out.push({ key: `idea:spent:${e.id}:${e.grossFils}`, say: `Approve ${moneyShort(e.grossFils)} that ${short(e.by ?? "someone")} spent`, why: `${e.what}, ${e.job ?? "for the office"}, ${dayText(e.spentOn)}. ${e.warn ?? (e.hasReceipt ? "The receipt is there." : "There is no receipt yet.")}`, yes: "Approve", href: `/spending#${e.id}`, must: true, run: (a) => decideExpense(a, e.id, true, null) });
+      out.push({ key: `idea:spent:${e.id}:${e.grossFils}`, say: `Approve ${moneyShort(e.grossFils)} that ${short(e.by ?? "someone")} spent`, why: `${e.what}, ${e.job ?? "for the office"}, ${dayText(e.spentOn)}. ${e.warn ?? (e.hasReceipt ? "The receipt is there." : "There is no receipt yet.")}`, yes: "Approve", href: `/spending?at=${e.id}#${e.id}`, must: true, run: (a) => decideExpense(a, e.id, true, null) });
   if (can(role, "manage_money"))
     for (const c of await creditsDue(ctx.studio.id))
       out.push({ key: `idea:credit:${c.payment.id}:${c.netFils}:${c.payment.creditNetFils}`, say: `Credit ${c.client} ${moneyShort(c.netFils)} before VAT`, why: `The contract of ${c.title} is now less than what you invoiced. The credit note is for ${c.payment.invoiceNo}${c.payment.paidOn ? ", which is paid, so this money goes back to them" : ", which isn't paid yet"}. It can't be changed afterwards.`, yes: "Make the credit note", href: `/projects/${c.payment.leadId}#payments`, must: true, run: (a) => creditInvoice(a, c.payment.id, { netFils: c.netFils, reason: "Adjusted to the agreed contract" }) });
@@ -150,8 +153,9 @@ export async function ideasOf(ctx: StudioContext, given?: Awaited<ReturnType<typ
         run: (x) => createRfq(x, r.leadId, { title: what.slice(0, 200), dueOn: r.quotesOn, notes: null, itemIds: r.items.map((i) => i.id), supplierIds: r.suppliers.map((s) => s.id), once: true }),
       });
     }
+    const looked = book ? await analyseAll(ctx.studio.id, requests.map((r) => r.id), { book, scored }) : null;
     for (const r of requests) {
-      const a = await analyse(ctx.studio.id, r.id, { book, scored });
+      const a = looked?.get(r.id);
       // Too early: someone may still send a better quote.
       if (!a?.advice || (r.dueOn >= D && a.full.quotes.some((q) => q.status === "invited"))) continue;
       const name = (quoteId: string) => a.bids.find((b) => b.id === quoteId)!.supplier;

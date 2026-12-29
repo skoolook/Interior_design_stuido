@@ -69,7 +69,7 @@ export default async function PassPage({ params }: PageProps<"/logistics/passes/
         <div>
           <Section title={t("Who is coming")}>
             <div className="p-5">
-              {p.tripId ? <p className="text-sm">{[p.driverName, p.driverPhone, p.plate, p.truck].some(Boolean) ? [p.driverName, p.driverPhone, p.plate, p.truck && t(p.truck)].filter(Boolean).map((x, n) => <span key={n}>{n > 0 && and}<bdi>{x}</bdi></span>) : t("No truck yet")}. <Link className="link" href={`/logistics#${p.tripId}`}>{t("Change it on the trip")}</Link></p>
+              {p.tripId ? <p className="text-sm">{[p.driverName, p.driverPhone, p.plate, p.truck].some(Boolean) ? [p.driverName, p.driverPhone, p.plate, p.truck && t(p.truck)].filter(Boolean).map((x, n) => <span key={n}>{n > 0 && and}<bdi>{x}</bdi></span>) : t("No truck yet")}. <Link className="link" href={`/logistics?at=${p.tripId}#${p.tripId}`}>{t("Change it on the trip")}</Link></p>
                 : live ? <ActionForm action={saveWho} hidden={{ id }} buttons={[{ label: "Save" }]}>{own && <Field label={t("Day")}><Input name="day" type="date" defaultValue={p.day} required /></Field>}<WhoFields w={p} t={t} /></ActionForm>
                 : <p className="text-sm">{[p.driverName, p.plate].some(Boolean) ? <bdi>{[p.driverName, p.plate].filter(Boolean).join(", ")}</bdi> : t("Not known")}</p>}
               {p.poId && !p.tripId && live && <p className="mt-3 text-sm text-neutral-600">{t("The supplier can fill this in on their own order page.")}</p>}
@@ -78,7 +78,7 @@ export default async function PassPage({ params }: PageProps<"/logistics/passes/
           <Section title={t("What goes through")}><ul className="divide-y divide-neutral-100 text-sm">{p.items.map((i, n) => <li key={n} className="flex justify-between gap-3 px-5 py-3"><span className="min-w-0" dir="auto">{i.name}</span><span className="shrink-0 tabular-nums">{qty(i.quantity, i.unit)}</span></li>)}</ul></Section>
           <Section title={t(GATES[g.kind].label)}>
             <div className="space-y-3 p-5 text-sm">
-              <p>{[g.host, g.unit, g.hostEmail, g.hours].some(Boolean) ? <bdi>{[g.host, g.unit, g.hostEmail, g.hours].filter(Boolean).join(", ")}</bdi> : t("Nothing entered yet")}. <Link className="link" href={`/logistics/setup#gate-${p.leadId}`}>{t("Change")}</Link></p>
+              <p>{[g.host, g.unit, g.hostEmail, g.hours].some(Boolean) ? <bdi>{[g.host, g.unit, g.hostEmail, g.hours].filter(Boolean).join(", ")}</bdi> : t("Nothing entered yet")}. <Link className="link" href={`/logistics/setup?at=${p.leadId}#gate-${p.leadId}`}>{t("Change")}</Link></p>
               <ul className="list-disc space-y-1 ps-5 text-neutral-600">{GATES[g.kind].know.map((k) => <li key={k}>{t(k)}</li>)}</ul>
             </div>
           </Section>

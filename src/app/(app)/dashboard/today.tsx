@@ -95,6 +95,7 @@ export function Today({ tasks, later, done, week, today, speaks }: { speaks: Ton
             <details className="border-t border-neutral-100">
               <summary className="px-5 py-3.5 text-sm font-medium">{t("{n} more", { n: tasks.length - SHOWN })}</summary>
               <ul className="divide-y divide-neutral-100 border-t border-neutral-100">{tasks.slice(SHOWN, 60).map((t) => <Row key={t.key} t={t} speaks={speaks} />)}</ul>
+              {tasks.length > 60 && <p className="border-t border-neutral-100 px-5 py-3.5 text-sm"><Link href="/focus" className="font-medium underline underline-offset-4">{t("{n} more, one by one", { n: tasks.length - 60 })}</Link></p>}
             </details>
           )}
         </div>

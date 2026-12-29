@@ -1,6 +1,7 @@
 /** The parts of a customer's life before and after the job: the decision day, the handover to the team, reviews, friends and the forecast. */
 import "server-only";
-import { and, count, desc, eq, inArray, notInArray, sql } from "drizzle-orm";
+import { and, count, desc, eq, notInArray, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { clientPayments, clientReviews, leads, memberships, milestones, quotationLines, quotations, studioSettings, tasks, users } from "@/db/schema";
 import * as auto from "./automation-service";

@@ -1,6 +1,7 @@
 /** The pre-filled bill of quantities of one quotation, priced with the studio's own rates. */
 import "server-only";
-import { and, eq, gt, inArray, isNull, notInArray, or } from "drizzle-orm";
+import { and, eq, gt, isNull, notInArray, or } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { boqRates, leads, products, quotationLines, quotations } from "@/db/schema";
 import { make, pick } from "./automation-service";
@@ -139,7 +140,7 @@ export async function addBoq(actor: Actor, id: string, seen: string, input: BoqI
     const stay = old.filter((l) => !l.boqKey && !gives(quote, l));
     const gone = old.filter((l) => !stay.includes(l)).map((l) => l.id);
     if (gone.length) await tx.delete(quotationLines).where(inArray(quotationLines.id, gone));
-    if (stay.length + made.length > 1_000) fail("A quotation can have up to 1,000 lines");
+    if (stay.length + made.length > 5_000) fail("A quotation can have up to 5,000 lines");
     const from = Math.max(-1, ...stay.map((l) => l.position)) + 1;
     await tx.insert(quotationLines).values(made.map(({ why: _, ...l }, n) => (void _, { ...l, position: from + n, quotationId: id })));
 

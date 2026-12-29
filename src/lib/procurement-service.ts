@@ -1,10 +1,12 @@
 import "server-only";
+import { askOwner, forOwner, voices } from "./authority";
 import { marWarning, saidOf, sameCode } from "./papers";
 import { asksFor, orderNotes, tellTeams } from "./order-check-service";
 import { otherOffers } from "./spec-check";
 import { nameKey, sameUnit, unitOf } from "./units";
 import { randomBytes } from "node:crypto";
-import { and, asc, count, eq, gt, inArray, isNotNull, isNull, ne, or, sql, desc } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNotNull, isNull, ne, or, sql, desc } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { first, type Sent } from "./once";
 import {
@@ -53,6 +55,7 @@ import {
   dueFrom,
   matchInvoice,
   money,
+  moneyShort,
   orderQuantity,
   orderTotals,
   qtyText,
@@ -813,7 +816,7 @@ export async function submitPo(actor: Actor, poId: string) {
     if (held) fail(held.status === "sent" ? `The client hasn't approved "${held.title}" yet` : `The client said no to "${held.title}"`);
     const [settings] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
     const recent = await tx
-      .select({ netFils: purchaseOrders.netFils })
+      .select({ netFils: purchaseOrders.netFils, alone: sql<boolean>`${purchaseOrders.approvedById} is null`, big: purchaseOrders.ownerSays })
       .from(purchaseOrders)
       .where(
         and(
@@ -821,12 +824,11 @@ export async function submitPo(actor: Actor, poId: string) {
           eq(purchaseOrders.supplierId, po.supplierId),
           ne(purchaseOrders.id, poId),
           inArray(purchaseOrders.status, COMMITTED),
-          isNull(purchaseOrders.approvedById),
           gt(purchaseOrders.approvedAt, new Date(Date.now() - SPLIT_WINDOW_DAYS * 86_400_000)),
         ),
       );
     const reasons = approvalReasons({
-      recentAutoFils: recent.reduce((s, r) => s + r.netFils, 0),
+      recentAutoFils: recent.filter((r) => r.alone).reduce((s, r) => s + r.netFils, 0),
       netFils: po.netFils,
       limitFils: (settings?.poApprovalLimitAed ?? 10_000) * 100,
       budgetFils: project.budgetFils,
@@ -843,12 +845,18 @@ export async function submitPo(actor: Actor, poId: string) {
     const said = asks.length ? new Map((await tx.select().from(procurementItems).where(inArray(procurementItems.id, asks.map((s) => s.itemId!)))).map((i) => [i.id, saidOf(i)])) : new Map<string, string>();
     reasons.push(...asks.flatMap((s) => marWarning(s, said.get(s.itemId!)) ?? []));
     reasons.push(...(await orderNotes(tx, po, lines)));
+    // Several orders in a row to one supplier count as one, or a large purchase could pass in pieces.
+    const before = recent.filter((r) => !r.big).reduce((s, r) => s + r.netFils, 0), alone = forOwner(settings?.ownerOrderAed, po.netFils), ownerSays = alone || (before > 0 && forOwner(settings?.ownerOrderAed, before + po.netFils));
+    if (ownerSays) reasons.push(alone ? `Above ${moneyShort(settings!.ownerOrderAed! * 100)}, so the owner has to say yes` : `With other orders to this supplier in the last ${SPLIT_WINDOW_DAYS} days, it comes to ${money(before + po.netFils)}, so the owner has to say yes`);
     const auto = reasons.length === 0;
     await tx
       .update(purchaseOrders)
       .set({
         status: auto ? "approved" : "pending_approval",
         approvalReasons: reasons,
+        ownerSays,
+        checkedById: null,
+        checkedAt: null,
         submittedById: actor.userId,
         submittedAt: new Date(),
         approvedAt: auto ? new Date() : null,
@@ -861,6 +869,7 @@ export async function submitPo(actor: Actor, poId: string) {
       { leadId: po.leadId, poId },
       auto ? `Submitted ${po.number}; approved within limits` : `Sent ${po.number} for approval: ${reasons.join("; ")}`,
     );
+    if (ownerSays) await askOwner(tx, actor.studioId, await voices(tx, actor.studioId, settings), actor.userId, { title: `Approve ${po.number}`, detail: `${supplier.name} · ${moneyShort(po.netFils)} before VAT`, href: `/procurement/orders/${poId}` });
     return auto;
   });
 }
@@ -878,19 +887,31 @@ async function assertNotOwnRequest(tx: Tx, actor: Actor, requesterId: string | n
   if (approvers.some((a) => can(a.role, "approve_spend"))) fail(`You ${what}, so another manager has to approve it`);
 }
 
-export async function decidePo(actor: Actor, poId: string, approve: boolean, note: string | null) {
+/** "checked" means that a manager said yes and the owner still has to. */
+export async function decidePo(actor: Actor, poId: string, approve: boolean, note: string | null): Promise<"approved" | "checked" | "back"> {
   need(actor, "approve_spend");
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const { po } = await lockPo(tx, actor.studioId, poId);
     if (po.status !== "pending_approval") fail("This order isn't waiting for approval");
     if (approve) await assertNotOwnRequest(tx, actor, po.submittedById, "submitted this order");
     if (!approve && !note) fail("Say what needs to change");
+    if (approve && po.ownerSays) {
+      // An owner can't approve their own order. With nobody else to speak for them, a manager's yes is the second one.
+      const say = await voices(tx, actor.studioId), others = say.filter((v) => v !== po.submittedById);
+      if (!say.includes(actor.userId) && others.length) {
+        if (po.checkedById) fail("A manager has said yes already. It waits for the owner.");
+        await tx.update(purchaseOrders).set({ checkedById: actor.userId, checkedAt: new Date() }).where(eq(purchaseOrders.id, poId));
+        await record(tx, actor, { leadId: po.leadId, poId }, `Checked ${po.number}; the owner has to approve it${note ? `: ${note}` : ""}`);
+        await askOwner(tx, actor.studioId, others, actor.userId, { title: `Approve ${po.number}`, detail: `${actor.name} has checked it. ${moneyShort(po.netFils)} before VAT`, href: `/procurement/orders/${poId}` });
+        return "checked";
+      }
+    }
     await tx
       .update(purchaseOrders)
       .set(
         approve
           ? { status: "approved", approvedById: actor.userId, approvedAt: new Date() }
-          : { status: "draft", approvalReasons: [], submittedById: null, submittedAt: null },
+          : { status: "draft", approvalReasons: [], submittedById: null, submittedAt: null, ownerSays: false, checkedById: null, checkedAt: null },
       )
       .where(eq(purchaseOrders.id, poId));
     await record(
@@ -899,6 +920,7 @@ export async function decidePo(actor: Actor, poId: string, approve: boolean, not
       { leadId: po.leadId, poId },
       `${approve ? "Approved" : "Sent back"} ${po.number}${note ? `: ${note}` : ""}`,
     );
+    return approve ? "approved" : "back";
   });
 }
 
@@ -1328,6 +1350,11 @@ export async function decideInvoice(actor: Actor, invoiceId: string, approve: bo
         vatFils: invoice.vatFils,
       });
       if (issues.length && !reason) fail(`This invoice doesn't match: ${issues.join("; ")}. Add a reason to approve it anyway.`);
+      if (issues.length) {
+        // Paying more than was ordered is a new decision, so the limit for orders counts here too.
+        const [levels] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
+        if (forOwner(levels?.ownerOrderAed, invoice.netFils) && !(await voices(tx, actor.studioId, levels)).includes(actor.userId)) fail(`This invoice doesn't match and is above ${moneyShort(levels.ownerOrderAed! * 100)}, so the owner has to approve it`);
+      }
     } else if (!reason) fail("Say why the invoice is rejected");
     await tx
       .update(supplierInvoices)

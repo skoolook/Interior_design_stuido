@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, like, sql } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, like, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { memberships, payLines, payPeople, payRuns, tasks, timeOff, users } from "@/db/schema";
 import { commission } from "./lifecycle";

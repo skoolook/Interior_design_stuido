@@ -1,6 +1,7 @@
 /** The final account: the closing figures of a job, agreed by the client, so the last money isn't argued about. */
 import "server-only";
-import { and, eq, exists, gt, inArray, isNull, like, lt, sql } from "drizzle-orm";
+import { and, eq, exists, gt, isNull, like, lt, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { activities, clientPayments, finalAccounts, leads, memberships, siteChanges, tasks } from "@/db/schema";
 import { DOES, type Rules } from "./automations";

@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNull, like, lt, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNull, like, lt, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { activities, leads, memberships, studioSettings, tasks, users, weeklyReports, type Role } from "@/db/schema";
 import type { StudioContext } from "./auth";

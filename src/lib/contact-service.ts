@@ -1,6 +1,7 @@
 /** The customer database: who is in it, who calls them, and what they said. */
 import "server-only";
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, ilike, isNull, lt, lte, ne, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { campaigns, clients, contactCalls, contacts, followPlans, leads, memberships, salesTargets, users, type Contact } from "@/db/schema";
 import * as auto from "./automation-service";

@@ -10,7 +10,8 @@ import { saveOwnRule } from "./own-rule-service";
 import { RECIPES } from "./own-rules";
 import { randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, gt, asc, desc, eq, getTableColumns, inArray, like, sql } from "drizzle-orm";
+import { and, gt, asc, desc, eq, getTableColumns, like, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import {
   listings,
@@ -526,7 +527,7 @@ async function seedDay(p: Record<"owner" | "sales" | "seller" | "coordinator" | 
   await autopilot(studioId);
   // Two weekly reports are in, one with a problem. The others were asked and still have to send theirs.
   await coach.askReports(p.owner, null);
-  await db.update(studioSettings).set({ useClaude: true }).where(eq(studioSettings.studioId, studioId));
+  await db.update(studioSettings).set({ useClaude: true, ownerOrderAed: 250_000, ownerQuoteAed: 1_000_000 }).where(eq(studioSettings.studioId, studioId));
   const week = weekOf(today())[0];
   await coach.sendReport(p.designer, { week, held: "The client of Cove Café hasn't chosen between the options, so the drawings can't start.", next: "Finish the drawings for Cove Café." });
   await coach.sendReport(p.sales, { week, held: null, next: "Two site visits, and an answer on the quotation for Hills Villa." });

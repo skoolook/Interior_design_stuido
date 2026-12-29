@@ -1,5 +1,7 @@
 import "server-only";
-import { and, asc, gt, gte, desc, eq, inArray, isNull, ne, or, sql } from "drizzle-orm";
+import { cache } from "react";
+import { and, asc, gt, gte, desc, eq, isNull, ne, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import {
   activities,
@@ -86,6 +88,8 @@ const orderColumns = {
   supplier: suppliers.name,
   netFils: purchaseOrders.netFils,
   submittedAt: purchaseOrders.submittedAt,
+  ownerSays: purchaseOrders.ownerSays,
+  checkedById: purchaseOrders.checkedById,
   approvedAt: purchaseOrders.approvedAt,
   sentAt: purchaseOrders.sentAt,
   expectedOn: purchaseOrders.expectedOn,
@@ -94,7 +98,11 @@ const orderColumns = {
 };
 
 /** Orders with how much has arrived and whether they're late. */
-export async function listOrders(studioId: string, filter: { leadId?: string; supplierId?: string } = {}) {
+type OrderFilter = { leadId?: string; supplierId?: string };
+const ordersOnce = cache((studioId: string) => readOrders(studioId, {}));
+/** Asked for by many parts of the same page, so the whole list is read once for each page. */
+export const listOrders = async (studioId: string, filter: OrderFilter = {}) => (filter.leadId || filter.supplierId ? readOrders(studioId, filter) : [...(await ordersOnce(studioId))]);
+async function readOrders(studioId: string, filter: OrderFilter) {
   const rows = await db
     .select(orderColumns)
     .from(purchaseOrders)
@@ -460,48 +468,50 @@ export async function listRfqs(studioId: string, filter: { leadId?: string; open
 }
 
 export async function getRfq(studioId: string, id: string) {
-  if (!isId(id)) return null;
-  const [row] = await db
-    .select({ rfq: rfqs, job: leads.title })
-    .from(rfqs)
-    .innerJoin(leads, eq(leads.id, rfqs.leadId))
-    .where(and(eq(rfqs.id, id), eq(rfqs.studioId, studioId)));
-  if (!row) return null;
+  return isId(id) ? ((await getRfqs(studioId, [id])).get(id) ?? null) : null;
+}
+/** Several quote requests with everything in them, in one go. One by one, a hundred open requests is a slow first page. */
+export async function getRfqs(studioId: string, ids: string[]) {
+  const heads = ids.length ? await db.select({ rfq: rfqs, job: leads.title }).from(rfqs).innerJoin(leads, eq(leads.id, rfqs.leadId)).where(and(inArray(rfqs.id, ids), eq(rfqs.studioId, studioId))) : [];
+  if (!heads.length) return new Map<string, never>() as Map<string, FullRfq>;
+  const mine = heads.map((h) => h.rfq.id);
   const [items, quotes, lines, orders] = await Promise.all([
     db
       .select({ line: rfqItems, budgetRateFils: procurementItems.budgetRateFils, requiredOn: procurementItems.requiredOn })
       .from(rfqItems)
       .innerJoin(procurementItems, eq(procurementItems.id, rfqItems.itemId))
-      .where(eq(rfqItems.rfqId, id))
+      .where(inArray(rfqItems.rfqId, mine))
       .orderBy(asc(rfqItems.name)),
     db
       .select({ quote: rfqQuotes, supplier: suppliers })
       .from(rfqQuotes)
       .innerJoin(suppliers, eq(suppliers.id, rfqQuotes.supplierId))
-      .where(eq(rfqQuotes.rfqId, id))
+      .where(inArray(rfqQuotes.rfqId, mine))
       .orderBy(asc(suppliers.name)),
     db
       .select({ line: rfqQuoteLines })
       .from(rfqQuoteLines)
       .innerJoin(rfqQuotes, eq(rfqQuotes.id, rfqQuoteLines.quoteId))
-      .where(eq(rfqQuotes.rfqId, id)),
+      .where(inArray(rfqQuotes.rfqId, mine)),
     db
-      .select({ id: purchaseOrders.id, number: purchaseOrders.number, status: purchaseOrders.status })
+      .select({ id: purchaseOrders.id, number: purchaseOrders.number, status: purchaseOrders.status, rfqId: purchaseOrders.rfqId })
       .from(purchaseOrders)
-      .where(eq(purchaseOrders.rfqId, id))
+      .where(inArray(purchaseOrders.rfqId, mine))
       .orderBy(asc(purchaseOrders.number)),
   ]);
-  return {
+  const itemsOf = Map.groupBy(items, (i) => i.line.rfqId), quotesOf = Map.groupBy(quotes, (q) => q.quote.rfqId), linesOf = Map.groupBy(lines, (l) => l.line.quoteId), ordersOf = Map.groupBy(orders, (o) => o.rfqId);
+  return new Map(heads.map((row) => [row.rfq.id, {
     ...row,
-    items: items.map((i) => ({ ...i.line, budgetRateFils: i.budgetRateFils, requiredOn: i.requiredOn })),
-    quotes: quotes.map((q) => ({
-      ...q.quote,
-      supplier: q.supplier,
-      lines: lines.map((l) => l.line).filter((l) => l.quoteId === q.quote.id),
-    })),
-    orders,
-  };
+    items: (itemsOf.get(row.rfq.id) ?? []).map((i) => ({ ...i.line, budgetRateFils: i.budgetRateFils, requiredOn: i.requiredOn })),
+    quotes: (quotesOf.get(row.rfq.id) ?? []).map((q) => ({ ...q.quote, supplier: q.supplier, lines: (linesOf.get(q.quote.id) ?? []).map((l) => l.line) })),
+    orders: (ordersOf.get(row.rfq.id) ?? []).map(({ id, number, status }) => ({ id, number, status })),
+  }]));
 }
+type FullRfq = {
+  rfq: typeof rfqs.$inferSelect; job: string; items: (typeof rfqItems.$inferSelect & Pick<ProcurementItem, "budgetRateFils" | "requiredOn">)[];
+  quotes: (typeof rfqQuotes.$inferSelect & { supplier: typeof suppliers.$inferSelect; lines: (typeof rfqQuoteLines.$inferSelect)[] })[];
+  orders: Pick<typeof purchaseOrders.$inferSelect, "id" | "number" | "status">[];
+};
 
 export async function getQuote(studioId: string, id: string) {
   if (!isId(id)) return null;
@@ -519,7 +529,10 @@ export async function getQuote(studioId: string, id: string) {
 // Suppliers, invoices, prices
 // ---------------------------------------------------------------------------
 
-export async function listSuppliers(studioId: string) {
+const suppliersOnce = cache(readSuppliers);
+/** Asked for by many parts of the same page, so it is read once for each page. */
+export const listSuppliers = async (studioId: string) => [...(await suppliersOnce(studioId))];
+async function readSuppliers(studioId: string) {
   const [rows, orders, quotes, rejects] = await Promise.all([
     db.select().from(suppliers).where(eq(suppliers.studioId, studioId)).orderBy(asc(suppliers.name)),
     listOrders(studioId),
@@ -541,13 +554,14 @@ export async function listSuppliers(studioId: string) {
       .groupBy(receipts.poId),
   ]);
   const now = today(), ratings = await ratingsFor(studioId, rows, orders);
+  const ordersBy = Map.groupBy(orders, (o) => o.supplierId), quotesBy = Map.groupBy(quotes, (q) => q.supplierId), came = new Map(rejects.map((r) => [r.poId, r]));
   return rows.map((s) => {
-    const mine = orders.filter((o) => o.supplierId === s.id && [...LIVE, "closed"].includes(o.status));
-    const got = (poId: string) => rejects.find((r) => r.poId === poId);
+    const mine = (ordersBy.get(s.id) ?? []).filter((o) => [...LIVE, "closed"].includes(o.status));
+    const got = (poId: string) => came.get(poId);
     // An order counts once it has fully arrived, was closed short, or its date has passed.
     const due = mine.filter((o) => o.expectedOn && (o.delivery === "full" || o.status === "closed" || o.expectedOn < now));
-    const asked = quotes.filter(
-      (q) => q.supplierId === s.id && q.rfqStatus !== "cancelled" && (q.status !== "invited" || q.dueOn < now || q.rfqStatus !== "open"),
+    const asked = (quotesBy.get(s.id) ?? []).filter(
+      (q) => q.rfqStatus !== "cancelled" && (q.status !== "invited" || q.dueOn < now || q.rfqStatus !== "open"),
     );
     const rating = ratings.get(s.id)!;
     return {

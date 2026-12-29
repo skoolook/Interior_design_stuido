@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, sql } from "drizzle-orm";
+import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { receiptLines, receipts, rfqQuotes, rfqs, studioSettings, supplierRatings, suppliers } from "@/db/schema";
 import { eachStudio } from "./each-studio";
@@ -28,10 +29,11 @@ export async function ratingsFor(studioId: string, rows: Row[], orders: Order[])
     auditBills(db, studioId),
   ]);
   const weights = weightsFrom(settings[0]?.w), came = new Map(got.map((g) => [g.poId, g]));
+  const ordersBy = Map.groupBy(orders, (o) => o.supplierId), billsBy = Map.groupBy(bills, (b) => b.supplierId), askedBy = Map.groupBy(asked, (q) => q.supplierId);
   return new Map<string, Rating>(rows.map((s) => {
-    const mine = orders.filter((o) => o.supplierId === s.id && ([...LIVE, "closed"] as string[]).includes(o.status));
-    const p = prices.get(s.id), theirs = bills.filter((b) => b.supplierId === s.id);
-    const req = asked.filter((q) => q.supplierId === s.id && (q.status !== "invited" || q.dueOn < D || q.rfq !== "open"));
+    const mine = (ordersBy.get(s.id) ?? []).filter((o) => ([...LIVE, "closed"] as string[]).includes(o.status));
+    const p = prices.get(s.id), theirs = billsBy.get(s.id) ?? [];
+    const req = (askedBy.get(s.id) ?? []).filter((q) => q.status !== "invited" || q.dueOn < D || q.rfq !== "open");
     const days = req.flatMap((q) => (q.at ? [(q.at.getTime() - q.from.getTime()) / 86_400_000] : []));
     return [s.id, rate({
       orders: mine.filter((o) => o.expectedOn && (o.delivery === "full" || o.status === "closed" || o.expectedOn < D)).map((o) => {

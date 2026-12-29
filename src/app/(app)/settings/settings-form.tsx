@@ -1,11 +1,11 @@
 "use client";
 
 import { BrandField } from "./brand-field";
-import { saveAccountsSettings, saveProcurementSettings, setAccountsKey, updateStudio } from "@/app/actions/settings";
+import { saveAccountsSettings, saveLevels, saveProcurementSettings, setAccountsKey, updateStudio } from "@/app/actions/settings";
 import { saveSpeedToLead } from "@/app/actions/leads";
 import { useSay } from "@/components/say";
 import { ActionForm, keepValues } from "@/components/action-form";
-import { Alert, Button, Field, Input, Textarea } from "@/components/ui";
+import { Alert, Button, Field, Input, Select, Textarea } from "@/components/ui";
 import { useSaving } from "@/components/use-saving";
 
 type Props = { trn: string | null; address: string | null; name: string; brandColor: string; logoUrl: string | null; minMarginPct: number; paymentTerms: string };
@@ -50,6 +50,29 @@ export function ProcurementSettingsForm({ limit, minQuotes }: { limit: number; m
       <Field label={t("Quotes to collect")} hint={t("Awarding with fewer needs a written reason.")}>
         <Input name="minQuotes" type="number" min={1} max={10} defaultValue={minQuotes} required className="w-32" />
       </Field>
+    </ActionForm>
+  );
+}
+
+/** Who may say yes to how much. An empty amount means that one manager is enough. */
+export function LevelsForm({ order, quote, standIn, until, managers }: { order: number | null; quote: number | null; standIn: string | null; until: string | null; managers: { id: string; name: string }[] }) {
+  const t = useSay();
+  return (
+    <ActionForm action={saveLevels} buttons={[{ label: "Save" }]}>
+      <Field label={t("The owner approves orders above (AED, before VAT)")} hint={t("A manager can check them first. Leave it empty if one manager is enough for any order.")}>
+        <Input name="ownerOrderAed" type="number" min={0} max={1_000_000_000} defaultValue={order ?? ""} className="w-44" />
+      </Field>
+      <Field label={t("The owner approves quotations above (AED, before VAT)")} hint={t("They wait for the owner before the client can see them. Leave it empty if only the margin counts.")}>
+        <Input name="ownerQuoteAed" type="number" min={0} max={1_000_000_000} defaultValue={quote ?? ""} className="w-44" />
+      </Field>
+      {managers.length > 0 && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label={t("While the owner is away")} hint={t("This person's yes counts as the owner's.")}>
+            <Select name="standInId" defaultValue={standIn ?? ""}><option value="">{t("Nobody")}</option>{managers.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
+          </Field>
+          <Field label={t("Until (last day)")}><Input name="standInUntil" type="date" defaultValue={until ?? ""} /></Field>
+        </div>
+      )}
     </ActionForm>
   );
 }

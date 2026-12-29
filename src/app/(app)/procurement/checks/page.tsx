@@ -59,7 +59,7 @@ export default async function ChecksPage() {
       </Section>
 
       <Section title={t("Changed after suppliers knew")} aside={<span className="text-sm text-neutral-600">{t("Last {n} days", { n: DAYS })}</span>}>
-        {changes.length ? <Changes rows={changes} speaks={speaks} job /> : <Empty>{t("Nothing was changed after suppliers were asked.")}</Empty>}
+        {changes.length ? <Changes rows={changes} speaks={speaks} job manage={manage} /> : <Empty>{t("Nothing was changed after suppliers were asked.")}</Empty>}
       </Section>
 
       <Section id="papers" title={t("What each kind of thing needs")} aside={<span className="text-sm text-neutral-600">{papers.by ? t("Signed by {who}, {when}", { who: papers.by, when: ago(papers.at!) }) : t("Nobody signed it yet")}</span>}>

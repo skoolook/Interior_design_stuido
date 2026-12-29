@@ -12,13 +12,15 @@ import { actorOf } from "@/lib/procurement-data";
 import { SEGMENTS, SEGMENT_KEYS, segmentInfo } from "@/lib/segments";
 import { Tag } from "../../leads/badges";
 import { linkClass } from "../../procurement/parts";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Campaigns" };
 
-export default async function CampaignsPage() {
+export default async function CampaignsPage({ searchParams }: PageProps<"/customers/campaigns">) {
   const ctx = await requirePermission("manage_team");
   const rows = await listCampaigns(actorOf(ctx));
   const { t, lang, around } = await tongue();
+  const shown = longer(await searchParams, t)("campaigns", rows, { step: 20, box: "my-6", text: (c) => c.name });
   const fields = (c?: (typeof rows)[number]) => (
     <div className="grid gap-4 sm:grid-cols-2">
       <Field label={t("Name")} hint={t("Only your team sees it")}><Input name="name" required maxLength={120} defaultValue={c?.name} placeholder={t("For example: villa owners, January")} /></Field>
@@ -32,8 +34,9 @@ export default async function CampaignsPage() {
       <PageHeader title={t("Campaigns")} description={t("A page for each kind of customer, with their questions and their prices. Every lead remembers which one brought them.")} />
       <Card className="mb-6"><h2 className="mb-4 text-lg font-semibold tracking-tight">{t("New campaign")}</h2><ActionForm action={saveCampaign} buttons={[{ label: "Make the page", intent: "save" }]} resetOnOk>{fields()}</ActionForm></Card>
       {rows.length === 0 && <p className="text-sm text-neutral-600">{t("Put a campaign's link in an Instagram profile, an advert, a flyer or a QR code at your stand.")}</p>}
+      {shown.find}
       <ul className="grid gap-5 lg:grid-cols-2">
-        {rows.map((c) => (
+        {shown.rows.map((c) => (
           <li key={c.id}>
             <Card>
               <h2 className="flex flex-wrap items-center gap-2 text-lg font-semibold tracking-tight"><bdi>{c.name}</bdi> {!c.active && <Tag>{t("Closed")}</Tag>}</h2>
@@ -48,6 +51,7 @@ export default async function CampaignsPage() {
           </li>
         ))}
       </ul>
+      {shown.more}
     </div>
   );
 }

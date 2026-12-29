@@ -10,15 +10,17 @@ import { RoomProgress } from "@/components/room-progress";
 import { Card, PageHeader } from "@/components/ui";
 import { Empty, Stat } from "../procurement/parts";
 import { HealthTag, ProgressBar } from "./parts";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Projects" };
 
 const RANK = { late: 0, risk: 1, ok: 2, done: 4 };
 
-export default async function ProjectsPage() {
+export default async function ProjectsPage({ searchParams }: PageProps<"/projects">) {
   const [ctx, { t, day, around }] = await Promise.all([requireStudio(), tongue()]);
   if (ctx.role === "partner") redirect("/referrals");
   const jobs = (await listJobs(ctx)).sort((a, b) => Number(a.over) - Number(b.over) || (a.health ? RANK[a.health.state] : 3) - (b.health ? RANK[b.health.state] : 3));
+  const shown = longer(await searchParams, t)("jobs", jobs, { step: 40, box: "my-6", text: (j) => [j.title, j.client, j.community, j.owner].join(" ") });
   const count = (s: keyof typeof RANK) => jobs.filter((j) => !j.over && j.health?.state === s).length;
   return (
     <div {...around}>
@@ -30,8 +32,9 @@ export default async function ProjectsPage() {
         <Stat label={t("Late")} value={String(count("late"))} alert={count("late") > 0} />
       </div>
       {jobs.length === 0 && <Card><Empty>{t("Jobs appear here as soon as a client accepts a quotation.")}</Empty></Card>}
+      {shown.find}
       <ul className="grid gap-4 md:grid-cols-2">
-        {jobs.map((j) => (
+        {shown.rows.map((j) => (
           <li key={j.id}>
             <Link href={`/projects/${j.id}`} className="lift block h-full overflow-hidden rounded-3xl border border-black/5 bg-white shadow-card">
               {j.health || j.over ? <RoomProgress id={j.id} progress={j.over ? 100 : j.health!.progress} className="h-40" /> : <Material id={j.id} className="h-40" />}
@@ -59,6 +62,7 @@ export default async function ProjectsPage() {
           </li>
         ))}
       </ul>
+      {shown.more}
     </div>
   );
 }

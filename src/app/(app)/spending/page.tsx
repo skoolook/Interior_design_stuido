@@ -15,16 +15,15 @@ import { readable } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
 import { Tag } from "../leads/badges";
 import { Empty, Section, Stat, linkClass } from "../procurement/parts";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Spending" };
-
-const SHOWN = 60;
 
 export default async function SpendingPage({ searchParams }: PageProps<"/spending">) {
   const ctx = await requireStudio();
   if (ctx.role === "partner") redirect("/referrals");
   const speaks = await tongue(), { t, day, list, around } = speaks;
-  const { job } = await searchParams;
+  const params = await searchParams, { job } = params;
   const [{ rows, owed, all }, jobs] = await Promise.all([listExpenses(ctx), listJobs(ctx)]);
   const now = today(), me = ctx.user.id;
   const decide = can(ctx.role, "approve_spend"), pays = can(ctx.role, "manage_money");
@@ -32,6 +31,8 @@ export default async function SpendingPage({ searchParams }: PageProps<"/spendin
   const rest = rows.filter((e) => e.status !== "pending");
   const month = rows.filter((e) => e.status !== "rejected" && e.spentOn.slice(0, 7) === now.slice(0, 7));
   const sum = (l: ExpenseRow[]) => l.reduce((s, e) => s + e.grossFils, 0);
+  const cut = longer(params, t), text = (e: ExpenseRow) => [e.what, e.paidTo, e.job, e.by, e.grossFils / 100].join(" "), id = (e: ExpenseRow) => e.id;
+  const asks = cut("open", open, { text, id }), before = cut("rest", rest, { text, id }), back = cut("owed", owed, { text: (o) => o.name ?? "" });
   const mine = owed.find((o) => o.id === me);
 
   const line = (e: ExpenseRow) => {
@@ -99,7 +100,7 @@ export default async function SpendingPage({ searchParams }: PageProps<"/spendin
             <Field label={t("Amount on the receipt (AED)")}><Input name="amount" inputMode="decimal" required /></Field>
             <Field label={t("For what?")}><Input name="what" required maxLength={120} placeholder={t("Taxi to the site")} /></Field>
             <Field label={t("Kind")}><Select name="kind" defaultValue="transport">{Object.entries(KINDS).map(([k, l]) => <option key={k} value={k}>{t(l)}</option>)}</Select></Field>
-            <Field label={t("Job")}><Select name="leadId" defaultValue={typeof job === "string" ? job : ""}><option value="">{t("Office, not for a job")}</option>{jobs.map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</Select></Field>
+            <Field label={t("Job")}><Select name="leadId" defaultValue={typeof job === "string" ? job : ""}><option value="">{t("Office, not for a job")}</option>{[...jobs].sort((a, b) => Number(a.over) - Number(b.over)).map((j) => <option key={j.id} value={j.id}>{j.title}</option>)}</Select></Field>
             <Field label={t("Day")}><Input name="spentOn" type="date" required defaultValue={now} max={now} min={addDays(now, -365)} /></Field>
             <Field label={t("Who paid?")}><Select name="from"><option value="me">{t("I did, from my own pocket")}</option><option value="studio">{t("The studio's cash or card")}</option></Select></Field>
             <Field label={t("Paid to")} hint={t("Optional")}><Input name="paidTo" maxLength={120} /></Field>
@@ -112,7 +113,7 @@ export default async function SpendingPage({ searchParams }: PageProps<"/spendin
       {pays && owed.length > 0 && (
         <Section title={t("Pay back")}>
           <ul className="divide-y divide-neutral-100">
-            {owed.map((o) => (
+            {back.rows.map((o) => (
               <li key={o.id} className="flex flex-wrap items-end justify-between gap-4 px-5 py-4">
                 <div><p className="font-medium"><bdi>{o.name}</bdi></p><p className="text-sm text-neutral-600">{t(o.n === 1 ? "{money} for {n} thing" : "{money} for {n} things", { money: money(o.fils), n: o.n })}</p></div>
                 <ActionForm action={payBack} hidden={{ byId: o.id, fils: String(o.fils) }} buttons={[{ label: "Paid back", variant: "secondary", confirm: t("Did {who} get {money}?", { who: o.name, money: money(o.fils) }) }]} className="flex flex-wrap items-end gap-3">
@@ -121,12 +122,14 @@ export default async function SpendingPage({ searchParams }: PageProps<"/spendin
               </li>
             ))}
           </ul>
+          {back.more}
         </Section>
       )}
-      {open.length > 0 && <Section title={t("Waiting for a yes")}><ul className="divide-y divide-neutral-100">{open.map(line)}</ul></Section>}
+      {open.length > 0 && <Section title={t("Waiting for a yes")}>{asks.find}<ul className="divide-y divide-neutral-100">{asks.rows.map(line)}</ul>{asks.more}</Section>}
       <Section title={t("The last six months")} aside={pays && <Link className={`${linkClass} text-sm`} href="/accounts/export">{t("Export")}</Link>}>
-        {rest.length ? <ul className="divide-y divide-neutral-100">{rest.slice(0, SHOWN).map(line)}</ul> : <Empty>{all ? t("Nobody has noted any spending yet.") : t("Nothing noted yet.")}</Empty>}
-        {rest.length > SHOWN && <p className="px-5 py-3 text-sm text-neutral-600">{t("And {n} older ones, in the export.", { n: rest.length - SHOWN })}</p>}
+        {before.find}
+        {rest.length ? <ul className="divide-y divide-neutral-100">{before.rows.map(line)}</ul> : <Empty>{all ? t("Nobody has noted any spending yet.") : t("Nothing noted yet.")}</Empty>}
+        {before.more}
       </Section>
     </div>
   );
