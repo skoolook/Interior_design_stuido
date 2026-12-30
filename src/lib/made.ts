@@ -22,6 +22,10 @@ export const MADE: Record<string, string> = {
   "cost \"{a}\" isn't an amount": "التكلفة «{a}» ليست مبلغاً", "price \"{a}\" isn't an amount": "السعر «{a}» ليس مبلغاً", "width \"{a}\" isn't a size in mm": "العرض «{a}» ليس مقاساً بالمليمتر",
   "depth \"{a}\" isn't a size in mm": "العمق «{a}» ليس مقاساً بالمليمتر", "height \"{a}\" isn't a size in mm": "الارتفاع «{a}» ليس مقاساً بالمليمتر", "reorder level \"{a}\" isn't a number": "حد إعادة الطلب «{a}» ليس رقماً",
   "name is missing": "الاسم ناقص", "there is no cost or price": "لا توجد تكلفة ولا سعر", "Code {a} is already used": "الرمز {a} مستخدم بالفعل",
+  // The workshop
+  "Make {a} for {b}": "اصنع {a} لمشروع {b}", "{q}, in your workshop": "{q}، في ورشتكم", "Not right yet: {a}": "لم يكتمل بعد: {a}", "Tell the workshop: {a} was changed": "أبلغ الورشة: تغيّر {a}",
+  "{a}, from the workshop": "{a}، من الورشة", "{a} is already ordered, in your store or being made": "{a} مطلوب بالفعل أو في مخزنكم أو قيد التصنيع",
+  "This takes the job {money} over its budget. Ask a manager to start it.": "هذا يتجاوز ميزانية المشروع بمقدار {money}. اطلب من مدير أن يبدأه.", "{a} has {n} hours on that day already": "لدى {a} {n} ساعة في ذلك اليوم بالفعل",
   "Only {q} in stock": "المتوفر في المخزون {q} فقط",
   // Tasks for the site and the project team
   "Measure {a}": "قياس {a}", "Write the site report for {a}": "كتابة تقرير الموقع: {a}", "The last one is from {day}.": "آخر تقرير بتاريخ {day}.", "There is none yet.": "لا يوجد تقرير بعد.",
@@ -416,7 +420,7 @@ export const DONE: Record<string, string> = {
   "{a}: approved but not sent": "{a}: معتمد ولم يُرسل", "{a}: supplier hasn't confirmed": "{a}: لم يؤكده المورد", "{a}: ready to award": "{a}: جاهز للترسية",
   // Why buying says no
   "Enter a rate for {a}": "اكتب سعر {a}", "Say why {a} was rejected": "اكتب سبب رفض {a}", "{a} is already fully ordered": "تم طلب {a} بالكامل", "{a} is blocked and can't be used": "{a} محظور ولا يمكن استخدامه", "{a} is on hold and can't be used": "{a} موقوف مؤقتاً ولا يمكن استخدامه",
-  "{q} is already on order or from your store, so the quantity can't go below that": "{q} مطلوبة أو من مخزنك، فلا يمكن أن تقل الكمية عن ذلك", "{no} asks for this already": "الطلب {no} يسأل عن هذا بالفعل", "{a} is already on this request": "{a} ضمن هذا الطلب بالفعل",
+  "{q} is already on order, from your store or being made, so the quantity can't go below that": "{q} مطلوبة أو من مخزنك أو قيد التصنيع، فلا يمكن أن تقل الكمية عن ذلك", "{no} asks for this already": "الطلب {no} يسأل عن هذا بالفعل", "{a} is already on this request": "{a} ضمن هذا الطلب بالفعل",
   "{a} has been ordered or reduced since this request went out, so raise a new request for it": "طُلب {a} أو خُفّضت كميته بعد إرسال هذا الطلب، فأنشئ طلباً جديداً له", "The schedule only needs {q} of {a}": "جدول المواد يحتاج فقط إلى {q} من {a}", "Raise it there first": "زد الكمية هناك أولاً",
   "The client hasn't approved \"{a}\" yet": "لم يعتمد العميل «{a}» بعد", "The client said no to \"{a}\"": "رفض العميل «{a}»", "Only {q} of {a} is still due": "المتبقي فقط {q} من {a}", "Reject the extra": "ارفض الزائد",
   "The client hasn't approved a choice for {a}": "لم يعتمد العميل اختياراً لـ {a}", "Reject it instead": "ارفضه بدلاً من ذلك", "Invoice {b} from this supplier was already entered on {a}": "الفاتورة {b} من هذا المورد مسجّلة بالفعل على {a}",
@@ -481,6 +485,7 @@ export const DONE: Record<string, string> = {
   "Planned the client's payments": "خطط دفعات العميل", "Removed a site photo": "حذف صورة من الموقع", "Set up the site programme": "أعد برنامج الموقع", "\"{sum}\" is finished": "اكتمل: {sum}",
   "\"{sum}\" is {n}% done": "{sum}: أُنجز {n}%", "Held up: {a}": "سبب التأخير: {a}", "Approved change {n}: {a}": "وافق على التغيير رقم {n}: {a}", "Declined change {n}: {a}": "رفض التغيير رقم {n}: {a}",
   "Agreed to {n} more day(s), delay {m}": "وافق على أيام إضافية: {n}، التأخير رقم {m}", "Wants to talk, delay {n}": "يريد التحدث، التأخير رقم {n}", "Entered invoice {a} for {money} on {no}": "أدخل الفاتورة {a} بمبلغ {money} للطلب {no}", "Sent invoice {a} for {money} on {no}": "أرسل الفاتورة {a} بمبلغ {money} للطلب {no}",
+  "Makes {q} {a} in the workshop": "يُصنع في الورشة: {q} {a}", "Back to the workshop: {a}. {b}": "عاد إلى الورشة: {a}. {b}", "Workshop, {a}: {sum}": "الورشة، {a}: {sum}", "{a} is ready on {day}, was {day2}": "{a} جاهز في {day}، وكان {day2}",
   "Took {q} {a} from stock": "أخذ من المخزن: {q} {a}", "Returned {q} {a} to stock": "أعاد إلى المخزن: {q} {a}", "Updated the notice of delay {n}, {m} day(s)": "حدّث إشعار التأخير رقم {n}، عدد الأيام: {m}", "Gave the client notice of delay {n}, {m} day(s)": "أبلغ العميل بالتأخير رقم {n}، عدد الأيام: {m}",
   "Opened the product page of {a}": "فتح صفحة منتجات {a}", "Closed the product page of {a}": "أغلق صفحة منتجات {a}", "{no} update: delivery promised for {day}": "تحديث {no}: وعد بالتسليم في {day}", "{no} update: delivery promised for {day}; {a}": "تحديث {no}: وعد بالتسليم في {day}؛ {a}",
   "{no} update: {a}": "تحديث {no}: {a}", "Accepted {no}.": "تم قبول {no}.", "{n} items added to the schedule": "أُضيف إلى جدول المواد: {n}", "Added \"{a}\" to the programme": "أضاف {a} إلى البرنامج",

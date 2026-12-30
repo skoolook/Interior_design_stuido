@@ -2,6 +2,7 @@ import { addStatement } from "./bank-service";
 import { saveBillTo } from "./billing-service";
 import * as safety from "./safety-service";
 import "server-only";
+import { addHours, moveBuild, setRate, startBuilds, takeFor } from "./workshop-service";
 import { askOff } from "./time-off-service";
 import { addExpense, decideExpense } from "./expense-service";
 import { hourNow } from "./today";
@@ -319,6 +320,7 @@ async function seed(ownerId: string, again?: string) {
     }
     await seedDay({ owner, sales, seller, coordinator, designer, buyer, accountant }, { villa, office, tower });
     await seedSelling(owner, sales, seller, site, designer);
+    await seedWorkshop(owner, pm, site, villa);
     await seedMoves(owner, pm, suppliers, { villa, office, tower });
     // Someone away next week, and someone asking.
     await askOff(site, { fromOn: addDays(today(), 6), toOn: addDays(today(), 9), coverId: pm.userId });
@@ -409,6 +411,23 @@ async function seedChecks(owner: svc.Actor, pm: svc.Actor, jobs: { villa: string
   await checks.signSchedule(owner, jobs.office, "design");
   // A few things from an old job that nobody took since.
   await db.execute(sql`update stock_moves set created_at = created_at - interval '150 days' where id in (select m.id from stock_moves m join products p on p.id = m.product_id where m.studio_id = ${studioId} and m.note = 'Opening stock' and p.trade in ('stone_tile', 'flooring', 'lighting') and p.code not in ('TIL-6060', 'LGT-DWN') and not exists (select 1 from stock_moves o where o.product_id = p.id and o.id <> m.id) order by p.code collate "C" limit 4)`);
+}
+
+/** What the studio makes itself: one on the bench, one waiting, one finished. */
+async function seedWorkshop(owner: svc.Actor, pm: svc.Actor, site: svc.Actor, villa: string) {
+  const D = today();
+  await setRate(owner, 95_00);
+  const things = [["Entrance console, oak veneer, 1800 x 400 x 850 mm", "Entrance", 6_500, 12, 26, 1_900, 5], ["Shoe cabinet, matt white, 1200 x 350 x 1100 mm", "Entrance", 4_200, 20, 18, 1_100, 13], ["Open shelves, walnut, 2400 x 300 x 40 mm", "Study", 2_400, 9, 9, 700, 6]] as const;
+  await svc.addItems(pm, villa, things.map(([name, room, aed, needIn]) => ({ name, trade: "joinery" as const, quantity: 1, unit: "pcs", room, spec: null, budgetRateFils: aed * 100, requiredOn: addDays(D, needIn), leadTimeDays: 7, wastagePct: 0 })));
+  const items = await db.select().from(procurementItems).where(and(eq(procurementItems.leadId, villa), inArray(procurementItems.name, things.map((x) => x[0]))));
+  const ids: string[] = [];
+  for (const [name, , , , hours, boards, inDays] of things) ids.push(...(await startBuilds(pm, villa, [{ itemId: items.find((i) => i.name === name)!.id, minutes: hours * 60, materialsFils: boards * 100 }], addDays(D, inDays), site.userId)));
+  const [desk, , shelves] = ids;
+  await addHours(site, desk, { who: "Rafiq (sample)", day: addDays(D, -1), minutes: 8 * 60 });
+  await addHours(site, desk, { who: "Joseph (sample)", day: addDays(D, -1), minutes: 6.5 * 60 });
+  await addHours(site, shelves, { who: "Joseph (sample)", day: addDays(D, -2), minutes: 8 * 60 });
+  await takeFor(pm, desk, "HRD-HNG", 6);
+  await moveBuild(pm, shelves, "made", null);
 }
 
 /** Orders to fetch, boards for the workshop, one truck, and a job behind the gate of a free zone. */

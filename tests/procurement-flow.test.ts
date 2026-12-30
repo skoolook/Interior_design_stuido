@@ -250,7 +250,7 @@ describe("buying chain", () => {
     const [line] = await linesOf(po.id);
     await svc.closePo(pm, po.id, "Supplier out of stock");
     const p = (await svc.itemProgress(db, [line.itemId])).get(line.itemId);
-    assert.deepEqual(p, { ordered: 8, committed: 8, placed: 8, delivered: 8, stock: 0 });
+    assert.deepEqual(p, { ordered: 8, committed: 8, placed: 8, delivered: 8, stock: 0, made: 0 });
     const again = await svc.createDirectPo(pm, A.lead.id, s1, [line.itemId]);
     assert.equal((await linesOf(again))[0].quantity, 12);
     // Tile order 8,800 + what was billed on the closed one, 9,100 (more than the 5,200 that arrived).

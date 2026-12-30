@@ -662,7 +662,7 @@ async function itemFor(tx: Tx, leadId: string, p: { id: string; unit: string }, 
   return fit.length === 1 ? fit[0].id : null;
 }
 
-export type StockInput = { kind: "in" | "out" | "count"; quantity: number; leadId: string | null; note: string | null };
+export type StockInput = { kind: "in" | "out" | "count"; quantity: number; leadId: string | null; note: string | null; /** For this piece in the workshop. */ buildId?: string };
 
 export async function moveStock(actor: Actor, productId: string, input: StockInput) {
   need(actor, "manage_catalogue");
@@ -684,7 +684,7 @@ export async function moveStock(actor: Actor, productId: string, input: StockInp
       itemId = await itemFor(tx, input.leadId, p, change);
     }
     await tx.insert(stockMoves).values({
-      studioId: actor.studioId, productId, quantity: change, leadId: input.leadId, itemId, costFils: p.costFils, userId: actor.userId,
+      studioId: actor.studioId, productId, quantity: change, leadId: input.leadId, itemId, buildId: input.buildId ?? null, costFils: p.costFils, userId: actor.userId,
       note: input.note ?? (input.kind === "count" ? `Counted ${qtyText(input.quantity, p.unit)}` : null),
     });
     // The first movement makes it a stocked product.

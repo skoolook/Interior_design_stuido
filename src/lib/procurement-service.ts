@@ -21,6 +21,8 @@ import {
   procurementProjects,
   products,
   stockMoves,
+  buildHours,
+  builds,
   purchaseOrders,
   receiptLines,
   receipts,
@@ -66,6 +68,7 @@ import {
 } from "./procurement";
 import { auditBill } from "./audit";
 import { FILE_KIND_LABEL, MAX_FILE_BYTES, SITE_FILE_KINDS, sniffType } from "./files";
+import { hoursFils, jobShare } from "./workshop";
 import { can, type Permission } from "./roles";
 import { roomFor } from "./storage";
 
@@ -159,7 +162,7 @@ export async function acceptedByLine(tx: Tx | typeof db, poIds: string[]) {
  * arrived, which frees the balance to be bought elsewhere.
  */
 export async function itemProgress(tx: Tx | typeof db, itemIds: string[]) {
-  const out = new Map(itemIds.map((id) => [id, { ordered: 0, committed: 0, placed: 0, delivered: 0, stock: 0 }]));
+  const out = new Map(itemIds.map((id) => [id, { ordered: 0, committed: 0, placed: 0, delivered: 0, stock: 0, made: 0 }]));
   if (itemIds.length === 0) return out;
   const lines = await tx
     .select({
@@ -189,6 +192,26 @@ export async function itemProgress(tx: Tx | typeof db, itemIds: string[]) {
     p.stock = n;
     for (const k of ["ordered", "committed", "placed", "delivered"] as const) p[k] = roundQty(p[k] + n);
   }
+  // Made in the studio's own workshop: nothing to buy either. It is there once it is on site.
+  const own = await tx.select({ itemId: builds.itemId, n: sql<string>`sum(${builds.quantity})`, out: sql<string>`coalesce(sum(${builds.quantity}) filter (where ${builds.stage} = 'out'), 0)` }).from(builds).where(and(inArray(builds.itemId, itemIds), ne(builds.stage, "stopped"))).groupBy(builds.itemId);
+  for (const b of own) {
+    const p = out.get(b.itemId)!, n = roundQty(Number(b.n));
+    p.made = n;
+    for (const k of ["ordered", "committed", "placed"] as const) p[k] = roundQty(p[k] + n);
+    p.delivered = roundQty(p.delivered + Number(b.out));
+  }
+  return out;
+}
+
+/** What each job's own pieces add to its spending, besides what they took from the store. */
+async function workshopByJob(tx: Tx | typeof db, leadIds: string[]) {
+  const out = new Map<string, number>();
+  const rows = await tx.select({ id: builds.id, leadId: builds.leadId, stage: builds.stage, plannedMinutes: builds.plannedMinutes, rateFils: builds.rateFils, plannedMaterialsFils: builds.plannedMaterialsFils }).from(builds).where(inArray(builds.leadId, leadIds));
+  if (!rows.length) return out;
+  const ids = rows.map((r) => r.id);
+  const hours = Map.groupBy(await tx.select({ id: buildHours.buildId, minutes: buildHours.minutes, rateFils: buildHours.rateFils }).from(buildHours).where(inArray(buildHours.buildId, ids)), (h) => h.id);
+  const taken = new Map((await tx.select({ id: stockMoves.buildId, n: sql<string>`-sum(${stockMoves.quantity} * coalesce(${stockMoves.costFils}, 0))` }).from(stockMoves).where(inArray(stockMoves.buildId, ids)).groupBy(stockMoves.buildId)).map((t) => [t.id!, Math.round(Number(t.n))]));
+  for (const r of rows) out.set(r.leadId, (out.get(r.leadId) ?? 0) + jobShare({ ...r, labourFils: (hours.get(r.id) ?? []).reduce((s, h) => s + hoursFils(h.minutes, h.rateFils), 0), takenFils: taken.get(r.id) ?? 0 }));
   return out;
 }
 
@@ -210,6 +233,7 @@ export async function committedByJob(tx: Tx | typeof db, leadIds: string[], exce
   // What came from the store was paid for once, and this job used it.
   const own = await tx.select({ id: stockMoves.leadId, n: sql<string | null>`-sum(${stockMoves.quantity} * ${stockMoves.costFils})` }).from(stockMoves).where(inArray(stockMoves.leadId, leadIds)).groupBy(stockMoves.leadId);
   for (const o of own) out.set(o.id!, Math.max(0, Math.round(Number(o.n ?? 0))));
+  for (const [id, fils] of await workshopByJob(tx, leadIds)) out.set(id, out.get(id)! + fils);
   for (const p of pos) {
     const arrived = p.status !== "closed" ? p.netFils : p.subtotalFils ? Math.round((p.netFils * received.get(p.id)!) / p.subtotalFils) : 0;
     out.set(p.leadId, out.get(p.leadId)! + Math.max(arrived, p.status === "closed" ? (billed.get(p.id) ?? 0) : 0));
@@ -352,6 +376,8 @@ export async function itemForChange(tx: Tx, actor: Actor, itemId: string) {
 export async function stageOf(tx: Tx | typeof db, itemId: string): Promise<"planned" | "asked" | "ordered"> {
   const [po] = await tx.select({ id: poLines.id }).from(poLines).innerJoin(purchaseOrders, eq(purchaseOrders.id, poLines.poId)).where(and(eq(poLines.itemId, itemId), ne(purchaseOrders.status, "cancelled"))).limit(1);
   if (po) return "ordered";
+  const [own] = await tx.select({ id: builds.id }).from(builds).where(and(eq(builds.itemId, itemId), ne(builds.stage, "stopped"))).limit(1);
+  if (own) return "ordered";
   const [asked] = await tx.select({ id: rfqItems.id }).from(rfqItems).innerJoin(rfqs, eq(rfqs.id, rfqItems.rfqId)).where(and(eq(rfqItems.itemId, itemId), ne(rfqs.status, "cancelled"))).limit(1);
   return asked ? "asked" : "planned";
 }
@@ -372,7 +398,7 @@ export async function updateItem(actor: Actor, itemId: string, input: ItemInput,
     input = { ...input, unit: sameUnit(input.unit, item.unit) ? item.unit : unitOf(input.unit) };
     if (ordered > 0 && input.unit !== item.unit) fail("The unit can't change once the item is on an order");
     if (orderQuantity(input) < ordered)
-      fail(`${qtyText(ordered, item.unit)} is already on order or from your store, so the quantity can't go below that`);
+      fail(`${qtyText(ordered, item.unit)} is already on order, from your store or being made, so the quantity can't go below that`);
     const before = itemLine(item), after = itemLine(input);
     if (before !== after && why === null && (await stageOf(tx, itemId)) !== "planned") fail("Say why it changes. Suppliers know this item already, and everyone who works with it is told.");
     await tx.update(procurementItems).set({ ...input, ...(input.name !== item.name || input.unit !== item.unit ? { productId: null } : {}) }).where(eq(procurementItems.id, itemId));
@@ -394,6 +420,8 @@ export async function deleteItem(actor: Actor, itemId: string) {
     const [onRfq] = await tx.select({ id: rfqItems.id }).from(rfqItems).where(eq(rfqItems.itemId, itemId)).limit(1);
     const [onPo] = await tx.select({ id: poLines.id }).from(poLines).where(eq(poLines.itemId, itemId)).limit(1);
     if ((await itemProgress(tx, [itemId])).get(itemId)!.stock > 0) fail("Put back what came from your store first");
+    const [own] = await tx.select({ id: builds.id }).from(builds).where(eq(builds.itemId, itemId)).limit(1);
+    if (own) fail("This is on the workshop's list, so it has to stay on the schedule");
     if (onRfq || onPo) fail("This item is on a quote request or order, so it has to stay on the schedule");
     await tx.delete(procurementItems).where(eq(procurementItems.id, itemId));
     await record(tx, actor, { leadId: item.leadId }, `Removed ${item.name} from the schedule`);

@@ -2,7 +2,7 @@ import "server-only";
 import { and, asc, desc, eq, gt, gte, isNotNull, isNull, like, ne, notInArray, sql } from "drizzle-orm";
 import { inArray } from "@/db/among";
 import { db } from "@/db";
-import { automations, itemChanges, leads, poLines, procurementItems, procurementProjects, products, purchaseOrders, scheduleSigns, stockMoves, studioSettings, submittals, suppliers, tasks, type ProcurementItem } from "@/db/schema";
+import { automations, builds, itemChanges, leads, poLines, procurementItems, procurementProjects, products, purchaseOrders, scheduleSigns, stockMoves, studioSettings, submittals, suppliers, tasks, type ProcurementItem } from "@/db/schema";
 import { make, pick } from "./automation-service";
 import { DOES, autoInfo, rulesFrom } from "./automations";
 import { SIDES, SIDE_KEYS, KINDS, PARAMS, PAPER_LABEL, gapsOf, gapsText, missingOf, packed, papersOf, withAnswers, type BuyGap, type Facts, type Paper, type ParamKey, type Side } from "./buy-check";
@@ -120,8 +120,9 @@ async function withoutPapers(tx: Db, po: { leadId: string; studioId: string }, i
 export async function tellTeams(tx: Tx, actor: Actor, item: { id: string; leadId: string; name: string }, stage: "asked" | "ordered", was: string, now: string, why: string | null) {
   const [job] = await tx.select({ title: leads.title }).from(leads).where(eq(leads.id, item.leadId));
   const people = await membersWith(tx, actor.studioId, ["buyer", "project_manager", "estimator", "designer"]);
+  const [own] = await tx.select({ id: builds.id }).from(builds).where(and(eq(builds.itemId, item.id), ne(builds.stage, "stopped"))).limit(1);
   await notify(tx, actor.studioId, people.map((p) => p.id), actor.userId || null, { title: `Changed after ${stage === "asked" ? "suppliers were asked" : "it was ordered"}: ${item.name}`.slice(0, 200), detail: `${job.title}. It was: ${was}. Now: ${now}${why ? `. Why: ${why}` : ""}`.slice(0, 500), href: `/procurement/projects/${item.leadId}`, urgent: stage === "ordered" });
-  await make(tx, actor.studioId, { key: `changed:${item.id}`, to: await pick(tx, actor.studioId, DOES.buy), title: `Tell the supplier: ${item.name} was changed`.slice(0, 200), note: `${job.title}. It was: ${was}. Now: ${now}`.slice(0, 500), due: today(), leadId: item.leadId, again: true });
+  await make(tx, actor.studioId, { key: `changed:${item.id}`, to: await pick(tx, actor.studioId, DOES.buy), title: `Tell ${own ? "the workshop" : "the supplier"}: ${item.name} was changed`.slice(0, 200), note: `${job.title}. It was: ${was}. Now: ${now}`.slice(0, 500), due: today(), leadId: item.leadId, again: true });
 }
 
 // Putting it right -----------------------------------------------------------------------

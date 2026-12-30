@@ -30,7 +30,7 @@ export default async function ItemPage({ params }: PageProps<"/procurement/items
     <div {...around}>
       <Link href={`/procurement/projects/${item.leadId}`} className="text-sm text-neutral-600 hover:text-neutral-900">{back} {t("Back to the job")}</Link>
       <div className="mt-2" />
-      <PageHeader title={item.name} description={item.ordered > 0 ? t("{n} already on order or from your store. Orders and quote requests keep the wording they were sent with.", { n: qty(item.ordered, item.unit) }) : undefined} />
+      <PageHeader title={item.name} description={item.ordered > 0 ? t("{n} already on order, from your store or being made. Orders and quote requests keep the wording they were sent with.", { n: qty(item.ordered, item.unit) }) : undefined} />
       {gaps.length > 0 && (
         <Card className="mb-6">
           <h2 className="font-semibold">{t("Before it is bought")}</h2>

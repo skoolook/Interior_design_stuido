@@ -7,6 +7,7 @@ import { SIDES } from "@/lib/buy-check";
 import { changesOf, gapsFor, maySign, signsOf } from "@/lib/order-check-service";
 import { spentOn } from "@/lib/expense-service";
 import { activeSuppliers, getEvents, getProject, getSchedule, getSpend, listOrders, listRfqs, procurementContext } from "@/lib/procurement-data";
+import { makers, workshopSet } from "@/lib/workshop-service";
 import { db } from "@/db";
 import { ActionForm } from "@/components/action-form";
 import { readDone } from "@/lib/made";
@@ -100,6 +101,7 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
     getSpend(leadId),
     getEvents(leadId),
   ]);
+  const [people, hourly] = manage ? await Promise.all([makers(studioId), workshopSet(studioId)]) : [[], false];
   const [gaps, signs, changes] = await Promise.all([costs ? gapsFor(db, studioId, rows, speaks) : null, costs && rows.length ? signsOf(db, leadId) : [], costs ? changesOf(studioId, { leadId }) : []]);
   const scheduled = rows.reduce((s, r) => s + (r.budgetRateFils != null ? lineTotal(r.needed, r.budgetRateFils) : 0), 0);
   const left = setup.budgetFils - spend.committed;
@@ -142,6 +144,8 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
             manage={manage}
             costs={costs}
             defaultDue={addDays(today(), 7)}
+            makers={people}
+            workshop={hourly}
           />
         )}
       </Section>

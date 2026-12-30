@@ -242,7 +242,7 @@ export async function itemsProgress(items: ProcurementItem[]) {
   const inOpenRfq = new Set(quoting.map((q) => q.itemId));
   const now = today();
   return items.map((i) => {
-    const { ordered, committed, placed, delivered, stock } = progress.get(i.id)!;
+    const { ordered, committed, placed, delivered, stock, made } = progress.get(i.id)!;
     const needed = orderQuantity(i);
     const toOrder = Math.max(0, roundQty(needed - ordered));
     // Still urgent while an order sits in draft or waits for approval.
@@ -256,6 +256,7 @@ export async function itemsProgress(items: ProcurementItem[]) {
       placed,
       delivered,
       stock,
+      made,
       toOrder,
       unplaced,
       orderByDay,

@@ -202,6 +202,8 @@ export const studioSettings = pgTable("studio_settings", {
   /** Who says the owner's yes while the owner is away, up to and including a day. */
   standInId: uuid("stand_in_id").references(() => users.id, { onDelete: "set null" }),
   standInUntil: day("stand_in_until"),
+  /** What an hour in the studio's own workshop costs, with machines and rent. Null = not set yet. */
+  workshopRateFils: integer("workshop_rate_fils"),
   /** Awards made with fewer supplier quotes than this need a written reason. */
   minQuotes: integer("min_quotes").notNull().default(3),
   /** How much each thing counts in a supplier's score. Null = the usual shares. */
@@ -563,6 +565,54 @@ export const procurementItems = pgTable(
     check("procurement_items_qty", sql`${t.quantity} > 0`),
     check("procurement_items_wastage", sql`${t.wastagePct} between 0 and 100`),
   ],
+);
+
+/** A thing on a job's list that the studio makes in its own workshop instead of buying it. */
+export const builds = pgTable(
+  "builds",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    leadId: projectRef(),
+    itemId: uuid("item_id").notNull().references(() => procurementItems.id, { onDelete: "cascade" }),
+    quantity: qty("quantity").notNull(),
+    stage: text("stage").$type<"to_make" | "making" | "made" | "out" | "stopped">().notNull().default("to_make"),
+    dueOn: day("due_on").notNull(),
+    assigneeId: uuid("assignee_id").references(() => users.id, { onDelete: "set null" }),
+    /** The plan: hours at the rate of that day, and what is taken from the store. */
+    plannedMinutes: integer("planned_minutes").notNull(),
+    rateFils: integer("rate_fils").notNull(),
+    plannedMaterialsFils: fils("planned_materials_fils").notNull().default(0),
+    note: text("note"),
+    startedAt: timestamp("started_at", { withTimezone: true }),
+    madeAt: timestamp("made_at", { withTimezone: true }),
+    checkedById: uuid("checked_by_id").references(() => users.id, { onDelete: "set null" }),
+    outAt: timestamp("out_at", { withTimezone: true }),
+    createdById: uuid("created_by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [
+    index("builds_studio").on(t.studioId, t.stage),
+    index("builds_lead").on(t.leadId),
+    index("builds_item").on(t.itemId),
+    check("builds_values", sql`${t.quantity} > 0 and ${t.plannedMinutes} > 0 and ${t.rateFils} > 0 and ${t.plannedMaterialsFils} >= 0 and ${t.stage} in ('to_make', 'making', 'made', 'out', 'stopped')`),
+  ],
+);
+/** Who worked on it, how long, and what an hour cost that day. */
+export const buildHours = pgTable(
+  "build_hours",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    studioId: studioRef(),
+    buildId: uuid("build_id").notNull().references(() => builds.id, { onDelete: "cascade" }),
+    who: text("who").notNull(),
+    day: day("day").notNull(),
+    minutes: integer("minutes").notNull(),
+    rateFils: integer("rate_fils").notNull(),
+    byId: uuid("by_id").references(() => users.id, { onDelete: "set null" }),
+    createdAt: createdAt(),
+  },
+  (t) => [index("build_hours_build").on(t.buildId), index("build_hours_day").on(t.studioId, t.day), check("build_hours_values", sql`${t.minutes} between 1 and 1440 and ${t.rateFils} >= 0`)],
 );
 
 /** What was changed on the list of things to buy, and how far buying was by then. */
@@ -1118,13 +1168,15 @@ export const stockMoves = pgTable(
     leadId: uuid("lead_id").references(() => leads.id, { onDelete: "set null" }),
     /** Taken for this thing on a job's schedule, so it isn't bought as well. */
     itemId: uuid("item_id").references(() => procurementItems.id, { onDelete: "set null" }),
+    /** Used for this piece in the workshop. */
+    buildId: uuid("build_id").references((): AnyPgColumn => builds.id, { onDelete: "set null" }),
     /** What one cost at that moment, for the job's own costs. */
     costFils: fils("cost_fils"),
     note: text("note"),
     userId: uuid("user_id").references(() => users.id, { onDelete: "set null" }),
     createdAt: createdAt(),
   },
-  (t) => [index("stock_moves_product").on(t.productId), index("stock_moves_studio").on(t.studioId, t.createdAt), index("stock_moves_lead").on(t.leadId), index("stock_moves_item").on(t.itemId)],
+  (t) => [index("stock_moves_product").on(t.productId), index("stock_moves_build").on(t.buildId), index("stock_moves_studio").on(t.studioId, t.createdAt), index("stock_moves_lead").on(t.leadId), index("stock_moves_item").on(t.itemId)],
 );
 
 // ---------------------------------------------------------------------------
