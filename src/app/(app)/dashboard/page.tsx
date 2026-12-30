@@ -64,8 +64,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
 
   const overdue = open.filter((r) => isOverdue(r, settings.speedToLeadMinutes));
   const cashCows = open.filter((r) => isCashCow(r.score, r.budgetMaxAed));
-  const monthStart = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
-  const wonThisMonth = rows.filter((r) => r.stage === "won" && r.closedAt && r.closedAt >= monthStart);
+  const wonThisMonth = rows.filter((r) => r.stage === "won" && r.closedAt && today(r.closedAt).slice(0, 7) === now.slice(0, 7));
   const closed = rows.filter((r) => r.stage === "won" || r.stage === "lost");
   const winRate = closed.length ? Math.round((rows.filter((r) => r.stage === "won").length / closed.length) * 100) : null;
 
@@ -81,7 +80,7 @@ export default async function DashboardPage({ searchParams }: PageProps<"/dashbo
     desk && pin("window", "/leads", open.length, "open deal", "open deals"),
     pin("shelf", "/procurement/orders", running.length, "order on its way", "orders on their way", running.some((o) => o.daysLate > 0)),
     pin("art", "/projects", jobs.filter((j) => !j.over && j.health).length, "job being built", "jobs being built"),
-    pin("table", "/quotes", quotes.filter((q) => ["requested", "pricing", "approval"].includes(q.status)).length, "quotation to finish", "quotations to finish"),
+    pin("table", "/quotes", quotes.filter((q) => ["requested", "pricing", "review"].includes(q.status)).length, "quotation to finish", "quotations to finish"),
     pin("sofa", "/focus", tasks.length, "thing for you today", "things for you today", tasks.some((x) => x.late)),
   ].filter((p): p is Pin => !!p);
   const weeks = collect && cashWeeks(collect.rows.map((p) => ({ dueOn: p.dueOn, fils: p.grossFils })), [], now);

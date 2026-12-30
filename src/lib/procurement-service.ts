@@ -846,7 +846,9 @@ export async function submitPo(actor: Actor, poId: string) {
     reasons.push(...asks.flatMap((s) => marWarning(s, said.get(s.itemId!)) ?? []));
     reasons.push(...(await orderNotes(tx, po, lines)));
     // Several orders in a row to one supplier count as one, or a large purchase could pass in pieces.
-    const before = recent.filter((r) => !r.big).reduce((s, r) => s + r.netFils, 0), alone = forOwner(settings?.ownerOrderAed, po.netFils), ownerSays = alone || (before > 0 && forOwner(settings?.ownerOrderAed, before + po.netFils));
+    // Those still waiting for a yes count too: a manager could say yes to each of them on its own.
+    const waiting = await tx.select({ netFils: purchaseOrders.netFils }).from(purchaseOrders).where(and(eq(purchaseOrders.leadId, po.leadId), eq(purchaseOrders.supplierId, po.supplierId), ne(purchaseOrders.id, poId), eq(purchaseOrders.status, "pending_approval"), eq(purchaseOrders.ownerSays, false)));
+    const before = [...recent.filter((r) => !r.big), ...waiting].reduce((s, r) => s + r.netFils, 0), alone = forOwner(settings?.ownerOrderAed, po.netFils), ownerSays = alone || (before > 0 && forOwner(settings?.ownerOrderAed, before + po.netFils));
     if (ownerSays) reasons.push(alone ? `Above ${moneyShort(settings!.ownerOrderAed! * 100)}, so the owner has to say yes` : `With other orders to this supplier in the last ${SPLIT_WINDOW_DAYS} days, it comes to ${money(before + po.netFils)}, so the owner has to say yes`);
     const auto = reasons.length === 0;
     await tx

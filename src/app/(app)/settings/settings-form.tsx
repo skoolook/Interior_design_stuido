@@ -62,7 +62,7 @@ export function LevelsForm({ order, quote, standIn, until, managers }: { order: 
       <Field label={t("The owner approves orders above (AED, before VAT)")} hint={t("A manager can check them first. Leave it empty if one manager is enough for any order.")}>
         <Input name="ownerOrderAed" type="number" min={0} max={1_000_000_000} defaultValue={order ?? ""} className="w-44" />
       </Field>
-      <Field label={t("The owner approves quotations above (AED, before VAT)")} hint={t("They wait for the owner before the client can see them. Leave it empty if only the margin counts.")}>
+      <Field label={t("The owner approves quotations and changes above (AED, before VAT)")} hint={t("They wait for the owner before the client can see them. Leave it empty if only the margin counts.")}>
         <Input name="ownerQuoteAed" type="number" min={0} max={1_000_000_000} defaultValue={quote ?? ""} className="w-44" />
       </Field>
       {managers.length > 0 && (

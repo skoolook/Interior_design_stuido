@@ -78,9 +78,18 @@ export function backupStream(actor: Actor): Readable {
   running++;
   const out = new PassThrough();
   const mac = signer();
+  // Lines go out in blocks: packing them one by one takes many times as long.
+  let waiting: string[] = [], size = 0;
   const write = async (line: string) => {
+    waiting.push(line, "\n");
+    size += line.length;
+    if (size > 128 * 1024) await flush();
+  };
+  const flush = async () => {
     if (out.destroyed) throw new Error("The download was stopped");
-    const bytes = Buffer.from(line + "\n");
+    const bytes = Buffer.from(waiting.join(""));
+    waiting = [];
+    size = 0;
     mac.update(bytes);
     if (!out.write(bytes)) await once(out, "drain", { signal: AbortSignal.any([gone.signal, AbortSignal.timeout(120_000)]) });
   };
@@ -108,6 +117,7 @@ export function backupStream(actor: Actor): Readable {
           last = page.at(-1)!.id!;
         }
       }
+      await flush();
       out.end(JSON.stringify({ rows, mac: mac.digest("hex") }) + "\n");
     },
     { isolationLevel: "repeatable read", accessMode: "read only" },

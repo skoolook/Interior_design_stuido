@@ -4,7 +4,7 @@ import { after, before, it } from "node:test";
 import { asc, eq, inArray } from "drizzle-orm";
 import { db } from "@/db";
 import { inArray as among } from "@/db/among";
-import { clientPayments, clients, leads, memberships, notifications, poLines, procurementItems, procurementProjects, purchaseOrders, quotations, studioSettings, studios, suppliers, timeOff, users, type Role } from "@/db/schema";
+import { clientPayments, clients, leads, memberships, notifications, products, siteChanges, stockMoves, supplierInvoices, clientReceipts, tasks, poLines, procurementItems, procurementProjects, purchaseOrders, quotations, studioSettings, studios, suppliers, timeOff, users, type Role } from "@/db/schema";
 import type { StudioContext } from "@/lib/auth";
 import { speaksForOwner } from "@/lib/authority";
 import { analyse, analyseAll } from "@/lib/bargain-service";
@@ -18,6 +18,9 @@ import { hourNow } from "@/lib/today";
 import { listOff } from "@/lib/time-off-service";
 import { quoteTotals } from "@/lib/quotes";
 import * as flow from "@/lib/studio-service";
+import * as site from "@/lib/site-service";
+import { giveLead } from "@/lib/lead-service";
+
 
 const tag = `big-${Date.now()}`, D = today(), U = {} as Record<"owner" | "sales_manager" | "second" | "buyer" | "accountant" | "salesperson" | "estimator", svc.Actor>;
 let S: typeof studios.$inferSelect, client = "";
@@ -182,4 +185,79 @@ it("keeps Dubai's day and hour", () => {
   assert.equal(today(new Date("2027-01-01T20:30:00Z")), "2027-01-02");
   assert.equal(today(new Date("2027-01-01T19:59:00Z")), "2027-01-01");
   assert.equal(hourNow(new Date("2027-01-01T20:30:00Z")), 0);
+});
+
+it("counts orders that wait side by side as one purchase", async () => {
+  await set({ ownerOrderAed: 250_000 });
+  const l = await lead("Two halves", "won"), v = await vendor("Halves");
+  const a = await order(l.id, v, 200_000), b = await order(l.id, v, 200_000);
+  assert.deepEqual([(await orderOf(a)).ownerSays, (await orderOf(b)).ownerSays], [false, true]);
+  await svc.decidePo(U.sales_manager, a, true, null);
+  assert.equal(await svc.decidePo(U.sales_manager, b, true, null), "checked");
+});
+
+it("holds a large change on site for the owner, also in pieces", async () => {
+  await set({ ownerQuoteAed: 1_000_000 });
+  const l = await lead("Site", "won"), pm = { ...U.sales_manager };
+  const make = async (title: string, aed: number) => {
+    await site.saveChange(pm, l.id, null, { title, reason: null, netFils: aed * 100, costFils: Math.floor(aed / 2) * 100, extraDays: 0 } as site.ChangeInput);
+    return (await db.select().from(siteChanges).where(eq(siteChanges.title, title)))[0].id;
+  };
+  const status = async (id: string) => (await db.select().from(siteChanges).where(eq(siteChanges.id, id)))[0].status;
+  const big = await make(`${tag} lobby`, 1_000_001);
+  assert.equal(await site.sendChange(pm, big), "asked");
+  assert.equal(await site.sendChange(pm, big), "asked");
+  assert.equal(await status(big), "draft", "the client sees nothing");
+  assert.equal((await db.select().from(notifications).where(eq(notifications.title, `A change waits for your yes: ${tag} lobby`))).length, 1, "the owner is told once");
+  assert.equal(await site.sendChange(U.owner, big), "sent");
+  assert.equal(await site.sendChange(pm, await make(`${tag} one`, 600_000)), "sent", "what the owner sent doesn't count against others");
+  assert.equal(await site.sendChange(pm, await make(`${tag} two`, 600_000)), "asked");
+  await set({ ownerQuoteAed: null });
+  assert.equal(await site.sendChange(pm, await make(`${tag} three`, 3_000_000)), "sent");
+});
+
+it("tells the new salesperson to say hello when a quotation is out", async () => {
+  const l = await lead("Handed on");
+  await db.update(leads).set({ stage: "negotiation" }).where(eq(leads.id, l.id));
+  await giveLead(U.owner, l.id, U.second.userId);
+  assert.ok((await db.select().from(tasks).where(eq(tasks.leadId, l.id))).some((t) => t.autoKey?.startsWith("intro:") && t.assigneeId === U.second.userId));
+});
+
+/** Many people at the same moment: how many got through, and why the others didn't. */
+const rush = async (n: number, run: (i: number) => Promise<unknown>) => {
+  const all = await Promise.allSettled(Array.from({ length: n }, (_, i) => run(i)));
+  const bad = all.flatMap((r) => (r.status === "rejected" && (r.reason as Error).name !== "ProcurementError" && !(r.reason instanceof svc.ProcurementError) ? [String(r.reason)] : []));
+  assert.deepEqual(bad, [], "a plain answer, never a fault");
+  return all.filter((r) => r.status === "fulfilled").length;
+};
+it("does everything once when many people press at the same moment", async () => {
+  await set({ ownerOrderAed: 250_000, ownerQuoteAed: null });
+  const l = await lead("Rush", "won"), v = await vendor("Rush");
+  const id = await order(l.id, v, 200_000);
+  assert.equal(await rush(12, (i) => svc.decidePo(i % 2 ? U.second : U.sales_manager, id, true, null)), 1);
+  assert.equal(await rush(12, () => svc.markPoSent(U.buyer, id)), 1);
+  // One bill, entered twelve times, and paid by twelve.
+  const [line] = await db.select().from(poLines).where(eq(poLines.poId, id));
+  assert.equal(await rush(12, () => svc.recordReceipt(U.buyer, id, { receivedOn: D, deliveryNoteNo: "DN-1", note: null, lines: { [line.id]: { accepted: 1, rejected: 0, rejectReason: null } } })), 1, "goods come in once");
+  assert.equal(await rush(12, () => svc.addInvoice(U.buyer, id, { invoiceNo: "R-1", invoicedOn: D, dueOn: null, netFils: 200_000_00, vatFils: 10_000_00 })), 1);
+  const [bill] = await db.select().from(supplierInvoices).where(eq(supplierInvoices.poId, id));
+  if (bill.status === "pending") assert.equal(await rush(12, () => svc.decideInvoice(U.sales_manager, bill.id, true, "Right")), 1);
+  assert.equal(await rush(12, () => svc.payInvoice(U.accountant, bill.id, { paidOn: D, paymentRef: "T1" })), 1);
+  // The client pays in parts: never more than was asked for.
+  await pay.savePayment(U.accountant, l.id, null, { name: "Rush stage", netFils: 1_000_00, vatPct: 0, dueOn: D } as Parameters<typeof pay.savePayment>[3]);
+  const [stage] = await db.select().from(clientPayments).where(eq(clientPayments.leadId, l.id));
+  assert.equal(await rush(12, () => pay.invoicePayment(U.accountant, stage.id)), 1);
+  assert.equal(await rush(12, () => pay.receivePayment(U.accountant, stage.id, { paidOn: D, paymentRef: "P", fils: 300_00 })), 3);
+  const got = await db.select().from(clientReceipts).where(eq(clientReceipts.paymentId, stage.id));
+  assert.equal(got.reduce((s, r) => s + r.fils, 0), 900_00);
+  // Twelve take 3 of the 20 in the store.
+  const [p] = await db.insert(products).values({ studioId: S.id, name: `${tag} tile`, trade: "flooring", unit: "sqm", costFils: 100, priceFils: 200, code: "RUSH" }).returning();
+  await flow.moveStock(U.buyer, p.id, { kind: "in", quantity: 20, leadId: null, note: null });
+  assert.equal(await rush(12, () => flow.moveStock(U.buyer, p.id, { kind: "out", quantity: 3, leadId: null, note: null })), 6);
+  assert.equal((await db.select().from(stockMoves).where(eq(stockMoves.productId, p.id))).reduce((s, m) => s + m.quantity, 0), 2);
+  // Quotation numbers and order numbers never repeat.
+  const more = await Promise.all(Array.from({ length: 10 }, (_, i) => lead(`Rush ${i}`, i % 2 ? "won" : "design")));
+  assert.equal(await rush(10, async (i) => (i % 2 ? order(more[i].id, v, 1_000) : flow.requestQuote(U.salesperson, more[i].id, { brief: null, neededOn: null }))), 10);
+  const orders = await db.select({ no: purchaseOrders.number }).from(purchaseOrders).where(eq(purchaseOrders.studioId, S.id));
+  assert.equal(new Set(orders.map((o) => o.no)).size, orders.length);
 });

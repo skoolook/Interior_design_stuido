@@ -86,8 +86,7 @@ export async function changeAction(_: FormState, fd: FormData): Promise<FormStat
     const change = fd.get("id") ? id.parse(fd.get("id")) : null;
     switch (fd.get("intent")) {
       case "send":
-        await site.sendChange(actor, id.parse(change));
-        return "The client can answer it on their page now";
+        return (await site.sendChange(actor, id.parse(change))) === "asked" ? "It is so large that the owner has to send it. They have been told." : "The client can answer it on their page now";
       case "withdraw":
         await site.withdrawChange(actor, id.parse(change));
         return "Taken back";

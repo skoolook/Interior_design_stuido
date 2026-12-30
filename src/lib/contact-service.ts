@@ -94,7 +94,7 @@ export async function shareOut(actor: Actor, a: { segment: Segment | null; peopl
     for (const [n, id] of ids.entries()) {
       const part = free.filter((_, i) => i % ids.length === n).map((f) => f.id);
       if (!part.length) continue;
-      await tx.update(contacts).set({ ownerId: id }).where(inArray(contacts.id, part));
+      await tx.update(contacts).set({ ownerId: id }).where(and(inArray(contacts.id, part), isNull(contacts.ownerId)));
       await notify(tx, actor.studioId, [id], actor.userId, { title: `${part.length} new ${part.length === 1 ? "person" : "people"} to call`, detail: a.segment ? segmentInfo(a.segment).label : undefined, href: "/customers/calls" });
     }
     return free.length;
