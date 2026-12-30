@@ -10,6 +10,7 @@ import { today } from "@/lib/procurement";
 import { can } from "@/lib/roles";
 import { listTasks, team, wonJobs } from "@/lib/studio-data";
 import { tongue } from "@/lib/tongue";
+import { longer } from "@/components/long";
 import { Card, PageHeader } from "@/components/ui";
 import { Section, Stat } from "../procurement/parts";
 import { TaskForm } from "./form";
@@ -17,7 +18,7 @@ import { TaskList } from "./list";
 
 export const metadata: Metadata = { title: "Tasks" };
 
-export default async function TasksPage() {
+export default async function TasksPage({ searchParams }: PageProps<"/tasks">) {
   const ctx = await requireStudio();
   if (ctx.role === "partner") redirect("/referrals");
   const me = ctx.user.id;
@@ -32,6 +33,7 @@ export default async function TasksPage() {
   const mine = rows.filter((r) => !r.doneAt && r.assigneeId === me);
   const others = rows.filter((t) => !t.doneAt && t.assigneeId !== me);
   const done = rows.filter((t) => t.doneAt);
+  const cut = longer(await searchParams, t), text = (x: (typeof rows)[number]) => [x.title, x.job, x.assignee].join(" "), ours = cut("mine", mine, { text, step: 50 }), theirs = cut("others", others, { text, step: 50 });
   const late = [...mine, ...others].filter((t) => t.dueOn && t.dueOn < now);
   return (
     <div {...say.around}>
@@ -43,8 +45,8 @@ export default async function TasksPage() {
       </div>
       <div className="grid items-start gap-6 lg:grid-cols-[1fr_20rem]">
         <div className="min-w-0">
-          <Section title={t("For me")}><TaskList rows={mine} me={me} say={say} empty={t("Nothing on your list.")} /></Section>
-          <Section title={t("With others")}><TaskList rows={others} me={me} say={say} empty={t("Tasks you give to others show up here.")} /></Section>
+          <Section title={t("For me")}>{ours.find}{!ours.none && <TaskList rows={ours.rows} me={me} say={say} empty={t("Nothing on your list.")} />}{ours.more}</Section>
+          <Section title={t("With others")}>{theirs.find}{!theirs.none && <TaskList rows={theirs.rows} me={me} say={say} empty={t("Tasks you give to others show up here.")} />}{theirs.more}</Section>
           {done.length > 0 && <Section title={t("Done this week")}><TaskList rows={done.slice(0, 30)} me={me} say={say} empty="" /></Section>}
         </div>
         <Card className="p-5 lg:sticky lg:top-20">

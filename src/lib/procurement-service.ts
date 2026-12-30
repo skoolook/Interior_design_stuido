@@ -193,25 +193,28 @@ export async function itemProgress(tx: Tx | typeof db, itemIds: string[]) {
 }
 
 /** Net committed spend on a job. A closed order counts for what arrived or was billed, whichever is more. */
-export async function committedNet(tx: Tx | typeof db, leadId: string, exceptPoId?: string) {
-  const pos = await tx
-    .select()
+export const committedNet = async (tx: Tx | typeof db, leadId: string, exceptPoId?: string) => (await committedByJob(tx, [leadId], exceptPoId)).get(leadId)!;
+/** The same for many jobs in one go. */
+export async function committedByJob(tx: Tx | typeof db, leadIds: string[], exceptPoId?: string) {
+  const out = new Map<string, number>(leadIds.map((id) => [id, 0]));
+  if (!leadIds.length) return out;
+  const pos = (await tx
+    .select({ id: purchaseOrders.id, leadId: purchaseOrders.leadId, status: purchaseOrders.status, netFils: purchaseOrders.netFils, subtotalFils: purchaseOrders.subtotalFils })
     .from(purchaseOrders)
-    .where(and(eq(purchaseOrders.leadId, leadId), inArray(purchaseOrders.status, COMMITTED)));
+    .where(and(inArray(purchaseOrders.leadId, leadIds), inArray(purchaseOrders.status, COMMITTED)))).filter((p) => p.id !== exceptPoId);
   const closed = pos.filter((p) => p.status === "closed").map((p) => p.id);
   const received = await acceptedValue(tx, closed);
+  const bills = closed.length ? await tx.select({ poId: supplierInvoices.poId, netFils: supplierInvoices.netFils }).from(supplierInvoices).where(and(inArray(supplierInvoices.poId, closed), inArray(supplierInvoices.status, ["approved", "paid"]))) : [];
+  const billed = new Map<string, number>();
+  for (const b of bills) billed.set(b.poId, (billed.get(b.poId) ?? 0) + b.netFils);
   // What came from the store was paid for once, and this job used it.
-  const [own] = await tx.select({ n: sql<string | null>`-sum(${stockMoves.quantity} * ${stockMoves.costFils})` }).from(stockMoves).where(eq(stockMoves.leadId, leadId));
-  let total = Math.max(0, Math.round(Number(own.n ?? 0)));
+  const own = await tx.select({ id: stockMoves.leadId, n: sql<string | null>`-sum(${stockMoves.quantity} * ${stockMoves.costFils})` }).from(stockMoves).where(inArray(stockMoves.leadId, leadIds)).groupBy(stockMoves.leadId);
+  for (const o of own) out.set(o.id!, Math.max(0, Math.round(Number(o.n ?? 0))));
   for (const p of pos) {
-    if (p.id === exceptPoId) continue;
-    if (p.status !== "closed") total += p.netFils;
-    else {
-      const arrived = p.subtotalFils ? Math.round((p.netFils * received.get(p.id)!) / p.subtotalFils) : 0;
-      total += Math.max(arrived, await billedNet(tx, p.id));
-    }
+    const arrived = p.status !== "closed" ? p.netFils : p.subtotalFils ? Math.round((p.netFils * received.get(p.id)!) / p.subtotalFils) : 0;
+    out.set(p.leadId, out.get(p.leadId)! + Math.max(arrived, p.status === "closed" ? (billed.get(p.id) ?? 0) : 0));
   }
-  return total;
+  return out;
 }
 
 /** Value of goods accepted per order, at order rates. */

@@ -5,6 +5,7 @@ import { requireStudio } from "@/lib/auth";
 import { approvalBoard } from "@/lib/design-service";
 import { PROJECT_TYPE_LABEL } from "@/lib/leads";
 import { actorOf } from "@/lib/procurement-data";
+import { longer } from "@/components/long";
 import { Card, PageHeader } from "@/components/ui";
 import { tongue } from "@/lib/tongue";
 import { Tag } from "../leads/badges";
@@ -12,17 +13,19 @@ import { ApprovalBar } from "./parts";
 
 export const metadata: Metadata = { title: "Approvals and files" };
 
-export default async function DesignBoard() {
+export default async function DesignBoard({ searchParams }: PageProps<"/design">) {
   const ctx = await requireStudio();
   if (ctx.role === "partner") redirect("/referrals");
   const jobs = await approvalBoard(actorOf(ctx));
   const { t, around, lang } = await tongue();
+  const shown = longer(await searchParams, t)("jobs", jobs, { step: 60, box: "my-6", text: (j) => [j.title, j.client].join(" ") });
   return (
     <div {...around}>
       <PageHeader title={t("Approvals and files")} description={t("Fire safety, municipality and landlord approvals for every job, with its 3D models and drawings.")} />
       {jobs.length === 0 && <Card className="text-center text-neutral-600">{t("No open jobs yet. They appear here as soon as you add a lead.")}</Card>}
+      {shown.find}
       <ul className="grid gap-4 md:grid-cols-2">
-        {jobs.map((j) => (
+        {shown.rows.map((j) => (
           <li key={j.id}>
             <Link href={`/design/${j.id}`} className="lift block h-full rounded-3xl border border-black/5 bg-white p-5 shadow-card">
               <span className="flex items-start justify-between gap-3">
@@ -38,6 +41,7 @@ export default async function DesignBoard() {
           </li>
         ))}
       </ul>
+      {shown.more}
     </div>
   );
 }

@@ -1,8 +1,9 @@
 import "server-only";
+import { cache } from "react";
 import { and, desc, eq, gte, isNull, lt, sql } from "drizzle-orm";
 import { inArray } from "@/db/among";
 import { db } from "@/db";
-import { activities, contactCalls, contacts, clientPayments, clientReceipts, clients, leads, memberships, milestones, procurementEvents, quotationLines, quotations, tasks, users } from "@/db/schema";
+import { activities, contactCalls, contacts, clientPayments, clientReceipts, clients, leads, memberships, milestones, procurementEvents, quotations, tasks, users } from "@/db/schema";
 import { stillOwed } from "./client-money";
 import type { StudioContext } from "./auth";
 import { whoseMove, type Move } from "./flow";
@@ -13,12 +14,16 @@ import { CONTACT_ACTIVITIES, SELLING_ROLES } from "./leads";
 import { visibleLeads } from "./lead-data";
 import { today } from "./procurement";
 import { quoteTotals } from "./quotes";
+import { sumLines } from "./studio-data";
 import { can } from "./roles";
 
 /** Every open lead and running job with whose move it is. Salespeople see their own. */
 export async function board(ctx: StudioContext) {
   const rows = await db
-    .select({ lead: leads, client: clients.name, owner: users.name })
+    .select({
+      lead: { id: leads.id, title: leads.title, stage: leads.stage, stageAt: leads.stageAt, assignedAt: leads.assignedAt, createdAt: leads.createdAt, firstContactAt: leads.firstContactAt, wonValueAed: leads.wonValueAed, budgetMaxAed: leads.budgetMaxAed },
+      client: clients.name, owner: users.name,
+    })
     .from(leads)
     .innerJoin(clients, eq(clients.id, leads.clientId))
     .leftJoin(users, eq(users.id, leads.ownerId))
@@ -31,10 +36,10 @@ export async function board(ctx: StudioContext) {
     db.select().from(milestones).where(inArray(milestones.leadId, ids)).orderBy(milestones.startOn, milestones.dueOn),
     db.select().from(clientPayments).where(and(inArray(clientPayments.leadId, ids), isNull(clientPayments.paidOn), stillOwed, lt(clientPayments.dueOn, today()))).orderBy(clientPayments.dueOn),
   ]);
-  const D = today();
+  const D = today(), stepsOf = Map.groupBy(steps, (s) => s.leadId), quotesOf = Map.groupBy(quotes, (x) => x.q.leadId);
   return rows.flatMap(({ lead, client, owner }) => {
-    const q = quotes.find((x) => x.q.leadId === lead.id);
-    const mine = steps.filter((s) => s.leadId === lead.id);
+    const q = quotesOf.get(lead.id)?.[0];
+    const mine = stepsOf.get(lead.id) ?? [];
     const step = mine.find((s) => s.blocker && s.progress < 100) ?? mine.find((s) => s.progress < 100);
     const pay = late.find((p) => p.leadId === lead.id);
     const move: Move | null = whoseMove(
@@ -65,7 +70,8 @@ export async function paidFor(studioId: string, ids: string[], month: string) {
 }
 
 /** How each person who sells is doing this month. */
-export async function sellers(studioId: string, userId?: string) {
+export const sellers = cache(readSellers);
+async function readSellers(studioId: string, userId?: string) {
   const thisMonth = today().slice(0, 7);
   const month = startOf(`${today().slice(0, 7)}-01`);
   const people = await db
@@ -83,7 +89,7 @@ export async function sellers(studioId: string, userId?: string) {
   ]);
   const targets = await targetsOf(studioId, thisMonth, ids);
   const paid = await paidFor(studioId, ids, thisMonth);
-  const lines = sent.length ? Map.groupBy(await db.select().from(quotationLines).where(inArray(quotationLines.quotationId, sent.map((s) => s.q.id))), (l) => l.quotationId) : new Map();
+  const lines = sent.length ? Map.groupBy(await sumLines(sent.map((s) => s.q.id)), (l) => l.quotationId) : new Map();
   return people.map((p) => {
     const mine = rows.filter((r) => r.ownerId === p.id);
     const open = mine.filter((r) => r.stage !== "won" && r.stage !== "lost");

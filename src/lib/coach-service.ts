@@ -37,15 +37,16 @@ export async function companyOf(ctx: StudioContext, given: Given = {}) {
     ids.length ? db.select({ id: activities.leadId, at: sql<string>`max(${activities.createdAt})` }).from(activities).where(and(inArray(activities.leadId, ids), inArray(activities.type, [...CONTACT_ACTIVITIES]))).groupBy(activities.leadId) : [],
     ids.length ? db.selectDistinct({ id: tasks.leadId }).from(tasks).where(and(eq(tasks.studioId, s), inArray(tasks.leadId, ids), isNull(tasks.doneAt), gte(tasks.dueOn, D))) : [],
     db.select({ id: tasks.id, key: tasks.autoKey, to: tasks.assigneeId, dueOn: tasks.dueOn, doneAt: tasks.doneAt }).from(tasks).where(and(eq(tasks.studioId, s), like(tasks.autoKey, "track:%"), or(isNull(tasks.doneAt), like(tasks.autoKey, `track:${monday()}:%`)))),
-    db.select().from(leads).where(and(eq(leads.studioId, s), inArray(leads.stage, ["won", "lost"]), gte(leads.closedAt, new Date(Date.now() - 365 * 86_400_000)))),
+    db.select({ stage: leads.stage, closedAt: leads.closedAt, wonValueAed: leads.wonValueAed, lostReason: leads.lostReason, lostCompetitor: leads.lostCompetitor, segment: leads.segment, projectType: leads.projectType, budgetMinAed: leads.budgetMinAed, budgetMaxAed: leads.budgetMaxAed, areaSqft: leads.areaSqft }).from(leads).where(and(eq(leads.studioId, s), inArray(leads.stage, ["won", "lost"]), gte(leads.closedAt, new Date(Date.now() - 365 * 86_400_000)))),
     db.select({ userId: weeklyReports.userId }).from(weeklyReports).where(and(eq(weeklyReports.studioId, s), eq(weeklyReports.weekOn, monday()))),
   ]);
+  const leadOf = new Map(day.open.map((l) => [l.id, l])), lastOf = new Map(last.map((x) => [x.id, x])), plannedOf = new Set(planned.map((p) => p.id));
   const forecast = forecastJobs(buying, ctx.studio.minMarginPct);
   // A move that is already on someone's list for a later day counts as planned, so it isn't suggested twice.
   const all = movesFrom({
     today: D, minutes: day.settings.speedToLeadMinutes, minMarginPct: ctx.studio.minMarginPct,
-    leads: day.open.map((l) => ({ id: l.id, name: l.clientName, ownerId: l.ownerId, stage: l.stage, budgetMaxAed: l.budgetMaxAed, since: l.assignedAt ?? l.createdAt, called: !!l.firstContactAt, last: ((x) => (x ? new Date(x.at) : null))(last.find((x) => x.id === l.id)), planned: planned.some((p) => p.id === l.id) && !tracks.some((t) => t.key!.endsWith(`:quiet:${l.id}`)) })),
-    quotes: day.quotes.map((q) => ({ id: q.id, leadId: q.leadId, number: q.number, client: q.client, status: q.status, sentAt: q.sentAt, at: q.createdAt, netFils: q.totals.netFils, ownerId: q.leadOwnerId, estimatorId: q.estimatorId, budgetMaxAed: day.open.find((l) => l.id === q.leadId)?.budgetMaxAed ?? null })),
+    leads: day.open.map((l) => ({ id: l.id, name: l.clientName, ownerId: l.ownerId, stage: l.stage, budgetMaxAed: l.budgetMaxAed, since: l.assignedAt ?? l.createdAt, called: !!l.firstContactAt, last: ((x) => (x ? new Date(x.at) : null))(lastOf.get(l.id)), planned: plannedOf.has(l.id) && !tracks.some((t) => t.key!.endsWith(`:quiet:${l.id}`)) })),
+    quotes: day.quotes.map((q) => ({ id: q.id, leadId: q.leadId, number: q.number, client: q.client, status: q.status, sentAt: q.sentAt, at: q.createdAt, netFils: q.totals.netFils, ownerId: q.leadOwnerId, estimatorId: q.estimatorId, budgetMaxAed: leadOf.get(q.leadId)?.budgetMaxAed ?? null })),
     payments: (day.collect?.rows ?? []).map((p) => ({ id: p.id, leadId: p.leadId, client: p.client, name: p.name, grossFils: p.grossFils, dueOn: p.dueOn, invoiceNo: p.invoiceNo })),
     jobs: day.jobs.filter((j) => !j.over && j.health).map((j) => ({ id: j.id, title: j.title, late: j.health!.state === "late", blocker: j.health!.blocked[0]?.blocker ?? null, progress: j.health!.progress, planned: j.health!.planned, valueAed: j.wonValueAed })),
     margins: forecast.map((f) => ({ leadId: f.leadId, title: f.title, contractFils: f.contractFils, profitFils: f.profitFils, marginPct: f.marginPct, low: f.belowMinimum })),

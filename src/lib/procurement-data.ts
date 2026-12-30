@@ -48,7 +48,7 @@ import {
   scorecard,
   today,
 } from "./procurement";
-import { acceptedByLine, acceptedValue, codesOn, committedNet, itemProgress, type Actor } from "./procurement-service";
+import { acceptedByLine, acceptedValue, codesOn, committedByJob, committedNet, itemProgress, type Actor } from "./procurement-service";
 import { requestsFor } from "./buy-plan";
 import { forecastJob, itemKey, priceAlerts } from "./profit";
 import { can, type Permission } from "./roles";
@@ -398,8 +398,7 @@ export async function getOverview(studioId: string) {
   ]);
   const items = await itemsProgress(rawItems);
   const started = projects.filter((p) => p.started);
-  const spend = await Promise.all(started.map((p) => committedNet(db, p.leadId)));
-  const committed = new Map(started.map((p, i) => [p.leadId, spend[i]]));
+  const committed = await committedByJob(db, started.map((p) => p.leadId));
   return { projects, orders, items, invoices, openRfqs, committed, spent };
 }
 

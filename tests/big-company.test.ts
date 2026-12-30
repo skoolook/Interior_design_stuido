@@ -18,6 +18,7 @@ import { hourNow } from "@/lib/today";
 import { listOff } from "@/lib/time-off-service";
 import { quoteTotals } from "@/lib/quotes";
 import * as flow from "@/lib/studio-service";
+import * as flowData from "@/lib/studio-data";
 import * as site from "@/lib/site-service";
 import { giveLead } from "@/lib/lead-service";
 
@@ -260,4 +261,22 @@ it("does everything once when many people press at the same moment", async () =>
   assert.equal(await rush(10, async (i) => (i % 2 ? order(more[i].id, v, 1_000) : flow.requestQuote(U.salesperson, more[i].id, { brief: null, neededOn: null }))), 10);
   const orders = await db.select({ no: purchaseOrders.number }).from(purchaseOrders).where(eq(purchaseOrders.studioId, S.id));
   assert.equal(new Set(orders.map((o) => o.no)).size, orders.length);
+});
+
+it("shows every open task, however much was finished this week", async () => {
+  const l = await lead("Tasks"), old = addDays(D, -30);
+  // Finished ones that were due long ago used to come first, and pushed open work out.
+  await db.insert(tasks).values(Array.from({ length: 7_000 }, (_, n) => ({ studioId: S.id, title: `Done ${n}`, assigneeId: U.buyer.userId, createdById: U.owner.userId, leadId: l.id, dueOn: old, doneAt: new Date() })));
+  for (let i = 0; i < 2; i++) await db.insert(tasks).values(Array.from({ length: 7_000 }, (_, n) => ({ studioId: S.id, title: `Done too ${i} ${n}`, assigneeId: U.buyer.userId, createdById: U.owner.userId, leadId: l.id, dueOn: old, doneAt: new Date() })));
+  await db.insert(tasks).values({ studioId: S.id, title: "Still open", assigneeId: U.buyer.userId, createdById: U.owner.userId, leadId: l.id, dueOn: D });
+  assert.ok((await flowData.listTasks(ctx(U.owner))).some((t) => t.title === "Still open"));
+  const open = await flowData.listTasks(ctx(U.owner), { open: true });
+  assert.ok(open.some((t) => t.title === "Still open") && open.every((t) => !t.doneAt));
+});
+
+it("adds up many jobs at once as it does one by one", async () => {
+  const won = (await db.select({ id: leads.id }).from(leads).where(eq(leads.studioId, S.id))).map((l) => l.id);
+  const all = await svc.committedByJob(db, won);
+  for (const id of won) assert.equal(all.get(id), await svc.committedNet(db, id));
+  assert.ok([...all.values()].some((v) => v > 0));
 });

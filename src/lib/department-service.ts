@@ -27,16 +27,17 @@ export async function departments(ctx: StudioContext, given?: Awaited<ReturnType
   const dub = (c: unknown) => sql<string>`to_char(${c} at time zone 'Asia/Dubai', 'YYYY-MM-DD')`;
   const [people, todos, permits, rules, finished, a, b, runs] = await Promise.all([
     team(s),
-    listTasks(ctx),
+    listTasks(ctx, { open: true }),
     db.select({ id: approvals.id, leadId: approvals.leadId, name: approvals.name, status: approvals.status, note: approvals.note, assigneeId: approvals.assigneeId, title: leads.title }).from(approvals).innerJoin(leads, eq(leads.id, approvals.leadId)).where(and(eq(approvals.studioId, s), eq(approvals.status, "changes"))),
     db.select().from(deptRules).where(eq(deptRules.studioId, s)),
-    db.select({ who: tasks.assigneeId, day: dub(tasks.doneAt), dueOn: tasks.dueOn }).from(tasks).where(and(eq(tasks.studioId, s), gte(tasks.doneAt, new Date(Date.now() - 30 * 86_400_000)))),
+    db.select({ who: tasks.assigneeId, day: dub(tasks.doneAt), n: sql`count(*)`.mapWith(Number), dated: sql`count(${tasks.dueOn})`.mapWith(Number), onTime: sql`count(*) filter (where (${tasks.doneAt} at time zone 'Asia/Dubai')::date <= ${tasks.dueOn})`.mapWith(Number) }).from(tasks).where(and(eq(tasks.studioId, s), gte(tasks.doneAt, new Date(Date.now() - 30 * 86_400_000)))).groupBy(sql`1, 2`),
     db.select({ who: activities.userId, day: dub(activities.createdAt), n: sql<string>`count(*)` }).from(activities).where(and(eq(activities.studioId, s), isNotNull(activities.userId), gte(activities.createdAt, from))).groupBy(sql`1, 2`),
     db.select({ who: procurementEvents.userId, day: dub(procurementEvents.createdAt), n: sql<string>`count(*)` }).from(procurementEvents).where(and(eq(procurementEvents.studioId, s), isNotNull(procurementEvents.userId), gte(procurementEvents.createdAt, from))).groupBy(sql`1, 2`),
     db.select().from(autoRuns).where(and(eq(autoRuns.studioId, s), isNull(autoRuns.byId), gte(autoRuns.createdAt, new Date(Date.now() - 30 * 86_400_000)))).orderBy(desc(autoRuns.createdAt)).limit(200),
   ]);
-  const roleOf = (id: string | null) => people.find((p) => p.id === id)?.role ?? null;
-  const nameOf = (id: string | null | undefined) => { const p = people.find((x) => x.id === id); return p ? clean(p.name) : null; };
+  const personOf = new Map(people.map((p) => [p.id, p])), leadOf = new Map(day.open.map((l) => [l.id, l])), quoteOf = new Map(day.quotes.map((q) => [q.id, q]));
+  const roleOf = (id: string | null) => personOf.get(id ?? "")?.role ?? null;
+  const nameOf = (id: string | null | undefined) => { const p = personOf.get(id ?? ""); return p ? clean(p.name) : null; };
   /** Work without a name on it: the one person who has that job, or everyone who does. */
   const fallsTo = (dept: DeptKey | null) => {
     if (!dept) return { name: "A manager", id: null };
@@ -46,20 +47,20 @@ export async function departments(ctx: StudioContext, given?: Awaited<ReturnType
     const one = staff.length === 1 ? staff[0] : lead.length === 1 ? lead[0] : null;
     return one ? { name: clean(one.name), id: one.id } : { name: staff.length ? "Whoever is free" : "A manager", id: null };
   };
-  const open = todos.filter((t) => !t.doneAt);
+  const open = todos.filter((t) => !t.doneAt), todoOf = new Map(open.map((t) => [t.id, t]));
   const lines = tasksFor({
     all: true, me: { id: ctx.user.id, role: "owner" }, minutes: day.settings.speedToLeadMinutes, leads: day.open, orders: day.orders, bills: day.bills, quotes: day.quotes,
     todos: open.map((t) => ({ ...t, sees: true })), jobs: day.jobs, payments: day.collect?.rows, permits, today: D,
   });
   const pending: Pending[] = lines.map((t) => {
     const id = t.key.slice(t.key.indexOf("-") + 1);
-    const todo = open.find((x) => x.id === t.taskId);
-    const who = todo ? todo.assigneeId : t.kind === "call" ? day.open.find((l) => l.id === id)?.ownerId : t.kind === "price" ? day.quotes.find((q) => q.id === id)?.estimatorId : t.kind === "deliver" ? day.quotes.find((q) => q.id === id)?.leadOwnerId : t.kind === "fix" ? permits.find((p) => p.id === id)?.assigneeId : null;
+    const todo = todoOf.get(t.taskId ?? "");
+    const who = todo ? todo.assigneeId : t.kind === "call" ? leadOf.get(id)?.ownerId : t.kind === "price" ? quoteOf.get(id)?.estimatorId : t.kind === "deliver" ? quoteOf.get(id)?.leadOwnerId : t.kind === "fix" ? permits.find((p) => p.id === id)?.assigneeId : null;
     const dept = placeOf(t, todo && { autoKey: todo.autoKey, role: roleOf(todo.assigneeId) });
     return { key: t.key, dept, title: t.title, detail: t.detail, href: t.href, late: t.late, ...(nameOf(who) ? { who: nameOf(who)!, whoId: who } : (({ name, id }) => ({ who: name, whoId: id }))(fallsTo(dept))) };
   });
 
-  const week = addDays(D, -6);
+  const week = addDays(D, -6), total = (list: typeof finished, k: "dated" | "onTime") => list.reduce((n, f) => n + f[k], 0);
   const rows = DEPT_KEYS.map((key) => {
     const d = DEPTS[key];
     const staff = people.filter((p) => d.roles.includes(p.role));
@@ -67,14 +68,13 @@ export async function departments(ctx: StudioContext, given?: Awaited<ReturnType
     const rule = rules.find((r) => r.dept === key);
     const list = pending.filter((p) => p.dept === key);
     const mine = finished.filter((f) => f.who && ids.has(f.who));
-    const dated = mine.filter((f) => f.dueOn);
     const counts = new Map<string, number>();
     const add = (day: string, n: number) => counts.set(day, (counts.get(day) ?? 0) + n);
-    for (const f of mine) add(f.day, 1);
+    for (const f of mine) add(f.day, f.n);
     for (const e of [...a, ...b]) if (e.who && ids.has(e.who)) add(e.day, Number(e.n));
     const days = daysBack(counts, D, DAYS);
     const sum = (test: (day: string) => boolean) => days.filter((x) => test(x.day)).reduce((n, x) => n + x.count, 0);
-    const pace = { people: staff.length, closed: !!rule?.closed, open: list.length, late: list.filter((p) => p.late).length, dated: dated.length, onTime: dated.filter((f) => f.day <= f.dueOn!).length, now: sum((x) => x >= week), before: sum((x) => x < week) };
+    const pace = { people: staff.length, closed: !!rule?.closed, open: list.length, late: list.filter((p) => p.late).length, dated: total(mine, "dated"), onTime: total(mine, "onTime"), now: sum((x) => x >= week), before: sum((x) => x < week) };
     return {
       key, label: d.label, what: d.what, routine: d.routine, closable: d.cover.length > 0, ...pace, days, list, health: healthOf(pace),
       staff: staff.map((p) => ({ id: p.id, name: clean(p.name), role: p.role, open: list.filter((x) => x.who === clean(p.name)).length })),
@@ -85,13 +85,13 @@ export async function departments(ctx: StudioContext, given?: Awaited<ReturnType
   });
   /** The same, for each person: what they finished, and how much of it on time. */
   const team_ = people.filter((p) => p.role !== "partner").map((p) => {
-    const mine = finished.filter((f) => f.who === p.id), dated = mine.filter((f) => f.dueOn);
+    const mine = finished.filter((f) => f.who === p.id);
     const counts = new Map<string, number>();
-    for (const f of mine) counts.set(f.day, (counts.get(f.day) ?? 0) + 1);
+    for (const f of mine) counts.set(f.day, (counts.get(f.day) ?? 0) + f.n);
     for (const e of [...a, ...b]) if (e.who === p.id) counts.set(e.day, (counts.get(e.day) ?? 0) + Number(e.n));
     const days = daysBack(counts, D, DAYS), list = pending.filter((x) => x.whoId === p.id);
     const sum = (test: (day: string) => boolean) => days.filter((x) => test(x.day)).reduce((n, x) => n + x.count, 0);
-    return { id: p.id, name: clean(p.name), role: p.role, awayTill: p.awayTill, list, days, now: sum((x) => x >= week), before: sum((x) => x < week), dated: dated.length, onTime: dated.filter((f) => f.day <= f.dueOn!).length };
+    return { id: p.id, name: clean(p.name), role: p.role, awayTill: p.awayTill, list, days, now: sum((x) => x >= week), before: sum((x) => x < week), dated: total(mine, "dated"), onTime: total(mine, "onTime") };
   });
   return { rows, yours: pending.filter((p) => !p.dept), runs, people: team_ };
 }
