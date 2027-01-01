@@ -1,5 +1,7 @@
 "use server";
 
+import { mayStandIn } from "@/lib/authority";
+import { today } from "@/lib/procurement";
 import { PALETTES } from "@/lib/brand";
 import { randomBytes } from "node:crypto";
 import { revalidatePath } from "next/cache";
@@ -108,6 +110,23 @@ export async function saveProcurementSettings(_: FormState, formData: FormData):
     .insert(studioSettings)
     .values({ studioId: ctx.studio.id, ...parsed.data })
     .onConflictDoUpdate({ target: studioSettings.studioId, set: parsed.data });
+  revalidatePath("/", "layout");
+  return { ok: "Saved" };
+}
+
+const limit = z.preprocess((v) => (v === "" || v == null ? null : v), z.coerce.number().int().min(0).max(1_000_000_000).nullable());
+const levelsSchema = z.object({ ownerOrderAed: limit, ownerQuoteAed: limit, standInId: z.preprocess((v) => v || null, z.uuid().nullable()), standInUntil: z.preprocess((v) => v || null, z.iso.date().nullable()) });
+
+/** Above which amounts the owner has to say yes, and who does while the owner is away. */
+export async function saveLevels(_: FormState, formData: FormData): Promise<FormState> {
+  const ctx = await requirePermission("manage_settings");
+  const parsed = levelsSchema.safeParse(Object.fromEntries(formData));
+  if (!parsed.success) return { error: "Enter whole amounts of 0 or more, or leave them empty" };
+  const set = parsed.data;
+  if (!set.standInId !== !set.standInUntil) return { error: set.standInId ? "Choose the last day" : "Choose who stands in" };
+  if (set.standInUntil && set.standInUntil < today()) return { error: "The last day has passed" };
+  if (set.standInId && !(await mayStandIn(db, ctx.studio.id, set.standInId))) return { error: "Only a manager who approves orders can stand in" };
+  await db.insert(studioSettings).values({ studioId: ctx.studio.id, ...set }).onConflictDoUpdate({ target: studioSettings.studioId, set });
   revalidatePath("/", "layout");
   return { ok: "Saved" };
 }

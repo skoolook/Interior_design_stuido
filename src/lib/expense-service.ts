@@ -1,5 +1,6 @@
 import "server-only";
-import { and, desc, eq, gte, inArray, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { and, desc, eq, gte, isNotNull, isNull, ne, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { expenses, leads, memberships, studios, users } from "@/db/schema";
 import { isTheirs } from "./leads";
@@ -55,7 +56,7 @@ export async function addExpense(actor: Actor, i: ExpenseInput, sent?: Sent | nu
       studioId: actor.studioId, leadId: i.leadId, byId: actor.userId, kind: i.kind, what: i.what, paidTo: i.paidTo, spentOn: i.spentOn, ...splitVat(i.grossFils, i.taxInvoice), ownPocket: i.ownPocket,
       receipt: i.receipt, receiptType, ...(own && { status: "approved", decidedById: actor.userId }),
     }).returning({ id: expenses.id });
-    if (!own) await notify(tx, actor.studioId, await approvers(tx, actor.studioId), actor.userId, { title: `${actor.name} spent ${money(i.grossFils)}`, detail: `${i.what}, ${job ?? "for the office"}. It needs your yes.`, href: `/spending#${e.id}` });
+    if (!own) await notify(tx, actor.studioId, await approvers(tx, actor.studioId), actor.userId, { title: `${actor.name} spent ${money(i.grossFils)}`, detail: `${i.what}, ${job ?? "for the office"}. It needs your yes.`, href: `/spending?at=${e.id}#${e.id}` });
     return e.id;
   });
 }

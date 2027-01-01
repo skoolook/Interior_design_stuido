@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, max, ne, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, max, ne, or, sql, type SQL } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { clients, leads, memberships, quotations, studioSettings, users, type Lead } from "@/db/schema";
 import { awayOn, present } from "./cover";

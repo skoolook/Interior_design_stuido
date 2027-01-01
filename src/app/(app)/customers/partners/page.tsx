@@ -15,6 +15,8 @@ import { can } from "@/lib/roles";
 import { team } from "@/lib/studio-data";
 import { Tag } from "../../leads/badges";
 import { linkClass } from "../../procurement/parts";
+import { longer } from "@/components/long";
+import { Choices, Pick } from "@/components/pick";
 
 const FINISH: Record<AllyKind, string> = { building: "marble", developer: "fluted", broker: "clay", mall: "terrazzo", designer: "linen", company: "sage", client: "oak", supplier: "brass" };
 
@@ -26,7 +28,8 @@ export default async function PartnersPage({ searchParams }: PageProps<"/custome
   const reward = (a: { rewardBps: number; rewardAed: number }) => [a.rewardBps && t("{n}% of each signed job", { n: a.rewardBps / 100 }), a.rewardAed && t("{money} for each signed job", { money: aed(a.rewardAed) })].filter(Boolean).join(lang === "ar" ? " و" : " and ") || t("No reward");
   const runs = canAssign(ctx.role);
   const [rows, people, happy, plan, owed] = await Promise.all([listAllies(actor), team(ctx.studio.id), happyClients(actor), programmeOf(ctx.studio.id), runs ? listRewards(actor) : []]);
-  const { kind: asked } = await searchParams;
+  const params = await searchParams, { kind: asked } = params;
+  const mine = longer(params, t)("partners", rows, { box: "mb-6", text: (a) => [a.name, a.person, a.owner, ...a.places].join(" ") });
   const kind: AllyKind = isKind(asked) ? asked : "building";
   const now = today();
   const chosen = ALLIES[kind];
@@ -45,12 +48,13 @@ export default async function PartnersPage({ searchParams }: PageProps<"/custome
       {runs && <>
         <Field label={t("Reward, percent of each signed job")}><Input name="pct" inputMode="decimal" defaultValue={a?.rewardBps ? a.rewardBps / 100 : ""} /></Field>
         <Field label={t("Reward, AED for each signed job")} hint={t("Some companies don't let their staff take rewards. Ask first.")}><Input name="aed" inputMode="numeric" defaultValue={a?.rewardAed || ""} /></Field>
-        <Field label={t("Who looks after them")}><Select name="ownerId" defaultValue={a ? (a.ownerId ?? "") : ctx.user.id}><option value="">{t("Nobody yet")}</option>{people.filter((p) => SALES_DESK.includes(p.role)).map((p) => <option key={p.id} value={p.id}>{p.name}</option>)}</Select></Field>
+        <Field label={t("Who looks after them")}><Pick name="ownerId" from="sales" none={t("Nobody yet")} defaultValue={a ? (a.ownerId ?? "") : ctx.user.id} /></Field>
       </>}
       <Field label={t("Notes")}><Input name="note" maxLength={1000} defaultValue={a?.note ?? ""} /></Field>
     </div>
   );
   return (
+    <Choices lists={{ sales: people.filter((p) => SALES_DESK.includes(p.role)).map((p) => [p.id, p.name]) }}>
     <div {...around}>
       <PageHeader title={t("Be recommended")} description={t("People trust a name they hear from someone they know. Work with the ones they ask first.")} />
 
@@ -79,8 +83,9 @@ export default async function PartnersPage({ searchParams }: PageProps<"/custome
 
       <h2 className="mb-4 text-2xl font-semibold tracking-tight">{t("Your partners")}</h2>
       {rows.length === 0 && <p className="mb-10 text-sm text-neutral-600">{t("Nobody yet. Start with the manager of a building you have worked in.")}</p>}
+      {mine.find}
       <ul className="mb-10 grid gap-5 lg:grid-cols-2">
-        {rows.map((a) => {
+        {mine.rows.map((a) => {
           const hello = helloLink(a.phone, helloText(a.kind, { name: a.person ?? a.name, me: ctx.user.name.replace(" (sample)", ""), studio: ctx.studio.name }));
           const soon = a.listedUntil && a.listedUntil <= now;
           return (
@@ -103,6 +108,7 @@ export default async function PartnersPage({ searchParams }: PageProps<"/custome
         })}
       </ul>
 
+      {mine.more}
       <h2 className="mb-4 text-2xl font-semibold tracking-tight">{t("Clients who bring friends")}</h2>
       <div className="mb-10 grid items-start gap-5 lg:grid-cols-2">
         <Card>
@@ -121,5 +127,6 @@ export default async function PartnersPage({ searchParams }: PageProps<"/custome
       </div>
       {runs && (owed.length > 0 || can(ctx.role, "manage_team")) && <p className="text-sm text-neutral-600">{open.length ? t("{money} in rewards to pay.", { money: money(open.reduce((s, x) => s + x.r.amountFils, 0)) }) : t("No rewards to pay.")} {can(ctx.role, "manage_money") && <Link href="/accounts/rewards" className="font-medium underline underline-offset-4">{t("See rewards")}</Link>} {can(ctx.role, "manage_team") && <Link href="/partners" className="font-medium underline underline-offset-4">{t("Partners who sign in themselves")}</Link>}</p>}
     </div>
+    </Choices>
   );
 }

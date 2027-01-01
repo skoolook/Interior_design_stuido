@@ -1,7 +1,8 @@
 import "server-only";
 import { createHash, randomBytes } from "node:crypto";
 import bcrypt from "bcryptjs";
-import { and, eq, gt, inArray, isNull, lt, sql } from "drizzle-orm";
+import { and, eq, gt, isNull, lt, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { memberships, passwordLinks, shops, studios, users } from "@/db/schema";
 import { DEMO_LIMIT, isDemo } from "./demo-account";

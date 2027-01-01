@@ -4,7 +4,8 @@
  * before the client hears of it.
  */
 import "server-only";
-import { and, asc, count, eq, gt, inArray, ne } from "drizzle-orm";
+import { and, asc, count, eq, gt, ne } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { leads, quotations, quoteMessages, studios } from "@/db/schema";
 import * as auto from "./automation-service";

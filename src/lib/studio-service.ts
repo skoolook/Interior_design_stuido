@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, count, eq, inArray, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { and, asc, count, eq, isNull, ne, notInArray, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import {
   activities,
@@ -15,12 +16,13 @@ import {
   quoteMessages,
   rooms,
   stockMoves,
-  studios,
+  studios, studioSettings,
   suppliers,
   tasks,
   type Role,
   type Trade,
 } from "@/db/schema";
+import { askOwner, forOwner, voices } from "./authority";
 import { isTheirs, SALES_DESK } from "./leads";
 import type { Level } from "./levels";
 import { addDays, money, moneyShort, orderQuantity, qtyText, roundQty, today } from "./procurement";
@@ -224,7 +226,7 @@ export async function saveQuote(actor: Actor, id: string, seen: string, input: Q
 }
 
 /** Finished pricing. It goes straight to sales, unless the margin is below the studio's minimum. */
-export async function submitQuote(actor: Actor, id: string): Promise<"ready" | "review"> {
+export async function submitQuote(actor: Actor, id: string): Promise<"ready" | "review" | "owner"> {
   need(actor, "price_quotes");
   return db.transaction(async (tx) => {
     const { quote, lead } = await lockQuote(tx, actor, id);
@@ -236,13 +238,17 @@ export async function submitQuote(actor: Actor, id: string): Promise<"ready" | "
     const [studio] = await tx.select().from(studios).where(eq(studios.id, actor.studioId));
     const margin = worstMargin(quote, lines, studio.minMarginPct);
     const low = margin < studio.minMarginPct;
-    if (low) {
-      await touch(tx, id, { status: "review", submittedById: actor.userId, reason: null });
-      const managers = await membersWith(tx, actor.studioId, ["owner", "sales_manager"]);
+    const [levels] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
+    // The owner says it by finishing it.
+    const big = actor.role !== "owner" && forOwner(levels?.ownerQuoteAed, totals.netFils);
+    if (low || big) {
+      await touch(tx, id, { status: "review", ownerSays: big, submittedById: actor.userId, reason: null });
+      if (big) await askOwner(tx, actor.studioId, await voices(tx, actor.studioId, levels), actor.userId, { title: `Approve ${quote.number}`, detail: `${moneyShort(totals.netFils)} before VAT with a ${margin}% margin`, href: `/quotes/${id}` });
+      const managers = big ? [] : await membersWith(tx, actor.studioId, ["owner", "sales_manager"]);
       await notify(tx, actor.studioId, managers.map((m) => m.id), actor.userId, {
         title: `Approve ${quote.number}`, detail: `${margin}% margin${margin < totals.marginPct! ? " if the client takes the cheap extras" : ""}, below your ${studio.minMarginPct}% minimum`, href: `/quotes/${id}`,
       });
-      return "review";
+      return big ? "owner" : "review";
     }
     await makeReady(tx, actor, quote, lead, { submittedById: actor.userId });
     return "ready";
@@ -253,7 +259,7 @@ type Quote = typeof quotations.$inferSelect;
 type Lead = typeof leads.$inferSelect;
 
 async function makeReady(tx: Tx, actor: Actor, quote: Quote, lead: Lead, set: Partial<Quote>) {
-  await touch(tx, quote.id, { ...set, status: "ready", readyAt: new Date(), reason: null, validUntil: quote.validUntil ?? addDays(today(), 30) });
+  await touch(tx, quote.id, { ...set, status: "ready", ownerSays: false, readyAt: new Date(), reason: null, validUntil: quote.validUntil ?? addDays(today(), 30) });
   await log(tx, actor.studioId, lead.id, actor.userId, `Quotation ${quote.number} is ready to send`);
   await notify(tx, actor.studioId, [lead.ownerId ?? quote.requestedById], actor.userId, { title: `${quote.number} is ready to send`, detail: lead.title, href: `/quotes/${quote.id}` });
 }
@@ -264,6 +270,7 @@ export async function reviewQuote(actor: Actor, id: string, approve: boolean, re
     const { quote, lead } = await lockQuote(tx, actor, id);
     if (quote.status !== "review") fail("This quotation isn't waiting for approval");
     if (approve) {
+      if (quote.ownerSays && !(await voices(tx, actor.studioId)).includes(actor.userId)) fail("The owner has to approve this one");
       // An owner may approve their own: in a small studio there is nobody else.
       if (quote.submittedById === actor.userId && actor.role !== "owner") fail("Someone else has to approve a quotation you priced");
       await makeReady(tx, actor, quote, lead, { approvedById: actor.userId });
@@ -553,7 +560,7 @@ export async function markRead(actor: Actor) {
 
 export type ProductInput = Pick<
   typeof products.$inferInsert,
-  "code" | "name" | "brand" | "spec" | "trade" | "labour" | "unit" | "costFils" | "priceFils" | "widthMm" | "depthMm" | "heightMm" | "imageUrl" | "reorderAt" | "category" | "description" | "shape" | "showcase"
+  "code" | "name" | "brand" | "spec" | "trade" | "labour" | "unit" | "costFils" | "priceFils" | "widthMm" | "depthMm" | "heightMm" | "imageUrl" | "reorderAt" | "packSize" | "minQty" | "category" | "description" | "shape" | "showcase"
 > & { supplierId?: string | null };
 
 export async function saveProduct(actor: Actor, id: string | null, input: ProductInput & { active?: boolean }) {
@@ -660,7 +667,7 @@ async function itemFor(tx: Tx, leadId: string, p: { id: string; unit: string }, 
   return fit.length === 1 ? fit[0].id : null;
 }
 
-export type StockInput = { kind: "in" | "out" | "count"; quantity: number; leadId: string | null; note: string | null };
+export type StockInput = { kind: "in" | "out" | "count"; quantity: number; leadId: string | null; note: string | null; /** For this piece in the workshop. */ buildId?: string };
 
 export async function moveStock(actor: Actor, productId: string, input: StockInput) {
   need(actor, "manage_catalogue");
@@ -682,7 +689,7 @@ export async function moveStock(actor: Actor, productId: string, input: StockInp
       itemId = await itemFor(tx, input.leadId, p, change);
     }
     await tx.insert(stockMoves).values({
-      studioId: actor.studioId, productId, quantity: change, leadId: input.leadId, itemId, costFils: p.costFils, userId: actor.userId,
+      studioId: actor.studioId, productId, quantity: change, leadId: input.leadId, itemId, buildId: input.buildId ?? null, costFils: p.costFils, userId: actor.userId,
       note: input.note ?? (input.kind === "count" ? `Counted ${qtyText(input.quantity, p.unit)}` : null),
     });
     // The first movement makes it a stocked product.

@@ -11,17 +11,21 @@ import { Tag } from "../../leads/badges";
 import { Empty, Section, Stat, linkClass } from "../parts";
 import { AnswerCard, CallCard, MoveCard, PasteReply, SendCard } from "./say-card";
 import { Risks, SafetyTag, Track } from "./track";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Supplier desk" };
 
 const ABOUT = { price: "Ask for a price", better: "Ask for a better offer", confirm: "Send the order and get it confirmed", advance: "Get the bill for the advance", halfway: "Ask how far it is", ready: "Ask if it is ready", driver: "Get the driver's details", tomorrow: "Check the day before", late: "It is late", pickup: "Agree the pickup", place: "Send the place", own: "Your question", ask: "Ask about products a client is choosing", papers: "Ask for approval papers", list: "Check their product list" } as const;
 
-export default async function DeskPage() {
+export default async function DeskPage({ searchParams }: PageProps<"/procurement/desk">) {
   const { ctx, studioId } = await procurementContext("manage_procurement");
   const speaks = await tongue(), { t, day, ago, around, list } = speaks;
   // Always today's questions, also when nothing has run since the morning.
   await followUp(studioId);
   const d = await desk(studioId, "", speaks);
+  const cut = longer(await searchParams, t), text = (x: (typeof d.toSend)[number]) => [x.supplier, x.person, x.words.number, x.job].join(" "), box = "py-4";
+  const replies = cut("answers", d.replies, { step: 12, box, text: (r) => [r.supplier, r.person, r.number, r.r.text].join(" ") }), calls = cut("calls", d.toCall, { step: 12, box, text }), sends = cut("send", d.toSend, { step: 20, box, text });
+  const orders = cut("orders", d.orders, { step: 20, id: (o) => o.id, text: (o) => [o.number, o.supplier, o.job].join(" ") }), waits = cut("waiting", d.waiting, { text }), gaps = cut("gaps", d.gaps);
   const D = today(), count = (s: string) => d.orders.filter((o) => o.safety === s).length;
   const steps = PROGRESS_STEPS.map((p): [string, string] => [p, t(PROGRESS_LABEL[p])]);
   const head = (x: (typeof d.toSend)[number]) => (
@@ -45,8 +49,9 @@ export default async function DeskPage() {
       {d.replies.length > 0 && (
         <section id="answers" className="mb-8">
           <h2 className="mb-3 text-xl font-semibold tracking-tight">{t("They answered")}</h2>
+          {replies.find}
           <ul className="grid items-start gap-4 lg:grid-cols-2">
-            {d.replies.map(({ r, person, supplier, number, status, rfqId, read, prices, matters }) => {
+            {replies.rows.map(({ r, person, supplier, number, status, rfqId, read, prices, matters }) => {
               const order = !!r.poId && (status === "sent" || status === "acknowledged");
               const about = r.poId ? `po:${r.poId}` : r.quoteId ? `quote:${r.quoteId}` : "";
               return (
@@ -68,6 +73,7 @@ export default async function DeskPage() {
               );
             })}
           </ul>
+          {replies.more}
         </section>
       )}
 
@@ -75,21 +81,26 @@ export default async function DeskPage() {
         <section className="mb-8">
           <h2 className="mb-1 text-xl font-semibold tracking-tight">{t("Call them")}</h2>
           <p className="mb-3 text-sm text-neutral-600">{t("They didn't answer two messages.")}</p>
-          <ul className="grid items-start gap-4 lg:grid-cols-2">{d.toCall.map((x) => <li key={x.m.id} className={card}>{head(x)}<CallCard id={x.m.id} phone={x.phone} core={x.core} order={!!x.m.poId} min={D} /></li>)}</ul>
+          {calls.find}
+          <ul className="grid items-start gap-4 lg:grid-cols-2">{calls.rows.map((x) => <li key={x.m.id} className={card}>{head(x)}<CallCard id={x.m.id} phone={x.phone} core={x.core} order={!!x.m.poId} min={D} /></li>)}</ul>
+          {calls.more}
         </section>
       )}
 
       <section className="mb-8">
         <h2 className="mb-3 text-xl font-semibold tracking-tight">{t("Say this today")}</h2>
+        {sends.find}
         {d.toSend.length ? (
-          <ul className="grid items-start gap-4 lg:grid-cols-2">{d.toSend.map((x) => <li key={x.m.id} className={card}>{head(x)}{x.m.note && <p className="mb-3 text-sm font-medium text-red-700">{t(x.m.note)}</p>}<SendCard id={x.m.id} phone={x.phone} text={x.text} path={x.path} /></li>)}</ul>
+          <ul className="grid items-start gap-4 lg:grid-cols-2">{sends.rows.map((x) => <li key={x.m.id} className={card}>{head(x)}{x.m.note && <p className="mb-3 text-sm font-medium text-red-700">{t(x.m.note)}</p>}<SendCard id={x.m.id} phone={x.phone} text={x.text} path={x.path} /></li>)}</ul>
         ) : <p className={`${card} text-sm text-neutral-600`}>{t("Nothing to say today. The next message shows up here when it is time.")}</p>}
+        {sends.more}
       </section>
 
       <Section title={t("Orders on their way")} aside={<span className="text-sm text-neutral-600">{t("The most urgent first")}</span>}>
+        {orders.find}
         {d.orders.length ? (
           <ul className="divide-y divide-neutral-200">
-            {d.orders.map((o) => (
+            {orders.rows.map((o) => (
               <li key={o.id} id={o.id} className="scroll-mt-24 p-5 sm:p-6">
                 <div className="mb-4 flex flex-wrap items-start justify-between gap-2">
                   <div><h3 className="font-semibold"><Link className={linkClass} href={`/procurement/orders/${o.id}`}>{o.number}</Link> <bdi>{o.supplier}</bdi></h3><p className="text-sm text-neutral-600">{list([o.job, o.due && t("Due on {day}", { day: day(o.due) }), o.neededOn && t("needed on {day}", { day: day(o.neededOn) })])}</p></div>
@@ -102,12 +113,14 @@ export default async function DeskPage() {
             ))}
           </ul>
         ) : <Empty>{t("No orders are with suppliers right now.")}</Empty>}
+        {orders.more}
       </Section>
 
       {d.waiting.length > 0 && (
         <Section title={t("Waiting for an answer")} aside={<span className="text-sm text-neutral-600">{t("They answer on their link. If they write to you instead, paste it here.")}</span>}>
+          {waits.find}
           <ul className="divide-y divide-neutral-200">
-            {d.waiting.map((x) => (
+            {waits.rows.map((x) => (
               <li key={x.m.id} className="px-5 py-3 text-sm">
                 <details>
                   <summary className="gap-4 py-1"><span><span className="font-medium"><bdi>{x.supplier}</bdi>{t(", ")}{x.person && <><bdi>{x.person}</bdi>{t(", ")}</>}<bdi>{x.words.number}</bdi></span><span className="block text-neutral-600">{t(ABOUT[x.m.kind])}{t(", ")}{ago(x.m.sentAt!)}{x.m.readAt ? `${t(", ")}${t("read")}` : ""}{x.m.note ? `${t(", ")}${t(x.m.note)}` : ""}</span></span></summary>
@@ -116,19 +129,21 @@ export default async function DeskPage() {
               </li>
             ))}
           </ul>
+          {waits.more}
         </Section>
       )}
 
       {d.gaps.length > 0 && (
         <Section title={t("Before you can order")}>
           <ul className="divide-y divide-neutral-200">
-            {d.gaps.map((g) => (
+            {gaps.rows.map((g) => (
               <li key={g.key} className="flex gap-3 px-5 py-4 text-sm">
                 <span aria-hidden className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${g.high ? "bg-red-700" : "bg-amber-500"}`} />
                 <span><Link className={linkClass} href={g.href}>{g.say}</Link><span className="block text-neutral-600">{g.act}</span></span>
               </li>
             ))}
           </ul>
+          {gaps.more}
         </Section>
       )}
 

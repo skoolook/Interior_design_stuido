@@ -204,9 +204,10 @@ export function commissionAed(
   return profile.commissionType === "fixed" ? profile.commissionValue : Math.round((wonValueAed * profile.commissionValue) / 100);
 }
 
+const WHOLE = new Intl.NumberFormat("en-US"), LONG_AGO = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "Asia/Dubai" });
 export function aed(n: number | null | undefined) {
   if (n == null) return "—";
-  return `AED ${n.toLocaleString("en-US")}`;
+  return `AED ${WHOLE.format(n)}`;
 }
 
 export function timeAgo(d: Date, now = new Date()) {
@@ -218,5 +219,5 @@ export function timeAgo(d: Date, now = new Date()) {
   if (h < 24) return `${h} h ago`;
   const days = Math.round(h / 24);
   if (days < 30) return `${days} d ago`;
-  return d.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" });
+  return LONG_AGO.format(d);
 }

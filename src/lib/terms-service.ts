@@ -1,6 +1,7 @@
 /** Contract time on a won job: what held it up, the notice to the client, their answer, and the retention. */
 import "server-only";
-import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { and, asc, desc, eq, gte, isNotNull, isNull, lt, lte, ne, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { activities, approvals, clientPayments, clients, jobDelays, jobQuestions, jobTerms, leads, memberships, milestones, siteChanges, siteReports, studios, tasks, type Role } from "@/db/schema";
 import type { Rules } from "./automations";

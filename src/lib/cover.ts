@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, gte, inArray, isNull, lte, sql } from "drizzle-orm";
+import { and, eq, gte, isNull, lte, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { deptRules, memberships, tasks, timeOff, type Role } from "@/db/schema";
 import { DEPTS, type DeptKey } from "./depts";

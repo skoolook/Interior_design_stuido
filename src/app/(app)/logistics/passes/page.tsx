@@ -16,11 +16,12 @@ import { Card, Field, Input, PageHeader, Select } from "@/components/ui";
 import { Tag } from "../../leads/badges";
 import { Empty, Section } from "../../procurement/parts";
 import { ItemsField, WhoFields } from "../fields";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Gate passes" };
 const TONE: Record<PassStatus, "quiet" | "amber" | "red" | "solid" | "outline"> = { draft: "amber", sent: "outline", approved: "solid", used: "quiet", cancelled: "quiet" };
 
-export default async function PassesPage() {
+export default async function PassesPage({ searchParams }: PageProps<"/logistics/passes">) {
   const ctx = await requirePermission("view_procurement");
   const actor = actorOf(ctx);
   const speaks = await tongue(), { t, day, around } = speaks;
@@ -28,14 +29,15 @@ export default async function PassesPage() {
   const all = await passesOf(actor);
   const D = today();
   const open = all.filter((p) => p.day >= D && p.status !== "cancelled" && p.status !== "used");
-  const past = all.filter((p) => !open.includes(p) && p.day <= D).reverse().slice(0, 20);
+  const past = all.filter((p) => !open.includes(p) && p.day <= D).reverse();
+  const cut = longer(await searchParams, t), text = (p: (typeof all)[number]) => [p.number, p.job, p.driverName, p.plate, ...p.items.map((i) => i.name)].join(" "), need = cut("open", open, { step: 20, text, box: "mb-6" }), old = cut("past", past, { step: 20, text });
   const gone = all.filter((p) => p.status === "cancelled" && p.day >= D);
   const gates = manage ? (await papersPage(actor)).gates.filter((g) => g.g?.on) : [];
   return (
     <div {...around}>
       <PageHeader title={t("Gate passes")} description={t("Filled in from your orders and trips, with the papers attached.")} />
       {gone.some((p) => p.note) && <Card className="mb-6 border-red-200"><p className="font-medium text-red-700">{t("Tell the gate")}</p><ul className="mt-2 space-y-1 text-sm">{gone.filter((p) => p.note).map((p) => <li key={p.id}><Link className="link" href={`/logistics/passes/${p.id}`}>{p.number}</Link> <bdi>{p.job}</bdi>, {day(p.day)}: <bdi>{readable(speaks, p.note)}</bdi></li>)}</ul></Card>}
-      {open.length ? <ul className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{open.map((p) => <Pass key={p.id} p={p} manage={manage} speaks={speaks} />)}</ul> : <Card className="mb-6"><Empty>{t("No passes are needed. For a job behind a gate, one is filled in for each delivery and return.")}</Empty></Card>}
+      {open.length ? <>{need.find}<ul className="mb-8 grid gap-4 *:min-w-0 md:grid-cols-2">{need.rows.map((p) => <Pass key={p.id} p={p} manage={manage} speaks={speaks} />)}</ul>{need.more}</> : <Card className="mb-6"><Empty>{t("No passes are needed. For a job behind a gate, one is filled in for each delivery and return.")}</Empty></Card>}
       {manage && gates.length > 0 && (
         <Section title={t("Tools, waste or something else")}>
           <div className="p-5">
@@ -53,7 +55,7 @@ export default async function PassesPage() {
           </div>
         </Section>
       )}
-      {past.length > 0 && <Section title={t("Earlier")}><ul className="divide-y divide-neutral-100 text-sm">{past.map((p) => <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"><span>{manage ? <Link className="link" href={`/logistics/passes/${p.id}`}>{p.number}</Link> : p.number} <bdi>{p.job}</bdi>, {t(p.direction === "in" ? "In on {day}" : "Out on {day}", { day: day(p.day) })}</span><Tag tone="quiet">{t(PASS_SAYS[p.status])}</Tag></li>)}</ul></Section>}
+      {past.length > 0 && <Section title={t("Earlier")}>{old.find}<ul className="divide-y divide-neutral-100 text-sm">{old.rows.map((p) => <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5"><span>{manage ? <Link className="link" href={`/logistics/passes/${p.id}`}>{p.number}</Link> : p.number} <bdi>{p.job}</bdi>, {t(p.direction === "in" ? "In on {day}" : "Out on {day}", { day: day(p.day) })}</span><Tag tone="quiet">{t(PASS_SAYS[p.status])}</Tag></li>)}</ul>{old.more}</Section>}
     </div>
   );
 }

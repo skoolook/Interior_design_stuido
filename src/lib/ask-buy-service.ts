@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { purchaseOrders, rfqItems, rfqQuotes, rfqs, studioSettings, suppliers } from "@/db/schema";
 import type { BuyIntent, Buys } from "./ask-buy";
@@ -16,9 +17,9 @@ import { sayToSupplier } from "./supply-service";
 /** What a buyer can speak about: orders that are with a supplier, and requests for prices that are open. */
 export async function buysOf(studioId: string): Promise<Buys> {
   const [orders, quotes, items] = await Promise.all([
-    db.select({ id: purchaseOrders.id, number: purchaseOrders.number, supplier: suppliers.name, supplierId: suppliers.id }).from(purchaseOrders).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(purchaseOrders.studioId, studioId), inArray(purchaseOrders.status, ["approved", "sent", "acknowledged"]))).limit(1000),
-    db.select({ id: rfqs.id, number: rfqs.number, title: rfqs.title, supplierId: suppliers.id, supplier: suppliers.name, status: rfqQuotes.status }).from(rfqQuotes).innerJoin(rfqs, eq(rfqs.id, rfqQuotes.rfqId)).innerJoin(suppliers, eq(suppliers.id, rfqQuotes.supplierId)).where(and(eq(rfqs.studioId, studioId), eq(rfqs.status, "open"))).limit(2000),
-    db.select({ rfqId: rfqItems.rfqId, name: rfqItems.name }).from(rfqItems).innerJoin(rfqs, eq(rfqs.id, rfqItems.rfqId)).where(and(eq(rfqs.studioId, studioId), eq(rfqs.status, "open"))).limit(4000),
+    db.select({ id: purchaseOrders.id, number: purchaseOrders.number, supplier: suppliers.name, supplierId: suppliers.id }).from(purchaseOrders).innerJoin(suppliers, eq(suppliers.id, purchaseOrders.supplierId)).where(and(eq(purchaseOrders.studioId, studioId), inArray(purchaseOrders.status, ["approved", "sent", "acknowledged"]))).limit(10_000),
+    db.select({ id: rfqs.id, number: rfqs.number, title: rfqs.title, supplierId: suppliers.id, supplier: suppliers.name, status: rfqQuotes.status }).from(rfqQuotes).innerJoin(rfqs, eq(rfqs.id, rfqQuotes.rfqId)).innerJoin(suppliers, eq(suppliers.id, rfqQuotes.supplierId)).where(and(eq(rfqs.studioId, studioId), eq(rfqs.status, "open"))).limit(20_000),
+    db.select({ rfqId: rfqItems.rfqId, name: rfqItems.name }).from(rfqItems).innerJoin(rfqs, eq(rfqs.id, rfqItems.rfqId)).where(and(eq(rfqs.studioId, studioId), eq(rfqs.status, "open"))).limit(50_000),
   ]);
   return {
     orders,

@@ -165,7 +165,7 @@ export async function giveLead(actor: Actor, leadId: string, ownerId: string) {
     if (!lead) return false;
     await tx.insert(activities).values({ studioId: actor.studioId, leadId, userId: byWhom(actor), type: "assignment", body: actor.auto ? "Fitwise gave this lead to the salesperson with the fewest" : "Lead reassigned" });
     // A client who knows someone here hears from the new person first, not from a strange number.
-    if (["design", "proposal", "won"].includes(lead.stage) && !lead.handedOverAt) await make(tx, actor.studioId, { key: `intro:${leadId}:${ownerId}:${today()}`, to: ownerId, title: `Say hello to ${(await clientOf(tx, lead)).name}: you look after them now`.slice(0, 200), note: `${lead.title}. A short call today, before anyone else does. Their page shows your name already.`, due: today(), leadId, call: true });
+    if (["design", "quoted", "negotiation", "won"].includes(lead.stage) && !lead.handedOverAt) await make(tx, actor.studioId, { key: `intro:${leadId}:${ownerId}:${today()}`, to: ownerId, title: `Say hello to ${(await clientOf(tx, lead)).name}: you look after them now`.slice(0, 200), note: `${lead.title}. A short call today, before anyone else does. Their page shows your name already.`, due: today(), leadId, call: true });
     return true;
   });
 }

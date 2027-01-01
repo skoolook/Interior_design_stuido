@@ -76,9 +76,13 @@ export function orderQuantity(item: { quantity: number; wastagePct: number }) {
   return roundQty((item.quantity * (100 + item.wastagePct)) / 100);
 }
 
+/** Made once: building one of these for every row is what makes a long list slow. */
+const WHOLE = new Intl.NumberFormat("en-US"), CENTS = new Intl.NumberFormat("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const SHORT_DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
+
 export function money(fils: number | null | undefined) {
   if (fils == null) return "—";
-  return `AED ${(fils / 100).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  return `AED ${CENTS.format(fils / 100)}`;
 }
 
 /** Whole dirhams, for headline figures. */
@@ -87,11 +91,11 @@ export const isId = (v: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f
 export const plural = (n: number, word: string, many = `${word}s`) => `${n} ${n === 1 ? word : many}`;
 
 export function moneyShort(fils: number) {
-  return `AED ${Math.round(fils / 100).toLocaleString("en-US")}`;
+  return `AED ${WHOLE.format(Math.round(fils / 100))}`;
 }
 
 export function qtyText(n: number, unit?: string) {
-  const v = n.toLocaleString("en-US", { maximumFractionDigits: 3 });
+  const v = WHOLE.format(n);
   return unit ? `${v} ${unit}${n !== 1 && /^(sheet|roll|unit|point|door|panel|set|bag|tin|view|visit|day|hour|month)$/.test(unit) ? "s" : ""}` : v;
 }
 
@@ -114,7 +118,8 @@ export function orderTotals({ lines, discountFils, deliveryFils, vatPct }: Total
 // ---------------------------------------------------------------------------
 
 export function today(now = new Date()) {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Dubai" }).format(now);
+  // Dubai is four hours ahead all year.
+  return new Date(now.getTime() + 4 * 3_600_000).toISOString().slice(0, 10);
 }
 
 export function addDays(day: string, days: number) {
@@ -135,12 +140,8 @@ export function isDay(v: string) {
 
 export function dayText(day: string | null | undefined) {
   if (!day) return "—";
-  return new Date(`${day}T00:00:00Z`).toLocaleDateString("en-GB", {
-    day: "numeric",
-    month: "short",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const at = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(at.getTime()) ? "Invalid Date" : SHORT_DAY.format(at);
 }
 
 // ---------------------------------------------------------------------------

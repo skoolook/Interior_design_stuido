@@ -7,6 +7,7 @@ import { procurementItems, products, rfqItems, rfqQuoteLines, rfqQuotes, rfqs, s
 import { answerPayTerms, declineQuote, submitQuote } from "@/app/actions/supplier-portal";
 import { openAsks } from "@/lib/bargain-service";
 import { today } from "@/lib/procurement";
+import { PARAMS, type ParamKey } from "@/lib/buy-check";
 import { supplierTongue } from "@/lib/supplier-tongue";
 import { LanguageButton, SayIn } from "@/components/say";
 import { ActionForm } from "@/components/action-form";
@@ -39,7 +40,7 @@ export default async function SupplierQuotePage({ params, searchParams }: PagePr
   const open = rfq.status === "open" && rfq.dueOn >= today();
   const [items, lines, asked] = await Promise.all([
     db
-      .select({ id: rfqItems.id, name: rfqItems.name, spec: rfqItems.spec, unit: rfqItems.unit, quantity: rfqItems.quantity, code: products.code })
+      .select({ id: rfqItems.id, name: rfqItems.name, spec: rfqItems.spec, unit: rfqItems.unit, quantity: rfqItems.quantity, asks: rfqItems.asks, code: products.code })
       .from(rfqItems)
       .innerJoin(procurementItems, eq(procurementItems.id, rfqItems.itemId))
       // Their own code helps them. Another supplier's would only tell them who else is asked.
@@ -83,7 +84,7 @@ export default async function SupplierQuotePage({ params, searchParams }: PagePr
           <Card>
             <ActionForm key={quote.submittedAt?.getTime() ?? 0} action={submitQuote} hidden={hidden} buttons={[{ label: quote.status === "quoted" ? "Update quote" : "Send quote" }]}>
               <QuoteFields
-                items={items}
+                items={items.map((i) => ({ ...i, asks: i.asks.flatMap((k) => PARAMS[k as ParamKey]?.label ?? []) }))}
                 value={{
                   lines: lines.map(({ rfqItemId, rateFils, note }) => ({ rfqItemId, rateFils, note })),
                   deliveryFils: quote.deliveryFils,

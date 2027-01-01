@@ -65,7 +65,7 @@ it("checks what is asked, and who may see and decide it", async () => {
   await assert.rejects(svc.askOff(U.amy, off(1, 1, U.part.userId)), /in your team/);
   const id = (await svc.askOff(U.amy, off(2, 4)))!;
   await assert.rejects(svc.askOff(U.amy, off(4, 6)), /already/);
-  const told = await db.select().from(notifications).where(eq(notifications.href, `/team/off#${id}`));
+  const told = await db.select().from(notifications).where(eq(notifications.href, `/team/off?at=${id}#${id}`));
   assert.deepEqual(new Set(told.map((n) => n.userId)), new Set([U.olga.userId, U.max.userId]));
   const sees = async (n: string) => (await svc.listOff(ctx(n))).some((r) => r.id === id);
   for (const [n, yes] of [["amy", true], ["max", true], ["olga", true], ["sam", false], ["part", false]] as const) assert.equal(await sees(n), yes, n);

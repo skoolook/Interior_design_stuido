@@ -1,13 +1,17 @@
 import "server-only";
+import { askOwner, forOwner, voices } from "./authority";
 import { marWarning, saidOf, sameCode } from "./papers";
+import { asksFor, orderNotes, tellTeams } from "./order-check-service";
 import { otherOffers } from "./spec-check";
 import { nameKey, sameUnit, unitOf } from "./units";
 import { randomBytes } from "node:crypto";
-import { and, asc, count, eq, gt, inArray, isNull, ne, or, sql, desc } from "drizzle-orm";
+import { and, asc, count, eq, gt, isNotNull, isNull, ne, or, sql, desc } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { first, type Sent } from "./once";
 import {
   docCounters,
+  itemChanges,
   leads,
   memberships,
   poFiles,
@@ -17,6 +21,8 @@ import {
   procurementProjects,
   products,
   stockMoves,
+  buildHours,
+  builds,
   purchaseOrders,
   receiptLines,
   receipts,
@@ -51,6 +57,7 @@ import {
   dueFrom,
   matchInvoice,
   money,
+  moneyShort,
   orderQuantity,
   orderTotals,
   qtyText,
@@ -61,6 +68,7 @@ import {
 } from "./procurement";
 import { auditBill } from "./audit";
 import { FILE_KIND_LABEL, MAX_FILE_BYTES, SITE_FILE_KINDS, sniffType } from "./files";
+import { hoursFils, jobShare } from "./workshop";
 import { can, type Permission } from "./roles";
 import { roomFor } from "./storage";
 
@@ -154,7 +162,7 @@ export async function acceptedByLine(tx: Tx | typeof db, poIds: string[]) {
  * arrived, which frees the balance to be bought elsewhere.
  */
 export async function itemProgress(tx: Tx | typeof db, itemIds: string[]) {
-  const out = new Map(itemIds.map((id) => [id, { ordered: 0, committed: 0, placed: 0, delivered: 0, stock: 0 }]));
+  const out = new Map(itemIds.map((id) => [id, { ordered: 0, committed: 0, placed: 0, delivered: 0, stock: 0, made: 0 }]));
   if (itemIds.length === 0) return out;
   const lines = await tx
     .select({
@@ -184,29 +192,53 @@ export async function itemProgress(tx: Tx | typeof db, itemIds: string[]) {
     p.stock = n;
     for (const k of ["ordered", "committed", "placed", "delivered"] as const) p[k] = roundQty(p[k] + n);
   }
+  // Made in the studio's own workshop: nothing to buy either. It is there once it is on site.
+  const own = await tx.select({ itemId: builds.itemId, n: sql<string>`sum(${builds.quantity})`, out: sql<string>`coalesce(sum(${builds.quantity}) filter (where ${builds.stage} = 'out'), 0)` }).from(builds).where(and(inArray(builds.itemId, itemIds), ne(builds.stage, "stopped"))).groupBy(builds.itemId);
+  for (const b of own) {
+    const p = out.get(b.itemId)!, n = roundQty(Number(b.n));
+    p.made = n;
+    for (const k of ["ordered", "committed", "placed"] as const) p[k] = roundQty(p[k] + n);
+    p.delivered = roundQty(p.delivered + Number(b.out));
+  }
+  return out;
+}
+
+/** What each job's own pieces add to its spending, besides what they took from the store. */
+async function workshopByJob(tx: Tx | typeof db, leadIds: string[]) {
+  const out = new Map<string, number>();
+  const rows = await tx.select({ id: builds.id, leadId: builds.leadId, stage: builds.stage, plannedMinutes: builds.plannedMinutes, rateFils: builds.rateFils, plannedMaterialsFils: builds.plannedMaterialsFils }).from(builds).where(inArray(builds.leadId, leadIds));
+  if (!rows.length) return out;
+  const ids = rows.map((r) => r.id);
+  const hours = Map.groupBy(await tx.select({ id: buildHours.buildId, minutes: buildHours.minutes, rateFils: buildHours.rateFils }).from(buildHours).where(inArray(buildHours.buildId, ids)), (h) => h.id);
+  const taken = new Map((await tx.select({ id: stockMoves.buildId, n: sql<string>`-sum(${stockMoves.quantity} * coalesce(${stockMoves.costFils}, 0))` }).from(stockMoves).where(inArray(stockMoves.buildId, ids)).groupBy(stockMoves.buildId)).map((t) => [t.id!, Math.round(Number(t.n))]));
+  for (const r of rows) out.set(r.leadId, (out.get(r.leadId) ?? 0) + jobShare({ ...r, labourFils: (hours.get(r.id) ?? []).reduce((s, h) => s + hoursFils(h.minutes, h.rateFils), 0), takenFils: taken.get(r.id) ?? 0 }));
   return out;
 }
 
 /** Net committed spend on a job. A closed order counts for what arrived or was billed, whichever is more. */
-export async function committedNet(tx: Tx | typeof db, leadId: string, exceptPoId?: string) {
-  const pos = await tx
-    .select()
+export const committedNet = async (tx: Tx | typeof db, leadId: string, exceptPoId?: string) => (await committedByJob(tx, [leadId], exceptPoId)).get(leadId)!;
+/** The same for many jobs in one go. */
+export async function committedByJob(tx: Tx | typeof db, leadIds: string[], exceptPoId?: string) {
+  const out = new Map<string, number>(leadIds.map((id) => [id, 0]));
+  if (!leadIds.length) return out;
+  const pos = (await tx
+    .select({ id: purchaseOrders.id, leadId: purchaseOrders.leadId, status: purchaseOrders.status, netFils: purchaseOrders.netFils, subtotalFils: purchaseOrders.subtotalFils })
     .from(purchaseOrders)
-    .where(and(eq(purchaseOrders.leadId, leadId), inArray(purchaseOrders.status, COMMITTED)));
+    .where(and(inArray(purchaseOrders.leadId, leadIds), inArray(purchaseOrders.status, COMMITTED)))).filter((p) => p.id !== exceptPoId);
   const closed = pos.filter((p) => p.status === "closed").map((p) => p.id);
   const received = await acceptedValue(tx, closed);
+  const bills = closed.length ? await tx.select({ poId: supplierInvoices.poId, netFils: supplierInvoices.netFils }).from(supplierInvoices).where(and(inArray(supplierInvoices.poId, closed), inArray(supplierInvoices.status, ["approved", "paid"]))) : [];
+  const billed = new Map<string, number>();
+  for (const b of bills) billed.set(b.poId, (billed.get(b.poId) ?? 0) + b.netFils);
   // What came from the store was paid for once, and this job used it.
-  const [own] = await tx.select({ n: sql<string | null>`-sum(${stockMoves.quantity} * ${stockMoves.costFils})` }).from(stockMoves).where(eq(stockMoves.leadId, leadId));
-  let total = Math.max(0, Math.round(Number(own.n ?? 0)));
+  const own = await tx.select({ id: stockMoves.leadId, n: sql<string | null>`-sum(${stockMoves.quantity} * ${stockMoves.costFils})` }).from(stockMoves).where(inArray(stockMoves.leadId, leadIds)).groupBy(stockMoves.leadId);
+  for (const o of own) out.set(o.id!, Math.max(0, Math.round(Number(o.n ?? 0))));
+  for (const [id, fils] of await workshopByJob(tx, leadIds)) out.set(id, out.get(id)! + fils);
   for (const p of pos) {
-    if (p.id === exceptPoId) continue;
-    if (p.status !== "closed") total += p.netFils;
-    else {
-      const arrived = p.subtotalFils ? Math.round((p.netFils * received.get(p.id)!) / p.subtotalFils) : 0;
-      total += Math.max(arrived, await billedNet(tx, p.id));
-    }
+    const arrived = p.status !== "closed" ? p.netFils : p.subtotalFils ? Math.round((p.netFils * received.get(p.id)!) / p.subtotalFils) : 0;
+    out.set(p.leadId, out.get(p.leadId)! + Math.max(arrived, p.status === "closed" ? (billed.get(p.id) ?? 0) : 0));
   }
-  return total;
+  return out;
 }
 
 /** Value of goods accepted per order, at order rates. */
@@ -329,7 +361,7 @@ export async function addItems(actor: Actor, leadId: string, items: ItemInput[])
   });
 }
 
-async function itemForChange(tx: Tx, actor: Actor, itemId: string) {
+export async function itemForChange(tx: Tx, actor: Actor, itemId: string) {
   const [ref] = await tx
     .select({ leadId: procurementItems.leadId })
     .from(procurementItems)
@@ -340,7 +372,25 @@ async function itemForChange(tx: Tx, actor: Actor, itemId: string) {
   return item ?? fail("Item not found");
 }
 
-export async function updateItem(actor: Actor, itemId: string, input: ItemInput) {
+/** How far buying has come for an item: only on the list, suppliers were asked, or it is on an order. */
+export async function stageOf(tx: Tx | typeof db, itemId: string): Promise<"planned" | "asked" | "ordered"> {
+  const [po] = await tx.select({ id: poLines.id }).from(poLines).innerJoin(purchaseOrders, eq(purchaseOrders.id, poLines.poId)).where(and(eq(poLines.itemId, itemId), ne(purchaseOrders.status, "cancelled"))).limit(1);
+  if (po) return "ordered";
+  const [own] = await tx.select({ id: builds.id }).from(builds).where(and(eq(builds.itemId, itemId), ne(builds.stage, "stopped"))).limit(1);
+  if (own) return "ordered";
+  const [asked] = await tx.select({ id: rfqItems.id }).from(rfqItems).innerJoin(rfqs, eq(rfqs.id, rfqItems.rfqId)).where(and(eq(rfqItems.itemId, itemId), ne(rfqs.status, "cancelled"))).limit(1);
+  return asked ? "asked" : "planned";
+}
+/** Keeps what was changed. Once suppliers know the item, everyone who works with it is told. */
+export async function keepChange(tx: Tx, actor: Actor, item: { id: string; leadId: string; name: string }, was: string, now: string, why: string | null) {
+  if (was === now) return;
+  const stage = await stageOf(tx, item.id);
+  await tx.insert(itemChanges).values({ studioId: actor.studioId, leadId: item.leadId, itemId: item.id, stage, was: was.slice(0, 1000), now: now.slice(0, 1000), why, userId: actor.userId || null, byName: actor.name });
+  if (stage !== "planned") await tellTeams(tx, actor, item, stage, was, now, why);
+}
+export const itemLine = (i: { name: string; spec: string | null; unit: string; quantity: number; wastagePct: number }) => `${itemWords(i)}, ${qtyText(orderQuantity(i), i.unit)}`;
+
+export async function updateItem(actor: Actor, itemId: string, input: ItemInput, /** Why it changes. Null: the form asked and nobody wrote it. */ why?: string | null) {
   need(actor, "manage_procurement");
   return db.transaction(async (tx) => {
     const item = await itemForChange(tx, actor, itemId);
@@ -348,7 +398,9 @@ export async function updateItem(actor: Actor, itemId: string, input: ItemInput)
     input = { ...input, unit: sameUnit(input.unit, item.unit) ? item.unit : unitOf(input.unit) };
     if (ordered > 0 && input.unit !== item.unit) fail("The unit can't change once the item is on an order");
     if (orderQuantity(input) < ordered)
-      fail(`${qtyText(ordered, item.unit)} is already on order or from your store, so the quantity can't go below that`);
+      fail(`${qtyText(ordered, item.unit)} is already on order, from your store or being made, so the quantity can't go below that`);
+    const before = itemLine(item), after = itemLine(input);
+    if (before !== after && why === null && (await stageOf(tx, itemId)) !== "planned") fail("Say why it changes. Suppliers know this item already, and everyone who works with it is told.");
     await tx.update(procurementItems).set({ ...input, ...(input.name !== item.name || input.unit !== item.unit ? { productId: null } : {}) }).where(eq(procurementItems.id, itemId));
     if (input.name !== item.name || input.unit !== item.unit) await linkItems(tx, actor.studioId, item.leadId);
     const change =
@@ -356,6 +408,7 @@ export async function updateItem(actor: Actor, itemId: string, input: ItemInput)
         ? `: quantity ${qtyText(orderQuantity(item), item.unit)} → ${qtyText(orderQuantity(input), input.unit)}`
         : "";
     await record(tx, actor, { leadId: item.leadId }, `Updated ${input.name}${change}`);
+    await keepChange(tx, actor, { ...item, name: input.name }, before, after, why ?? null);
     return item.leadId;
   });
 }
@@ -367,6 +420,8 @@ export async function deleteItem(actor: Actor, itemId: string) {
     const [onRfq] = await tx.select({ id: rfqItems.id }).from(rfqItems).where(eq(rfqItems.itemId, itemId)).limit(1);
     const [onPo] = await tx.select({ id: poLines.id }).from(poLines).where(eq(poLines.itemId, itemId)).limit(1);
     if ((await itemProgress(tx, [itemId])).get(itemId)!.stock > 0) fail("Put back what came from your store first");
+    const [own] = await tx.select({ id: builds.id }).from(builds).where(eq(builds.itemId, itemId)).limit(1);
+    if (own) fail("This is on the workshop's list, so it has to stay on the schedule");
     if (onRfq || onPo) fail("This item is on a quote request or order, so it has to stay on the schedule");
     await tx.delete(procurementItems).where(eq(procurementItems.id, itemId));
     await record(tx, actor, { leadId: item.leadId }, `Removed ${item.name} from the schedule`);
@@ -412,6 +467,8 @@ export async function createRfq(
     const supplierIds = [...new Set(input.supplierIds)];
     const chosen: Supplier[] = [];
     for (const id of supplierIds) chosen.push(await usableSupplier(tx, actor.studioId, id));
+    // What nobody wrote down, each supplier writes with their price. That is their word on it.
+    const asks = await asksFor(tx, actor.studioId, items.map((i) => i.item));
     const number = await nextNumber(tx, actor.studioId, "rfq");
     const [rfq] = await tx
       .insert(rfqs)
@@ -433,6 +490,7 @@ export async function createRfq(
         spec: item.spec,
         unit: item.unit,
         quantity: left,
+        asks: asks.get(item.id) ?? [],
       })),
     );
     await tx.insert(rfqQuotes).values(supplierIds.map((supplierId) => ({ rfqId: rfq.id, supplierId, token: newToken() })));
@@ -608,7 +666,7 @@ export async function awardRfq(actor: Actor, rfqId: string, picks: Record<string
           leadId: rfq.leadId,
           supplier,
           rfqId,
-          lines: won.map((i) => ({ ...i, rateFils: rates[i.id] })),
+          lines: won.map((i) => ({ ...i, rateFils: rates[i.id], confirmed: lines.find((l) => l.quoteId === quote.id && l.rfqItemId === i.id)?.note?.trim() || null })),
           deliveryFils: quote.deliveryFils,
           paymentTerms: quote.paymentTerms ?? supplier.paymentTerms,
           leadTimeDays: quote.leadTimeDays ?? supplier.leadTimeDays,
@@ -637,7 +695,7 @@ type NewPo = {
   leadId: string;
   supplier: Supplier;
   rfqId: string | null;
-  lines: { itemId: string; name: string; spec: string | null; unit: string; quantity: number; rateFils: number }[];
+  lines: { itemId: string; name: string; spec: string | null; unit: string; quantity: number; rateFils: number; confirmed?: string | null }[];
   deliveryFils: number;
   paymentTerms: string | null;
   leadTimeDays: number | null;
@@ -680,6 +738,7 @@ async function insertPo(tx: Tx, actor: Actor, p: NewPo) {
       unit: l.unit,
       quantity: l.quantity,
       rateFils: l.rateFils,
+      confirmed: l.confirmed ?? null,
     })),
   );
   await record(
@@ -732,6 +791,8 @@ export type PoDraftInput = {
   paymentTerms: string | null;
   deliveryAddress: string | null;
   notes: string | null;
+  /** Why this supplier, when nobody else was asked. */
+  singleReason?: string | null;
 };
 
 export async function updateDraftPo(actor: Actor, poId: string, input: PoDraftInput) {
@@ -773,7 +834,9 @@ export async function submitPo(actor: Actor, poId: string) {
     if (po.status !== "draft") fail("This order was already submitted");
     const supplier = await usableSupplier(tx, actor.studioId, po.supplierId);
     const lines = await tx.select().from(poLines).where(eq(poLines.poId, poId));
-    const unpriced = lines.find((l) => l.rateFils <= 0);
+    // One piece to look at first often costs nothing, and is still written down as an order.
+    const samples = new Set((await tx.select({ id: procurementItems.id }).from(procurementItems).where(and(inArray(procurementItems.id, lines.map((l) => l.itemId)), isNotNull(procurementItems.mockupOf)))).map((i) => i.id));
+    const unpriced = lines.find((l) => l.rateFils <= 0 && !samples.has(l.itemId));
     if (unpriced) fail(`Enter a rate for ${unpriced.name}`);
     if (!po.expectedOn) fail("Set the delivery date you need");
     // The last word of the client on each material counts: a yes to the second choice settles a no to the first.
@@ -784,7 +847,7 @@ export async function submitPo(actor: Actor, poId: string) {
     if (held) fail(held.status === "sent" ? `The client hasn't approved "${held.title}" yet` : `The client said no to "${held.title}"`);
     const [settings] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
     const recent = await tx
-      .select({ netFils: purchaseOrders.netFils })
+      .select({ netFils: purchaseOrders.netFils, alone: sql<boolean>`${purchaseOrders.approvedById} is null`, big: purchaseOrders.ownerSays })
       .from(purchaseOrders)
       .where(
         and(
@@ -792,12 +855,11 @@ export async function submitPo(actor: Actor, poId: string) {
           eq(purchaseOrders.supplierId, po.supplierId),
           ne(purchaseOrders.id, poId),
           inArray(purchaseOrders.status, COMMITTED),
-          isNull(purchaseOrders.approvedById),
           gt(purchaseOrders.approvedAt, new Date(Date.now() - SPLIT_WINDOW_DAYS * 86_400_000)),
         ),
       );
     const reasons = approvalReasons({
-      recentAutoFils: recent.reduce((s, r) => s + r.netFils, 0),
+      recentAutoFils: recent.filter((r) => r.alone).reduce((s, r) => s + r.netFils, 0),
       netFils: po.netFils,
       limitFils: (settings?.poApprovalLimitAed ?? 10_000) * 100,
       budgetFils: project.budgetFils,
@@ -813,12 +875,21 @@ export async function submitPo(actor: Actor, poId: string) {
     const asks = await tx.select().from(submittals).where(inArray(submittals.itemId, lines.map((l) => l.itemId)));
     const said = asks.length ? new Map((await tx.select().from(procurementItems).where(inArray(procurementItems.id, asks.map((s) => s.itemId!)))).map((i) => [i.id, saidOf(i)])) : new Map<string, string>();
     reasons.push(...asks.flatMap((s) => marWarning(s, said.get(s.itemId!)) ?? []));
+    reasons.push(...(await orderNotes(tx, po, lines)));
+    // Several orders in a row to one supplier count as one, or a large purchase could pass in pieces.
+    // Those still waiting for a yes count too: a manager could say yes to each of them on its own.
+    const waiting = await tx.select({ netFils: purchaseOrders.netFils }).from(purchaseOrders).where(and(eq(purchaseOrders.leadId, po.leadId), eq(purchaseOrders.supplierId, po.supplierId), ne(purchaseOrders.id, poId), eq(purchaseOrders.status, "pending_approval"), eq(purchaseOrders.ownerSays, false)));
+    const before = [...recent.filter((r) => !r.big), ...waiting].reduce((s, r) => s + r.netFils, 0), alone = forOwner(settings?.ownerOrderAed, po.netFils), ownerSays = alone || (before > 0 && forOwner(settings?.ownerOrderAed, before + po.netFils));
+    if (ownerSays) reasons.push(alone ? `Above ${moneyShort(settings!.ownerOrderAed! * 100)}, so the owner has to say yes` : `With other orders to this supplier in the last ${SPLIT_WINDOW_DAYS} days, it comes to ${money(before + po.netFils)}, so the owner has to say yes`);
     const auto = reasons.length === 0;
     await tx
       .update(purchaseOrders)
       .set({
         status: auto ? "approved" : "pending_approval",
         approvalReasons: reasons,
+        ownerSays,
+        checkedById: null,
+        checkedAt: null,
         submittedById: actor.userId,
         submittedAt: new Date(),
         approvedAt: auto ? new Date() : null,
@@ -831,6 +902,7 @@ export async function submitPo(actor: Actor, poId: string) {
       { leadId: po.leadId, poId },
       auto ? `Submitted ${po.number}; approved within limits` : `Sent ${po.number} for approval: ${reasons.join("; ")}`,
     );
+    if (ownerSays) await askOwner(tx, actor.studioId, await voices(tx, actor.studioId, settings), actor.userId, { title: `Approve ${po.number}`, detail: `${supplier.name} · ${moneyShort(po.netFils)} before VAT`, href: `/procurement/orders/${poId}` });
     return auto;
   });
 }
@@ -848,19 +920,31 @@ async function assertNotOwnRequest(tx: Tx, actor: Actor, requesterId: string | n
   if (approvers.some((a) => can(a.role, "approve_spend"))) fail(`You ${what}, so another manager has to approve it`);
 }
 
-export async function decidePo(actor: Actor, poId: string, approve: boolean, note: string | null) {
+/** "checked" means that a manager said yes and the owner still has to. */
+export async function decidePo(actor: Actor, poId: string, approve: boolean, note: string | null): Promise<"approved" | "checked" | "back"> {
   need(actor, "approve_spend");
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const { po } = await lockPo(tx, actor.studioId, poId);
     if (po.status !== "pending_approval") fail("This order isn't waiting for approval");
     if (approve) await assertNotOwnRequest(tx, actor, po.submittedById, "submitted this order");
     if (!approve && !note) fail("Say what needs to change");
+    if (approve && po.ownerSays) {
+      // An owner can't approve their own order. With nobody else to speak for them, a manager's yes is the second one.
+      const say = await voices(tx, actor.studioId), others = say.filter((v) => v !== po.submittedById);
+      if (!say.includes(actor.userId) && others.length) {
+        if (po.checkedById) fail("A manager has said yes already. It waits for the owner.");
+        await tx.update(purchaseOrders).set({ checkedById: actor.userId, checkedAt: new Date() }).where(eq(purchaseOrders.id, poId));
+        await record(tx, actor, { leadId: po.leadId, poId }, `Checked ${po.number}; the owner has to approve it${note ? `: ${note}` : ""}`);
+        await askOwner(tx, actor.studioId, others, actor.userId, { title: `Approve ${po.number}`, detail: `${actor.name} has checked it. ${moneyShort(po.netFils)} before VAT`, href: `/procurement/orders/${poId}` });
+        return "checked";
+      }
+    }
     await tx
       .update(purchaseOrders)
       .set(
         approve
           ? { status: "approved", approvedById: actor.userId, approvedAt: new Date() }
-          : { status: "draft", approvalReasons: [], submittedById: null, submittedAt: null },
+          : { status: "draft", approvalReasons: [], submittedById: null, submittedAt: null, ownerSays: false, checkedById: null, checkedAt: null },
       )
       .where(eq(purchaseOrders.id, poId));
     await record(
@@ -869,6 +953,7 @@ export async function decidePo(actor: Actor, poId: string, approve: boolean, not
       { leadId: po.leadId, poId },
       `${approve ? "Approved" : "Sent back"} ${po.number}${note ? `: ${note}` : ""}`,
     );
+    return approve ? "approved" : "back";
   });
 }
 
@@ -939,7 +1024,7 @@ export async function updateProgress(actor: Actor, poId: string, input: Progress
   });
 }
 
-async function lockPoByToken(tx: Tx, token: string) {
+export async function lockPoByToken(tx: Tx, token: string) {
   const [ref] = await tx
     .select({ id: purchaseOrders.id, studioId: purchaseOrders.studioId, supplier: suppliers.name })
     .from(purchaseOrders)
@@ -962,6 +1047,8 @@ export async function acknowledgeByToken(token: string, input: { name: string; p
         acknowledgedAt: new Date(),
         acknowledgedBy: input.name,
         promisedOn: input.promisedOn,
+        query: null,
+        queryAt: null,
       })
       .where(eq(purchaseOrders.id, po.id));
     await record(
@@ -1296,6 +1383,11 @@ export async function decideInvoice(actor: Actor, invoiceId: string, approve: bo
         vatFils: invoice.vatFils,
       });
       if (issues.length && !reason) fail(`This invoice doesn't match: ${issues.join("; ")}. Add a reason to approve it anyway.`);
+      if (issues.length) {
+        // Paying more than was ordered is a new decision, so the limit for orders counts here too.
+        const [levels] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, actor.studioId));
+        if (forOwner(levels?.ownerOrderAed, invoice.netFils) && !(await voices(tx, actor.studioId, levels)).includes(actor.userId)) fail(`This invoice doesn't match and is above ${moneyShort(levels.ownerOrderAed! * 100)}, so the owner has to approve it`);
+      }
     } else if (!reason) fail("Say why the invoice is rejected");
     await tx
       .update(supplierInvoices)

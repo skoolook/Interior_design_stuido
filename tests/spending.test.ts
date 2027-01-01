@@ -82,7 +82,7 @@ it("checks what is noted", async () => {
 it("goes from a note to money back, with the right people at each step", async () => {
   const id = (await svc.addExpense(U.pia, one({ kind: "labour", what: "Two men", grossFils: 31_500, receipt: JPG, taxInvoice: true })))!;
   // Told: those who approve. Not the accountant yet.
-  const told = await db.select().from(notifications).where(and(eq(notifications.studioId, S.id), eq(notifications.href, `/spending#${id}`)));
+  const told = await db.select().from(notifications).where(and(eq(notifications.studioId, S.id), eq(notifications.href, `/spending?at=${id}#${id}`)));
   assert.deepEqual(new Set(told.map((n) => n.userId)), new Set([U.olga.userId, U.max.userId]));
   // Seen: by the one who paid and those who approve or pay. Nobody else, and nobody else's receipt.
   const sees = async (n: string) => (await svc.listExpenses(ctx(n))).rows.some((r) => r.id === id);

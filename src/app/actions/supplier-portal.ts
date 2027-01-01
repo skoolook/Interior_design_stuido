@@ -7,6 +7,7 @@ import { db } from "@/db";
 import { poProgressEnum, purchaseOrders, rfqQuotes } from "@/db/schema";
 import { comesByToken, followUp } from "@/lib/supply-service";
 import { answerAsks, answerTerms } from "@/lib/bargain-service";
+import { queryByToken } from "@/lib/order-check-service";
 import { sendBill as passBillOn } from "@/lib/bill-service";
 import { MAX_FILE_BYTES, cleanFileName } from "@/lib/files";
 import { codeFrom, readProducts } from "@/lib/catalogue";
@@ -88,8 +89,15 @@ async function replan(token: string) {
   await followUp(po.studioId).catch((e) => console.error("Following up on orders failed:", e instanceof Error ? e.message : e));
 }
 
+export async function reportWrong(_: FormState, fd: FormData): Promise<FormState> {
+  return run("Thank you. The studio looks at it and answers here.", "/po", fd, (token) => queryByToken(token, {
+    name: z.string().trim().min(2, "Enter your name").max(200).parse(fd.get("name")),
+    text: z.string().trim().min(5, "Write what isn't right").max(1000, "Keep it under 1,000 letters").parse(fd.get("text")),
+  }));
+}
 export async function acknowledgeOrder(_: FormState, fd: FormData): Promise<FormState> {
   return run("Thank you. The order is confirmed.", "/po", fd, async (token) => {
+    if (fd.get("checked") !== "on") throw new svc.ProcurementError("Check each line first, then tick that it is right");
     await svc.acknowledgeByToken(token, {
       name: z.string().trim().min(2, "Enter your name").max(200).parse(fd.get("name")),
       promisedOn: formDay("delivery date").refine((v) => !!v, "Choose a delivery date").parse(fd.get("promisedOn"))!,

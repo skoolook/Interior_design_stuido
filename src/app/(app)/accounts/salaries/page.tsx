@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { movePay, payPay, savePayLine, savePayPerson, startPay } from "@/app/actions/pay";
 import { ActionForm } from "@/components/action-form";
-import { Field, Input, PageHeader, Select, cx } from "@/components/ui";
+import { Field, Input, PageHeader, cx } from "@/components/ui";
 import { requirePermission } from "@/lib/auth";
 import { readable } from "@/lib/made";
 import { hoursText, PAY_SAYS } from "@/lib/pay";
@@ -13,6 +13,8 @@ import { ROLE_LABELS } from "@/lib/roles";
 import { tongue } from "@/lib/tongue";
 import { Tag } from "../../leads/badges";
 import { Empty, Section, Stat, linkClass } from "../../procurement/parts";
+import { longer } from "@/components/long";
+import { Choices, Pick } from "@/components/pick";
 
 export const metadata: Metadata = { title: "Salaries" };
 
@@ -22,12 +24,15 @@ const summary = "cursor-pointer text-sm font-medium";
 export default async function SalariesPage({ searchParams }: PageProps<"/accounts/salaries">) {
   const ctx = await requirePermission("view_pay");
   const speaks = await tongue(), { t, day, list, month, around } = speaks;
-  const { run: wanted } = await searchParams;
+  const params = await searchParams, { run: wanted } = params, cut = longer(params, t);
   const { people, team, runs, run, beforeFils } = await salariesOf(actorOf(ctx), typeof wanted === "string" ? wanted : undefined);
   const now = today(), owner = ctx.role === "owner";
   const here = people.filter((p) => !p.leftOn || p.leftOn >= now), left = people.filter((p) => p.leftOn && p.leftOn < now);
   const owed = here.reduce((s, p) => s + p.owedFils, 0), usual = here.reduce((s, p) => s + p.basicFils + p.allowanceFils, 0);
   const wrong = run?.lines.some((l) => l.netFils < 0) ?? false;
+
+  const lines = cut("lines", run?.lines ?? [], { text: (l) => `${l.name} ${l.job ?? ""}` });
+  const staff = cut("people", here, { text: (p) => `${p.name} ${p.job ?? ""}` }), gone = cut("left", left, { text: (p) => p.name, box: "py-4" });
 
   const line = (l: PayLineRow) => {
     const parts: [string, number][] = [
@@ -74,7 +79,7 @@ export default async function SalariesPage({ searchParams }: PageProps<"/account
         <Field label={t("Name")}><Input name="name" maxLength={120} required defaultValue={p?.name} /></Field>
         <Field label={t("Job title")}><Input name="job" maxLength={120} defaultValue={p?.job ?? ""} /></Field>
         <Field label={t("Their sign-in")} hint={t("They open their own payslips with it. Leave it empty for fitters and drivers without one.")}>
-          <Select name="userId" defaultValue={p?.userId ?? ""}><option value="">{t("No sign-in")}</option>{team.map((m) => <option key={m.id} value={m.id}>{`${m.name}, ${t(ROLE_LABELS[m.role])}`}</option>)}</Select>
+          <Pick name="userId" from="team" none={t("No sign-in")} defaultValue={p?.userId ?? ""} />
         </Field>
         <Field label={t("Hours a day")}><Input name="hours" inputMode="numeric" defaultValue={p?.hoursPerDay ?? 8} /></Field>
         <Field label={t("Basic pay a month, in AED")}><Input name="basic" inputMode="decimal" required defaultValue={p ? aed(p.basicFils) : ""} /></Field>
@@ -101,6 +106,7 @@ export default async function SalariesPage({ searchParams }: PageProps<"/account
   );
 
   return (
+    <Choices lists={{ team: team.map((m) => [m.id, `${m.name}, ${t(ROLE_LABELS[m.role])}`]) }}>
     <div {...around}>
       <PageHeader title={t("Salaries")} description={t("Worked out for you each month. The owner says yes, then you pay them.")} />
       <div className="mb-6 grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -120,7 +126,9 @@ export default async function SalariesPage({ searchParams }: PageProps<"/account
       {run && (
         <Section title={month(run.month)} aside={<Tag tone={run.status === "paid" ? "solid" : "amber"}>{t(PAY_SAYS[run.status])}</Tag>}>
           {runs.length > 1 && <nav aria-label={t("Months")} className="flex flex-wrap gap-2 border-b border-neutral-100 px-5 py-3">{runs.slice(0, 13).map((r) => <Link key={r.id} href={`/accounts/salaries?run=${r.id}`} aria-current={r.id === run.id ? "page" : undefined} className={cx("press rounded-full border px-3 py-1 text-sm", r.id === run.id ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-300")}>{month(r.month)}</Link>)}</nav>}
-          <ul className="divide-y divide-neutral-100">{run.lines.map(line)}</ul>
+          {lines.find}
+          <ul className="divide-y divide-neutral-100">{lines.rows.map(line)}</ul>
+          {lines.more}
           <div className="space-y-4 border-t border-neutral-200 px-5 py-5">
             <p className="flex items-baseline justify-between gap-4 text-lg font-semibold"><span>{t("Total to pay")}</span><span className="tabular-nums">{money(run.fils)}</span></p>
             {run.approvedBy && <p className="text-sm text-neutral-600">{t("Approved by {name}", { name: run.approvedBy })}{run.paidOn && <>{t(", ")}{t("paid {day}", { day: day(run.paidOn) })}{t(", ")}<bdi>{run.ref}</bdi></>}</p>}
@@ -137,11 +145,14 @@ export default async function SalariesPage({ searchParams }: PageProps<"/account
 
       <Section title={t("People")} aside={<span className="text-sm text-neutral-600">{t("Only the owner and the accountant see this page")}</span>}>
         {people.length === 0 && <Empty>{t("Add the people you pay. From then on each month works itself out.")}</Empty>}
-        <ul className="divide-y divide-neutral-100">{here.map(person)}</ul>
-        {left.length > 0 && <details className="border-t border-neutral-100 px-5 py-4"><summary className={summary}>{t("People who left: {n}", { n: left.length })}</summary><ul className="-mx-5 mt-2 divide-y divide-neutral-100">{left.map(person)}</ul></details>}
+        {staff.find}
+        <ul className="divide-y divide-neutral-100">{staff.rows.map(person)}</ul>
+        {staff.more}
+        {left.length > 0 && <details open={gone.on} className="border-t border-neutral-100 px-5 py-4"><summary className={summary}>{t("People who left: {n}", { n: left.length })}</summary>{gone.find}<ul className="-mx-5 mt-2 divide-y divide-neutral-100">{gone.rows.map(person)}</ul>{gone.more}</details>}
         <details className="border-t border-neutral-100 px-5 py-4" open={people.length === 0}><summary className={summary}>{t("Add a person")}</summary>{personForm()}</details>
       </Section>
       <p className="text-sm text-neutral-600">{t("Commission is what clients paid in the month before, at the rate set for each person under Team. End of service is an estimate from the basic pay. Unpaid days are not taken off, so check it with your accountant before you pay it.")}</p>
     </div>
+    </Choices>
   );
 }

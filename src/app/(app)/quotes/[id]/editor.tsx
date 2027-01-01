@@ -20,7 +20,7 @@ export type EditorLine = {
   unit: string; quantity: string; cost: string; price: string; picture: LinePicture | null;
 };
 type Props = {
-  id: string; seen: string; vatPct: number; minMarginPct: number; level: Level; today: string;
+  id: string; seen: string; /** Above this many fils the owner has to say yes. */ ownerFils: number | null; vatPct: number; minMarginPct: number; level: Level; today: string;
   head: { discountPct: number; offFils: number; riskPct: number; lang: Lang; weeks: number | null; intro: string; exclusions: string; validUntil: string; paymentTerms: string; notes: string };
   risk: { pct: number; why: string[] };
   lines: EditorLine[];
@@ -29,15 +29,18 @@ type Props = {
 const amount = (v: string) => Number(v.replace(/,/g, "") || NaN);
 const inFils = (v: string) => Math.round((amount(v) || 0) * 100);
 const cell = "w-full rounded-lg border border-neutral-300 bg-white px-2.5 py-1.5 text-sm focus:border-neutral-900";
+/** So many lines are on screen at once. With thousands of them every key press would be slow. */
+const PART = 100;
 let made = 0;
 const newKey = () => `n${++made}`;
 
-export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head, risk, lines: initial }: Props) {
+export function QuoteEditor({ id, seen, ownerFils, vatPct, minMarginPct, level, today, head, risk, lines: initial }: Props) {
   const { t: say, lang } = useTongue();
   const [state, action, pending, formAction] = useSaving(saveQuote);
   const [h, setHead] = useState({ ...head, discountPct: String(head.discountPct), off: head.offFils ? String(head.offFils / 100) : "", riskPct: String(head.riskPct), weeks: String(head.weeks ?? "") });
   const [lines, setLines] = useState(initial);
   const [dirty, setDirty] = useState(false);
+  const [find, setFind] = useState(""), [part, setPart] = useState(0);
   const [sent, setSent] = useState(seen);
   // A save returns with a new timestamp; from then on the page is clean again.
   if (sent !== seen) {
@@ -62,6 +65,9 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
   const lastRoom = lines.at(-1)?.room ?? "";
   const add = (l: Partial<EditorLine>) => {
     setDirty(true);
+    // A new line goes to the end, so that is what is shown.
+    setFind("");
+    setPart(Math.floor(lines.length / PART));
     setLines((all) => [
       ...all,
       { key: newKey(), boqKey: null, productId: null, room: lastRoom, name: "", spec: "", trade: "other", labour: false, optional: false, unit: "pcs", quantity: "1", cost: "", price: "", picture: null, ...l },
@@ -82,9 +88,22 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
   };
 
   const parsed = lines.map((l) => ({ ...l, quantity: amount(l.quantity) || 0, costFils: inFils(l.cost), priceFils: inFils(l.price) }));
+  const words = find.toLowerCase().split(/\s+/).filter(Boolean), long = lines.length > PART;
+  const found = lines.flatMap((l, n) => (!words.length || words.every((w) => `${l.room} ${l.name} ${l.spec}`.toLowerCase().includes(w)) ? [n] : []));
+  const parts = Math.max(1, Math.ceil(found.length / PART)), here = Math.min(part, parts - 1), shown = found.slice(here * PART, (here + 1) * PART);
+  const turn = !long ? null : (
+    <div className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+      <span className="tabular-nums text-neutral-600" role="status">{found.length ? say("{a} to {b} of {n}", { a: here * PART + 1, b: here * PART + shown.length, n: found.length }) : say("Nothing here matches.")}</span>
+      {parts > 1 && <span className="ms-auto flex gap-2">
+        <Button type="button" variant="secondary" disabled={here === 0} onClick={() => setPart(here - 1)}>{say("Previous")}</Button>
+        <Button type="button" variant="secondary" disabled={here === parts - 1} onClick={() => setPart(here + 1)}>{say("Next")}</Button>
+      </span>}
+    </div>
+  );
   const terms = { discountPct: Number(h.discountPct) || 0, offFils: inFils(h.off), riskPct: Number(h.riskPct) || 0, vatPct };
   const t = quoteTotals(terms, parsed);
   const worst = worstMargin(terms, parsed, minMarginPct);
+  const big = ownerFils != null && t.netFils > ownerFils;
   const low = t.marginPct != null && worst < minMarginPct;
   const data = JSON.stringify({
     lang: h.lang, intro: h.intro, exclusions: h.exclusions, validUntil: h.validUntil, paymentTerms: h.paymentTerms, notes: h.notes,
@@ -102,8 +121,10 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
           <h2 className="mb-3 text-lg font-semibold tracking-tight">{say("What's included")}</h2>
           <Picker onPick={addProduct} />
           {lines.length === 0 && <p className="py-10 text-center text-sm text-neutral-600">{say("Search your catalogue above to add the first line.")}</p>}
+          {long && <input type="search" value={find} onChange={(e) => { setFind(e.target.value); setPart(0); }} onKeyDown={(e) => e.key === "Enter" && e.preventDefault()} placeholder={say("Find a room or an item")} aria-label={say("Find a room or an item")} className={cx(cell, "mt-4")} />}
+          {turn}
           <ul className="mt-4 space-y-3">
-            {lines.map((l, n) => (
+            {shown.map((n) => [lines[n], n] as const).map(([l, n]) => (
               <li key={l.key} className={cx("rounded-xl border border-neutral-200 p-3", l.optional && "bg-neutral-50")}>
                 <div className="grid grid-cols-[3.5rem_1fr] items-center gap-2 sm:grid-cols-[3.5rem_8rem_1fr]">
                   <LinePic p={l.picture} className="row-span-2 sm:row-span-1" />
@@ -136,6 +157,7 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
               </li>
             ))}
           </ul>
+          {turn}
           <Button type="button" variant="secondary" className="mt-4" onClick={() => add({})}>{say("Add a line by hand")}</Button>
         </Card>
         <GoesWell level={level} lines={lines} onAdd={addPick} />
@@ -173,6 +195,7 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
               <span aria-hidden className="absolute -top-1 h-4 w-0.5 rounded bg-neutral-500" style={{ insetInlineStart: `${Math.min(100, minMarginPct * 2)}%` }} />
             </div>
             <p className="mt-2 text-xs text-neutral-600">{low && worst < (t.marginPct ?? 0) && (t.marginPct ?? 0) >= minMarginPct ? say("Falls to {n}% if the client adds only the cheap extras, so a manager has to approve it.", { n: worst }) : low ? say("Below your {n}% minimum, so a manager has to approve it.", { n: minMarginPct }) : say("Your minimum is {n}%.", { n: minMarginPct })}</p>
+            {big && <p className="mt-2 text-xs text-neutral-600">{say("Above {sum}, so the owner has to say yes.", { sum: moneyShort(ownerFils) })}</p>}
           </div>
           <dl className="space-y-1 border-t border-neutral-200 pt-3 tabular-nums [&>div]:flex [&>div]:justify-between">
             <div><dt>{say("Materials")}</dt><dd>{moneyShort(t.materialsFils)}</dd></div>
@@ -184,7 +207,7 @@ export function QuoteEditor({ id, seen, vatPct, minMarginPct, level, today, head
           {state?.error && <Alert kind="error">{say(state.error)}</Alert>}
           {state?.ok && !pending && !dirty && <Alert kind="ok">{say(state.ok)}</Alert>}
           <div className="space-y-2">
-            <Button name="intent" value="submit" disabled={pending} className="w-full justify-center">{low ? say("Send for approval") : say("Finish and tell sales")}</Button>
+            <Button name="intent" value="submit" disabled={pending} className="w-full justify-center">{low || big ? say("Send for approval") : say("Finish and tell sales")}</Button>
             <Button name="intent" value="save" variant="secondary" disabled={pending} className="w-full justify-center">{pending ? say("Saving…") : dirty ? say("Save draft") : say("Saved")}</Button>
           </div>
         </Card>
@@ -269,7 +292,7 @@ function GoesWell({ lines, level, onAdd }: { level: Level; lines: EditorLine[]; 
   const [found, setFound] = useState<Suggestion[]>([]);
   const [turn, setTurn] = useState<Record<string, number>>({});
   const [hidden, setHidden] = useState<string[]>([]);
-  const key = JSON.stringify(lines.flatMap((l) => (l.productId ? [{ room: l.room.trim(), productId: l.productId, quantity: amount(l.quantity) || 1 }] : [])));
+  const key = JSON.stringify(lines.flatMap((l) => (l.productId ? [{ room: l.room.trim(), productId: l.productId, quantity: amount(l.quantity) || 1 }] : [])).slice(-300));
   useEffect(() => {
     let old = false;
     const t = setTimeout(async () => {

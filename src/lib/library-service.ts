@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, count, desc, eq, gt, gte, inArray, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, gte, isNotNull, isNull, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { designFiles, materials, paperAsks, products, quotationLines, supplierQuestions, suppliers } from "@/db/schema";
 import { DESIGN_KIND_LABEL, MAX_DESIGN_BYTES } from "./approvals";

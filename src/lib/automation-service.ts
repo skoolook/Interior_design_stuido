@@ -1,8 +1,10 @@
 import "server-only";
 import { sweepSubmittals } from "./submittal-service";
+import { sweepChecks } from "./order-check-service";
 import { owedOf } from "./owing";
-import { gt, and, asc, desc, eq, gte, inArray, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
-import { UNFINISHED } from "./demo-account";
+import { and, asc, desc, eq, gte, isNotNull, isNull, like, lt, lte, ne, notInArray, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
+import { eachStudio } from "./each-studio";
 import { db } from "@/db";
 import { activities, allies, approvals, automations, clientPayments, clients, followPlans, leads, memberships, milestones, notifications, quotations, rewards, rfqQuotes, rfqs, siteChanges, snags, studioSettings, studios, suppliers, tasks, type LeadStage, type Role, sentForms } from "@/db/schema";
 import { isTheirs } from "./leads";
@@ -419,6 +421,7 @@ export async function sweep(studioId: string) {
     await sweepAccounts(tx, studioId, r);
     await tx.delete(sentForms).where(and(eq(sentForms.studioId, studioId), lt(sentForms.createdAt, new Date(Date.now() - 60 * 86_400_000))));
     if (r.payroll.on) await sweepPay(tx, studioId);
+    await sweepChecks(tx, studioId, { check: r.buy_check.on, signs: r.signs.on }, r.buy_check.days);
     if (r.submittals.on) await sweepSubmittals(tx, studioId, r.submittals.days);
     if (r.company_tax.on) await sweepTax(tx, studioId, r.company_tax.days);
     if (r.change_wait.on) await sweepQuestions(tx, studioId);
@@ -429,8 +432,7 @@ export async function sweep(studioId: string) {
 const PASSED = "Passed to the next salesperson: nobody had called";
 
 export async function sweepAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED)))
-    await sweep(id).catch((e) => console.error("Automations failed for a studio:", e instanceof Error ? e.message : e));
+  await eachStudio("Automations failed", (id) => sweep(id));
 }
 
 // Client payments ---------------------------------------------------------------------

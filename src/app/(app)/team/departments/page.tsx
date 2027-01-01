@@ -14,14 +14,17 @@ import { DeskScene } from "@/components/desk-scene";
 import { PageHeader, Select } from "@/components/ui";
 import { Tag } from "../../leads/badges";
 import { DaysTrail, HealthPill } from "./parts";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Departments" };
 const SHOWN = 5;
+type Cutter = ReturnType<typeof longer>;
 
-export default async function DepartmentsPage() {
+export default async function DepartmentsPage({ searchParams }: PageProps<"/team/departments">) {
   const ctx = await requirePermission("manage_team");
   const { rows, yours } = await departments(ctx);
   const speaks = await tongue(), { t, around } = speaks;
+  const cut = longer(await searchParams, t);
   const on = rows.filter((r) => r.auto).length;
   return (
     <div {...around}>
@@ -33,8 +36,8 @@ export default async function DepartmentsPage() {
         </div>
         <ActionForm action={runAll} buttons={on === rows.length ? [{ label: "Wait for a yes again", intent: "off", variant: "secondary" }] : [{ label: "Run every department", intent: "on" }]} />
       </section>
-      {yours.length > 0 && <Block title={t("Waiting for a manager")} count={yours.length}><Lines list={yours} speaks={speaks} /></Block>}
-      {rows.map((r) => <Dept key={r.key} r={r} speaks={speaks} />)}
+      {yours.length > 0 && <Block title={t("Waiting for a manager")} count={yours.length}><Lines list={yours} speaks={speaks} cut={cut} name="yours" /></Block>}
+      {rows.map((r) => <Dept key={r.key} r={r} speaks={speaks} cut={cut} />)}
     </div>
   );
 }
@@ -48,8 +51,8 @@ function Block({ title, count, children }: { title: string; count: number; child
   );
 }
 
-function Lines({ list, speaks }: { list: Pending[]; speaks: Tongue }) {
-  const { t } = speaks;
+function Lines({ list, speaks, cut, name }: { list: Pending[]; speaks: Tongue; cut: Cutter; name: string }) {
+  const { t } = speaks, rest = cut(name, list.slice(SHOWN), { text: (p) => `${p.title} ${p.detail} ${p.who ?? ""}`, box: "border-t border-neutral-100 px-6 py-4 sm:px-8" });
   if (!list.length) return <p className="px-6 pb-6 text-neutral-600 sm:px-8">{t("Nothing is waiting.")}</p>;
   const row = (p: Pending) => (
     <li key={p.key}>
@@ -63,16 +66,18 @@ function Lines({ list, speaks }: { list: Pending[]; speaks: Tongue }) {
     <>
       <ul className="divide-y divide-neutral-100 text-sm">{list.slice(0, SHOWN).map(row)}</ul>
       {list.length > SHOWN && (
-        <details className="border-t border-neutral-100 text-sm">
+        <details open={rest.on} className="border-t border-neutral-100 text-sm">
           <summary className="px-6 py-4 font-medium sm:px-8">{t("{n} more", { n: list.length - SHOWN })}</summary>
-          <ul className="divide-y divide-neutral-100 border-t border-neutral-100">{list.slice(SHOWN).map(row)}</ul>
+          {rest.find}
+          <ul className="divide-y divide-neutral-100 border-t border-neutral-100">{rest.rows.map(row)}</ul>
+          {rest.more}
         </details>
       )}
     </>
   );
 }
 
-function Dept({ r, speaks }: { r: DeptRow; speaks: Tongue }) {
+function Dept({ r, speaks, cut }: { r: DeptRow; speaks: Tongue; cut: Cutter }) {
   const { t } = speaks;
   const pct = onTimePct(r);
   const ran = r.runs.filter((x) => !x.problem);
@@ -91,7 +96,7 @@ function Dept({ r, speaks }: { r: DeptRow; speaks: Tongue }) {
           <div><dt className="text-sm text-neutral-600">{t("Done each day")}</dt><dd className="mt-1"><DaysTrail days={r.days} className="h-10" speaks={speaks} /><span className="mt-1 block text-xs text-neutral-600">{t("{n} in 7 days, {m} before", { n: r.now, m: r.before })}</span></dd></div>
         </dl>
       </div>
-      <div className="border-t border-neutral-100"><Lines list={r.list} speaks={speaks} /></div>
+      <div className="border-t border-neutral-100"><Lines list={r.list} speaks={speaks} cut={cut} name={r.key} /></div>
       <div className="grid gap-8 border-t border-neutral-200 bg-neutral-50 p-6 sm:p-8 lg:grid-cols-2">
         <div>
           <h3 className="font-semibold">{t("Who does this work")}</h3>

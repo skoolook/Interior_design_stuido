@@ -1,10 +1,14 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
-import { addItem, importItems, saveProject } from "@/app/actions/procurement";
+import { addItem, importItems, saveProject, signSchedule } from "@/app/actions/procurement";
 import { IMPORT_COLUMNS, addDays, lineTotal, money, moneyShort, today } from "@/lib/procurement";
+import { SIDES } from "@/lib/buy-check";
+import { changesOf, gapsFor, maySign, signsOf } from "@/lib/order-check-service";
 import { spentOn } from "@/lib/expense-service";
 import { activeSuppliers, getEvents, getProject, getSchedule, getSpend, listOrders, listRfqs, procurementContext } from "@/lib/procurement-data";
+import { makers, workshopSet } from "@/lib/workshop-service";
+import { db } from "@/db";
 import { ActionForm } from "@/components/action-form";
 import { readDone } from "@/lib/made";
 import { tongue } from "@/lib/tongue";
@@ -14,6 +18,7 @@ import { Tag } from "../../../leads/badges";
 import { ItemFields } from "../../item-fields";
 import { LibraryPick } from "../../library-pick";
 import { Empty, EventLog, OrdersTable, Section, Stat, Table, buttonLink, linkClass, num, td } from "../../parts";
+import { Changes } from "../../changes";
 import { Schedule } from "./schedule";
 
 export const metadata: Metadata = { title: "Job procurement" };
@@ -96,6 +101,8 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
     getSpend(leadId),
     getEvents(leadId),
   ]);
+  const [people, hourly] = manage ? await Promise.all([makers(studioId), workshopSet(studioId)]) : [[], false];
+  const [gaps, signs, changes] = await Promise.all([costs ? gapsFor(db, studioId, rows, speaks) : null, costs && rows.length ? signsOf(db, leadId) : [], costs ? changesOf(studioId, { leadId }) : []]);
   const scheduled = rows.reduce((s, r) => s + (r.budgetRateFils != null ? lineTotal(r.needed, r.budgetRateFils) : 0), 0);
   const left = setup.budgetFils - spend.committed;
 
@@ -132,13 +139,32 @@ export default async function ProjectPage({ params }: PageProps<"/procurement/pr
             leadId={leadId}
             // Site staff don't get budget rates, not even in the page data.
             rows={costs ? rows : rows.map((r) => ({ ...r, budgetRateFils: null }))}
+            gaps={Object.fromEntries(gaps ?? [])}
             suppliers={suppliers}
             manage={manage}
             costs={costs}
             defaultDue={addDays(today(), 7)}
+            makers={people}
+            workshop={hourly}
           />
         )}
       </Section>
+
+      {signs.length > 0 && (
+        <Section title={t("Looked at before buying")} aside={<Link className={`${linkClass} text-sm`} href="/procurement/checks">{t("All checks")}</Link>}>
+          <ul className="grid divide-y divide-neutral-100 lg:grid-cols-3 lg:divide-x lg:divide-y-0 rtl:lg:divide-x-reverse">
+            {signs.map((s) => (
+              <li key={s.side} className="flex flex-col gap-2 p-5 text-sm">
+                <div className="flex items-center justify-between gap-3"><h3 className="font-semibold">{t(SIDES[s.side].label)}</h3><Tag tone={s.state === "ok" ? "solid" : s.state === "changed" ? "amber" : "quiet"}>{t(s.state === "ok" ? "All correct" : s.state === "changed" ? "Look again" : "Not yet")}</Tag></div>
+                <p className="text-neutral-600">{t(SIDES[s.side].asks)}.</p>
+                {s.by && <p className="text-neutral-600">{t("{who}, {when}", { who: s.by, when: ago(s.at!) })}{s.since > 0 && `. ${t("Changed since: {n}", { n: s.since })}`}</p>}
+                {s.state !== "ok" && maySign(ctx.role, s.side) && <ActionForm action={signSchedule} hidden={{ leadId, side: s.side }} className="mt-auto" buttons={[{ label: "I looked, it is right", variant: "secondary" }]}>{null}</ActionForm>}
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
+      {changes.length > 0 && <Section title={t("Changed after suppliers knew")}><Changes rows={changes.slice(0, 20)} speaks={speaks} manage={manage} /></Section>}
 
       {manage && (
         <Card className="mb-6 space-y-2">

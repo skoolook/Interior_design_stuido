@@ -57,7 +57,7 @@ export const REPORTS: Report[] = [
   {
     key: "quotations", name: "Quotations", hint: "Numbers, values, and what each one waits for", for: (r) => can(r, "view_catalogue") && r !== "surveyor",
     cols: () => [T("Quotation"), N("Revision"), D("Made on"), T("Client"), T("Project"), T("Status"), T("Salesperson"), T("Estimator"), D("Sent"), D("Opened"), D("Valid until"), M("Before VAT (AED)"), M("VAT (AED)"), M("Total (AED)")],
-    rows: async (ctx) => (await listQuotes(ctx)).map((q) => {
+    rows: async (ctx) => (await listQuotes(ctx, { all: true })).map((q) => {
       const v = q.totals.netFils ? q.totals : null;
       return [q.number, q.version, today(q.createdAt), q.client, q.title, QUOTE_STATUS_LABEL[q.status], q.owner, q.estimator, dayOf(q.sentAt), dayOf(q.viewedAt), q.validUntil, v?.netFils, v?.vatFils, v && { f: (r) => `L${r}+M${r}`, v: v.netFils + v.vatFils }];
     }),

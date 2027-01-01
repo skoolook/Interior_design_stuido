@@ -75,7 +75,8 @@ const item = (name: string, quantity: number, rateAed: number, wastagePct = 0): 
   unit: "sqm",
   trade: "flooring",
   room: null,
-  spec: null,
+  // Everything that decides what arrives is written down, so only the spending rules speak up.
+  spec: "60 x 60 cm, 10 mm, matt, R10",
   budgetRateFils: rateAed * 100,
   requiredOn: null,
   leadTimeDays: null,
@@ -249,7 +250,7 @@ describe("buying chain", () => {
     const [line] = await linesOf(po.id);
     await svc.closePo(pm, po.id, "Supplier out of stock");
     const p = (await svc.itemProgress(db, [line.itemId])).get(line.itemId);
-    assert.deepEqual(p, { ordered: 8, committed: 8, placed: 8, delivered: 8, stock: 0 });
+    assert.deepEqual(p, { ordered: 8, committed: 8, placed: 8, delivered: 8, stock: 0, made: 0 });
     const again = await svc.createDirectPo(pm, A.lead.id, s1, [line.itemId]);
     assert.equal((await linesOf(again))[0].quantity, 12);
     // Tile order 8,800 + what was billed on the closed one, 9,100 (more than the 5,200 that arrived).
@@ -322,6 +323,7 @@ describe("gaps people might use", () => {
       await svc.addItems(pm, A.lead.id, [item(name, 1, 6_000)]);
       const row = (await itemsOf(A.lead.id)).find((i) => i.name === name)!;
       const poId = await svc.createDirectPo(pm, A.lead.id, s, [row.id]);
+      await db.update(purchaseOrders).set({ singleReason: "The only maker" }).where(eq(purchaseOrders.id, poId));
       return { poId, auto: await svc.submitPo(pm, poId) };
     };
     assert.equal((await submit("Split 1")).auto, true);

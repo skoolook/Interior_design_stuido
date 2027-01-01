@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { and, asc, desc, eq, gt, gte, isNull, lt, lte, ne, notInArray, or, sql, type SQL } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { alias } from "drizzle-orm/pg-core";
 import { db } from "@/db";
 import {
@@ -39,8 +40,12 @@ const myLeads = (ctx: StudioContext) => ownLeads({ userId: ctx.user.id, covers: 
 /** A draft nobody has checked yet. Sales must not quote its numbers to a client, so they don't see them. */
 const isRaw = (ctx: StudioContext, q: { status: string; draft: unknown }) => q.status === "requested" && !!q.draft && !can(ctx.role, "price_quotes") && !can(ctx.role, "approve_spend");
 
+/** Only what totals are made of: a studio's quotations have tens of thousands of lines. */
+export const sumLines = async (quoteIds: string[]) =>
+  quoteIds.length ? db.select({ quotationId: quotationLines.quotationId, quantity: quotationLines.quantity, costFils: quotationLines.costFils, priceFils: quotationLines.priceFils, optional: quotationLines.optional, labour: quotationLines.labour, chosen: quotationLines.chosen }).from(quotationLines).where(inArray(quotationLines.quotationId, quoteIds)) : [];
+
 /** Quotations this person may see, newest first, with totals. */
-export async function listQuotes(ctx: StudioContext, filter: { leadId?: string } = {}) {
+export async function listQuotes(ctx: StudioContext, filter: { leadId?: string; /** Closed ones too, however old. */ all?: boolean } = {}) {
   if (ctx.role === "partner" || ctx.role === "surveyor") return [];
   const rows = await db
     .select({ q: quotations, title: leads.title, client: clients.name, leadOwnerId: leads.ownerId, estimator: estimators.name, owner: owners.name })
@@ -56,10 +61,11 @@ export async function listQuotes(ctx: StudioContext, filter: { leadId?: string }
         can(ctx.role, "view_all_quotes") ? undefined : myLeads(ctx),
       ),
     )
-    .orderBy(desc(quotations.updatedAt))
-    .limit(500);
+    // What is still open comes first, so that a long history never pushes work out of sight.
+    .orderBy(sql`${quotations.status} in ('requested', 'pricing', 'review', 'ready', 'sent') desc`, desc(quotations.updatedAt))
+    .limit(filter.all ? 50_000 : 1_000);
   const ids = rows.map((r) => r.q.id);
-  const lines = ids.length ? await db.select().from(quotationLines).where(inArray(quotationLines.quotationId, ids)) : [];
+  const lines = await sumLines(ids);
   const of = Map.groupBy(lines, (l) => l.quotationId);
   return rows.map(({ q, ...r }) => ({ ...q, ...r, ...(isRaw(ctx, q) ? { draft: null, totals: quoteTotals(q, []) } : { totals: quoteTotals(q, of.get(q.id) ?? []) }) }));
 }
@@ -198,7 +204,7 @@ export const wonJobs = (studioId: string) =>
 // ---------------------------------------------------------------------------
 
 /** Open tasks, and those finished in the last week. Managers see everyone's. */
-export async function listTasks(ctx: StudioContext, filter: { mine?: boolean; leadId?: string } = {}) {
+export async function listTasks(ctx: StudioContext, filter: { mine?: boolean; leadId?: string; /** Without what was finished this week. */ open?: boolean } = {}) {
   const makers = alias(users, "makers");
   const mine = or(eq(tasks.assigneeId, ctx.user.id), eq(tasks.createdById, ctx.user.id));
   return db
@@ -215,12 +221,13 @@ export async function listTasks(ctx: StudioContext, filter: { mine?: boolean; le
       and(
         eq(tasks.studioId, ctx.studio.id),
         filter.leadId ? eq(tasks.leadId, filter.leadId) : undefined,
-        or(isNull(tasks.doneAt), gt(tasks.doneAt, new Date(Date.now() - 7 * 86_400_000))),
+        filter.open ? isNull(tasks.doneAt) : or(isNull(tasks.doneAt), gt(tasks.doneAt, new Date(Date.now() - 7 * 86_400_000))),
         filter.mine ? eq(tasks.assigneeId, ctx.user.id) : can(ctx.role, "manage_team") || filter.leadId ? undefined : mine,
       ),
     )
-    .orderBy(sql`${tasks.dueOn} asc nulls last`, asc(tasks.createdAt))
-    .limit(500);
+    // Finished ones come last, so they never push open work out.
+    .orderBy(sql`${tasks.doneAt} is not null`, sql`${tasks.dueOn} asc nulls last`, asc(tasks.createdAt))
+    .limit(20_000);
 }
 export type TaskRow = Awaited<ReturnType<typeof listTasks>>[number];
 
@@ -344,7 +351,7 @@ export async function designLeads(ctx: StudioContext) {
     .innerJoin(clients, eq(clients.id, leads.clientId))
     .where(and(visibleLeads(ctx), notInArray(leads.stage, ["lost"])))
     .orderBy(desc(leads.updatedAt))
-    .limit(200);
+    .limit(5_000);
 }
 const SCENE_CODES = [...new Set(Object.values(SCENE_DATA).flatMap((s) => s.items.map(([code]) => code)))];
 export const sceneProducts = (studioId: string) => db.select().from(products).where(and(eq(products.studioId, studioId), inArray(products.code, SCENE_CODES)));

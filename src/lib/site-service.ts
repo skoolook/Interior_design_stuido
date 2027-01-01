@@ -1,14 +1,16 @@
 /** Work on site: the daily report, the snag list, and changes the client pays for. */
 import "server-only";
-import { and, asc, count, desc, eq, inArray, isNotNull, ne, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gt, isNotNull, ne, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
-import { activities, clientPayments, clients, designFiles, jobTerms, leads, rooms, memberships, milestones, procurementProjects, siteChanges, sitePhotos, siteReports, snags, studios, users, type Role } from "@/db/schema";
+import { activities, clientPayments, clients, designFiles, jobTerms, leads, rooms, memberships, milestones, notifications, procurementProjects, siteChanges, sitePhotos, siteReports, snags, studioSettings, studios, users, type Role } from "@/db/schema";
 import * as auto from "./automation-service";
 import { sniffType, MAX_FILE_BYTES } from "./files";
 import { jobHealth } from "./execution";
 import { addDays, isId, money, today } from "./procurement";
 import { fail, need, record, type Actor, type Tx } from "./procurement-service";
 import { can } from "./roles";
+import { askOwner, forOwner, speaksForOwner, voices } from "./authority";
 import { MAX_SITE_PHOTOS, canWrite, changeMargin, type Crew, type CrewKey, priceStory } from "./site";
 import { first, type Sent } from "./once";
 import { isPin } from "./questions";
@@ -200,9 +202,10 @@ export async function removeChange(actor: Actor, id: string) {
     await record(tx, actor, { leadId: lead.id }, `Removed change ${change.no}: ${change.title}`);
   });
 }
-export async function sendChange(actor: Actor, id: string) {
+/** "asked" means that it is so large that the owner has to send it, and that they know. */
+export async function sendChange(actor: Actor, id: string): Promise<"sent" | "asked"> {
   need(actor, "manage_procurement");
-  await db.transaction(async (tx) => {
+  return db.transaction(async (tx) => {
     const { lead, change } = await lockChange(tx, actor, id);
     if (change.status !== "draft") fail("This change is already with the client");
     const [studio] = await tx.select().from(studios).where(eq(studios.id, lead.studioId));
@@ -212,9 +215,22 @@ export async function sendChange(actor: Actor, id: string) {
     }
     const margin = change.netFils < 0 ? 100 : changeMargin(change.netFils, change.costFils);
     if ((margin === null ? change.costFils > 0 : margin < studio.minMarginPct) && !can(actor.role, "approve_spend")) fail(`This earns less than your ${studio.minMarginPct}% minimum margin. Ask a manager to send it.`);
+    const [levels] = await tx.select().from(studioSettings).where(eq(studioSettings.studioId, lead.studioId));
+    if (levels?.ownerQuoteAed != null && !speaksForOwner(levels, { id: actor.userId, role: actor.role })) {
+      // A large change in pieces is still a large change. One that was large by itself had the owner's yes.
+      const others = await tx.select({ fils: siteChanges.netFils }).from(siteChanges).where(and(eq(siteChanges.leadId, lead.id), ne(siteChanges.id, id), inArray(siteChanges.status, ["sent", "approved"]), gt(siteChanges.sentAt, new Date(Date.now() - 7 * 86_400_000))));
+      const size = Math.abs(change.netFils), pieces = others.map((o) => Math.abs(o.fils)).filter((n) => !forOwner(levels.ownerQuoteAed, n)).reduce((s, n) => s + n, size);
+      if (forOwner(levels.ownerQuoteAed, pieces)) {
+        const note = { title: `A change waits for your yes: ${change.title}`, detail: `${lead.title}. ${money(size)} before VAT`, href: sitePath(lead.id) };
+        const told = await tx.select({ id: notifications.userId }).from(notifications).where(and(eq(notifications.studioId, lead.studioId), eq(notifications.title, note.title), eq(notifications.detail, note.detail), eq(notifications.href, note.href)));
+        await askOwner(tx, lead.studioId, (await voices(tx, lead.studioId, levels)).filter((v) => !told.some((x) => x.id === v)), actor.userId, note);
+        return "asked";
+      }
+    }
     await tx.update(siteChanges).set({ status: "sent", sentAt: new Date(), vatFils: studio.trn ? Math.round(change.netFils * 0.05) : 0 }).where(eq(siteChanges.id, id));
     await record(tx, actor, { leadId: lead.id }, `Sent change ${change.no} to the client: ${change.title}`);
     await notify(tx, lead.studioId, [lead.ownerId], actor.userId, { title: `A change is waiting for the client: ${change.title}`, detail: lead.title, href: sitePath(lead.id) });
+    return "sent";
   });
 }
 export async function withdrawChange(actor: Actor, id: string) {

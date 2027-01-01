@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, isNull, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { materials, memberships, photos, products, rooms, studios, supplierQuestions, suppliers, users } from "@/db/schema";
 import { isDemo } from "./demo-account";

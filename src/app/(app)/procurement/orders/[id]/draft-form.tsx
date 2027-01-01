@@ -8,7 +8,7 @@ import { useTongue } from "@/components/say";
 import { ActionForm } from "@/components/action-form";
 import { Field, Input, Textarea } from "@/components/ui";
 
-type Line = { id: string; name: string; spec: string | null; unit: string; quantity: number; rateFils: number };
+type Line = { id: string; name: string; spec: string | null; confirmed: string | null; unit: string; quantity: number; rateFils: number };
 const n = (v: string) => Number(v.replace(/,/g, "")) || 0;
 
 export function DraftForm({ po, lines }: { po: PurchaseOrder; lines: Line[] }) {
@@ -41,6 +41,7 @@ export function DraftForm({ po, lines }: { po: PurchaseOrder; lines: Line[] }) {
             <div className="col-span-2 text-sm sm:col-span-1">
               <p className="font-medium"><bdi>{l.name}</bdi></p>
               {l.spec && <p className="text-neutral-600"><bdi>{l.spec}</bdi></p>}
+              {l.confirmed && <p className="text-neutral-600">{t("The supplier wrote")}: <bdi>{l.confirmed}</bdi></p>}
             </div>
             <Field label={t("Quantity ({unit})", { unit: unitOf(l.unit) })}>
               <Input name={`qty:${l.id}`} inputMode="decimal" value={values[l.id].qty} onChange={(e) => set(l.id, { qty: e.target.value })} aria-label={t("Quantity of {what}, {unit}", { what: l.name, unit: unitOf(l.unit) })} />
@@ -58,6 +59,7 @@ export function DraftForm({ po, lines }: { po: PurchaseOrder; lines: Line[] }) {
         <Field label={t("Advance (%)")}><Input name="advancePct" type="number" min={0} max={100} defaultValue={po.advancePct} /></Field>
         <Field label={t("Deliver by")}><Input name="expectedOn" type="date" defaultValue={po.expectedOn ?? ""} /></Field>
       </div>
+      {!po.rfqId && <Field label={t("Why this supplier, if nobody else was asked")} hint={t("For example the only maker, or the same as on site already. It goes to whoever approves.")}><Input name="singleReason" maxLength={500} defaultValue={po.singleReason ?? ""} /></Field>}
       <Field label={t("Payment terms")}><Input name="paymentTerms" defaultValue={po.paymentTerms ?? ""} /></Field>
       <Field label={t("Delivery address")}><Input name="deliveryAddress" defaultValue={po.deliveryAddress ?? ""} /></Field>
       <Field label={t("Notes to the supplier")}><Textarea name="notes" rows={2} defaultValue={po.notes ?? ""} /></Field>

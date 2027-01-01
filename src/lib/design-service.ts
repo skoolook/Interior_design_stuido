@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, ne, notInArray, or, sql, isNull } from "drizzle-orm";
+import { and, asc, desc, eq, ne, notInArray, or, sql, isNull } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { approvals, clients, designFiles, paperAsks, leads, products, quotationLines, quotations, users } from "@/db/schema";
 import { ownLeads } from "./lead-data";
@@ -57,7 +58,7 @@ export async function approvalBoard(actor: Actor) {
     .innerJoin(clients, eq(clients.id, leads.clientId))
     .where(and(eq(leads.studioId, actor.studioId), ne(leads.stage, "lost"), mine(actor)))
     .orderBy(desc(leads.updatedAt))
-    .limit(300);
+    .limit(5_000);
   const ids = jobs.map((j) => j.id);
   if (!ids.length) return [];
   const [rows, files] = await Promise.all([

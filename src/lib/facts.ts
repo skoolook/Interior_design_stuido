@@ -3,14 +3,20 @@
  * and never one that only sounds like it: what the studio owes is not what it is owed.
  * No database, so it can be unit-tested.
  */
-export const FACTS = ["bills", "invoices", "cash", "vat", "profit", "over", "saved", "opened", "expiring", "follow", "price", "deals", "best_client", "best_seller", "calls", "visits", "finish", "blocked", "snags", "paid", "orders_late", "arrivals", "unanswered", "best_supplier", "low", "stock", "approvals", "surveys", "design", "did", "auto", "missing", "commission", "order", "leave"] as const;
+export const FACTS = ["bills", "invoices", "cash", "vat", "profit", "over", "saved", "opened", "expiring", "follow", "price", "deals", "best_client", "best_seller", "calls", "visits", "finish", "blocked", "snags", "paid", "orders_late", "arrivals", "unanswered", "best_supplier", "low", "stock", "approvals", "surveys", "design", "did", "auto", "missing", "commission", "order", "leave", "unready", "changed"] as const;
 export type Fact = (typeof FACTS)[number];
 
 const Q = /^(what|which|who|whom|whose|how|when|where|why|is|are|was|were|has|have|had|did|do|does|will|any|anything|show|list|tell|give|didn't|hasn't)\b|\?$/;
 const SUPPLIER = String.raw`(suppliers?|vendors?|subcontractors?|sub-?contractors?)`;
 const PO = String.raw`(orders?|purchase orders?|pos|lpos?|deliver(y|ies)|materials?|suppliers?|vendors?)`;
 /** The first that fits wins, so what the studio owes comes before anything about payments. */
+/** Before and after an order: what nobody wrote down, and what changed too late. */
+const CHECKS: [Fact, RegExp][] = [
+  ["changed", /\b(items?|materials?|specs?|specifications?|what|anything|quantit\w+)\b.*\b(changed?|changes)\b.*\b(after|since)\b.*\b(order\w*|asked|quot\w+|suppliers?|approved?|requests?|rfqs?)\b/],
+  ["unready", /\b(not|isn't|aren't|can't|cannot|nothing|yet) (be )?(ready|ordered|order)\b.*\b(order\w*|bought|buy\w*|yet)\b|\b(items?|materials?|things?|goods)\b.*\b(missing|without|no|incomplete|lack\w*) ?.*\b(details?|specs?|specifications?|sizes?|codes?|finish(es)?)\b|\b(missing|incomplete) (details?|specs?|specifications?)\b/],
+];
 const RULES: [Fact, RegExp][] = [
+  ...CHECKS,
   ["commission", /\b(my|our) commissions?\b|\bcommissions?\b.*\b(earn\w*|get|due|have)\b/],
   ["leave", /\bwho(?:'s| is|s| will be)? (?:not )?(?:away|off(?! (?:track|target|plan|budget|the|course))|absent|in today|here today)\b|\bon (leave|holiday|vacation)\b|\b(off sick|sick (today|leave)|leave days?|holidays left)\b/],
   ["vat", /\bvat\b/],
@@ -45,6 +51,7 @@ const RULES: [Fact, RegExp][] = [
 ];
 /** The same, once it is about one client. */
 const ABOUT: [Fact, RegExp][] = [
+  ...CHECKS,
   ["opened", /\b(open|opened|seen|saw|viewed?|read|looked at)\b/],
   ["snags", /\b(snags?|defects?)\b/],
   ["missing", /\b(missing|still (open|needed|to do)|left to do|(need|needs|needed)\b.*\b(next|do|done|finish)|next steps?|to do next)\b/],

@@ -5,7 +5,7 @@ import { lineTotal, money } from "@/lib/procurement";
 import { useTongue } from "@/components/say";
 import { Field, Input, Textarea } from "@/components/ui";
 
-type Line = { id: string; name: string; spec: string | null; unit: string; quantity: number; /** The supplier's own code for it. */ code?: string | null };
+type Line = { id: string; name: string; spec: string | null; unit: string; quantity: number; /** The supplier's own code for it. */ code?: string | null; /** Names of what isn't known yet and they are asked to write. */ asks?: string[] };
 export type QuoteValues = {
   lines: { rfqItemId: string; rateFils: number; note: string | null }[];
   deliveryFils: number;
@@ -19,7 +19,7 @@ const toFils = (v: string) => Math.round(Number(v.replace(/,/g, "")) * 100) || 0
 
 /** The fields of a supplier's quote, with a running total. Used by suppliers and by the studio. */
 export function QuoteFields({ items, value }: { items: Line[]; value: QuoteValues }) {
-  const { t, qty } = useTongue();
+  const { t, qty, list } = useTongue();
   const was = (id: string) => value.lines.find((l) => l.rfqItemId === id);
   const [rates, setRates] = useState<Record<string, string>>(
     Object.fromEntries(items.map((i) => [i.id, was(i.id) ? String(was(i.id)!.rateFils / 100) : ""])),
@@ -35,6 +35,7 @@ export function QuoteFields({ items, value }: { items: Line[]; value: QuoteValue
               <p className="font-medium"><bdi>{i.name}</bdi></p>
               {i.spec && <p className="text-neutral-600"><bdi>{i.spec}</bdi></p>}
               {i.code && <p className="text-neutral-600">{t("Your code")}: <bdi>{i.code}</bdi></p>}
+              {!!i.asks?.length && <p className="mt-1 font-medium">{t("Please write: {list}", { list: list(i.asks.map((a) => t(a))) })}</p>}
               <p className="tabular-nums text-neutral-500">{qty(i.quantity, i.unit)}</p>
             </div>
             <Field label={t("AED per {unit}", { unit: t(i.unit) })}>
@@ -46,7 +47,7 @@ export function QuoteFields({ items, value }: { items: Line[]; value: QuoteValue
                 aria-label={t("Rate for {name}, AED per {unit}", { name: i.name, unit: t(i.unit) })}
               />
             </Field>
-            <Field label={t("Brand, alternative or remark")}>
+            <Field label={t(i.asks?.length ? "Your answer, brand or remark" : "Brand, alternative or remark")}>
               <Input name={`lineNote:${i.id}`} defaultValue={was(i.id)?.note ?? ""} aria-label={t("Remark for {name}", { name: i.name })} />
             </Field>
             <p className="text-end text-sm font-medium tabular-nums">{money(lineTotal(i.quantity, toFils(rates[i.id])))}</p>

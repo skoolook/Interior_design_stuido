@@ -1,6 +1,7 @@
 import "server-only";
 import Anthropic from "@anthropic-ai/sdk";
-import { TransactionRollbackError, and, eq, inArray, sql } from "drizzle-orm";
+import { TransactionRollbackError, and, eq, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { assistantUse, studioSettings } from "@/db/schema";
 import { understand, type Who } from "./ask";

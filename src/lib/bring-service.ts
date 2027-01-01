@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, inArray, sql } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { activities, clientPayments, clients, leads, memberships, milestones, studios, suppliers, users, type Lead } from "@/db/schema";
 import { make, onStage, onWon, pick } from "./automation-service";

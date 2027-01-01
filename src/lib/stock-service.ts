@@ -1,17 +1,19 @@
 import "server-only";
-import { and, asc, eq, gt, inArray, isNotNull, isNull, like, notInArray, sql } from "drizzle-orm";
+import { and, asc, eq, gt, isNotNull, isNull, like, notInArray, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { hauls, leads, poLines, procurementItems, procurementProjects, products, purchaseOrders, receiptLines, receipts, stockMoves, studios, suppliers, tasks, trips } from "@/db/schema";
 import { make, managersOf, pick, rulesOf } from "./automation-service";
 import { DOES } from "./automations";
 import { ASK_AHEAD } from "./buy-plan";
-import { UNFINISHED } from "./demo-account";
+import { eachStudio } from "./each-studio";
 import { addDays, moneyShort, orderBy, plural, qtyText, roundQty, today } from "./procurement";
 import { isId, itemsProgress } from "./procurement-data";
 import { fail, itemProgress, linkItems, lockProject, need, record, type Actor, type Tx } from "./procurement-service";
 import { orderQuantity } from "./procurement";
 import { faultsOf, isLow, levelFor, orderFor, shareOut, toCount, type Shelf } from "./stock";
 import { notify, onHand } from "./studio-service";
+import { idleStock } from "./order-check-service";
 import { sameUnit, unitOf } from "./units";
 import { waNumber } from "./uae";
 
@@ -121,12 +123,12 @@ export async function runStore(studioId: string) {
   });
 }
 export async function storeAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED))) await runStore(id).catch((e) => console.error("Looking after the store failed for a studio:", e instanceof Error ? e.message : e));
+  await eachStudio("Looking after the store failed", (id) => runStore(id));
 }
 
 /** Everything the store page shows. */
 export async function storeDesk(studioId: string) {
-  const [all, offers, [studio]] = await Promise.all([shelves(db, studioId), fromStore(db, studioId), db.select({ name: studios.name }).from(studios).where(eq(studios.id, studioId))]);
+  const [all, idle, offers, [studio]] = await Promise.all([shelves(db, studioId), idleStock(db, studioId), fromStore(db, studioId), db.select({ name: studios.name }).from(studios).where(eq(studios.id, studioId))]);
   const { faults, keep, ready } = faultsOf(all), low = all.filter(isLow);
   const groups = [...Map.groupBy(low, (p) => p.supplierId ?? "").values()].map((g) => {
     const items = g.map((p) => ({ id: p.id, name: p.name, unit: p.unit, onHand: p.onHand, reorderAt: p.reorderAt, order: orderFor(p), costFils: p.costFils, askedOn: p.askedOn })), fresh = items.filter((i) => !i.askedOn);
@@ -134,7 +136,7 @@ export async function storeDesk(studioId: string) {
   }).sort((a, b) => Number(a.asked) - Number(b.asked) || b.worthFils - a.worthFils);
   const name = new Map(all.map((p) => [p.id, p]));
   return {
-    kinds: all.length, worthFils: all.reduce((s, p) => s + Math.round(p.onHand * p.costFils), 0), low: low.length, groups, offers, ready,
+    idle, kinds: all.length, worthFils: all.reduce((s, p) => s + Math.round(p.onHand * p.costFils), 0), low: low.length, groups, offers, ready,
     count: toCount(all, new Date()).map((p) => ({ id: p.id, code: p.code, name: p.name, unit: p.unit, countedAt: p.countedAt })),
     faults: all.flatMap((p) => { const f = faults.get(p.id), k = keep.get(p.id); return f ? [{ id: p.id, name: p.name, code: p.code, unit: p.unit, faults: f, keep: k ? { id: k, code: name.get(k)!.code } : null }] : []; }),
     fixable: all.filter((p) => unitOf(p.unit) !== p.unit || (p.reorderAt === 0 && levelFor(p) > 0) || !p.supplierId).length,
@@ -204,7 +206,7 @@ const loadsOf = (studioId: string, receiptId: string) => and(eq(hauls.studioId, 
 export async function heldGoods(studioId: string) {
   const rows = await db.select({ id: receipts.id, number: receipts.number, on: receipts.receivedOn, poId: receipts.poId, po: purchaseOrders.number, leadId: purchaseOrders.leadId, job: leads.title, tripOn: trips.day, planOn: hauls.readyOn, pickedAt: hauls.pickedAt, lineId: poLines.id, name: poLines.name, unit: poLines.unit, n: stillHeld, of: receiptLines.accepted })
     .from(receipts).innerJoin(purchaseOrders, eq(purchaseOrders.id, receipts.poId)).leftJoin(hauls, and(eq(hauls.studioId, receipts.studioId), like(hauls.key, sql`'store:' || ${receipts.id} || '%'`), isNull(hauls.droppedAt))).leftJoin(trips, eq(trips.id, hauls.tripId)).innerJoin(leads, eq(leads.id, purchaseOrders.leadId)).innerJoin(receiptLines, eq(receiptLines.receiptId, receipts.id)).innerJoin(poLines, eq(poLines.id, receiptLines.poLineId))
-    .where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(stillHeld, 0))).orderBy(asc(receipts.receivedOn), asc(receipts.createdAt), asc(poLines.name)).limit(500);
+    .where(and(eq(receipts.studioId, studioId), receipts.inStore, isNull(receipts.sentOn), gt(stillHeld, 0))).orderBy(asc(receipts.receivedOn), asc(receipts.createdAt), asc(poLines.name)).limit(10_000);
   const out = new Map<string, Omit<(typeof rows)[number], "lineId" | "name" | "unit" | "n" | "of"> & { lines: { id: string; name: string; unit: string; n: number; of: number }[] }>();
   for (const { lineId, name, unit, n, of, ...r } of rows) (out.get(r.id) ?? out.set(r.id, { ...r, lines: [] }).get(r.id)!).lines.push({ id: lineId, name, unit, n, of });
   return [...out.values()];

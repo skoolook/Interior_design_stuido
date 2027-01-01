@@ -1,7 +1,8 @@
 import "server-only";
 import { spanText } from "./time-off";
 import { askOff } from "./time-off-service";
-import { and, desc, eq, inArray, ne } from "drizzle-orm";
+import { and, desc, eq, ne } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { activities, clients, leads, suppliers } from "@/db/schema";
 import { KINDS, stageName, understand, type Intent, type Kind, type Show, type Who } from "./ask";
@@ -48,10 +49,10 @@ const on = (day: string) => (day === today() ? "today" : dayText(day));
 
 export async function whoIs(ctx: StudioContext): Promise<Who> {
   const [rows, people, buys, names] = await Promise.all([
-    db.select({ id: leads.id, client: clients.name, title: leads.title, stage: leads.stage }).from(leads).innerJoin(clients, eq(clients.id, leads.clientId)).where(and(visibleLeads(ctx), ne(leads.stage, "lost"))).orderBy(desc(leads.updatedAt)).limit(2000),
+    db.select({ id: leads.id, client: clients.name, title: leads.title, stage: leads.stage }).from(leads).innerJoin(clients, eq(clients.id, leads.clientId)).where(and(visibleLeads(ctx), ne(leads.stage, "lost"))).orderBy(desc(leads.updatedAt)).limit(20_000),
     team(ctx.studio.id),
     can(ctx.role, "manage_procurement") ? buysOf(ctx.studio.id) : null,
-    can(ctx.role, "view_costs") ? db.select({ id: suppliers.id, name: suppliers.name }).from(suppliers).where(eq(suppliers.studioId, ctx.studio.id)).limit(3000) : [],
+    can(ctx.role, "view_costs") ? db.select({ id: suppliers.id, name: suppliers.name }).from(suppliers).where(eq(suppliers.studioId, ctx.studio.id)).limit(20_000) : [],
   ]);
   return { buys, vendors: names, leads: rows, people: people.filter((p) => p.role !== "partner").map((p) => ({ id: p.id, name: p.name.replace(/ \(sample\)$/, "") })), me: ctx.user.id, sells: SALES_DESK.includes(ctx.role), clock: clockOf(new Date()) };
 }
@@ -194,7 +195,7 @@ async function show(ctx: StudioContext, what: Show): Promise<Reply> {
     const passes = p.filter((x) => x.status === "draft" || x.status === "sent");
     return {
       say: `${plural(m.trips.length, "trip")} planned, ${plural(passes.length, "gate pass", "gate passes")} open`,
-      rows: [...m.trips.slice(0, 4).map((t) => ({ title: `${dayText(t.trip.day)}: ${TRUCKS[t.trip.kind].label}`, detail: t.stops.map((s) => s.name).join(", "), href: `/logistics#${t.trip.id}`, hot: !t.driver.plate })), ...passes.slice(0, 4).map((x) => ({ title: `${x.number}, ${x.direction} on ${dayText(x.day)}`, detail: x.missing.length ? `Needs ${x.missing.join(", ")}` : x.job, href: `/logistics/passes/${x.id}`, hot: x.missing.length > 0 }))],
+      rows: [...m.trips.slice(0, 4).map((t) => ({ title: `${dayText(t.trip.day)}: ${TRUCKS[t.trip.kind].label}`, detail: t.stops.map((s) => s.name).join(", "), href: `/logistics?at=${t.trip.id}#${t.trip.id}`, hot: !t.driver.plate })), ...passes.slice(0, 4).map((x) => ({ title: `${x.number}, ${x.direction} on ${dayText(x.day)}`, detail: x.missing.length ? `Needs ${x.missing.join(", ")}` : x.job, href: `/logistics/passes/${x.id}`, hot: x.missing.length > 0 }))],
     };
   }
   if (what === "reports") return { say: "All your registers in one Excel file, with what to decide first.", go: { href: "/reports", label: "Open reports" } };

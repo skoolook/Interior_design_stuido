@@ -6,7 +6,7 @@ import { ideaAction } from "@/app/actions/day";
 import { ActionForm } from "@/components/action-form";
 import { IdeaArt } from "@/components/idea-art";
 
-const SHOWN = 3;
+const SHOWN = 3, MOST = 27;
 /** On a phone the cards are swiped, with the next one peeking in. On a wide screen they lie side by side. */
 const DECK = "-mx-4 flex snap-x snap-mandatory gap-4 overflow-x-auto px-4 pb-6 pt-1 [scrollbar-width:none] sm:mx-0 sm:grid sm:grid-cols-2 sm:overflow-visible sm:px-0 lg:grid-cols-3";
 /** Work that is ready and only waits for a yes, with what is behind it. */
@@ -20,7 +20,8 @@ export function Ideas({ ideas, speaks }: { ideas: IdeaCard[]; speaks: Tongue }) 
       {ideas.length > SHOWN && (
         <details className="mb-4">
           <summary className="press mx-auto mb-4 w-fit gap-3 rounded-full border border-black/10 bg-white px-6 py-3 text-sm font-medium shadow-card">{t("{n} more", { n: ideas.length - SHOWN })}</summary>
-          <ul className={DECK}>{ideas.slice(SHOWN).map((i, n) => <Tile key={i.key} i={i} n={n} speaks={speaks} />)}</ul>
+          <ul className={DECK}>{ideas.slice(SHOWN, MOST).map((i, n) => <Tile key={i.key} i={i} n={n} speaks={speaks} />)}</ul>
+          {ideas.length > MOST && <p className="mb-6 text-center text-sm text-neutral-600">{t("{n} more come up as you answer these.", { n: ideas.length - MOST })}</p>}
         </details>
       )}
     </section>

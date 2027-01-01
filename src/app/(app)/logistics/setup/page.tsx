@@ -17,16 +17,18 @@ import { Field, Input, PageHeader, Select } from "@/components/ui";
 import { Tag } from "../../leads/badges";
 import { Empty, Section } from "../../procurement/parts";
 import { KindSelect, WhoFields } from "../fields";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Trucks and papers" };
 const PAPER = { company: "Company paper", person: "Driver's ID", vehicle: "Vehicle card", form: "Gate's own form" };
 
-export default async function SetupPage() {
+export default async function SetupPage({ searchParams }: PageProps<"/logistics/setup">) {
   const ctx = await requirePermission("manage_procurement");
   const actor = actorOf(ctx);
   const [m, { papers, gates }] = await Promise.all([movesPage(actor), papersPage(actor)]);
   const D = today();
   const { t, day, around, lang } = await tongue(), and = lang === "ar" ? "، " : ", ";
+  const cut = longer(await searchParams, t), fleet = cut("trucks", m.fleet, { text: (v) => `${v.plate} ${v.driverName ?? ""}` }), sheets = cut("papers", papers, { text: (p) => p.name }), doors = cut("gates", gates, { id: (g) => g.id, text: (g) => `${g.title} ${g.g?.host ?? ""}` });
   const job = new Map(gates.map((g) => [g.id, g.title]));
   return (
     <div {...around}>
@@ -48,27 +50,27 @@ export default async function SetupPage() {
       </Section>
       <Section title={t("Your trucks")}>
         {m.fleet.length ? (
-          <ul className="divide-y divide-neutral-100">
-            {m.fleet.map((v) => (
+          <>{fleet.find}<ul className="divide-y divide-neutral-100">
+            {fleet.rows.map((v) => (
               <li key={v.id} className="p-5">
                 <div className="flex items-center gap-5"><TruckScene kind={v.kind} full={0} className="w-28 shrink-0" /><div className="text-sm"><p className="font-medium">{t(TRUCKS[v.kind].label)}{and}<bdi>{v.plate}</bdi></p><p className="text-neutral-600">{[v.driverName, v.driverPhone].some(Boolean) ? <bdi>{[v.driverName, v.driverPhone].filter(Boolean).join(", ")}</bdi> : t("No driver yet")}</p></div></div>
                 <details className="mt-3 text-sm"><summary>{t("Change")}</summary><ActionForm action={saveTruck} hidden={{ id: v.id }} buttons={[{ label: "Save", intent: "save" }, { label: "Remove truck", intent: "delete", variant: "danger", confirm: t("Remove {what}? Its trips are planned again.", { what: v.plate }) }]} className="mt-4"><Field label={t("Size")}><KindSelect value={v.kind} t={t} /></Field><WhoFields w={v} t={t} /></ActionForm></details>
               </li>
             ))}
-          </ul>
+          </ul>{fleet.more}</>
         ) : <Empty>{t("No trucks. Every trip is then planned for a hired one.")}</Empty>}
         <details className="border-t border-neutral-200 p-5"><summary className="text-sm font-semibold">{t("Add a truck")}</summary><ActionForm action={saveTruck} buttons={[{ label: "Add truck", intent: "save" }]} className="mt-4" resetOnOk><Field label={t("Size")}><KindSelect t={t} /></Field><WhoFields t={t} /></ActionForm></details>
       </Section>
       <Section title={t("Papers that go with a pass")}>
         {papers.length > 0 && (
-          <ul className="divide-y divide-neutral-100 text-sm">
-            {papers.map((p) => (
+          <>{sheets.find}<ul className="divide-y divide-neutral-100 text-sm">
+            {sheets.rows.map((p) => (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
                 <span className="min-w-0"><a className="link" href={`/logistics/papers/${p.id}`} target="_blank" rel="noreferrer"><bdi>{p.name}</bdi></a><span className="block text-neutral-600">{t(PAPER[p.kind])}{p.leadId && ` ${t("for {what}", { what: job.get(p.leadId) ?? t("a finished job") })}`}{and}<bdi>{fileSize(p.size)}</bdi>{p.kind === "form" && `${and}${p.boxes ? t("{n} boxes to fill", { n: p.boxes }) : t("no boxes to fill")}`}</span></span>
                 <span className="flex items-center gap-3">{p.expiresOn && <Tag tone={p.expiresOn < D ? "red" : "quiet"}>{t(p.expiresOn < D ? "Ran out {day}" : "Until {day}", { day: day(p.expiresOn) })}</Tag>}<ActionForm action={savePaper} hidden={{ id: p.id }} buttons={[{ label: "Remove", intent: "delete", variant: "ghost", confirm: t("Remove {what}?", { what: p.name }) }]} /></span>
               </li>
             ))}
-          </ul>
+          </ul>{sheets.more}</>
         )}
         <div className="border-t border-neutral-200 p-5">
           <ActionForm action={savePaper} buttons={[{ label: "Add paper", intent: "save" }]} resetOnOk>
@@ -85,8 +87,8 @@ export default async function SetupPage() {
       </Section>
       <Section title={t("The gate of each job")}>
         {gates.length ? (
-          <ul className="divide-y divide-neutral-100">
-            {gates.map(({ id, title, g }) => (
+          <>{doors.find}<ul className="divide-y divide-neutral-100">
+            {doors.rows.map(({ id, title, g }) => (
               <li key={id} id={`gate-${id}`} className="scroll-mt-6 p-5">
                 <div className="flex flex-wrap items-center justify-between gap-2"><p className="font-medium"><bdi>{title}</bdi></p><Tag tone={g?.on ? "outline" : "quiet"}>{g?.on ? t(GATES[g.kind].label) : t("No pass needed")}</Tag></div>
                 <details className="mt-2 text-sm"><summary>{g?.on ? [g.host, g.hostEmail].some(Boolean) ? <bdi>{[g.host, g.hostEmail].filter(Boolean).join(", ")}</bdi> : t("Add who gives the pass") : t("It does need one")}</summary>
@@ -102,7 +104,7 @@ export default async function SetupPage() {
                 </details>
               </li>
             ))}
-          </ul>
+          </ul>{doors.more}</>
         ) : <Empty>{t("Won jobs appear here.")}</Empty>}
       </Section>
     </div>

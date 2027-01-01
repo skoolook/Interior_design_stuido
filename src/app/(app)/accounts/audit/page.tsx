@@ -12,13 +12,14 @@ import { Card, Field, Input, PageHeader } from "@/components/ui";
 import { tongue } from "@/lib/tongue";
 import { Tag } from "../../leads/badges";
 import { Empty, Section, Stat, linkClass } from "../../procurement/parts";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Bill audit" };
 
 const WEIGHT: Record<Level, number> = { high: 100, medium: 10, low: 1 };
 const LEVEL = { high: { tone: "red", label: "Serious" }, medium: { tone: "amber", label: "Check" }, low: { tone: "quiet", label: "Note" } } as const;
 
-export default async function AuditPage() {
+export default async function AuditPage({ searchParams }: PageProps<"/accounts/audit">) {
   const { studioId, ctx } = await procurementContext("manage_money");
   const bills = await auditBills(db, studioId);
   const speaks = await tongue(), { t, day, around } = speaks;
@@ -27,6 +28,7 @@ export default async function AuditPage() {
   const notes = bills.filter((b) => weight(b) > 0 && weight(b) < WEIGHT.medium);
   const passed = bills.length - review.length;
   const signedOff = bills.filter((b) => b.cleared.length > 0);
+  const cut = longer(await searchParams, t), text = (b: (typeof bills)[number]) => [b.supplier, b.invoiceNo, b.poNumber].join(" "), look = cut("review", review, { box: "my-5", text }), signed = cut("signed", signedOff, { text });
 
   return (
     <div {...around}>
@@ -43,8 +45,9 @@ export default async function AuditPage() {
       </div>
 
       {review.length === 0 && <Card><p className="text-center font-medium">{t("Nothing needs review.")}</p></Card>}
+      {look.find}
       <div className="space-y-4">
-        {review.map((b) => (
+        {look.rows.map((b) => (
           <Card key={b.id} className="text-sm">
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div>
@@ -79,12 +82,14 @@ export default async function AuditPage() {
           </Card>
         ))}
       </div>
+      {look.more}
 
       {signedOff.length > 0 && (
         <div className="mt-6">
           <Section title={t("Signed off")}>
+            {signed.find}
             <ul className="divide-y divide-neutral-100 text-sm">
-              {signedOff.map((b) => (
+              {signed.rows.map((b) => (
                 <li key={b.id} className="px-5 py-4">
                   <p className="font-medium"><bdi>{b.supplier}</bdi>{t(", ")}<bdi>{b.invoiceNo}</bdi></p>
                   <p className="text-neutral-600">{b.cleared.map((f) => readable(speaks, f.text)).join(speaks.lang === "ar" ? "؛ " : "; ")}</p>
@@ -92,6 +97,7 @@ export default async function AuditPage() {
                 </li>
               ))}
             </ul>
+            {signed.more}
           </Section>
         </div>
       )}

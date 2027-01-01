@@ -17,6 +17,8 @@ import { tongue } from "@/lib/tongue";
 import { moves } from "@/lib/move-service";
 import { followUp, putAway } from "@/lib/supply-service";
 import * as svc from "@/lib/procurement-service";
+import * as checks from "@/lib/order-check-service";
+import { PARAMS } from "@/lib/buy-check";
 import { checkIn, sendBack } from "@/lib/instead-service";
 import { askAboutGoods } from "@/lib/question-service";
 import { CRITERION_KEYS, USUAL, type Weights } from "@/lib/vendor-rating";
@@ -113,7 +115,7 @@ export async function supplierLinkAction(_: FormState, fd: FormData): Promise<Fo
       const n = await link.supplies(actor, supplierId, { category: String(fd.get("category") ?? "").slice(0, 100) || null, vendor: String(fd.get("vendor") ?? "").slice(0, 100) || null });
       return n ? `${n.toLocaleString("en-US")} products added to this supplier` : "Choose a category or a brand";
     }
-    const ids = z.array(id).max(400).parse(fd.getAll("item"));
+    const ids = z.array(id).max(5_000).parse(fd.getAll("item"));
     const n = await link.review(actor, supplierId, ids, intent === "accept", formInt("The addition", 0, 500).parse(fd.get("markup")) ?? 0);
     return intent === "accept" ? `${n} added to the catalogue` : `${n} turned down`;
   });
@@ -171,9 +173,35 @@ export async function importItems(_: FormState, fd: FormData): Promise<FormState
 }
 
 export async function updateItem(_: FormState, fd: FormData): Promise<FormState> {
-  const r = await run((actor) => svc.updateItem(actor, id.parse(fd.get("id")), itemSchema.parse(Object.fromEntries(fd))));
+  const r = await run((actor) => svc.updateItem(actor, id.parse(fd.get("id")), itemSchema.parse(Object.fromEntries(fd)), String(fd.get("why") ?? "").trim().slice(0, 500) || null));
   if ("error" in r) return r;
   redirect(`/procurement/projects/${r.value}`);
+}
+
+/** What was missing on an item, its packs, its sample, and who looked at the list. */
+export async function fillDetails(_: FormState, fd: FormData): Promise<FormState> {
+  const answers = Object.fromEntries(Object.entries(numberedFields(fd, "param")).filter(([k]) => Object.hasOwn(PARAMS, k)).map(([k, v]) => [k, v.trim().slice(0, 200)]));
+  return save("Written down", (actor) => checks.fillDetails(actor, id.parse(fd.get("id")), answers, fd.getAll("skip").map(String)));
+}
+export async function fitPacks(_: FormState, fd: FormData): Promise<FormState> {
+  return save("The quantity fits the packs now", (actor) => checks.fitPacks(actor, id.parse(fd.get("id"))));
+}
+export async function askSample(_: FormState, fd: FormData): Promise<FormState> {
+  return save("The sample is on the list. Order it like anything else; it may cost nothing.", (actor) => checks.askSample(actor, id.parse(fd.get("id"))));
+}
+export async function finishSample(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Written down. All of it can be ordered now.", (actor) => checks.finishSample(actor, id.parse(fd.get("id")), { note: String(fd.get("note") ?? ""), spec: String(fd.get("spec") ?? "").slice(0, 1000) || null }));
+}
+export async function signSchedule(_: FormState, fd: FormData): Promise<FormState> {
+  return save("Thank you. It is written down that you looked.", (actor) => checks.signSchedule(actor, id.parse(fd.get("leadId")), String(fd.get("side"))));
+}
+export async function answerQuery(_: FormState, fd: FormData): Promise<FormState> {
+  return save("The supplier can read your answer on the order", (actor) => checks.answerQuery(actor, id.parse(fd.get("id")), String(fd.get("answer") ?? "")));
+}
+export async function savePapers(_: FormState, fd: FormData): Promise<FormState> {
+  const chosen: Record<string, ("approval" | "test")[]> = {};
+  for (const v of fd.getAll("paper").map(String)) { const [k, p] = v.split(":"); if (p === "approval" || p === "test") (chosen[k] ??= []).push(p); }
+  return save("Saved and signed", (actor) => checks.savePapers(actor, chosen));
 }
 
 export async function deleteItem(_: FormState, fd: FormData): Promise<FormState> {
@@ -262,6 +290,7 @@ const poSchema = z.object({
   paymentTerms: formText,
   deliveryAddress: formText,
   notes: formText,
+  singleReason: formText.optional(),
 });
 
 /** Saves the draft and, from the second button, submits it too. */
@@ -285,9 +314,9 @@ export async function saveDraftPo(_: FormState, fd: FormData): Promise<FormState
 
 export async function decidePo(_: FormState, fd: FormData): Promise<FormState> {
   const approve = fd.get("intent") === "approve";
-  return save(approve ? "Approved" : "Sent back", (actor) =>
-    svc.decidePo(actor, id.parse(fd.get("id")), approve, formText.parse(fd.get("note"))),
-  );
+  const r = await run((actor) => svc.decidePo(actor, id.parse(fd.get("id")), approve, formText.parse(fd.get("note"))));
+  if ("error" in r) return r;
+  return { ok: r.value === "checked" ? "Checked. The owner has been asked." : r.value === "approved" ? "Approved" : "Sent back" };
 }
 
 export async function markPoSent(_: FormState, fd: FormData): Promise<FormState> {

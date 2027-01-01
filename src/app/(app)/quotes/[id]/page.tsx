@@ -32,6 +32,8 @@ import { BeforeItGoes } from "./check";
 import { quoteCheck } from "@/lib/library-service";
 import { QuoteEditor } from "./editor";
 import { Talk } from "./talk";
+import { speaksForOwner } from "@/lib/authority";
+import { getStudioSettings } from "@/lib/lead-data";
 
 export const metadata: Metadata = { title: "Quotation" };
 
@@ -63,8 +65,9 @@ export default async function QuotePage({ params, searchParams }: PageProps<"/qu
   const speaks = await tongue(), { t, day, ago, qty, around, back } = speaks;
   const price = can(ctx.role, "price_quotes");
   const costs = can(ctx.role, "view_costs");
-  const sells = SALES_DESK.includes(ctx.role);
   const editing = price && EDITABLE.includes(q.status);
+  const levels = editing || q.ownerSays ? await getStudioSettings(ctx.studio.id) : null, boss = speaksForOwner(levels, { id: ctx.user.id, role: ctx.role });
+  const sells = SALES_DESK.includes(ctx.role);
   const asks = !editing && sells && EDITABLE.includes(q.status);
   const segment = segmentOf(lead);
   const level = levelFor(lead);
@@ -109,13 +112,14 @@ export default async function QuotePage({ params, searchParams }: PageProps<"/qu
       {q.reason && editing && <div className="mb-6"><Alert kind="error">{t("To change: {what}", { what: q.reason })}</Alert></div>}
       {q.status === "review" && (
         <Card className="mb-6 border-amber-200">
-          <h2 className="text-lg font-semibold tracking-tight">{t(worstMargin(q, lines, ctx.studio.minMarginPct) < (totals.marginPct ?? 0) ? "{n}% margin with only the cheap extras, below your {m}% minimum" : "{n}% margin, below your {m}% minimum", { n: worstMargin(q, lines, ctx.studio.minMarginPct), m: ctx.studio.minMarginPct })}</h2>
-          {can(ctx.role, "approve_spend") ? (
+          <h2 className="text-lg font-semibold tracking-tight">{worstMargin(q, lines, ctx.studio.minMarginPct) >= ctx.studio.minMarginPct ? t("Waiting for the owner") : t(worstMargin(q, lines, ctx.studio.minMarginPct) < (totals.marginPct ?? 0) ? "{n}% margin with only the cheap extras, below your {m}% minimum" : "{n}% margin, below your {m}% minimum", { n: worstMargin(q, lines, ctx.studio.minMarginPct), m: ctx.studio.minMarginPct })}</h2>
+          {q.ownerSays && <p className="mt-1 text-neutral-600">{t("At {sum} before VAT, the owner has to say yes before it goes out.", { sum: moneyShort(totals.netFils) })}</p>}
+          {can(ctx.role, "approve_spend") && (boss || !q.ownerSays) ? (
             <ActionForm action={reviewQuote} hidden={{ id: q.id }} className="mt-4" buttons={[{ label: "Approve", intent: "approve" }, { label: "Send back", intent: "return" }]}>
               <Field label={t("What to change")} hint={t("Needed if you send it back.")}><Input name="reason" dir="auto" /></Field>
             </ActionForm>
           ) : (
-            <p className="mt-2 text-neutral-600">{t("A manager has been asked to approve it.")}</p>
+            <p className="mt-2 text-neutral-600">{t(q.ownerSays ? "The owner has been asked." : "A manager has been asked to approve it.")}</p>
           )}
         </Card>
       )}
@@ -170,6 +174,7 @@ export default async function QuotePage({ params, searchParams }: PageProps<"/qu
           key={`${q.draft?.at ?? "own"}${typeof swap === "string" ? swap : ""}`}
           id={q.id}
           seen={q.updatedAt.toISOString()}
+          ownerFils={ctx.role === "owner" || levels?.ownerQuoteAed == null ? null : levels.ownerQuoteAed * 100}
           vatPct={q.vatPct}
           minMarginPct={ctx.studio.minMarginPct}
           level={level}

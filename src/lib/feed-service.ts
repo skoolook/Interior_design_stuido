@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, count, desc, eq, gte, inArray, isNull, lt, min, or, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, gte, isNull, lt, min, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { listingPrices, listings, materials, memberships, poLines, products, purchaseOrders, procurementItems, shopFeeds, shops, studios, suppliers, type Shop } from "@/db/schema";
 import { codeFrom } from "./catalogue";

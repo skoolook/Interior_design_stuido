@@ -1,5 +1,5 @@
 {
-  "id": "dbbd477f-4ac8-41bc-98dc-ebc081e108aa",
+  "id": "522c60df-07b1-4731-868f-b43165caafa5",
   "prevId": "a1e3c3f6-4134-432c-a1cf-afa5bb26ad5f",
   "version": "7",
   "dialect": "postgresql",
@@ -67,27 +67,6 @@
           "columns": [
             {
               "expression": "lead_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "activities_studio": {
-          "name": "activities_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -1796,23 +1775,7 @@
           "default": "now()"
         }
       },
-      "indexes": {
-        "clients_studio": {
-          "name": "clients_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        }
-      },
+      "indexes": {},
       "foreignKeys": {
         "clients_studio_id_studios_id_fk": {
           "name": "clients_studio_id_studios_id_fk",
@@ -4549,6 +4512,192 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
+    "public.item_changes": {
+      "name": "item_changes",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "studio_id": {
+          "name": "studio_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lead_id": {
+          "name": "lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "item_id": {
+          "name": "item_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "stage": {
+          "name": "stage",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "was": {
+          "name": "was",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "now": {
+          "name": "now",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "why": {
+          "name": "why",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "by_name": {
+          "name": "by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "item_changes_studio": {
+          "name": "item_changes_studio",
+          "columns": [
+            {
+              "expression": "studio_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "item_changes_lead": {
+          "name": "item_changes_lead",
+          "columns": [
+            {
+              "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "item_changes_item": {
+          "name": "item_changes_item",
+          "columns": [
+            {
+              "expression": "item_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "item_changes_studio_id_studios_id_fk": {
+          "name": "item_changes_studio_id_studios_id_fk",
+          "tableFrom": "item_changes",
+          "tableTo": "studios",
+          "columnsFrom": [
+            "studio_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "item_changes_lead_id_procurement_projects_lead_id_fk": {
+          "name": "item_changes_lead_id_procurement_projects_lead_id_fk",
+          "tableFrom": "item_changes",
+          "tableTo": "procurement_projects",
+          "columnsFrom": [
+            "lead_id"
+          ],
+          "columnsTo": [
+            "lead_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "item_changes_item_id_procurement_items_id_fk": {
+          "name": "item_changes_item_id_procurement_items_id_fk",
+          "tableFrom": "item_changes",
+          "tableTo": "procurement_items",
+          "columnsFrom": [
+            "item_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "item_changes_user_id_users_id_fk": {
+          "name": "item_changes_user_id_users_id_fk",
+          "tableFrom": "item_changes",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
+      "isRLSEnabled": false
+    },
     "public.job_delays": {
       "name": "job_delays",
       "schema": "",
@@ -6982,21 +7131,6 @@
           "concurrently": false,
           "method": "btree",
           "with": {}
-        },
-        "memberships_studio": {
-          "name": "memberships_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
         }
       },
       "foreignKeys": {
@@ -7541,21 +7675,6 @@
             },
             {
               "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "notifications_studio": {
-          "name": "notifications_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -8701,21 +8820,6 @@
         }
       },
       "indexes": {
-        "photos_studio": {
-          "name": "photos_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "photos_product": {
           "name": "photos_product",
           "columns": [
@@ -8875,21 +8979,6 @@
         }
       },
       "indexes": {
-        "po_files_studio": {
-          "name": "po_files_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "po_files_po": {
           "name": "po_files_po",
           "columns": [
@@ -9041,6 +9130,12 @@
           "primaryKey": false,
           "notNull": true,
           "default": 0
+        },
+        "confirmed": {
+          "name": "confirmed",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -9186,27 +9281,6 @@
         }
       },
       "indexes": {
-        "procurement_events_studio": {
-          "name": "procurement_events_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
         "procurement_events_lead": {
           "name": "procurement_events_lead",
           "columns": [
@@ -9415,6 +9489,31 @@
           "primaryKey": false,
           "notNull": false
         },
+        "skips": {
+          "name": "skips",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
+        },
+        "mockup_of": {
+          "name": "mockup_of",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mockup_note": {
+          "name": "mockup_note",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "mockup_done_at": {
+          "name": "mockup_done_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
         "created_by_id": {
           "name": "created_by_id",
           "type": "uuid",
@@ -9430,11 +9529,11 @@
         }
       },
       "indexes": {
-        "procurement_items_studio": {
-          "name": "procurement_items_studio",
+        "procurement_items_mockup": {
+          "name": "procurement_items_mockup",
           "columns": [
             {
-              "expression": "studio_id",
+              "expression": "mockup_of",
               "isExpression": false,
               "asc": true,
               "nulls": "last"
@@ -9514,6 +9613,19 @@
             "id"
           ],
           "onDelete": "set null",
+          "onUpdate": "no action"
+        },
+        "procurement_items_mockup_of_procurement_items_id_fk": {
+          "name": "procurement_items_mockup_of_procurement_items_id_fk",
+          "tableFrom": "procurement_items",
+          "tableTo": "procurement_items",
+          "columnsFrom": [
+            "mockup_of"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
           "onUpdate": "no action"
         },
         "procurement_items_created_by_id_users_id_fk": {
@@ -9770,6 +9882,18 @@
         },
         "reorder_at": {
           "name": "reorder_at",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "pack_size": {
+          "name": "pack_size",
+          "type": "numeric(14, 3)",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "min_qty": {
+          "name": "min_qty",
           "type": "numeric(14, 3)",
           "primaryKey": false,
           "notNull": false
@@ -10382,6 +10506,30 @@
         },
         "close_reason": {
           "name": "close_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "single_reason": {
+          "name": "single_reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "query": {
+          "name": "query",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "query_at": {
+          "name": "query_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "query_answer": {
+          "name": "query_answer",
           "type": "text",
           "primaryKey": false,
           "notNull": false
@@ -12226,6 +12374,13 @@
           "type": "numeric(14, 3)",
           "primaryKey": false,
           "notNull": true
+        },
+        "asks": {
+          "name": "asks",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'{}'"
         }
       },
       "indexes": {
@@ -13280,6 +13435,125 @@
           "value": "\"sales_targets\".\"month\" ~ '^[0-9]{4}-[0-9]{2}$'"
         }
       },
+      "isRLSEnabled": false
+    },
+    "public.schedule_signs": {
+      "name": "schedule_signs",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "studio_id": {
+          "name": "studio_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "lead_id": {
+          "name": "lead_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "side": {
+          "name": "side",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "user_id": {
+          "name": "user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "by_name": {
+          "name": "by_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "signed_at": {
+          "name": "signed_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "schedule_signs_one": {
+          "name": "schedule_signs_one",
+          "columns": [
+            {
+              "expression": "lead_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "side",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "schedule_signs_studio_id_studios_id_fk": {
+          "name": "schedule_signs_studio_id_studios_id_fk",
+          "tableFrom": "schedule_signs",
+          "tableTo": "studios",
+          "columnsFrom": [
+            "studio_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "schedule_signs_lead_id_procurement_projects_lead_id_fk": {
+          "name": "schedule_signs_lead_id_procurement_projects_lead_id_fk",
+          "tableFrom": "schedule_signs",
+          "tableTo": "procurement_projects",
+          "columnsFrom": [
+            "lead_id"
+          ],
+          "columnsTo": [
+            "lead_id"
+          ],
+          "onDelete": "cascade",
+          "onUpdate": "no action"
+        },
+        "schedule_signs_user_id_users_id_fk": {
+          "name": "schedule_signs_user_id_users_id_fk",
+          "tableFrom": "schedule_signs",
+          "tableTo": "users",
+          "columnsFrom": [
+            "user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "set null",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.sent_forms": {
@@ -14928,6 +15202,24 @@
           "primaryKey": false,
           "notNull": true,
           "default": false
+        },
+        "buy_papers": {
+          "name": "buy_papers",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "buy_papers_by": {
+          "name": "buy_papers_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "buy_papers_at": {
+          "name": "buy_papers_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {},
@@ -16120,27 +16412,6 @@
           ],
           "isUnique": false,
           "where": "\"supplier_questions\".\"answered_at\" is null",
-          "concurrently": false,
-          "method": "btree",
-          "with": {}
-        },
-        "supplier_questions_studio": {
-          "name": "supplier_questions_studio",
-          "columns": [
-            {
-              "expression": "studio_id",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            },
-            {
-              "expression": "created_at",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last"
-            }
-          ],
-          "isUnique": false,
           "concurrently": false,
           "method": "btree",
           "with": {}

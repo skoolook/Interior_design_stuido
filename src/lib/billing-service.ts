@@ -1,5 +1,6 @@
 import "server-only";
-import { and, eq, inArray, isNull, sql } from "drizzle-orm";
+import { and, eq, isNull, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { clientPayments, clients, leads } from "@/db/schema";
 import { EMIRATES, billProblem, isTrn, type BillTo } from "./billing";

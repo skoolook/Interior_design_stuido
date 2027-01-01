@@ -42,8 +42,7 @@ export function InviteForm({ roles }: { roles: Role[] }) {
               type="button"
               variant="secondary"
               onClick={() => {
-                navigator.clipboard.writeText(link);
-                setCopied(true);
+                void navigator.clipboard.writeText(link).then(() => setCopied(true), () => setCopied(false));
               }}
             >
               {copied ? t("Copied") : t("Copy")}

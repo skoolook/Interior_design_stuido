@@ -15,6 +15,7 @@ import { Button, Card, Input, PageHeader, Select, cx } from "@/components/ui";
 import { Tag } from "../../leads/badges";
 import { TierTag, WeightsForm } from "./rating";
 import { Empty, Table, buttonLink, linkClass, num, td } from "../parts";
+import { longer } from "@/components/long";
 
 export const metadata: Metadata = { title: "Suppliers" };
 
@@ -32,6 +33,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
   const places = placesOf(all), tiers = (Object.keys(TIER) as Tier[]).flatMap((k) => { const n = all.filter((s) => s.rating.tier === k).length; return n ? [[k, n] as const] : []; });
   const to = (k?: Tier) => `/procurement/suppliers?${new URLSearchParams(Object.entries({ q, trade: trade ?? "", tier: k ?? "" }).filter(([, v]) => v))}`;
   const rows = all.filter((s) => s.name.toLowerCase().includes(q.toLowerCase()) && (!trade || s.trades.includes(trade)) && (!tier || s.rating.tier === tier)).sort(byRating);
+  const cut = longer(params, t), shown = cut("suppliers", rows, { step: 60 }), quiet = cut("quiet", all.filter((s) => s.token && s.status === "active" && !fresh(s)), { step: 60, text: (s) => s.name, box: "py-4" });
   const part = (s: (typeof all)[number], key: string) => { const p = s.rating.parts.find((x) => x.key === key)!; return <td key={key} className={num} title={readMore(speaks, p.say)}>{p.score ?? "—"}</td>; };
   return (
     <div {...around}>
@@ -58,7 +60,7 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
             label={t("Suppliers")}
             head={[t("Supplier"), t("Supplies"), ...["Score", "On time", "Quality", "Prices", "Bills", "Answers", "Bought so far"].map((label) => ({ label: t(label), right: true as const }))]}
           >
-            {rows.map((s) => (
+            {shown.rows.map((s) => (
               <tr key={s.id}>
                 <td className={`${td} min-w-52`}>
                   <Link className={linkClass} href={`/procurement/suppliers/${s.id}`}><bdi>{s.name}</bdi></Link>
@@ -77,12 +79,14 @@ export default async function SuppliersPage({ searchParams }: PageProps<"/procur
             ))}
           </Table>
         )}
+        {shown.more}
       </Card>
       {manage && all.length > 0 && (
-        <Card className="mt-6 p-5"><details><summary className="font-medium">{t("Get live prices and stock from your suppliers")}</summary><div className="mt-4 space-y-4">
+        <Card className="mt-6 p-5"><details open={quiet.on}><summary className="font-medium">{t("Get live prices and stock from your suppliers")}</summary><div className="mt-4 space-y-4">
           <p className="max-w-2xl text-sm text-neutral-600">{t("Each supplier gets a private page to confirm stock and prices. What they say reaches your quotations in the same moment. From there they can also open their own shop on the marketplace. They never see each other, or what you charge.")}</p>
           {closed > 0 && <ActionForm action={openPages} buttons={[{ label: t(closed === all.length ? "Open a page for all {n}" : "Open a page for the other {n}", { n: closed }) }]} />}
-          <ul className="divide-y divide-neutral-200 text-sm">{all.filter((s) => s.token && s.status === "active" && !fresh(s)).map((s) => <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span><bdi>{s.name}</bdi><span className="block text-xs text-neutral-600">{s.answeredAt ? t("Last answer {ago}", { ago: ago(s.answeredAt) }) : t(s.seenAt ? "Opened it, no answer yet" : "Not opened yet")}</span></span><ShareLink path={`/supplier/${s.token}`} speak subject={writesIn(s.lang).t("Your products at {studio}", { studio: ctx.studio.name })} message={writesIn(s.lang).t("Hello, please confirm your stock and prices for {studio} here. It takes a few minutes:", { studio: ctx.studio.name })} phone={s.phone} email={s.email} /></li>)}</ul>
+          {quiet.find}
+          <ul className="divide-y divide-neutral-200 text-sm">{quiet.rows.map((s) => <li key={s.id} className="flex flex-wrap items-center justify-between gap-3 py-3"><span><bdi>{s.name}</bdi><span className="block text-xs text-neutral-600">{s.answeredAt ? t("Last answer {ago}", { ago: ago(s.answeredAt) }) : t(s.seenAt ? "Opened it, no answer yet" : "Not opened yet")}</span></span><ShareLink path={`/supplier/${s.token}`} speak subject={writesIn(s.lang).t("Your products at {studio}", { studio: ctx.studio.name })} message={writesIn(s.lang).t("Hello, please confirm your stock and prices for {studio} here. It takes a few minutes:", { studio: ctx.studio.name })} phone={s.phone} email={s.email} /></li>)}</ul>{quiet.more}
         </div></details></Card>
       )}
       {approve && <div className="mt-6"><WeightsForm t={t} weights={weightsFrom(settings.vendorWeights)} /></div>}

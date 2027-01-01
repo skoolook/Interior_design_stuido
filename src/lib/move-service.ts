@@ -1,8 +1,9 @@
 import "server-only";
-import { gt, and, asc, eq, gte, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql } from "drizzle-orm";
-import { UNFINISHED } from "./demo-account";
+import { gt, and, asc, eq, gte, isNotNull, isNull, like, lt, ne, notInArray, or, sql } from "drizzle-orm";
+import { inArray } from "@/db/among";
+import { eachStudio } from "./each-studio";
 import { db } from "@/db";
-import { clients, gatePapers, gatePasses, gateRules, hauls, leads, milestones, moveRules, poLines, procurementItems, procurementProjects, purchaseOrders, receiptLines, receipts, studios, suppliers, tasks, trips, trucks, users } from "@/db/schema";
+import { builds, clients, gatePapers, gatePasses, gateRules, hauls, leads, milestones, moveRules, poLines, procurementItems, procurementProjects, purchaseOrders, receiptLines, receipts, studios, suppliers, tasks, trips, trucks, users } from "@/db/schema";
 import type { StudioContext } from "./auth";
 import { make, pick, rulesOf } from "./automation-service";
 import { DOES } from "./automations";
@@ -13,6 +14,7 @@ import { acceptedByLine, fail, need, newToken, nextNumber, record, type Actor, t
 import { can } from "./roles";
 import { notify } from "./studio-service";
 import { stillHeld } from "./stock-service";
+import { broughtOut } from "./workshop-service";
 
 /**
  * Fetching orders, taking things back, finished joinery to site, and the gate passes for all of it.
@@ -58,7 +60,7 @@ export async function moves(studioId: string) {
   });
 }
 export async function movesAll() {
-  for (const { id } of await db.select({ id: studios.id }).from(studios).where(gt(studios.createdAt, UNFINISHED))) await moves(id).catch((e) => console.error("Planning deliveries failed for a studio:", e instanceof Error ? e.message : e));
+  await eachStudio("Planning deliveries failed", (id) => moves(id));
 }
 
 // Loads --------------------------------------------------------------------------------------------------
@@ -148,7 +150,18 @@ async function syncHauls(tx: Tx, studioId: string, rules: Awaited<ReturnType<typ
 
   // Boards went to the workshop, so finished joinery has to come out, the day before it is fitted.
   const shop = have.filter((h) => h.what === "order" && h.site === null && h.droppedAt);
-  for (const [leadId, rows] of Map.groupBy(shop, (h) => h.leadId)) {
+  const pieces = await tx.select({ b: builds, name: procurementItems.name, unit: procurementItems.unit, on: procurementItems.requiredOn }).from(builds).innerJoin(procurementItems, eq(procurementItems.id, builds.itemId)).where(and(eq(builds.studioId, studioId), ne(builds.stage, "stopped")));
+  const own = new Set(pieces.map((p) => p.b.leadId)), done = pieces.filter((p) => p.b.stage === "made" && place.has(p.b.leadId));
+  for (const { b, name, unit, on } of done) {
+    const job = place.get(b.leadId)!.place, items = [{ name, unit, quantity: b.quantity }], ready = today(b.madeAt ?? undefined);
+    const set = { title: `${name}, from the workshop`.slice(0, 200), items: items as PassItem[], ...store(loadOf(items)), fromName: "Our workshop", fromAddress: rules.factory, toName: job.title, toAddress: job.address, toPhone: job.phone, site: "to" as const, readyOn: on && addDays(on, -2) > ready ? addDays(on, -2) : ready, byOn: on };
+    await tx.insert(hauls).values({ ...set, studioId, leadId: b.leadId, key: `build:${b.id}`, what: "made" }).onConflictDoUpdate({ target: [hauls.studioId, hauls.key], set: { ...set, tripId: null, pickedAt: null, droppedAt: null }, setWhere: isNotNull(hauls.droppedAt) });
+    await tx.update(hauls).set(set).where(and(eq(hauls.studioId, studioId), eq(hauls.key, `build:${b.id}`), isNull(hauls.pickedAt)));
+  }
+  // Where every piece is on the workshop's list, nobody has to guess what comes out of it.
+  const idle = have.filter((h) => h.what === "made" && !h.pickedAt && !h.droppedAt && (h.key.startsWith("build:") ? !done.some((p) => h.key === `build:${p.b.id}`) : own.has(h.leadId))).map((h) => h.id);
+  if (idle.length) await tx.delete(hauls).where(inArray(hauls.id, idle));
+  for (const [leadId, rows] of Map.groupBy(shop.filter((h) => !own.has(h.leadId)), (h) => h.leadId)) {
     const steps = await tx.select().from(milestones).where(and(eq(milestones.leadId, leadId), lt(milestones.progress, 100))).orderBy(asc(milestones.startOn));
     const step = steps.find((m) => /joinery|carpent|cabinet|furniture/i.test(m.name) && m.startOn > D);
     if (!step) continue;
@@ -483,6 +496,7 @@ export async function driverDid(token: string, stopKey: string) {
     }
     if (load.length) await tx.update(hauls).set({ pickedAt: now }).where(inArray(hauls.id, load.map((h) => h.id)));
     if (drop.length) await tx.update(hauls).set({ droppedAt: now }).where(inArray(hauls.id, drop.map((h) => h.id)));
+    await broughtOut(tx, t.studioId, drop.flatMap((h) => (h.key.startsWith("build:") ? h.key.slice(6) : [])));
     const out = drop.flatMap((h) => (h.what === "store" ? h.key.split(":")[1] : []));
     if (out.length) await tx.update(receiptLines).set({ sent: sql`${receiptLines.accepted}` }).where(inArray(receiptLines.receiptId, tx.select({ id: receipts.id }).from(receipts).where(and(eq(receipts.studioId, t.studioId), inArray(receipts.id, out)))));
     if (out.length) await tx.update(receipts).set({ sentOn: today() }).where(and(eq(receipts.studioId, t.studioId), inArray(receipts.id, out), isNull(receipts.sentOn)));

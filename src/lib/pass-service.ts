@@ -1,5 +1,6 @@
 import "server-only";
-import { and, asc, desc, eq, inArray, isNull, ne, or } from "drizzle-orm";
+import { and, asc, desc, eq, isNull, ne, or } from "drizzle-orm";
+import { inArray } from "@/db/among";
 import { db } from "@/db";
 import { gatePapers, gatePasses, gateRules, leads, procurementProjects, purchaseOrders, studios, users } from "@/db/schema";
 import { cleanFileName, sniffType, MAX_FILE_BYTES } from "./files";
@@ -88,7 +89,9 @@ export async function markPass(actor: Actor, id: string, what: "sent" | "approve
     sent: { status: "sent" as const, sentAt: new Date(), sentTo: null, note: null }, approved: { status: "approved" as const, ref, note: null, sentAt: p.sentAt ?? new Date() },
     cancelled: { status: "cancelled" as const, note: null }, again: { status: "draft" as const, ref: null, sentAt: null, note: null },
   }[what];
-  await db.update(gatePasses).set(set).where(eq(gatePasses.id, id));
+  // The driver may have passed the gate while the page was open.
+  const [still] = await db.update(gatePasses).set(set).where(and(eq(gatePasses.id, id), ne(gatePasses.status, "used"))).returning({ id: gatePasses.id });
+  if (!still) fail("This pass was already used");
   await db.transaction((tx) => record(tx, actor, { leadId: p.leadId }, { sent: `Asked for gate pass ${p.number}`, approved: `Gate pass ${p.number} was approved${ref ? `, number ${ref}` : ""}`, cancelled: `Cancelled gate pass ${p.number}`, again: `Opened gate pass ${p.number} again` }[what]));
   await moves(actor.studioId);
 }
