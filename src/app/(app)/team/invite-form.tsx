@@ -1,28 +1,32 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 import { inviteMember } from "@/app/actions/team";
 import type { Role } from "@/db/schema";
 import { ROLE_DESCRIPTIONS, ROLE_LABELS } from "@/lib/roles";
+import { keepValues } from "@/components/action-form";
+import { useSay } from "@/components/say";
 import { Alert, Button, Field, Input, Select } from "@/components/ui";
+import { useSaving } from "@/components/use-saving";
 
 export function InviteForm({ roles }: { roles: Role[] }) {
-  const [state, action, pending] = useActionState(inviteMember, undefined);
+  const t = useSay();
+  const [state, action, pending, formAction] = useSaving(inviteMember);
   const [role, setRole] = useState<Role>("salesperson");
   const [copied, setCopied] = useState(false);
   const link = state?.link ? `${typeof window === "undefined" ? "" : window.location.origin}${state.link}` : null;
 
   return (
-    <form action={action} className="space-y-4">
+    <form action={formAction} onSubmit={keepValues(action)} className="space-y-4">
       <div className="grid gap-4 sm:grid-cols-2">
-        <Field label="Email">
-          <Input name="email" type="email" placeholder="name@studio.ae" required />
+        <Field label={t("Email")}>
+          <Input name="email" type="email" dir="ltr" placeholder="name@studio.ae" required />
         </Field>
-        <Field label="Role" hint={ROLE_DESCRIPTIONS[role]}>
+        <Field label={t("Role")} hint={t(ROLE_DESCRIPTIONS[role])}>
           <Select name="role" value={role} onChange={(e) => setRole(e.target.value as Role)}>
             {roles.map((r) => (
               <option key={r} value={r}>
-                {ROLE_LABELS[r]}
+                {t(ROLE_LABELS[r])}
               </option>
             ))}
           </Select>
@@ -33,22 +37,21 @@ export function InviteForm({ roles }: { roles: Role[] }) {
         <div className="space-y-2">
           <Alert kind="ok">{state.ok}</Alert>
           <div className="flex gap-2">
-            <Input readOnly value={link} onFocus={(e) => e.currentTarget.select()} />
+            <Input readOnly dir="ltr" value={link} onFocus={(e) => e.currentTarget.select()} />
             <Button
               type="button"
               variant="secondary"
               onClick={() => {
-                navigator.clipboard.writeText(link);
-                setCopied(true);
+                void navigator.clipboard.writeText(link).then(() => setCopied(true), () => setCopied(false));
               }}
             >
-              {copied ? "Copied" : "Copy"}
+              {copied ? t("Copied") : t("Copy")}
             </Button>
           </div>
         </div>
       )}
       <Button type="submit" disabled={pending}>
-        {pending ? "Creating…" : "Create invitation"}
+        {pending ? t("Creating…") : t("Create invitation")}
       </Button>
     </form>
   );

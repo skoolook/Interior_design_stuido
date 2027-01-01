@@ -1,0 +1,1 @@
+ALTER TABLE "studio_settings" ADD COLUMN "backed_up_at" timestamp with time zone;

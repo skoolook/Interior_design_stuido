@@ -1,0 +1,1 @@
+ALTER TABLE "submittals" ADD COLUMN "item_said" text;

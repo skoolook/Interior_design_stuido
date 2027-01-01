@@ -1,0 +1,1 @@
+ALTER TABLE "studios" ALTER COLUMN "brand_color" SET DEFAULT '#1d1d1f';

@@ -20,7 +20,7 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
     body = (
       <>
         <h1 className="text-xl font-semibold">Invitation not found</h1>
-        <p className="mt-2 text-sm text-stone-600">This link has expired or was already used. Ask the studio to send a new one.</p>
+        <p className="mt-2 text-sm text-neutral-600">This link has expired or was already used. Ask the studio to send a new one.</p>
       </>
     );
   } else {
@@ -30,13 +30,13 @@ export default async function InvitePage({ params }: PageProps<"/invite/[token]"
     body = (
       <>
         <h1 className="text-xl font-semibold">Join {invite.studioName}</h1>
-        <p className="mt-2 text-sm text-stone-600">
+        <p className="mt-2 text-sm text-neutral-600">
           You&apos;ve been invited as <strong>{ROLE_LABELS[invite.role]}</strong> ({invite.email}).
         </p>
         {wrongAccount ? (
           <p className="mt-6 text-sm">
             You already have a Fitwise account.{" "}
-            <Link href={`/login?next=/invite/${token}`} className="font-medium text-teal-700 hover:underline">
+            <Link href={`/login?next=/invite/${token}`} className="link">
               Sign in as {invite.email}
             </Link>{" "}
             to accept.

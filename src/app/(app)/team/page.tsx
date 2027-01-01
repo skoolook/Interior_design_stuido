@@ -1,23 +1,31 @@
+import { dropTwoStep } from "@/app/actions/account";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { and, asc, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/db";
+import { ActionForm } from "@/components/action-form";
 import { invitations, memberships, users } from "@/db/schema";
 import { changeRole, removeMember, revokeInvite } from "@/app/actions/team";
 import { requireStudio } from "@/lib/auth";
 import { ASSIGNABLE_ROLES, ROLE_LABELS, can, canAssignRole } from "@/lib/roles";
-import { Button, Card, PageHeader } from "@/components/ui";
+import { Button, Card, PageHeader, Select } from "@/components/ui";
+import { plural } from "@/lib/procurement";
+import { readable } from "@/lib/made";
+import { tongue } from "@/lib/tongue";
+import { isDemo } from "@/lib/demo-account";
 import { InviteForm } from "./invite-form";
+import { NewPassword } from "./new-password";
 
 export const metadata: Metadata = { title: "Team" };
 
 export default async function TeamPage() {
   const { studio, role, user } = await requireStudio();
   if (role === "partner") redirect("/referrals");
+  const speaks = await tongue(), { t, around } = speaks;
   const manage = can(role, "manage_team");
 
   const members = await db
-    .select({ id: memberships.id, role: memberships.role, userId: users.id, name: users.name, email: users.email })
+    .select({ id: memberships.id, role: memberships.role, userId: users.id, name: users.name, email: users.email, twoStep: users.twoStepAt })
     .from(memberships)
     .innerJoin(users, eq(users.id, memberships.userId))
     .where(eq(memberships.studioId, studio.id))
@@ -35,89 +43,70 @@ export default async function TeamPage() {
   const assignable = ASSIGNABLE_ROLES.filter((r) => canAssignRole(role, r));
 
   return (
-    <>
-      <PageHeader title="Team" description={`${members.length} ${members.length === 1 ? "person" : "people"} in ${studio.name}`} />
+    <div {...around}>
+      <PageHeader title={t("Team")} description={readable(speaks, `${plural(members.length, "person", "people")} in ${studio.name}`)} />
 
       {manage && (
         <Card className="mb-8">
-          <h2 className="mb-4 font-semibold">Invite someone</h2>
+          <h2 className="mb-4 font-semibold">{t("Invite someone")}</h2>
           <InviteForm roles={assignable} />
         </Card>
       )}
 
       <Card className="p-0">
-        <table className="w-full text-sm">
-          <thead>
-            <tr className="border-b border-stone-200 text-left text-xs uppercase tracking-wider text-stone-500">
-              <th className="px-6 py-3 font-medium">Name</th>
-              <th className="px-6 py-3 font-medium">Role</th>
-              {manage && <th className="px-6 py-3" />}
-            </tr>
-          </thead>
-          <tbody>
-            {members.map((m) => {
-              const editable = manage && m.userId !== user.id && canAssignRole(role, m.role);
-              return (
-                <tr key={m.id} className="border-b border-stone-100 last:border-0">
-                  <td className="px-6 py-3">
-                    <p className="font-medium">
-                      {m.name}
-                      {m.userId === user.id && <span className="ml-2 text-xs text-stone-500">(you)</span>}
-                    </p>
-                    <p className="text-stone-500">{m.email}</p>
-                  </td>
-                  <td className="px-6 py-3">
-                    {editable ? (
-                      <form action={changeRole} className="flex gap-2">
-                        <input type="hidden" name="membershipId" value={m.id} />
-                        <select name="role" defaultValue={m.role} className="rounded border border-stone-300 px-2 py-1 text-sm">
-                          {assignable.map((r) => (
-                            <option key={r} value={r}>
-                              {ROLE_LABELS[r]}
-                            </option>
-                          ))}
-                        </select>
-                        <Button variant="ghost" className="px-2 py-1">
-                          Save
-                        </Button>
-                      </form>
-                    ) : (
-                      ROLE_LABELS[m.role]
-                    )}
-                  </td>
-                  {manage && (
-                    <td className="px-6 py-3 text-right">
-                      {editable && (
-                        <form action={removeMember}>
-                          <input type="hidden" name="membershipId" value={m.id} />
-                          <Button variant="danger" className="px-3 py-1">
-                            Remove
-                          </Button>
-                        </form>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <ul className="divide-y divide-neutral-100 text-sm">
+          {members.map((m) => {
+            const editable = manage && m.userId !== user.id && canAssignRole(role, m.role);
+            return (
+              <li key={m.id} className="flex flex-wrap items-center gap-x-4 gap-y-3 px-5 py-4">
+                <span aria-hidden="true" className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-neutral-200 text-sm font-semibold text-neutral-700">
+                  {m.name.slice(0, 1).toUpperCase()}
+                </span>
+                <div className="min-w-0 flex-1 basis-40">
+                  <p className="font-medium">
+                    <bdi>{m.name}</bdi>
+                    {m.userId === user.id && <span className="ms-2 text-xs text-neutral-500">{t("(you)")}</span>}
+                  </p>
+                  <p className="truncate text-neutral-500"><bdi>{m.email}</bdi></p>
+                </div>
+                {editable ? (
+                  <div className="flex flex-wrap items-center gap-2">
+                    <form action={changeRole} className="flex items-center gap-1">
+                      <input type="hidden" name="membershipId" value={m.id} />
+                      <Select name="role" aria-label={t("Role of {who}", { who: m.name })} defaultValue={m.role} className="w-40 py-1.5">
+                        {assignable.map((r) => (
+                          <option key={r} value={r}>{t(ROLE_LABELS[r])}</option>
+                        ))}
+                      </Select>
+                      <Button variant="ghost" className="px-3">{t("Save")}</Button>
+                    </form>
+                    {!isDemo(m.email) && <NewPassword membershipId={m.id} name={m.name} />}
+                    {m.twoStep && <ActionForm action={dropTwoStep} hidden={{ membershipId: m.id }} buttons={[{ label: "Switch off two-step", variant: "ghost", confirm: t("Only do this when you are sure it is {who} asking, and they lost their phone. They then sign in with their password alone. They and the owner are told.", { who: m.name }) }]} />}
+                    <ActionForm action={removeMember} hidden={{ membershipId: m.id }} buttons={[{ label: "Remove", variant: "danger", confirm: t("Remove {who} from the team? Their open leads, tasks and quotations go to colleagues.", { who: m.name }) }]} />
+                  </div>
+                ) : (
+                  <span className="text-neutral-600">{t(ROLE_LABELS[m.role])}</span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
       </Card>
 
       {pending.length > 0 && (
         <>
-          <h2 className="mb-3 mt-8 text-sm font-semibold uppercase tracking-wider text-stone-500">Pending invitations</h2>
+          <h2 className="mb-3 mt-8 text-sm font-semibold text-neutral-900">{t("Pending invitations")}</h2>
           <Card className="p-0">
             <ul>
               {pending.map((inv) => (
-                <li key={inv.id} className="flex items-center justify-between border-b border-stone-100 px-6 py-3 text-sm last:border-0">
+                <li key={inv.id} className="flex flex-wrap items-center gap-2 justify-between border-b border-neutral-100 px-6 py-3 text-sm last:border-0">
                   <span>
-                    {inv.email} <span className="text-stone-500">· {ROLE_LABELS[inv.role]}</span>
+                    <bdi>{inv.email}</bdi> <span className="text-neutral-500">· {t(ROLE_LABELS[inv.role])}</span>
                   </span>
                   <form action={revokeInvite}>
                     <input type="hidden" name="inviteId" value={inv.id} />
                     <Button variant="ghost" className="px-3 py-1">
-                      Revoke
+                      {t("Revoke")}
                     </Button>
                   </form>
                 </li>
@@ -126,6 +115,6 @@ export default async function TeamPage() {
           </Card>
         </>
       )}
-    </>
+    </div>
   );
 }
