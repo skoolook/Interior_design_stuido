@@ -1,0 +1,1 @@
+ALTER TABLE "push_devices" ADD COLUMN "lang" text DEFAULT 'en' NOT NULL;

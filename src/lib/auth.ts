@@ -1,9 +1,12 @@
 import "server-only";
 import { cache } from "react";
 import { redirect } from "next/navigation";
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, isNull } from "drizzle-orm";
 import { db } from "@/db";
-import { memberships, studios, users, type Role } from "@/db/schema";
+import { memberships, studioSettings, studios, users, type Role } from "@/db/schema";
+import { coversFor } from "./cover";
+import { isDemo } from "./demo-account";
+import { forPeople } from "./reading";
 import { can, type Permission } from "./roles";
 import { getSession, setSession } from "./session";
 
@@ -57,6 +60,8 @@ export type StudioContext = {
   studio: typeof studios.$inferSelect;
   role: Role;
   studios: Awaited<ReturnType<typeof getUserStudios>>;
+  /** Colleagues who are away, whose leads this person looks after today. */
+  covers?: string[];
 };
 
 /**
@@ -65,14 +70,27 @@ export type StudioContext = {
  * reach a studio they are not a member of.
  */
 export const requireStudio = cache(async (): Promise<StudioContext> => {
+  const ctx = await studioOf();
+  if (KEYS.some((p) => can(ctx.role, p)) && (await owesTwoStep(ctx))) redirect("/account?two=1");
+  return ctx;
+});
+/** What a stolen password must not open where the studio asks for two-step sign-in. */
+export const KEYS = ["approve_spend", "manage_money", "manage_team", "manage_settings"] as const;
+const owesTwoStep = async (ctx: StudioContext) =>
+  !!(await db.select({ id: users.id }).from(users).innerJoin(studioSettings, eq(studioSettings.studioId, ctx.studio.id)).where(and(eq(users.id, ctx.user.id), isNull(users.twoStepAt), studioSettings.needTwoStep)))[0];
+/** Only for the frame around a page and for My account, where two-step sign-in is switched on. */
+export const studioOf = cache(async (): Promise<StudioContext> => {
   const user = await requireUser();
+  if (isDemo(user.email)) await forPeople();
   const all = await getUserStudios(user.id);
   if (all.length === 0) redirect("/no-studio");
 
   const { studioId } = await getSession();
   const current = all.find((s) => s.studioId === studioId) ?? all[0];
   const [studio] = await db.select().from(studios).where(eq(studios.id, current.studioId));
-  return { user, studio, role: current.role, studios: all };
+  // Everyone else in the team sees every lead already.
+  const covers = current.role === "salesperson" ? await coversFor(studio.id, user.id) : [];
+  return { user, studio, role: current.role, studios: all, covers };
 });
 
 export async function requirePermission(permission: Permission) {

@@ -1,0 +1,1 @@
+CREATE INDEX "products_price" ON "products" USING btree ("studio_id","price_fils","name");

@@ -1,0 +1,1 @@
+ALTER TABLE "studio_settings" ADD COLUMN "need_two_step" boolean DEFAULT false NOT NULL;
